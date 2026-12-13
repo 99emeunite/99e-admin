@@ -1,0 +1,7 @@
+include: package:flutter_lints/flutter.yaml
+linter:
+  rules:
+    - cancel_subscriptions
+    - close_sinks
+    - avoid_dynamic_calls
+    - prefer_final_locals

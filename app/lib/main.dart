@@ -1,0 +1,75 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:go_router/go_router.dart';
+
+import 'core/app_info.dart';
+import 'data/app_state.dart';
+import 'data/google_auth.dart';
+import 'ui/router.dart';
+import 'ui/scope.dart';
+import 'ui/theme.dart';
+
+/// The server's address. On the web the app is served by the server itself, so it defaults to the
+/// page's origin. A mobile build sets it: --dart-define=SERVER_URL=https://99eme-admin.fly.dev
+const _serverUrl = String.fromEnvironment('SERVER_URL');
+
+Future<void> main() async {
+  // Addresses without '#' (/admin/members): the server answers every page with the app.
+  usePathUrlStrategy();
+  WidgetsFlutterBinding.ensureInitialized();
+  final state = AppState(
+    serverUrl: _serverUrl.isNotEmpty
+        ? _serverUrl
+        : (kIsWeb ? Uri.base.origin : ''),
+    // Google sign-in is set up for the web and Android only: iOS needs a client of its own, named
+    // in Info.plist (see the README).
+    googleAuth: kIsWeb || defaultTargetPlatform == TargetPlatform.android
+        ? PluginGoogleAuth()
+        : null,
+  );
+  await state.init();
+  runApp(AdminApp(state: state));
+}
+
+class AdminApp extends StatefulWidget {
+  const AdminApp({super.key, required this.state, this.initialLocation});
+
+  final AppState state;
+
+  /// The page to open on, for tests; the app opens on its address.
+  final String? initialLocation;
+
+  @override
+  State<AdminApp> createState() => _AdminAppState();
+}
+
+class _AdminAppState extends State<AdminApp> {
+  late final GoRouter _router = buildRouter(
+    widget.state,
+    initialLocation: widget.initialLocation,
+  );
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AppScope(
+    state: widget.state,
+    child: MaterialApp.router(
+      title: appName,
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      locale: const Locale('fr'),
+      // Flutter's own texts (« Fermer », « Coller », the calendar) in French.
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      supportedLocales: const [Locale('fr')],
+      routerConfig: _router,
+    ),
+  );
+}

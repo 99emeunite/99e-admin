@@ -1,0 +1,44 @@
+import 'package:flutter/material.dart';
+
+import '../data/api.dart';
+
+/// What the person reads for an error of the server or of the connection.
+String errorText(Object error) {
+  if (error is! ApiException) return 'Une erreur inattendue est survenue.';
+  return switch (error.code) {
+    'network' => 'Le serveur ne répond pas. Vérifiez la connexion.',
+    'bad_credentials' => 'Adresse e-mail ou mot de passe incorrect.',
+    'rate_limited' => 'Trop d’essais. Réessayez dans quelques minutes.',
+    'invalid_invite' =>
+      'Ce code d’invitation n’est pas valable : déjà utilisé, expiré ou mal recopié.',
+    'invite_required' => 'Il faut un code d’invitation pour créer un compte.',
+    'invalid_setup_code' => 'Code d’installation incorrect.',
+    'email_taken' => 'Un compte existe déjà avec cette adresse.',
+    'google_link_required' =>
+      'Un compte existe déjà avec l’adresse de ce compte Google. Connectez-vous avec votre mot de passe, puis liez Google depuis « Mon compte ».',
+    'google_taken' => 'Ce compte Google est déjà lié à un autre compte.',
+    'invalid_google_token' => 'La connexion avec Google a échoué. Réessayez.',
+    'google_unavailable' => 'Google ne répond pas. Réessayez plus tard.',
+    'password_too_short' =>
+      'Le mot de passe doit compter au moins 8 caractères.',
+    'common_password' =>
+      'Ce mot de passe est trop courant. Choisissez-en un autre.',
+    'bad_password' => 'Le mot de passe actuel est incorrect.',
+    'last_login_method' =>
+      'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
+    'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
+    'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
+    'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',
+    _ => 'Une erreur est survenue (${error.code}).',
+  };
+}
+
+void showError(BuildContext context, Object error) {
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(errorText(error))));
+}
+
+/// 13/12/2026.
+String frDate(DateTime d) =>
+    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';

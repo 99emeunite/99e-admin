@@ -1,0 +1,210 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../core/models.dart';
+import 'api.dart';
+import 'google_auth.dart';
+
+typedef AuthStatus = ({
+  bool needsSetup,
+  bool setupCodeRequired,
+  String? googleClientId,
+});
+
+class AppState extends ChangeNotifier {
+  AppState({required this.serverUrl, this.googleAuth, http.Client? httpClient})
+    : api = Api(baseUrl: serverUrl, client: httpClient);
+
+  final String serverUrl;
+
+  /// Null where Google sign-in is not configured (iOS, for now).
+  final GoogleAuth? googleAuth;
+  final Api api;
+  late final SharedPreferences _prefs;
+
+  User? user;
+  bool get signedIn => user != null;
+
+  static const _tokenKey = 'token';
+  static const _userKey = 'user';
+
+  Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
+    final token = _prefs.getString(_tokenKey);
+    final saved = _prefs.getString(_userKey);
+    if (token == null || saved == null) return;
+    api.token = token;
+    user = User.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+    try {
+      await refreshUser();
+    } on ApiException catch (e) {
+      // Offline, the account last seen stays; a session the server no longer knows ends here.
+      if (e.status == 401) await _endSession();
+    }
+  }
+
+  /// [AuthStatus.googleClientId] is null when the server does not offer Google sign-in, or, where
+  /// Google gives a code ([GoogleAuth.givesServerCode]), cannot exchange one: the button stays hidden.
+  Future<AuthStatus> authStatus() async {
+    final data = (await api.get('/api/auth/status')) as Map;
+    final clientId =
+        googleAuth == null ||
+            (googleAuth!.givesServerCode && data['googleCode'] != true)
+        ? null
+        : data['googleClientId'];
+    return (
+      needsSetup: data['needsSetup'] == true,
+      setupCodeRequired: data['setupCodeRequired'] == true,
+      googleClientId: clientId is String && clientId.isNotEmpty
+          ? clientId
+          : null,
+    );
+  }
+
+  Future<void> login(String email, String password) async => _startSession(
+    await api.post('/api/auth/login', {'email': email, 'password': password}),
+  );
+
+  Future<void> register({
+    required String email,
+    required String password,
+    required String name,
+    String? inviteCode,
+    String? setupCode,
+  }) async => _startSession(
+    await api.post('/api/auth/register', {
+      'email': email,
+      'password': password,
+      'name': name,
+      'inviteCode': ?inviteCode,
+      'setupCode': ?setupCode,
+    }),
+  );
+
+  /// The ID token of the account picked in Google's window, null if cancelled.
+  Future<String?> googleIdToken(String clientId) async {
+    final google = googleAuth!;
+    await google.initialize(clientId);
+    final got = await google.signIn();
+    if (got == null || !google.givesServerCode) return got;
+    final data = await api.post('/api/auth/google/code', {'code': got});
+    return (data as Map)['idToken'] as String;
+  }
+
+  /// Signs in (or, with an invite or setup code, signs up) with a Google ID token.
+  Future<void> loginWithGoogle(
+    String idToken, {
+    String? inviteCode,
+    String? setupCode,
+  }) async => _startSession(
+    await api.post('/api/auth/google', {
+      'idToken': idToken,
+      'inviteCode': ?inviteCode,
+      'setupCode': ?setupCode,
+    }),
+  );
+
+  Future<void> linkGoogle(String idToken) async => _setUser(
+    (await _call(() => api.post('/api/me/google', {'idToken': idToken})))
+        as Map,
+  );
+
+  /// The server refuses when Google is the only way to sign in.
+  Future<void> unlinkGoogle() async =>
+      _setUser((await _call(() => api.delete('/api/me/google'))) as Map);
+
+  /// [current] is ignored for an account that has no password yet.
+  Future<void> changePassword({String? current, required String next}) async {
+    await _call(
+      () => api.post('/api/me/password', {'current': ?current, 'next': next}),
+    );
+    await refreshUser();
+  }
+
+  Future<void> refreshUser() async =>
+      _setUser((await _call(() => api.get('/api/me'))) as Map);
+
+  Future<void> logout() async {
+    try {
+      await api.post('/api/auth/logout');
+    } catch (_) {
+      // Offline: the session stays unused on the server until it expires.
+    }
+    await _endSession();
+  }
+
+  Future<List<Member>> members() async {
+    final data = await _call(() => api.get('/api/admin/users')) as Map;
+    return [
+      for (final u in data['users'] as List)
+        Member.fromJson(u as Map<String, dynamic>),
+    ];
+  }
+
+  Future<void> setAdmin(int userId, bool isAdmin) =>
+      _call(() => api.patch('/api/admin/users/$userId', {'isAdmin': isAdmin}));
+
+  /// A temporary password, to give the member; their sessions end.
+  Future<String> resetPassword(int userId) async {
+    final data = await _call(
+      () => api.post('/api/admin/users/$userId/reset-password'),
+    );
+    return (data as Map)['password'] as String;
+  }
+
+  Future<void> deleteMember(int userId) =>
+      _call(() => api.delete('/api/admin/users/$userId'));
+
+  Future<List<Invite>> invites() async {
+    final data = await _call(() => api.get('/api/admin/invites')) as Map;
+    return [
+      for (final i in data['invites'] as List)
+        Invite.fromJson(i as Map<String, dynamic>),
+    ];
+  }
+
+  Future<String> createInvite() async {
+    final data = await _call(() => api.post('/api/admin/invites'));
+    return (data as Map)['code'] as String;
+  }
+
+  Future<void> extendInvite(String code) =>
+      _call(() => api.post('/api/admin/invites/$code/extend'));
+
+  Future<void> deleteInvite(String code) =>
+      _call(() => api.delete('/api/admin/invites/$code'));
+
+  /// A call that needs the session: one the server no longer knows signs out here.
+  Future<dynamic> _call(Future<dynamic> Function() call) async {
+    try {
+      return await call();
+    } on ApiException catch (e) {
+      if (e.status == 401 && signedIn) await _endSession();
+      rethrow;
+    }
+  }
+
+  Future<void> _startSession(dynamic data) async {
+    final map = data as Map;
+    api.token = map['token'] as String;
+    await _prefs.setString(_tokenKey, api.token!);
+    await _setUser(map);
+  }
+
+  Future<void> _setUser(Map data) async {
+    user = User.fromJson(Map<String, dynamic>.from(data['user'] as Map));
+    await _prefs.setString(_userKey, jsonEncode(user!.toJson()));
+    notifyListeners();
+  }
+
+  Future<void> _endSession() async {
+    api.token = null;
+    user = null;
+    await _prefs.remove(_tokenKey);
+    await _prefs.remove(_userKey);
+    notifyListeners();
+  }
+}

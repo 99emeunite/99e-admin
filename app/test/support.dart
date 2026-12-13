@@ -1,0 +1,117 @@
+import 'dart:convert';
+
+import 'package:admin_scouts/data/app_state.dart';
+import 'package:admin_scouts/data/google_auth.dart';
+import 'package:admin_scouts/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+typedef Route = (int, Object) Function(Map<String, dynamic> body);
+
+/// The server as the app sees it: an answer per "METHOD /path", and every request it received.
+class FakeServer {
+  FakeServer(this.routes, {this.offline = false});
+
+  final Map<String, Route> routes;
+
+  /// Every request fails as without a connection.
+  final bool offline;
+  final requests = <({String route, Map<String, dynamic> body})>[];
+
+  late final client = MockClient((req) async {
+    final route = '${req.method} ${req.url.path}';
+    final body = req.body.isEmpty
+        ? <String, dynamic>{}
+        : jsonDecode(req.body) as Map<String, dynamic>;
+    requests.add((route: route, body: body));
+    if (offline) throw http.ClientException('offline');
+    final handler = routes[route];
+    if (handler == null) {
+      return http.Response(jsonEncode({'error': 'not_found'}), 404);
+    }
+    final (status, answer) = handler(body);
+    return http.Response.bytes(
+      utf8.encode(jsonEncode(answer)),
+      status,
+      headers: {'content-type': 'application/json; charset=utf-8'},
+    );
+  });
+
+  List<Map<String, dynamic>> bodiesOf(String route) => [
+    for (final r in requests)
+      if (r.route == route) r.body,
+  ];
+}
+
+Map<String, dynamic> userJson({
+  int id = 1,
+  String name = 'Akela',
+  String email = 'akela@example.be',
+  bool isAdmin = true,
+  bool hasPassword = true,
+  String? googleEmail,
+}) => {
+  'id': id,
+  'email': email,
+  'name': name,
+  'isAdmin': isAdmin,
+  'hasPassword': hasPassword,
+  'googleEmail': googleEmail,
+};
+
+Map<String, dynamic> status({
+  bool needsSetup = false,
+  bool setupCodeRequired = false,
+  String? googleClientId,
+}) => {
+  'needsSetup': needsSetup,
+  'setupCodeRequired': setupCodeRequired,
+  'googleClientId': googleClientId,
+  'googleCode': false,
+  'app': 'admin-scouts',
+  'revision': null,
+};
+
+/// Google's window, answering with the next of [tokens].
+class FakeGoogleAuth implements GoogleAuth {
+  FakeGoogleAuth(this.tokens);
+
+  final List<String?> tokens;
+  var windowsOpened = 0;
+
+  @override
+  Future<void> initialize(String clientId) async {}
+
+  @override
+  Future<String?> signIn() async => tokens[windowsOpened++];
+
+  @override
+  bool get givesServerCode => false;
+}
+
+/// The app on [location], signed in as [user] when given.
+Future<AppState> pumpApp(
+  WidgetTester tester,
+  FakeServer server, {
+  Map<String, dynamic>? user,
+  GoogleAuth? google,
+  String location = '/',
+}) async {
+  SharedPreferences.setMockInitialValues({
+    if (user != null) ...{'token': 'session-token', 'user': jsonEncode(user)},
+  });
+  final state = AppState(
+    serverUrl: 'http://server.test',
+    googleAuth: google,
+    httpClient: server.client,
+  );
+  await tester.runAsync(state.init);
+  await tester.binding.setSurfaceSize(const Size(400, 800));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  await tester.pumpWidget(AdminApp(state: state, initialLocation: location));
+  await tester.pumpAndSettle();
+  return state;
+}

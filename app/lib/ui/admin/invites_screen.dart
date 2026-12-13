@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../core/models.dart';
+import '../dialogs.dart';
+import '../messages.dart';
+import '../scope.dart';
+import '../shell.dart';
+
+class InvitesScreen extends StatefulWidget {
+  const InvitesScreen({super.key});
+
+  @override
+  State<InvitesScreen> createState() => _InvitesScreenState();
+}
+
+class _InvitesScreenState extends State<InvitesScreen> {
+  List<Invite>? _invites;
+  Object? _error;
+  var _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final invites = await context.readApp.invites();
+      if (!mounted) return;
+      setState(() {
+        _invites = invites;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() => _busy = true);
+    try {
+      await action();
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _create() => _run(() async {
+    final code = await context.readApp.createInvite();
+    if (!mounted) return;
+    await showSecret(
+      context,
+      title: 'Nouvelle invitation',
+      message:
+          'Envoyez ce code à la personne à inviter. Il sert une fois, pendant 14 jours : elle choisit « J’ai reçu un code d’invitation » à la connexion.',
+      secret: spacedCode(code),
+    );
+  });
+
+  String _state(Invite i, DateTime now) {
+    if (i.used) {
+      return 'Utilisé par ${i.usedBy ?? 'un compte supprimé'} le ${frDate(i.usedAt!)}';
+    }
+    if (i.expiredAt(now)) return 'Expiré le ${frDate(i.expiresAt)}';
+    return 'Valable jusqu’au ${frDate(i.expiresAt)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final invites = _invites;
+    if (invites == null) {
+      return _error == null
+          ? const Center(child: CircularProgressIndicator())
+          : PageBody(children: [Text(errorText(_error!))]);
+    }
+    final now = DateTime.now();
+    final app = context.app;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: PageBody(
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              onPressed: _busy ? null : _create,
+              icon: const Icon(Icons.add),
+              label: const Text('Nouvelle invitation'),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (invites.isEmpty) const Text('Aucune invitation pour l’instant.'),
+          for (final i in invites)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(
+                i.spaced,
+                style: const TextStyle(fontFamily: 'monospace'),
+              ),
+              subtitle: Text(_state(i, now)),
+              trailing: i.used
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Copier',
+                          icon: const Icon(Icons.copy),
+                          onPressed: () =>
+                              Clipboard.setData(ClipboardData(text: i.spaced)),
+                        ),
+                        IconButton(
+                          tooltip: 'Prolonger de 14 jours',
+                          icon: const Icon(Icons.update),
+                          onPressed: _busy
+                              ? null
+                              : () => _run(() => app.extendInvite(i.code)),
+                        ),
+                        IconButton(
+                          tooltip: 'Supprimer',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: _busy
+                              ? null
+                              : () => _run(() => app.deleteInvite(i.code)),
+                        ),
+                      ],
+                    ),
+            ),
+        ],
+      ),
+    );
+  }
+}

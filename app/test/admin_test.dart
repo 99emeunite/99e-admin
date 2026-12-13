@@ -1,0 +1,98 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support.dart';
+
+void main() {
+  final day = DateTime(2026, 12, 13).millisecondsSinceEpoch;
+
+  testWidgets(
+    'a member who is not an administrator sees no administration, even by its address',
+    (tester) async {
+      final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': member}),
+      });
+      await pumpApp(tester, server, user: member, location: '/admin/members');
+      expect(find.text('Bonjour Baloo'), findsOneWidget);
+      expect(find.text('Membres'), findsNothing);
+      expect(find.text('Invitations'), findsNothing);
+    },
+  );
+
+  testWidgets('a new invite shows its code in two groups of five, to pass on', (
+    tester,
+  ) async {
+    var invites = <Map<String, dynamic>>[];
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': userJson()}),
+      'GET /api/admin/invites': (_) => (200, {'invites': invites}),
+      'POST /api/admin/invites': (_) {
+        invites = [
+          {
+            'code': 'ABCDEFGHJK',
+            'createdAt': day,
+            'expiresAt': day + 14 * 86400000,
+            'usedAt': null,
+            'usedBy': null,
+          },
+        ];
+        return (201, {'code': 'ABCDEFGHJK', 'expiresAt': day + 14 * 86400000});
+      },
+    });
+    await pumpApp(tester, server, user: userJson(), location: '/admin/invites');
+    expect(find.text('Aucune invitation pour l’instant.'), findsOneWidget);
+
+    await tester.tap(find.text('Nouvelle invitation'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AlertDialog, 'ABCDE FGHJK'), findsOneWidget);
+    await tester.tap(find.text('Fermer'));
+    await tester.pumpAndSettle();
+    expect(find.text('ABCDE FGHJK'), findsOneWidget);
+    expect(find.text('Valable jusqu’au 27/12/2026'), findsOneWidget);
+  });
+
+  testWidgets(
+    'the members list says who is administrator and offers no action on oneself',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/users': (_) => (
+          200,
+          {
+            'users': [
+              {...userJson(), 'createdAt': day},
+              {
+                ...userJson(
+                  id: 2,
+                  name: 'Baloo',
+                  email: 'baloo@example.be',
+                  isAdmin: false,
+                  googleEmail: 'baloo@gmail.com',
+                ),
+                'createdAt': day,
+              },
+            ],
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/members',
+      );
+      expect(find.text('2 membres'), findsOneWidget);
+      expect(find.text('Akela (vous)'), findsOneWidget);
+      expect(
+        find.text('akela@example.be · administrateur · depuis le 13/12/2026'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('baloo@example.be · Google · depuis le 13/12/2026'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Actions'), findsOneWidget);
+    },
+  );
+}

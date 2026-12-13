@@ -1,0 +1,83 @@
+// Sign in with Google, behind a small interface so widget tests can use a fake.
+//
+// The OAuth client id is not compiled in: it comes from the server (`/api/auth/status`) at runtime.
+// google_sign_in can be initialized only once per process, so switching to a server that announces
+// another client id needs an app restart ([GoogleClientChanged]).
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+
+abstract class GoogleAuth {
+  /// Prepares sign-in for [clientId]. Calling it again with the same id does nothing;
+  /// throws [GoogleClientChanged] if already initialized with another id.
+  Future<void> initialize(String clientId);
+
+  /// Shows Google's account picker; null if cancelled. Returns the ID token, or with
+  /// [givesServerCode] a code that only the server can exchange for it.
+  Future<String?> signIn();
+
+  /// On the web, Google gives an ID token only through its own rendered button; a button of
+  /// ours gets a code from the popup instead.
+  bool get givesServerCode;
+}
+
+/// [GoogleAuth.initialize] was called with another client id than the first time.
+class GoogleClientChanged implements Exception {
+  @override
+  String toString() => 'GoogleClientChanged';
+}
+
+/// [GoogleAuth] on top of the google_sign_in plugin.
+class PluginGoogleAuth implements GoogleAuth {
+  GoogleSignIn get _plugin => GoogleSignIn.instance;
+
+  String? _clientId;
+  Future<void>? _init;
+
+  @override
+  Future<void> initialize(String clientId) {
+    if (_clientId != null && _clientId != clientId) {
+      return Future.error(GoogleClientChanged());
+    }
+    if (_init != null) return _init!;
+    _clientId = clientId;
+    // On the web the id is the browser's client id; on Android it is the "server" (web) client
+    // whose id becomes the ID token audience, which the server checks.
+    final init = _plugin.initialize(
+      clientId: kIsWeb ? clientId : null,
+      serverClientId: kIsWeb ? null : clientId,
+    );
+    _init = init;
+    // A failed initialization may be retried, with any id.
+    init.catchError((Object _) {
+      if (identical(_init, init)) {
+        _init = null;
+        _clientId = null;
+      }
+    });
+    return init;
+  }
+
+  @override
+  Future<String?> signIn() async {
+    try {
+      if (givesServerCode) {
+        final auth = await _plugin.authorizationClient.authorizeServer(const [
+          'openid',
+          'email',
+          'profile',
+        ]);
+        return auth?.serverAuthCode;
+      }
+      final account = await _plugin.authenticate();
+      return account.authentication.idToken;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      rethrow;
+    }
+  }
+
+  @override
+  bool get givesServerCode => kIsWeb;
+}
