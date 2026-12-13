@@ -1,0 +1,143 @@
+# Sends an APK built by android-build.yml to Firebase App Distribution tester groups, and records
+# it as a GitHub deployment to the environment android-<flavor> (with its version code), which the
+# pipeline view and promote.yml read. The APK is the artifact android-<flavor>-<sha> of the newest
+# run that built it, deleted once Firebase has it (artifacts count against the Actions storage).
+# Called by deploy-qa.yml (qa) and promote.yml (prod). Nothing is rebuilt here.
+# Until Firebase is set up (empty app id), it only warns, so the pipeline stays green.
+name: Publish Android
+
+on:
+  workflow_call:
+    inputs:
+      flavor:
+        description: Android flavor, qa or prod.
+        type: string
+        required: true
+      sha:
+        description: Full commit sha the APK was built from.
+        type: string
+        required: true
+      group:
+        description: Firebase App Distribution tester group aliases, comma-separated.
+        type: string
+        required: true
+      firebase_app_id:
+        description: Firebase app id of this flavor (empty until Firebase is set up).
+        type: string
+        required: false
+        default: ""
+    secrets:
+      firebase_service_account:
+        required: false
+
+permissions:
+  contents: read
+  actions: write # to delete the APK artifact once sent
+  deployments: write
+
+env:
+  FIREBASE_TOOLS_VERSION: 15.35.0
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      APP_ID: ${{ inputs.firebase_app_id }}
+      GROUP: ${{ inputs.group }}
+      NAME: android-${{ inputs.flavor }}-${{ inputs.sha }}
+      SHA: ${{ inputs.sha }}
+      ENVIRONMENT: android-${{ inputs.flavor }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - id: check
+        name: Check that Firebase is set up
+        run: |
+          if [ -z "$APP_ID" ]; then
+            echo "::warning::Firebase not configured yet, no APK distributed"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - id: find
+        if: steps.check.outputs.enabled == 'true'
+        name: Find the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not)][0].workflow_run.id // empty')
+          if [ -z "$run_id" ]; then
+            echo "::error::No APK $NAME found (not built, already sent and deleted, or expired): run the workflow again to rebuild it."
+            exit 1
+          fi
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - if: steps.check.outputs.enabled == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.NAME }}
+          run-id: ${{ steps.find.outputs.run_id }}
+          github-token: ${{ github.token }}
+          path: apk
+
+      - id: record
+        if: steps.check.outputs.enabled == 'true'
+        name: Record the deployment
+        continue-on-error: true # if GitHub refuses the record, only the pipeline view loses it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          code=$(cat apk/version-code.txt 2>/dev/null || echo 0)
+          [[ "$code" =~ ^[0-9]+$ ]] || code=0
+          id=$(jq -n --arg ref "$SHA" --arg env "$ENVIRONMENT" --argjson code "$code" \
+                 '{ref: $ref, environment: $env, auto_merge: false, required_contexts: [],
+                   production_environment: ($env == "android-prod"), payload: {version_code: $code},
+                   description: "APK \($code)"}' \
+               | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress -f log_url="$RUN_URL" >/dev/null
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - if: steps.check.outputs.enabled == 'true'
+        name: Send to Firebase App Distribution
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.firebase_service_account }}
+        run: |
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$SERVICE_ACCOUNT" > "$GOOGLE_APPLICATION_CREDENTIALS"
+          npx --yes "firebase-tools@$FIREBASE_TOOLS_VERSION" appdistribution:distribute apk/app.apk \
+            --app "$APP_ID" --groups "$GROUP" \
+            --release-notes-file apk/release-notes.txt
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/firebase-sa.json"
+
+      # Only once the sending succeeded, so that re-running a failed job still finds the APK.
+      - if: steps.check.outputs.enabled == 'true'
+        name: Delete the APK artifact
+        continue-on-error: true # if it stays, it expires on its own (android-build.yml)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=100" --jq '.artifacts[].id' \
+            | while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id"; done
+
+      - name: Record the outcome
+        continue-on-error: true # if GitHub refuses the record, only the pipeline view loses it
+        if: always() && steps.record.outputs.id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.record.outputs.id }}
+          STATUS: ${{ job.status }}
+        run: |
+          case "$STATUS" in success) state=success ;; cancelled) state=error ;; *) state=failure ;; esac
+          gh api "repos/$GITHUB_REPOSITORY/deployments/$ID/statuses" -f state="$state" -f log_url="$RUN_URL" >/dev/null

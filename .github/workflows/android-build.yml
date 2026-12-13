@@ -1,0 +1,158 @@
+# Builds Android flavors at a given commit, in one job, signs them with the release key and keeps
+# each APK as the run artifact android-<flavor>-<sha>, with its release notes and version code.
+# Called by deploy-qa.yml (qa and prod together, so that prod later ships the APK built with the
+# one tested) and by promote.yml (prod alone, only to roll back).
+# android-publish.yml then sends an APK to Firebase.
+# Until Firebase is set up (enabled false), it only warns, so the pipeline stays green.
+name: Build Android
+
+on:
+  workflow_call:
+    inputs:
+      flavors:
+        description: Flavors to build, separated by spaces ("qa prod" or "prod").
+        type: string
+        required: true
+      sha:
+        description: Full commit sha to build.
+        type: string
+        required: true
+      build_number:
+        description: Android versionCode (a number); must grow for each build of a flavor.
+        type: string
+        required: true
+      enabled:
+        description: Whether Firebase is set up (its app ids are set).
+        type: boolean
+        required: true
+    secrets:
+      keystore_base64:
+        required: false
+      keystore_password:
+        required: false
+      key_alias:
+        required: false
+      key_password:
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.44.0 # keep equal to deliver.yml
+  # NDK and CMake that this Flutter version's Android build installs on first use (~1 min);
+  # cached below. If Flutter asks for others, the build installs them and the cache misses.
+  ANDROID_NDK: 28.2.13676358
+  ANDROID_CMAKE: 3.22.1
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      FLAVORS: ${{ inputs.flavors }}
+      SHA: ${{ inputs.sha }}
+    steps:
+      - id: check
+        name: Check the flavors and that Firebase is set up
+        env:
+          ENABLED: ${{ inputs.enabled }}
+        run: |
+          for flavor in $FLAVORS; do
+            case "$flavor" in qa|prod) ;; *) echo "::error::Unknown flavor $flavor"; exit 1 ;; esac
+          done
+          if [ "$ENABLED" != true ]; then
+            echo "::warning::Firebase not configured yet, no APK built"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.check.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - if: steps.check.outputs.enabled == 'true'
+        uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Gradle distribution, dependencies and build cache.
+      - if: steps.check.outputs.enabled == 'true'
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - if: steps.check.outputs.enabled == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            /usr/local/lib/android/sdk/ndk/${{ env.ANDROID_NDK }}
+            /usr/local/lib/android/sdk/cmake/${{ env.ANDROID_CMAKE }}
+          key: android-ndk-${{ env.ANDROID_NDK }}-cmake-${{ env.ANDROID_CMAKE }}
+
+      - if: steps.check.outputs.enabled == 'true'
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - if: steps.check.outputs.enabled == 'true'
+        name: Build the signed APKs
+        working-directory: app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.keystore_base64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.keystore_password }}
+          ANDROID_KEY_ALIAS: ${{ secrets.key_alias }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.key_password }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The ANDROID_KEYSTORE_BASE64 secret is missing."
+            exit 1
+          fi
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.p12"
+          base64 -d <<<"$KEYSTORE_BASE64" > "$ANDROID_KEYSTORE_PATH"
+          # The project asks Gradle for 8 GB, more than this runner has: cap it for CI
+          # (the user-level gradle.properties wins over the project's).
+          mkdir -p ~/.gradle
+          echo 'org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError' >> ~/.gradle/gradle.properties
+          for flavor in $FLAVORS; do
+            # Each flavor talks to the server of its environment.
+            case "$flavor" in qa) server_url="https://99eme-admin-test.fly.dev" ;; *) server_url="https://99eme-admin.fly.dev" ;; esac
+            # 64-bit ARM only: no x86_64, which only emulators use, nor 32-bit ARM, which only
+            # old or entry-level phones still need.
+            flutter build apk --release --flavor "$flavor" --target-platform android-arm64 \
+              --dart-define=SERVER_URL="$server_url" \
+              --build-number="$BUILD_NUMBER"
+            out="$RUNNER_TEMP/out/$flavor"
+            mkdir -p "$out"
+            cp "build/app/outputs/flutter-apk/app-$flavor-release.apk" "$out/app.apk"
+            git log -1 --format='%h %s' > "$out/release-notes.txt"
+            echo "$BUILD_NUMBER" > "$out/version-code.txt"
+          done
+
+      # An APK only waits here for android-publish.yml, which deletes it once Firebase has it: the
+      # qa one minutes later in the same run, the prod one when the version is promoted. The
+      # retention is for an APK that is never sent; promote.yml rebuilds a prod APK that expired.
+      - if: steps.check.outputs.enabled == 'true' && contains(format(' {0} ', inputs.flavors), ' qa ')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-qa-${{ inputs.sha }}
+          path: ${{ runner.temp }}/out/qa/
+          if-no-files-found: error
+          overwrite: true # a re-run of the job replaces the APK of its first attempt
+          retention-days: 1
+
+      - if: steps.check.outputs.enabled == 'true' && contains(format(' {0} ', inputs.flavors), ' prod ')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-prod-${{ inputs.sha }}
+          path: ${{ runner.temp }}/out/prod/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+      - name: Remove the key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.p12"

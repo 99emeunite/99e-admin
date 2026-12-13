@@ -1,0 +1,36 @@
+# 1. Build the Flutter web app.
+ARG FLUTTER_IMAGE=ghcr.io/cirruslabs/flutter:stable
+FROM ${FLUTTER_IMAGE} AS web
+WORKDIR /src
+COPY app/pubspec.yaml app/pubspec.lock ./
+RUN flutter pub get
+COPY app ./
+# --wasm: Chrome and Edge get the app compiled to WebAssembly, which starts twice as fast on a phone;
+# Flutter's loader gives the others (Safari, Firefox, older browsers) the JavaScript build, built alongside.
+RUN flutter build web --release --wasm --no-web-resources-cdn
+
+# 2. Server: Node only, no npm dependency.
+FROM node:22-alpine
+# Fixes published for Alpine packages since the base image was built.
+RUN apk upgrade --no-cache
+
+# The commit the image is built from, shown by /api/auth/status (the pipeline checks it after a deploy).
+ARG REVISION=""
+ENV NODE_ENV=production \
+    PORT=3000 \
+    DATA_DIR=/data \
+    REVISION=${REVISION}
+
+WORKDIR /srv
+COPY package.json ./
+COPY server ./server
+COPY --from=web /src/build/web ./app/build/web
+
+RUN mkdir -p /data && chown node:node /data
+USER node
+VOLUME ["/data"]
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:3000/api/auth/status >/dev/null || exit 1
+
+CMD ["node", "--disable-warning=ExperimentalWarning", "server/index.js"]

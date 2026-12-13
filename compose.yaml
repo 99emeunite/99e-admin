@@ -1,0 +1,18 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Behind a reverse proxy that terminates HTTPS (Caddy, Traefik, nginx…):
+      TRUST_PROXY: "false"
+      # Web OAuth client id, enables Sign in with Google (see README):
+      # GOOGLE_CLIENT_ID: "…apps.googleusercontent.com"
+      # Its secret, for the web app's Google button:
+      # GOOGLE_CLIENT_SECRET: "…"
+    volumes:
+      - admin-scouts-data:/data
+
+volumes:
+  admin-scouts-data:

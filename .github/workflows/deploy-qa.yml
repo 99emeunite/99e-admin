@@ -1,0 +1,157 @@
+# Deploys a version to qa, web and, unless android is false, Android, by hand (the pipeline view's
+# ▶ QA buttons, or Actions → Deploy to qa → Run workflow, or
+# gh workflow run deploy-qa.yml -f sha=<sha> [-f android=false]):
+#   1. web: the image of that commit deployed to qa, checked, acceptance tests run on it (the same
+#      deploy as Deliver's). Skipped when qa already runs that image and it passed them;
+#   2. Android, optional, once the acceptance tests passed: the qa and prod APKs built together,
+#      from that commit and with the same version code; the qa one sent to the Firebase group "qa",
+#      the prod one kept for Promote to prod (which ships it, not a new build).
+# A run without Android is named "… (web only)": the pipeline page reads it in the name.
+# For any version that passed the commit stage: also to go back to an earlier one. Each push to
+# main still deploys the web to qa on its own (Deliver), without the APKs (they cost most of the
+# Actions minutes). Only the repository owner may start it.
+name: Deploy to qa
+run-name: Deploy ${{ inputs.sha }} to qa${{ !inputs.android && ' (web only)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full commit sha of main that passed the commit stage"
+        type: string
+        required: true
+      android:
+        description: "Also build the APKs and send the qa one to the testers"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-qa
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/xdeclercq/admin-scouts
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      checks: read
+      packages: read
+    outputs:
+      digest: ${{ steps.find.outputs.digest }}
+      web: ${{ steps.find.outputs.web }}
+      build_number: ${{ steps.find.outputs.build_number }}
+    env:
+      SHA: ${{ inputs.sha }}
+      ANDROID: ${{ inputs.android }}
+    steps:
+      - name: Check who started it and the sha
+        env:
+          ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ "$ACTOR" != "$OWNER" ]; then
+            echo "::error::Only $OWNER may deploy."
+            exit 1
+          fi
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Give the full sha (40 characters)."
+            exit 1
+          fi
+      - name: Check the commit stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=test&filter=latest" \
+            --jq '[.check_runs[] | select(.conclusion == "success")] | length')
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::The tests of $SHA did not pass (or did not run)."
+            exit 1
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: find
+        name: Find the image, and what qa runs
+        run: |
+          set -o pipefail
+          digest_of() { docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' 2>/dev/null | jq -re .digest; }
+          if ! digest=$(digest_of "$IMAGE:$SHA"); then
+            echo "::error::No image for $SHA (only pushes to main build one)."
+            exit 1
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          # qa already runs this image, and it passed the acceptance tests there (qa-<sha>).
+          if [ "$(digest_of "$IMAGE:qa" || true)" = "$digest" ] && digest_of "$IMAGE:qa-$SHA" >/dev/null; then
+            if [ "$ANDROID" = true ]; then
+              echo "qa already runs $SHA, accepted: only the Android part."
+            else
+              echo "::notice::qa already runs $SHA, accepted: nothing to do."
+            fi
+            echo "web=skip" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=deploy" >> "$GITHUB_OUTPUT"
+          fi
+          # versionCode: minutes since 2026-01-01 UTC. It grows with each build, whichever workflow
+          # makes it, and stays above the run numbers used before (Android refuses a smaller one).
+          echo "build_number=$(( ($(date -u +%s) - 1767225600) / 60 ))" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: resolve
+    if: needs.resolve.outputs.web == 'deploy'
+    permissions:
+      contents: read
+      packages: write
+      deployments: write
+    uses: ./.github/workflows/deploy-fly.yml
+    with:
+      config: fly.qa.toml
+      digest: ${{ needs.resolve.outputs.digest }}
+      sha: ${{ inputs.sha }}
+      env_tag: qa
+      acceptance: true
+    secrets:
+      fly_api_token: ${{ secrets.FLY_API_TOKEN_QA }}
+      acceptance_email: ${{ secrets.ACCEPTANCE_EMAIL }}
+      acceptance_password: ${{ secrets.ACCEPTANCE_PASSWORD }}
+
+  # Only when asked, for a version that passed the acceptance tests: now, or already (web skipped).
+  android-build:
+    needs: [resolve, deploy]
+    if: ${{ !cancelled() && inputs.android && (needs.deploy.result == 'success' || (needs.deploy.result == 'skipped' && needs.resolve.outputs.web == 'skip')) }}
+    uses: ./.github/workflows/android-build.yml
+    with:
+      flavors: qa prod
+      sha: ${{ inputs.sha }}
+      build_number: ${{ needs.resolve.outputs.build_number }}
+      enabled: ${{ vars.FIREBASE_APP_ID_QA != '' && vars.FIREBASE_APP_ID_PROD != '' }}
+    secrets:
+      keystore_base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      key_alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+      key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+  # Its condition is needed: without it, a skipped web deploy (an ancestor) would skip it too.
+  android-qa:
+    needs: android-build
+    if: ${{ !cancelled() && needs.android-build.result == 'success' }}
+    permissions:
+      contents: read
+      actions: write # android-publish.yml deletes the APK artifact
+      deployments: write
+    uses: ./.github/workflows/android-publish.yml
+    with:
+      flavor: qa
+      sha: ${{ inputs.sha }}
+      group: qa
+      firebase_app_id: ${{ vars.FIREBASE_APP_ID_QA }}
+    secrets:
+      firebase_service_account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

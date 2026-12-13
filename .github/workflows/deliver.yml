@@ -1,0 +1,111 @@
+# The automatic stages of the deployment pipeline (see "Deployment pipeline" in the README).
+# Pull requests: the commit stage only (tests). On main, each push:
+#   1. commit stage: the tests, and the image built once, in parallel;
+#   2. acceptance stage: that image deployed to qa, checked, and the acceptance tests run on it.
+# No APK here (they cost most of the Actions minutes). What follows is started by hand, from the
+# pipeline view or the Actions tab: deploy-qa.yml (a version to qa, web and Android: the testers'
+# APK), promote.yml (prod).
+name: Deliver
+
+# A change to the docs alone (Markdown, docs/) changes nothing that ships: no run.
+on:
+  pull_request:
+    paths-ignore: ["**/*.md", "docs/**"]
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md", "docs/**"]
+
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older run, build included, so qa always ends
+# on the newest commit (and the `qa` tag with it).
+concurrency:
+  group: deliver-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: ghcr.io/xdeclercq/admin-scouts
+  # One Flutter version for the tests and for the image that ships.
+  FLUTTER_VERSION: 3.44.0 # keep equal to android-build.yml
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Server tests
+        run: npm test
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: App analysis and tests
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      - name: Fly configs in sync
+        run: bash scripts/check-fly-configs.sh
+
+  # Built in parallel with the tests; deploy-qa waits for both, so a failing test never ships.
+  build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: |
+            FLUTTER_IMAGE=ghcr.io/cirruslabs/flutter:${{ env.FLUTTER_VERSION }}
+            REVISION=${{ github.sha }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          provenance: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  deploy-qa:
+    needs: [test, build]
+    permissions:
+      contents: read
+      packages: write
+      deployments: write
+    uses: ./.github/workflows/deploy-fly.yml
+    with:
+      config: fly.qa.toml
+      digest: ${{ needs.build.outputs.digest }}
+      sha: ${{ github.sha }}
+      env_tag: qa
+      acceptance: true
+    secrets:
+      fly_api_token: ${{ secrets.FLY_API_TOKEN_QA }}
+      acceptance_email: ${{ secrets.ACCEPTANCE_EMAIL }}
+      acceptance_password: ${{ secrets.ACCEPTANCE_PASSWORD }}

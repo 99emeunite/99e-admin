@@ -1,0 +1,199 @@
+# Deploys one image digest from GHCR to a Fly app, checks that it answers with the expected commit,
+# runs the acceptance tests against it (qa), then records the digest under the environment's GHCR
+# tags (so promote.yml only accepts a version that passed them). Each deploy is also recorded as a
+# GitHub deployment to the environment qa or prod, which the pipeline view reads. With
+# newer_than_live (prod, unless rolling back), a commit not newer than the one the app runs is refused.
+# One deploy at a time per environment: a second one waits for the first.
+# --prefer-index=false keeps the copied digest identical to the source.
+name: Deploy to Fly
+
+on:
+  workflow_call:
+    inputs:
+      config:
+        description: Fly config file (fly.qa.toml or fly.prod.toml); its app line names the app.
+        type: string
+        required: true
+      digest:
+        description: Image digest in ghcr.io/xdeclercq/admin-scouts (sha256:…).
+        type: string
+        required: true
+      sha:
+        description: Full commit sha the image was built from.
+        type: string
+        required: true
+      snapshot:
+        description: Snapshot the data volume before deploying.
+        type: boolean
+        default: false
+      env_tag:
+        description: Environment, and GHCR tag to move on success (qa or prod).
+        type: string
+        required: true
+      acceptance:
+        description: Run the acceptance tests (test/acceptance) against the deployed app.
+        type: boolean
+        default: false
+      newer_than_live:
+        description: Refuse a commit not newer than the one the app runs (scripts/newer-than-live.sh).
+        type: boolean
+        default: false
+    secrets:
+      fly_api_token:
+        required: true
+      acceptance_email:
+        required: false
+      acceptance_password:
+        required: false
+
+permissions:
+  contents: read
+  packages: write
+  deployments: write
+
+env:
+  IMAGE: ghcr.io/xdeclercq/admin-scouts
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: fly-${{ inputs.env_tag }}
+      cancel-in-progress: false
+    env:
+      CONFIG: ${{ inputs.config }}
+      DIGEST: ${{ inputs.digest }}
+      SHA: ${{ inputs.sha }}
+      ENV_TAG: ${{ inputs.env_tag }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - id: record
+        name: Record the deployment
+        continue-on-error: true # if GitHub refuses the record, only the pipeline view loses it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          id=$(jq -n --arg ref "$SHA" --arg env "$ENV_TAG" \
+                 '{ref: $ref, environment: $env, auto_merge: false, required_contexts: [],
+                   production_environment: ($env == "prod")}' \
+               | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)
+          gh api "repos/$GITHUB_REPOSITORY/deployments/$id/statuses" -f state=in_progress -f log_url="$RUN_URL" >/dev/null
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read the app name
+        run: |
+          app=$(sed -n 's/^app = "\(.*\)"/\1/p' "$CONFIG")
+          test -n "$app" || { echo "No app line in $CONFIG" >&2; exit 1; }
+          echo "APP=$app" >> "$GITHUB_ENV"
+
+      - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # The Fly token is given only to the steps that run flyctl.
+      - name: Log in to the Fly registry
+        env:
+          FLY_API_TOKEN: ${{ secrets.fly_api_token }}
+        run: flyctl auth docker
+
+      - name: Snapshot the data volume
+        if: inputs.snapshot
+        env:
+          FLY_API_TOKEN: ${{ secrets.fly_api_token }}
+        run: |
+          set -o pipefail
+          volumes=$(flyctl volumes list --app "$APP" --json)
+          # Only the volume in use holds data. Before the first deploy no machine uses it yet,
+          # and Fly cannot snapshot a volume that was never attached.
+          volume=$(jq -r '[.[] | select(.name == "admin_scouts_data" and .attached_machine_id != null)][0].id // empty' <<<"$volumes")
+          if [ -z "$volume" ]; then
+            jq -e '.[] | select(.name == "admin_scouts_data")' <<<"$volumes" >/dev/null || { echo "No admin_scouts_data volume on $APP" >&2; exit 1; }
+            echo "No machine uses admin_scouts_data yet (first deploy): nothing to snapshot."
+            exit 0
+          fi
+          flyctl volumes snapshots create "$volume"
+
+      # Here, and not only when the run started: a failed deploy re-run later keeps the run's first
+      # answers, while a newer version may have gone live since.
+      - name: Check the app runs no newer version
+        if: inputs.newer_than_live
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out=$(scripts/newer-than-live.sh "$APP" "$SHA")
+          read -r status live <<<"$out"
+          case "$status" in
+            ahead|identical) ;;
+            *)
+              echo "::error::$SHA is not newer than the version $APP runs (${live:-it does not say}, $status). To put it there anyway, run Promote to prod again with rollback."
+              exit 1 ;;
+          esac
+
+      - name: Copy the image to the Fly registry
+        run: docker buildx imagetools create --prefer-index=false -t "registry.fly.io/$APP:$SHA" "$IMAGE@$DIGEST"
+
+      # --wait-timeout bounds each wait for the machine, not the deploy: flyctl then sends the update
+      # again, as often as Fly's own retry setting allows, and the update call itself can hang (once
+      # for 16 minutes, until cancelled). Meanwhile a deploy started by hand to this environment
+      # waits behind it. A deploy takes seconds; 15 minutes leave room for a slow start and a retry.
+      # A step that times out fails, so the deployment is recorded as failed.
+      - name: Deploy
+        timeout-minutes: 15
+        env:
+          FLY_API_TOKEN: ${{ secrets.fly_api_token }}
+        run: flyctl deploy --config "$CONFIG" --image "registry.fly.io/$APP:$SHA" --ha=false --wait-timeout 300
+
+      # The right app, at the deployed commit (an image built before the server showed its commit
+      # answers without one).
+      - name: Smoke check
+        run: |
+          set -o pipefail
+          curl -fsS --retry 12 --retry-delay 5 --retry-all-errors "https://$APP.fly.dev/api/auth/status" \
+            | jq -e --arg sha "$SHA" '.app == "admin-scouts" and (.revision == null or .revision == $sha)' >/dev/null
+
+      # The acceptance tests of the deployed commit, which may be older than this workflow's.
+      - if: inputs.acceptance
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          path: deployed
+          persist-credentials: false
+      - if: inputs.acceptance
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+      - name: Acceptance tests
+        if: inputs.acceptance
+        working-directory: deployed
+        env:
+          ACCEPTANCE_EMAIL: ${{ secrets.acceptance_email }}
+          ACCEPTANCE_PASSWORD: ${{ secrets.acceptance_password }}
+        run: |
+          if [ ! -d test/acceptance ]; then
+            echo "::warning::This commit predates the acceptance tests: none run."
+            exit 0
+          fi
+          BASE_URL="https://$APP.fly.dev" REVISION="$SHA" npm run acceptance
+
+      - name: Record the digest as ${{ inputs.env_tag }}
+        run: docker buildx imagetools create --prefer-index=false -t "$IMAGE:$ENV_TAG" -t "$IMAGE:$ENV_TAG-$SHA" "$IMAGE@$DIGEST"
+
+      - name: Record the outcome
+        continue-on-error: true # if GitHub refuses the record, only the pipeline view loses it
+        if: always() && steps.record.outputs.id
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.record.outputs.id }}
+          STATUS: ${{ job.status }}
+        run: |
+          case "$STATUS" in success) state=success ;; cancelled) state=error ;; *) state=failure ;; esac
+          gh api "repos/$GITHUB_REPOSITORY/deployments/$ID/statuses" -f state="$state" -f log_url="$RUN_URL" \
+            -f environment_url="https://$APP.fly.dev" >/dev/null

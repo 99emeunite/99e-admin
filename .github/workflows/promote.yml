@@ -1,0 +1,241 @@
+# Release stage: deploys to prod the image that passed the acceptance stage in qa (the same image,
+# by digest) and sends to the Firebase group "membres" the prod APK built with the
+# qa one that was tested (sent to the testers by "Deploy to qa"); nothing is rebuilt. A version
+# whose qa APK never reached the testers is refused.
+# Android is optional (input android): without it, only the web goes to prod, and the version
+# need not have been tested on Android; such a run is named "… (web only)" (the pipeline page reads
+# it in the name). The web deploy is skipped when prod already runs that image (Android later).
+# Starting this workflow is the approval; only the repository owner may start it.
+# A version not newer than the one prod's server runs (or when it does not say) ships only its APK,
+# or is refused web only, unless the input rollback is on: a server older than its database can
+# lose or misplace what newer migrations store (a homework's culture part, a sentence's answers),
+# and shipping a tested APK after a newer web-only promotion must not roll prod's server back.
+# Rollback: run it with the sha of an earlier version and rollback on. Its prod APK is then rebuilt
+# with a new version code, since Android refuses to install a smaller one over the newer app.
+name: Promote to prod
+run-name: Promote ${{ inputs.sha || 'the qa version' }} to prod${{ !inputs.android && ' (web only)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Full commit sha that already passed qa; empty = the version currently in qa"
+        type: string
+        required: false
+        default: ""
+      android:
+        description: "Also ship the prod APK (the version must have been tested on Android)"
+        type: boolean
+        default: true
+      rollback:
+        description: "Put this version's server back in prod even though prod runs a newer one"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/xdeclercq/admin-scouts
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read # scripts/newer-than-live.sh
+      packages: read
+      actions: read
+      deployments: read
+    outputs:
+      digest: ${{ steps.find.outputs.digest }}
+      sha: ${{ steps.find.outputs.sha }}
+      web: ${{ steps.find.outputs.web }}
+      android: ${{ steps.android.outputs.android }}
+      build_number: ${{ steps.android.outputs.build_number }}
+    steps:
+      - name: Check who started it and the sha
+        env:
+          SHA: ${{ inputs.sha }}
+          ACTOR: ${{ github.triggering_actor }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ "$ACTOR" != "$OWNER" ]; then
+            echo "::error::Only $OWNER may deploy to prod."
+            exit 1
+          fi
+          if [ -n "$SHA" ] && ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Give the full sha (40 characters) of a version that passed qa."
+            exit 1
+          fi
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: find
+        env:
+          SHA: ${{ inputs.sha }}
+          ANDROID: ${{ inputs.android }}
+          ROLLBACK: ${{ inputs.rollback }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          ref="$IMAGE:qa${SHA:+-$SHA}"
+          if ! digest=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -re .digest) || [ -z "$digest" ]; then
+            echo "::error::This version did not pass qa ($ref not found)."
+            exit 1
+          fi
+          revision=$(docker buildx imagetools inspect "$ref" --format '{{ index .Image.Config.Labels "org.opencontainers.image.revision" }}')
+          if ! [[ "$revision" =~ ^[0-9a-f]{40}$ ]] || { [ -n "$SHA" ] && [ "$revision" != "$SHA" ]; }; then
+            echo "::error::Image $ref does not carry the expected sha ($revision)."
+            exit 1
+          fi
+          echo "Promoting $revision ($digest)"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "sha=$revision" >> "$GITHUB_OUTPUT"
+          # Prod already runs this image (its Android part comes later): the web is not redeployed.
+          prod=$(docker buildx imagetools inspect "$IMAGE:prod" --format '{{json .Manifest}}' 2>/dev/null | jq -r .digest || true)
+          if [ "$prod" = "$digest" ]; then
+            echo "Prod already runs $revision: web skipped."
+            echo "web=skip" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$ROLLBACK" = true ]; then
+            echo "web=deploy" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          app=$(sed -n 's/^app = "\(.*\)"/\1/p' fly.prod.toml)
+          out=$(scripts/newer-than-live.sh "$app" "$revision")
+          read -r status live <<<"$out"
+          case "$status" in
+            ahead|identical)
+              echo "web=deploy" >> "$GITHUB_OUTPUT" ;;
+            *)
+              if [ "$ANDROID" = true ]; then
+                echo "::notice::$revision is not newer than the version prod runs (${live:-prod does not say}, $status): prod's server stays, only the APK ships. To put this server back, run again with rollback."
+                echo "web=skip" >> "$GITHUB_OUTPUT"
+              else
+                echo "::error::$revision is not newer than the version prod runs (${live:-prod does not say}, $status). To put this server there anyway, run again with rollback."
+                exit 1
+              fi ;;
+          esac
+
+      # The prod APK: the one built with the tested qa APK, unless prod already has a newer
+      # version code (rollback), or it expired: then it is rebuilt from the same commit.
+      - id: android
+        name: Check the Android test stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID_PROD }}
+          SHA: ${{ steps.find.outputs.sha }}
+          ANDROID: ${{ inputs.android }}
+        run: |
+          set -o pipefail
+          if [ "$ANDROID" != true ]; then
+            echo "Web only: no APK."
+            echo "android=skip" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$FIREBASE_APP_ID" ]; then
+            echo "Firebase not configured yet: no APK."
+            echo "android=skip" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          api() { gh api "repos/$GITHUB_REPOSITORY/$1" "${@:2}"; }
+          succeeded() { api "deployments/$1/statuses?per_page=100" --jq 'any(.[]; .state == "success")'; }
+          # Tested on Android, or already shipped to prod before (a rollback).
+          tested=false
+          for id in $(api "deployments?environment=android-qa&sha=$SHA&per_page=30" --jq '.[].id') \
+                    $(api "deployments?environment=android-prod&sha=$SHA&per_page=30" --jq '.[].id'); do
+            if [ "$(succeeded "$id")" = true ]; then tested=true; break; fi
+          done
+          if [ "$tested" != true ]; then
+            echo "::error::$SHA was not tested on Android: deploy it to qa by hand (Deploy to qa) first."
+            exit 1
+          fi
+          # Version code of the APK in prod: the last android-prod deployment that succeeded.
+          prod_code=0
+          for id in $(api "deployments?environment=android-prod&per_page=30" --jq '.[].id'); do
+            if [ "$(succeeded "$id")" = true ]; then
+              prod_code=$(api "deployments/$id" --jq '.payload.version_code // 0')
+              break
+            fi
+          done
+          code=0
+          artifact=$(api "actions/artifacts?name=android-prod-$SHA&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not)][0].id // empty')
+          if [ -n "$artifact" ]; then
+            curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -o "$RUNNER_TEMP/apk.zip" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip"
+            code=$(unzip -p "$RUNNER_TEMP/apk.zip" version-code.txt 2>/dev/null | tr -dc 0-9 || true)
+            code=${code:-0}
+            rm -f "$RUNNER_TEMP/apk.zip"
+          fi
+          if [ "$code" -gt "$prod_code" ]; then
+            echo "Shipping the prod APK $code built with the tested qa APK (prod has $prod_code)."
+            echo "android=publish" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Prod already has APK $prod_code (stored APK: $code): rebuilding the prod APK of $SHA with a new version code."
+            echo "android=rebuild" >> "$GITHUB_OUTPUT"
+          fi
+          echo "build_number=$(( ($(date -u +%s) - 1767225600) / 60 ))" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: resolve
+    if: needs.resolve.outputs.web == 'deploy'
+    permissions:
+      contents: read
+      packages: write
+      deployments: write
+    uses: ./.github/workflows/deploy-fly.yml
+    with:
+      config: fly.prod.toml
+      digest: ${{ needs.resolve.outputs.digest }}
+      sha: ${{ needs.resolve.outputs.sha }}
+      snapshot: true
+      env_tag: prod
+      newer_than_live: ${{ !inputs.rollback }}
+    secrets:
+      fly_api_token: ${{ secrets.FLY_API_TOKEN_PROD }}
+
+  # Only to roll back (see the resolve job), in parallel with the prod deploy.
+  android-prod-build:
+    needs: resolve
+    if: needs.resolve.outputs.android == 'rebuild'
+    uses: ./.github/workflows/android-build.yml
+    with:
+      flavors: prod
+      sha: ${{ needs.resolve.outputs.sha }}
+      build_number: ${{ needs.resolve.outputs.build_number }}
+      enabled: true
+    secrets:
+      keystore_base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      key_alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+      key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+  # Once prod runs the commit: now, or already (web skipped). If it fails, prod stays deployed:
+  # re-run the failed jobs.
+  android-prod:
+    needs: [resolve, deploy, android-prod-build]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs.resolve.outputs.android != 'skip' && (needs.deploy.result == 'success' || (needs.deploy.result == 'skipped' && needs.resolve.outputs.web == 'skip')) && needs.android-prod-build.result != 'failure' }}
+    permissions:
+      contents: read
+      actions: write # android-publish.yml deletes the APK artifact
+      deployments: write
+    uses: ./.github/workflows/android-publish.yml
+    with:
+      flavor: prod
+      sha: ${{ needs.resolve.outputs.sha }}
+      group: membres
+      firebase_app_id: ${{ vars.FIREBASE_APP_ID_PROD }}
+    secrets:
+      firebase_service_account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

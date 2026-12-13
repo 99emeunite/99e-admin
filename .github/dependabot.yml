@@ -1,0 +1,25 @@
+# Weekly pull requests for newer versions of the actions (pinned by commit in the workflows) and of
+# the app's packages; Deliver tests each one. A version must be a week old before it is proposed.
+# The Docker base images follow moving tags and are refreshed by each build: the weekly image scan
+# (workflows/security.yml) watches them instead.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pub
+    directory: /app
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      app-packages:
+        update-types: [minor, patch]

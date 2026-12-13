@@ -1,0 +1,6 @@
+# Settings of zizmor, which audits the workflows (see workflows/security.yml).
+rules:
+  # Reusable workflows are called by path (./.github/workflows/…): they come from the commit being
+  # run, which is what Deliver and Promote rely on.
+  self-repository:
+    disable: true
