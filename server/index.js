@@ -1,0 +1,47 @@
+import http from 'node:http';
+import path from 'node:path';
+import { openDb } from './db.js';
+import { createApp } from './app.js';
+
+const env = process.env;
+const dataDir = env.DATA_DIR ?? path.resolve('data');
+const dbFile = env.DB_FILE ?? path.join(dataDir, 'admin-scouts.db');
+const port = Number(env.PORT ?? 3000);
+const host = env.HOST ?? '0.0.0.0';
+
+const db = openDb(dbFile);
+const handler = createApp({
+  db,
+  config: {
+    trustProxy: env.TRUST_PROXY === 'true' || env.TRUST_PROXY === '1',
+    clientIpHeader: env.CLIENT_IP_HEADER?.trim() || null,
+    sessionDays: Number(env.SESSION_DAYS ?? 90),
+    setupCode: env.SETUP_CODE?.trim() || null,
+    googleClientId: env.GOOGLE_CLIENT_ID?.trim() || null,
+    googleClientSecret: env.GOOGLE_CLIENT_SECRET?.trim() || null,
+    revision: env.REVISION?.trim() || null,
+    ...(env.WEB_DIR ? { webDir: path.resolve(env.WEB_DIR) } : {}),
+  },
+});
+
+const server = http.createServer((req, res) => {
+  handler(req, res).catch((err) => {
+    console.error(err);
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
+});
+
+server.listen(port, host, () => {
+  console.log(`Admin Scouts listening on http://${host}:${port} (db: ${dbFile})`);
+});
+
+function shutdown() {
+  server.close(() => {
+    db.close();
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

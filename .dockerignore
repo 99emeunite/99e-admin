@@ -1,0 +1,10 @@
+.git
+data
+test
+node_modules
+*.md
+app/build
+app/.dart_tool
+app/android
+app/ios
+app/test

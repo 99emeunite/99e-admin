@@ -1,0 +1,74 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { openDb } from '../server/db.js';
+import { createApp } from '../server/app.js';
+
+const webDir = fs.mkdtempSync(path.join(os.tmpdir(), 'admin-scouts-web-'));
+fs.writeFileSync(path.join(webDir, 'index.html'), '<!doctype html><title>t</title>');
+fs.writeFileSync(path.join(webDir, 'main.dart.js'), 'main();');
+const server = http.createServer(createApp({ db: openDb(':memory:'), config: { webDir } }));
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+after(() => {
+  server.close();
+  fs.rmSync(webDir, { recursive: true, force: true });
+});
+
+const get = async (p, headers = {}) => {
+  const res = await fetch(base + p, { headers });
+  return { status: res.status, headers: res.headers, body: await res.text() };
+};
+
+test('a browser that already has the app file is told it has not changed, without the file', async () => {
+  const first = await get('/main.dart.js');
+  assert.equal(first.status, 200);
+  assert.equal(first.body, 'main();');
+  assert.equal(first.headers.get('cache-control'), 'no-cache');
+  const etag = first.headers.get('etag');
+  assert.match(etag, /^W\/"/);
+
+  const again = await get('/main.dart.js', { 'If-None-Match': etag });
+  assert.equal(again.status, 304);
+  assert.equal(again.body, '');
+  assert.equal(again.headers.get('etag'), etag);
+  assert.ok(again.headers.get('content-security-policy'));
+
+  const byDate = await get('/main.dart.js', { 'If-Modified-Since': first.headers.get('last-modified') });
+  assert.equal(byDate.status, 304);
+});
+
+test('an app file changed since the browser got it is sent again', async () => {
+  const first = await get('/main.dart.js');
+  const later = new Date(Date.now() + 60_000);
+  fs.writeFileSync(path.join(webDir, 'main.dart.js'), 'main(2);');
+  fs.utimesSync(path.join(webDir, 'main.dart.js'), later, later);
+
+  const again = await get('/main.dart.js', {
+    'If-None-Match': first.headers.get('etag'),
+    'If-Modified-Since': first.headers.get('last-modified'),
+  });
+  assert.equal(again.status, 200);
+  assert.equal(again.body, 'main(2);');
+});
+
+test('after a rollback to an older version, a browser that only checks the date gets the older file', async () => {
+  const first = await get('/main.dart.js');
+  const older = new Date(Date.parse(first.headers.get('last-modified')) - 86_400_000);
+  fs.writeFileSync(path.join(webDir, 'main.dart.js'), 'main(0);');
+  fs.utimesSync(path.join(webDir, 'main.dart.js'), older, older);
+
+  const again = await get('/main.dart.js', { 'If-Modified-Since': first.headers.get('last-modified') });
+  assert.equal(again.status, 200);
+  assert.equal(again.body, 'main(0);');
+});
+
+test('a page address the app opens on is checked against index.html', async () => {
+  const first = await get('/home/progress');
+  assert.equal(first.status, 200);
+  const again = await get('/books/3', { 'If-None-Match': first.headers.get('etag') });
+  assert.equal(again.status, 304);
+});

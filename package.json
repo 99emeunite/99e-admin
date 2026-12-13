@@ -1,0 +1,18 @@
+{
+  "name": "admin-scouts",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Admin Scouts server: accounts, invitations, Google sign-in, and the compiled web app.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.js",
+    "acceptance": "node --test test/acceptance/*.test.js",
+    "reset-password": "node --disable-warning=ExperimentalWarning scripts/reset-password.js"
+  },
+  "license": "UNLICENSED"
+}
