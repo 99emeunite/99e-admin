@@ -1,0 +1,263 @@
+# 99e Admin
+
+L'application d'administration de la 99e unité scoute : une application web, Android et iOS, avec un serveur et sa base de données sur [fly.io](https://fly.io). Elle reprend l'architecture et le pipeline de déploiement de Tabula et d'Outsmart.
+
+Cette première version pose la base : des comptes, et leur administration.
+
+- **Comptes sur invitation** : le premier compte créé devient administrateur (avec le code d'installation du serveur) ; les suivants se créent avec un code d'invitation qu'un administrateur génère dans **Invitations**. Un code sert une fois, pendant 14 jours, et peut être prolongé.
+- **Mot de passe ou Google** : chacun se connecte avec son adresse e-mail et un mot de passe, ou avec son compte Google. **Mon compte** permet de lier ou délier Google, et de définir ou changer son mot de passe.
+- **Membres** (administrateurs) : la liste des comptes ; un administrateur peut en nommer d'autres, générer un mot de passe temporaire ou supprimer un compte.
+- **Adresses** (web) : chaque page a son adresse (`/admin/members`, `/admin/invites`, `/account`) ; déconnecté, l'application demande de se connecter puis ouvre la page demandée.
+
+L'interface est en français. Le code, ses commentaires et les messages de commit sont en anglais ; la documentation est en français.
+
+## Architecture
+
+```
+app/       application Flutter : web, Android et iOS
+server/    serveur Node.js : comptes, invitations, connexion Google (aucune dépendance npm)
+test/      tests du serveur ; test/acceptance : tests de recette, contre l'environnement déployé
+scripts/   mise en place de Fly, mot de passe oublié
+```
+
+| | |
+| --- | --- |
+| Application | Flutter. Pages et adresses dans `app/lib/ui/router.dart` (go_router). La session est gardée sur l'appareil (shared_preferences). |
+| Serveur | Node.js ≥ 22.13 : `node:http`, SQLite par `node:sqlite`, scrypt. Il sert aussi l'application web compilée. |
+| Authentification | Mot de passe ou Google (le serveur vérifie l'ID token de Google) ; jeton valable 90 jours après sa dernière utilisation. Un mot de passe compte au moins 8 caractères et n'est pas un [mot de passe courant](#mots-de-passe-courants). |
+| Base de données | Un fichier SQLite (`/data/admin-scouts.db` sur Fly, sur un volume). Le schéma évolue par migrations numérotées dans `server/db.js`, jamais modifiées une fois déployées. |
+
+## Lancer en local
+
+Il faut Node.js ≥ 22.13 et Flutter 3.44 (ou seulement Docker, voir plus bas).
+
+```sh
+cd app && flutter build web --wasm --no-web-resources-cdn && cd ..
+npm start                     # http://localhost:3000, données dans ./data
+```
+
+Ouvrez l'application et créez le premier compte : il devient administrateur.
+
+Pour développer l'application avec le rechargement à chaud, le serveur tournant à côté :
+
+```sh
+npm run dev
+cd app && flutter run -d chrome --dart-define=SERVER_URL=http://localhost:3000
+```
+
+Tests :
+
+```sh
+npm test                                  # serveur
+cd app && flutter analyze && flutter test # application
+```
+
+### Avec Docker
+
+```sh
+docker compose up -d --build
+```
+
+L'image compile l'application web et la sert avec le serveur. Les données vivent dans le volume Docker `admin-scouts-data`.
+
+### Sur un téléphone
+
+```sh
+cd app
+flutter run --flavor qa --dart-define=SERVER_URL=https://99eme-admin-test.fly.dev
+flutter build apk --release --flavor prod --dart-define=SERVER_URL=https://99eme-admin.fly.dev
+flutter build ipa --dart-define=SERVER_URL=https://99eme-admin.fly.dev   # iOS, sur un Mac
+```
+
+Les builds Android demandent une saveur (*flavor*) : `qa` (« 99e Admin QA », `be.scouts99eme.admin.qa`) ou `prod` (« 99e Admin », `be.scouts99eme.admin`) ; les deux applications s'installent côte à côte. Un build release est signé avec la clé de debug locale, sauf si `ANDROID_KEYSTORE_PATH`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` et `ANDROID_KEY_PASSWORD` sont définis (voir [Builds Android](#builds-android)).
+
+L'application ne demande jamais l'adresse du serveur : un build mobile doit définir `SERVER_URL` (sur le web, l'application parle au serveur qui la sert). Le HTTP simple n'est accepté que pour un serveur du réseau local : un build Android dont `SERVER_URL` est en https le refuse, et iOS ne l'accepte que vers le réseau local.
+
+### Derrière HTTPS
+
+Placez le serveur derrière un reverse proxy (Caddy, Traefik, nginx) et mettez `TRUST_PROXY=true`. Exemple de `Caddyfile` :
+
+```
+admin.example.be {
+  reverse_proxy localhost:3000
+}
+```
+
+## Configuration du serveur
+
+| Variable | Défaut | Rôle |
+| --- | --- | --- |
+| `PORT` | `3000` | |
+| `HOST` | `0.0.0.0` | |
+| `DATA_DIR` | `./data` | Dossier de la base SQLite |
+| `DB_FILE` | `$DATA_DIR/admin-scouts.db` | |
+| `WEB_DIR` | `app/build/web` | Application web compilée à servir |
+| `TRUST_PROXY` | `false` | Derrière un proxy qui termine HTTPS : l'adresse du client est la dernière entrée de `X-Forwarded-For`, et les réponses portent `Strict-Transport-Security` |
+| `CLIENT_IP_HEADER` | _(aucun)_ | En-tête où le proxy donne l'adresse du client, quand ce n'est pas la dernière entrée de `X-Forwarded-For` (`Fly-Client-IP` sur Fly). À ne définir que derrière un proxy qui écrase cet en-tête |
+| `SESSION_DAYS` | `90` | Jours de validité d'une session après sa dernière utilisation |
+| `GOOGLE_CLIENT_ID` | _(aucun)_ | Client OAuth web ; active la connexion avec Google (voir plus bas) |
+| `GOOGLE_CLIENT_SECRET` | _(aucun)_ | Le secret de ce client ; sans lui, l'application web cache son bouton Google (Android n'en a pas besoin). Un secret Fly, jamais dans `fly.*.toml` |
+| `SETUP_CODE` | _(aucun)_ | S'il est défini, le premier compte ne se crée qu'avec ce code. À définir sur tout serveur public |
+| `REVISION` | _(aucun)_ | Commit dont le serveur est construit, renvoyé par `/api/auth/status`. Mis dans l'image par la CI |
+
+## Mise en place avec le nouveau compte Google
+
+Un compte Google dédié à l'application (et non un compte personnel) possède tout ce que l'application enregistre chez Google : les deux projets Google Cloud (connexion avec Google) et le projet Firebase (distribution des APK Android). Son adresse est aussi l'adresse de contact de la page de confidentialité : remplacez `CONTACT_A_COMPLETER` dans `app/web/privacy.html` par cette adresse.
+
+Ordre conseillé, la première fois :
+
+1. Créez le compte Google, puis ajoutez-le comme propriétaire là où il le faut (rien d'autre n'est lié à un compte personnel).
+2. [Fly](#premier-déploiement) : les deux environnements et leurs secrets GitHub.
+3. [Connexion avec Google](#connexion-avec-google) : les deux projets Google Cloud, puis `GOOGLE_CLIENT_ID` dans `fly.qa.toml` et `fly.prod.toml`, et `GOOGLE_CLIENT_SECRET` en secret Fly.
+4. [Builds Android](#builds-android) : la clé de signature, le projet Firebase et ses secrets GitHub.
+
+### Connexion avec Google
+
+Facultative pour le serveur, attendue par les tests de recette. L'inscription reste sur invitation : un compte Google ne crée un compte qu'avec un code d'invitation, ou comme premier compte (avec le code d'installation s'il est demandé) ; ensuite il se connecte par son identité Google, quelle que soit devenue son adresse. Une connexion Google dont l'adresse vérifiée est celle d'un compte existant pas encore lié à Google est refusée, quel que soit le fournisseur de l'adresse : ce compte Google n'est peut-être pas celui du propriétaire (une adresse mal tapée à l'inscription) ; le propriétaire se connecte avec son mot de passe et lie Google depuis **Mon compte**.
+
+Chaque environnement a son propre projet Google Cloud, pour que qa et prod aient des utilisateurs de test séparés : **99e Admin** pour prod et **99e Admin QA** pour qa, tous deux créés avec le nouveau compte Google. Dans la [console Google Cloud](https://console.cloud.google.com/) (Google Auth Platform), dans chaque projet :
+
+1. **Écran de consentement OAuth** : type d'utilisateur *Externe*, champs d'application `openid email profile`. Pour le publier (sortir du mode *Test*, et laisser n'importe quel compte Google se connecter), la page **Branding** demande la page d'accueil (`https://<app>.fly.dev/`), le lien de la politique de confidentialité (`https://<app>.fly.dev/privacy.html`, de `app/web/privacy.html`) et le domaine autorisé `<app>.fly.dev`. Sans logo et avec ces seuls champs d'application, Google ne demande pas de vérification.
+2. **Identifiants → ID client OAuth → Application Web**, avec ces origines JavaScript autorisées : l'adresse de l'environnement (`https://99eme-admin.fly.dev` ou `https://99eme-admin-test.fly.dev`), `http://localhost:3000` et `http://localhost`. Le bouton de l'application web ouvre la fenêtre de Google et le serveur échange le code qu'elle renvoie : le client n'a besoin d'aucune URI de redirection. Dans le client, **Ajouter un secret** : Google ne le montre qu'une fois.
+3. **ID client OAuth → Android** : un client par package et par clé de signature (un client ne tient qu'un SHA-1). Package `be.scouts99eme.admin` dans 99e Admin, `be.scouts99eme.admin.qa` dans 99e Admin QA (Google refuse le même package et le même SHA-1 dans deux projets) ; clés : la clé release de la CI (voir [Builds Android](#builds-android)) et la clé de debug de chaque machine qui lance `flutter run` (`cd app/android && ./gradlew signingReport`).
+
+Mettez ensuite l'id du client **web** de chaque projet dans `GOOGLE_CLIENT_ID` : dans `fly.prod.toml` (99e Admin) et `fly.qa.toml` (99e Admin QA), section `[env]`, ou dans `compose.yaml`, ou exporté pour `npm start`. Sans lui, la connexion Google est désactivée et ses boutons cachés.
+
+Le secret de ce client va dans `GOOGLE_CLIENT_SECRET` : `fly secrets set --stage GOOGLE_CLIENT_SECRET=… -a 99eme-admin` (et `-a 99eme-admin-test` avec celui de 99e Admin QA), appliqué au déploiement suivant ; ou exporté pour `npm start` ou `compose.yaml`.
+
+Tant que l'écran de consentement est en mode *Test*, seuls les comptes Google listés dans **Audience → Utilisateurs test** du projet peuvent se connecter avec Google (web et Android).
+
+**iOS** : la connexion Google n'y est pas encore branchée (`app/lib/main.dart`) ; on s'y connecte par mot de passe. Pour l'ajouter : un ID client OAuth **iOS** (bundle `be.scouts99eme.admin`) dans le projet 99e Admin, son id en `GIDClientID` et son id inversé en schéma d'URL dans `app/ios/Runner/Info.plist`, puis `PluginGoogleAuth` aussi pour iOS dans `main.dart`.
+
+## Déploiement (fly.io)
+
+Deux environnements, chacun avec sa base de données : **qa** (`https://99eme-admin-test.fly.dev`) et **prod** (`https://99eme-admin.fly.dev`).
+
+Chaque version suit un **pipeline de déploiement** (comme le recommande *Continuous Delivery*, Humble et Farley). Une étape n'accepte qu'une version qui a passé les précédentes.
+
+| Étape | Lancée | Workflow | Ce qu'elle fait |
+| --- | --- | --- | --- |
+| 1. Commit | à chaque push sur `main` | Deliver | les tests (serveur, application, analyse) ; l'image Docker construite une fois, en parallèle (`ghcr.io/xdeclercq/admin-scouts:<sha>`, elle connaît son commit) |
+| 2. Recette (web) | juste après, automatiquement | Deliver | cette image déployée en qa ; le serveur doit répondre avec ce commit ; les tests de recette (`test/acceptance`) tournent contre lui. L'image reçoit alors le tag `qa-<sha>` |
+| 3. qa, web et Android | à la main : vous choisissez la version que reçoivent les testeurs | *Deploy to qa* (`deploy-qa.yml`) | le web comme à l'étape 2 (sauté si qa tourne déjà cette version) ; puis, sauf si l'entrée `android` est désactivée, les APK qa et prod construits ensemble depuis ce commit, celui de qa envoyé au groupe Firebase `qa` |
+| 4. Mise en production | à la main : c'est l'approbation | *Promote to prod* (`promote.yml`) | la même image (même digest `sha256`) déployée en prod, après un instantané du volume (sauté si prod la tourne déjà) ; sauf si l'entrée `android` est désactivée, l'APK prod construit avec celui testé, envoyé au groupe Firebase `membres` |
+
+- Une pull request ne lance que l'étape 1. Un changement de la seule documentation (fichiers Markdown, `docs/`) ne lance rien.
+- *Deploy to qa* accepte toute version qui a passé l'étape 1 : aussi pour revenir à une version antérieure. Chaque push ne déploie en qa que le web : les APK, qui coûtent le plus de minutes Actions, ne sont construits que par *Deploy to qa*.
+- **Android est facultatif** aux étapes 3 et 4 (entrée `android`, activée par défaut) : une version peut aller en qa puis en prod sur le web seul.
+- **Jamais un serveur plus ancien par erreur** : *Promote to prod* refuse une version qui n'est pas plus récente que celle que tourne la prod (`scripts/newer-than-live.sh`). Remettre une version plus ancienne demande l'entrée `rollback` : `gh workflow run promote.yml -f sha=<sha> -f rollback=true`. Un serveur plus ancien que sa base peut perdre ce que les migrations plus récentes stockent.
+- Chaque déploiement et chaque APK envoyé est enregistré comme déploiement GitHub (environnements `qa`, `prod`, `android-qa`, `android-prod`). Les tags de l'image disent aussi où chaque version est allée : `qa` et `qa-<sha>`, `prod` et `prod-<sha>`.
+- Seul le propriétaire du dépôt peut lancer *Deploy to qa* et *Promote to prod*.
+
+Pour les lancer à la main : onglet *Actions* → le workflow → *Run workflow*, ou :
+
+```sh
+gh workflow run deploy-qa.yml -f sha=<sha>
+gh workflow run promote.yml -f sha=<sha>    # sans sha : la version actuellement en qa
+```
+
+**Tests de recette** (`npm run acceptance`, avec `BASE_URL` et `REVISION`) : ce que seule l'application déployée peut montrer. Le serveur répond en HTTPS avec le commit déployé, a un compte et la connexion Google, redirige le HTTP, envoie HSTS et les en-têtes de sécurité, sert l'application web et refuse l'API sans session. Avec un compte de test (secrets `ACCEPTANCE_EMAIL` et `ACCEPTANCE_PASSWORD`), il se connecte aussi, lit son profil et se déconnecte ; sans eux, cette partie est sautée. Ce compte est un membre ordinaire de qa, gardé pour ces tests : invitez-le depuis l'écran **Invitations** de qa, puis définissez les deux secrets (GitHub → Settings → Secrets and variables → Actions).
+
+### Premier déploiement
+
+Tant que ces étapes ne sont pas faites, l'étape de recette de *Deliver* échoue sur `main` (pas de jeton Fly, puis pas de compte, puis pas de client Google) : c'est attendu.
+
+1. Installez [flyctl](https://fly.io/docs/flyctl/install/), puis `flyctl auth login`. Il faut aussi `gh auth login`.
+2. Créez les deux environnements :
+
+   ```sh
+   bash scripts/fly-bootstrap.sh qa
+   bash scripts/fly-bootstrap.sh prod
+   ```
+
+   Le script crée l'application, son volume `admin_scouts_data` et un `SETUP_CODE` (affiché une seule fois : gardez-le), et enregistre un jeton de déploiement limité à cette application dans les secrets GitHub (`FLY_API_TOKEN_QA`, `FLY_API_TOKEN_PROD`).
+3. Relancez *Deliver* sur `main` (ou poussez un commit), attendez le déploiement en qa, puis créez le compte administrateur sur `https://99eme-admin-test.fly.dev` avec le code d'installation de qa.
+4. Lancez *Promote to prod* avec `rollback` activé (aucun serveur de prod ne dit encore sa version), puis faites de même sur `https://99eme-admin.fly.dev`.
+
+Si un nom `*.fly.dev` est déjà pris, changez la ligne `app = "…"` de `fly.qa.toml` ou `fly.prod.toml` : les workflows et le script la lisent là (ce README utilise les noms par défaut, et `.github/workflows/android-build.yml` l'adresse de chaque saveur). Les deux fichiers doivent rester identiques, à part `app`, `auto_stop_machines`, `min_machines_running` et `GOOGLE_CLIENT_ID` (vérifié par `scripts/check-fly-configs.sh` dans la CI).
+
+### Restaurer la base de prod
+
+Avant chaque déploiement en prod, le workflow prend un instantané du volume ; Fly en prend aussi un par jour (gardés 14 jours en prod).
+
+```sh
+flyctl volumes list --app 99eme-admin                       # id du volume actuel
+flyctl volumes snapshots list <volume-id>                   # choisir un instantané
+flyctl volumes create admin_scouts_data --app 99eme-admin --region ams --snapshot-id <snapshot-id> --yes
+flyctl machine list --app 99eme-admin                       # id de la machine actuelle
+flyctl machine clone <machine-id> --app 99eme-admin --attach-volume <new-volume-id>:/data
+flyctl machine destroy <machine-id> --app 99eme-admin --force
+```
+
+Vérifiez l'application, puis supprimez l'ancien volume (`flyctl volumes destroy <old-volume-id>`).
+
+## Builds Android
+
+La CI construit l'application Android et la distribue par [Firebase App Distribution](https://firebase.google.com/docs/app-distribution), mais pas à chaque push sur `main`.
+
+| Application | Construite par | Depuis | Groupe Firebase |
+|---|---|---|---|
+| 99e Admin QA (`be.scouts99eme.admin.qa`, serveur qa) | *Deploy to qa* (étape 3 du [pipeline](#déploiement-flyio)), à la main | une version qui a passé la recette | `qa`, juste après le build |
+| 99e Admin (`be.scouts99eme.admin`, serveur prod) | le même run, avec le même numéro de version | le même commit | `membres`, par *Promote to prod* une fois que la prod tourne ce commit |
+
+Téléphones ARM 64 bits uniquement. Le numéro de version (*version code*) est le nombre de minutes depuis le 01/01/2026 (UTC) au moment du build : il croît à chaque build, et chaque APK s'installe par-dessus le précédent. Tant que les ids d'application Firebase ne sont pas définis, les jobs Android ne font qu'avertir et le pipeline reste vert.
+
+**Testeurs** : Firebase leur envoie une invitation par e-mail, une fois ; ils installent et mettent à jour par l'application Firebase App Tester ou le lien de l'e-mail. Pour ajouter un testeur : son adresse dans le groupe Firebase (App Distribution → Testeurs et groupes) et, tant que l'écran de consentement Google est en mode Test, comme utilisateur test du projet correspondant (99e Admin QA pour `qa`, 99e Admin pour `membres`).
+
+**Mise en place**, avec le nouveau compte Google :
+
+1. La clé de signature release, une fois, sur votre machine (gardez une copie du fichier et des mots de passe hors de GitHub : elle ne peut pas être remplacée sans réinstaller les applications) :
+
+   ```sh
+   keytool -genkeypair -v -storetype PKCS12 -keystore release.p12 -alias release -keyalg RSA -keysize 4096 -validity 10000
+   keytool -list -v -keystore release.p12 -alias release   # son SHA-1, pour les clients Android de Google
+   ```
+
+2. Un projet Firebase (console.firebase.google.com, avec le nouveau compte ; il peut être celui de Google Cloud « 99e Admin »), avec deux applications Android : `be.scouts99eme.admin.qa` et `be.scouts99eme.admin`. Dans App Distribution, les groupes `qa` et `membres`.
+3. Un compte de service avec le seul rôle *Firebase App Distribution Admin*, et sa clé JSON.
+4. Dans GitHub → Settings → Secrets and variables → Actions :
+
+| Nom | Type | Contenu |
+|---|---|---|
+| `ANDROID_KEYSTORE_BASE64` | secret | la clé release (PKCS12), en base64 (`base64 -w0 release.p12`) |
+| `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | secret | son mot de passe, l'alias et le mot de passe de la clé |
+| `FIREBASE_SERVICE_ACCOUNT` | secret | la clé JSON du compte de service |
+| `FIREBASE_APP_ID_QA`, `FIREBASE_APP_ID_PROD` | variable | les ids Firebase des deux applications Android |
+
+## iOS
+
+Le projet iOS (`app/ios`, bundle `be.scouts99eme.admin`) se construit sur un Mac avec Xcode. Il n'est pas encore dans le pipeline : la distribution (TestFlight) demande un compte Apple Developer, une équipe de signature dans Xcode, et le client Google iOS décrit dans [Connexion avec Google](#connexion-avec-google).
+
+## Contrôles de sécurité
+
+- **`test/security.test.js`** (lancé par `npm test`, donc par Deliver à chaque pull request) : toute route, sauf celles de connexion, répond 401 sans session, et les routes d'administration répondent 403 à un membre ; chaque réponse porte les en-têtes de sécurité ; les essais de connexion sont limités par adresse, et les mauvais mots de passe par compte, de toute adresse (chaque 10e fait attendre le compte une minute de plus, 15 au plus, oubliés après 12 heures sans essai). Une nouvelle route est couverte sans toucher au test ; une nouvelle route ouverte sans session doit être ajoutée à sa liste, exprès.
+- **Le workflow Security** (`.github/workflows/security.yml`) : à chaque pull request et push sur `main`, chaque lundi, et à la main. gitleaks (secrets dans l'historique), osv-scanner (paquets vulnérables de `app/pubspec.lock`, et de l'image de prod le lundi), semgrep (motifs risqués du serveur, du Dockerfile et du manifeste Android) et zizmor (workflows, réglages dans `.github/zizmor.yml`).
+- **Dependabot** (`.github/dependabot.yml`) : des pull requests hebdomadaires pour les actions et les paquets de l'application.
+
+Rien de tout cela ne remplace la lecture du code : relisez à la main tout changement de la connexion, des sessions ou des droits.
+
+## Sauvegarde
+
+```sh
+sqlite3 data/admin-scouts.db ".backup backup.db"                  # avec npm start
+docker compose exec app node -e "new (require('node:sqlite').DatabaseSync)('/data/admin-scouts.db').exec(\"VACUUM INTO '/data/backup.db'\")" \
+  && docker compose cp app:/data/backup.db ./backup.db             # avec Docker
+```
+
+## Mots de passe courants
+
+`server/common-passwords.txt` liste les mots de passe refusés à l'inscription et au changement, comparés sans majuscules : ceux de 8 caractères ou plus, en minuscules, de trois listes des plus courants (repris de Tabula).
+
+- `10k-most-common.txt` et les 10 000 premières lignes de `Dutch_common-pasword-list.txt`, de SecLists (https://github.com/danielmiessler/SecLists, `Passwords/Common-Credentials/`), licence MIT, Copyright (c) 2018 Daniel Miessler.
+- `french_passwords_top20000.txt`, de Richelieu (https://github.com/tarraschk/richelieu) par Maxime Alay-Eddine et Paul Barbaste, licence CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+
+Leurs licences sont dans `server/common-passwords.LICENSE.md`.
+
+## Mot de passe oublié
+
+Un administrateur génère un mot de passe temporaire depuis **Membres**, ou en ligne de commande, sur le serveur :
+
+```sh
+npm run reset-password -- prenom@example.be
+flyctl ssh console -a 99eme-admin -C "npm run reset-password -- prenom@example.be"   # sur Fly
+```

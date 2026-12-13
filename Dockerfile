@@ -24,6 +24,7 @@ ENV NODE_ENV=production \
 WORKDIR /srv
 COPY package.json ./
 COPY server ./server
+COPY scripts ./scripts
 COPY --from=web /src/build/web ./app/build/web
 
 RUN mkdir -p /data && chown node:node /data
