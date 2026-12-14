@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/compta/balance_figures.dart';
 import 'package:admin_scouts/ui/dialogs.dart';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter/material.dart';
@@ -751,7 +754,7 @@ void main() {
       ]);
       expect(find.text('Acompte camp'), findsOneWidget);
       expect(find.textContaining('2 membres · 2 à rembourser'), findsOneWidget);
-      expect(find.text('+70,00\u00a0€'), findsOneWidget);
+      expect(find.text('+70,00 €'), findsOneWidget);
       expect(find.text('Mowgli Jungle'), findsNothing);
 
       await tester.tap(find.text('Acompte camp'));
@@ -759,7 +762,7 @@ void main() {
       expect(find.text('Baloo Ours'), findsOneWidget);
       expect(find.text('Mowgli Jungle'), findsOneWidget);
       expect(find.text('à rembourser'), findsNWidgets(2));
-      expect(find.text('+35,00\u00a0€'), findsNWidgets(2));
+      expect(find.text('+35,00 €'), findsNWidgets(2));
       await tester.tap(find.text('Mowgli Jungle'));
       await tester.pumpAndSettle();
       expect(find.text('Modifier la recette'), findsOneWidget);
@@ -1125,9 +1128,15 @@ void main() {
       await tester.tap(find.text('Camp'));
       await tester.pumpAndSettle();
       expect(find.text('Meute · 2026-2027'), findsOneWidget);
-      expect(find.text('770,00 €'), findsOneWidget);
-      expect(find.text('400,00 €'), findsOneWidget);
-      expect(find.text('370,00 €'), findsOneWidget);
+      for (final f in ['770,00 €', '400,00 €', '370,00 €']) {
+        expect(
+          find.descendant(
+            of: find.byType(BalanceFigures),
+            matching: find.text(f),
+          ),
+          findsOneWidget,
+        );
+      }
       expect(find.text('2 opérations'), findsOneWidget);
       expect(find.text('Acompte terrain'), findsOneWidget);
       expect(find.text('12/12/2026 · Autre\nPayée en espèces'), findsOneWidget);
@@ -1514,6 +1523,169 @@ void main() {
       await tester.tap(find.text('Camp'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Modifier Camp'), findsNothing);
+    },
+  );
+
+  /// The camp's tickets of 80 € and food of 20 € under « Autre », food of 20 €, and its 300 € of
+  /// cotisations; the week-end's 50 € of food.
+  List<Map<String, dynamic>> campAndWeekEnd() => [
+    entry(
+      1,
+      'expense',
+      '2026-10-03',
+      10000,
+      'Pairi Daiza',
+      lines: [
+        {'categoryId': 2, 'amount': 8000},
+        {'categoryId': null, 'amount': 2000},
+      ],
+    ),
+    entry(
+      2,
+      'expense',
+      '2026-10-04',
+      2000,
+      'Courses',
+      lines: [
+        {'categoryId': 1, 'amount': 2000},
+      ],
+    ),
+    entry(
+      3,
+      'income',
+      '2026-10-01',
+      30000,
+      'Cotisations du camp',
+      lines: [
+        {'categoryId': 3, 'amount': 30000},
+      ],
+    ),
+    entry(
+      4,
+      'expense',
+      '2026-11-07',
+      5000,
+      'Courses du week-end',
+      activityId: 6,
+      lines: [
+        {'categoryId': 1, 'amount': 5000},
+      ],
+    ),
+  ];
+
+  final campAndWeekEndActivities = [
+    activity(5, 1, 'Camp', [1]),
+    activity(6, 1, 'Week-end', [1]),
+  ];
+
+  /// The texts of the lines under [heading], top to bottom.
+  List<String> shares(WidgetTester tester, String heading) {
+    double topOf(Finder f) => tester.getTopLeft(f).dy;
+    final top = topOf(find.text(heading));
+    final next = [
+      for (final h in find.textContaining('par catégorie').evaluate())
+        topOf(find.byWidget(h.widget)),
+    ].where((dy) => dy > top).fold(double.infinity, min);
+    final lines = [
+      for (final e
+          in find
+              .byWidgetPredicate(
+                (w) => w is Row && w.textBaseline == TextBaseline.alphabetic,
+              )
+              .evaluate())
+        (
+          dy: topOf(find.byWidget(e.widget)),
+          text: [
+            for (final t
+                in find
+                    .descendant(
+                      of: find.byWidget(e.widget),
+                      matching: find.byType(Text),
+                    )
+                    .evaluate())
+              (t.widget as Text).data,
+          ].join(' '),
+        ),
+    ].where((l) => l.dy > top && l.dy < next).toList();
+    lines.sort((a, b) => a.dy.compareTo(b.dy));
+    return [for (final l in lines) l.text];
+  }
+
+  testWidgets(
+    'under « Catégories », a section’s expenses of the year are split among their categories, the largest first, and its income apart',
+    (tester) async {
+      final server = books(
+        canWrite: false,
+        activities: campAndWeekEndActivities,
+        entries: campAndWeekEnd,
+      );
+      await openTab(tester, server, baloo, 'Catégories');
+      expect(shares(tester, 'Dépenses par catégorie'), [
+        'Ticket d’entrée 80,00 € 47 %',
+        'Nourriture / boissons 70,00 € 41 %',
+        'Autre 20,00 € 12 %',
+      ]);
+      expect(shares(tester, 'Recettes par catégorie'), [
+        'Cotisations 300,00 € 100 %',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'an activity’s page splits only its own expenses and income among their categories',
+    (tester) async {
+      final server = books(
+        canWrite: false,
+        activities: campAndWeekEndActivities,
+        entries: campAndWeekEnd,
+      );
+      await openTab(tester, server, baloo, 'Activités');
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
+      expect(shares(tester, 'Dépenses par catégorie'), [
+        'Ticket d’entrée 80,00 € 67 %',
+        'Autre 20,00 € 17 %',
+        'Nourriture / boissons 20,00 € 17 %',
+      ]);
+      expect(shares(tester, 'Recettes par catégorie'), [
+        'Cotisations 300,00 € 100 %',
+      ]);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Week-end'));
+      await tester.pumpAndSettle();
+      expect(shares(tester, 'Dépenses par catégorie'), [
+        'Nourriture / boissons 50,00 € 100 %',
+      ]);
+      expect(find.text('Recettes par catégorie'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a category of a few euros among hundreds reads « < 1 % », not « 0 % »',
+    (tester) async {
+      final server = books(
+        canWrite: false,
+        entries: () => [
+          entry(
+            1,
+            'expense',
+            '2026-10-03',
+            100000,
+            'Camp',
+            lines: [
+              {'categoryId': 1, 'amount': 99600},
+              {'categoryId': 2, 'amount': 400},
+            ],
+          ),
+        ],
+      );
+      await openTab(tester, server, baloo, 'Catégories');
+      expect(shares(tester, 'Dépenses par catégorie'), [
+        'Nourriture / boissons 996,00 € 100 %',
+        'Ticket d’entrée 4,00 € < 1 %',
+      ]);
     },
   );
 

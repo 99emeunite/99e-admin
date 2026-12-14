@@ -8,11 +8,12 @@ import '../scope.dart';
 import '../shell.dart';
 import 'activity_dialog.dart';
 import 'balance_figures.dart';
+import 'category_breakdown.dart';
 import 'edit_buttons.dart';
 import 'entries.dart';
 
-/// An activity of a section's scout year: its income, expenses and balance, and its expenses and
-/// income, the latest first, which its treasurers enter.
+/// An activity of a section's scout year: its income, expenses and balance, how they split among the
+/// categories, and its expenses and income, the latest first, which its treasurers enter.
 class ActivityScreen extends StatefulWidget {
   const ActivityScreen({
     super.key,
@@ -158,6 +159,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 enter: (kind) => _edit(books, kind, activity: activity),
               ),
             ],
+            CategoryBreakdown(books: books, entries: entries),
             Padding(
               padding: const EdgeInsets.only(top: 16),
               child: Text(

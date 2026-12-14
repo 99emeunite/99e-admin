@@ -5,6 +5,7 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'balance_figures.dart';
+import 'category_breakdown.dart';
 import 'entries.dart';
 import 'section_activities.dart';
 import 'section_bank_accounts.dart';
@@ -13,8 +14,8 @@ import 'section_receipts.dart';
 import 'transfers.dart';
 
 /// A section's page for a scout year, under tabs: its activities that year, each with its balance;
-/// its expenses and income and its transfers, the latest first, which its treasurers enter; its
-/// receipts; its bank accounts; its debtors and creditors.
+/// its expenses and income and its transfers, the latest first, which its treasurers enter; how
+/// they split among the categories; its receipts; its bank accounts; its debtors and creditors.
 class BooksScreen extends StatefulWidget {
   const BooksScreen({super.key, required this.sectionId, required this.yearId});
 
@@ -108,7 +109,7 @@ class _BooksScreenState extends State<BooksScreen> {
     final books = _books;
     final narrow = MediaQuery.sizeOf(context).width < 600;
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
@@ -116,7 +117,7 @@ class _BooksScreenState extends State<BooksScreen> {
                 ? 'Dépenses et recettes'
                 : '${books.section.name} · ${books.year.label}',
           ),
-          // Five names do not fit across a phone at the width a fifth of it leaves each.
+          // Six names do not fit across a phone at the width a sixth of it leaves each.
           bottom: TabBar(
             isScrollable: narrow,
             tabAlignment: narrow ? TabAlignment.start : null,
@@ -126,6 +127,7 @@ class _BooksScreenState extends State<BooksScreen> {
             tabs: const [
               Tab(text: 'Activités'),
               Tab(text: 'Opérations'),
+              Tab(text: 'Catégories'),
               Tab(text: 'Tickets'),
               Tab(text: 'Banque'),
               Tab(text: 'Tiers'),
@@ -178,6 +180,17 @@ class _BooksScreenState extends State<BooksScreen> {
                     if (books.entries.isEmpty && books.transfers.isEmpty)
                       Text('Aucune opération en ${books.year.label}.'),
                     ..._operations(books),
+                  ]),
+                  _tab([
+                    BalanceFigures(balanceOf(books.entries)),
+                    if (books.entries.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Text(
+                          'Aucune dépense ni recette en ${books.year.label}.',
+                        ),
+                      ),
+                    CategoryBreakdown(books: books, entries: books.entries),
                   ]),
                   SectionReceipts(books: books, onChanged: _load),
                   _tab([
