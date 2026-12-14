@@ -1,7 +1,7 @@
 # Fly.io config for the prod environment. Keep in sync with the other file:
 # only app, auto_stop_machines, min_machines_running and GOOGLE_CLIENT_ID may differ (scripts/check-fly-configs.sh).
 app = "99eme-admin"
-primary_region = "ams"
+primary_region = "fra"
 
 [env]
   PORT = "3000"
@@ -9,8 +9,8 @@ primary_region = "ams"
   # Fly's header for the client's address: its X-Forwarded-For ends with the app's own address.
   CLIENT_IP_HEADER = "Fly-Client-IP"
   # Web OAuth client id: Google Cloud project "99e Admin" for prod, "99e Admin QA" for qa; see the
-  # README. Empty until then: Google sign-in stays off.
-  GOOGLE_CLIENT_ID = ""
+  # README. Empty: Google sign-in stays off.
+  GOOGLE_CLIENT_ID = "230429246772-8l92gmfdv2ktg2o57ivmh61p1oe9kmsc.apps.googleusercontent.com"
 
 [mounts]
   source = "admin_scouts_data"

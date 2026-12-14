@@ -102,7 +102,7 @@ admin.example.be {
 
 ## Mise en place avec le nouveau compte Google
 
-Un compte Google dédié à l'application (et non un compte personnel) possède tout ce que l'application enregistre chez Google : les deux projets Google Cloud (connexion avec Google) et le projet Firebase (distribution des APK Android). Son adresse est aussi l'adresse de contact de la page de confidentialité : remplacez `CONTACT_A_COMPLETER` dans `app/web/privacy.html` par cette adresse.
+Un compte Google dédié à l'application (et non un compte personnel) possède tout ce que l'application enregistre chez Google : les deux projets Google Cloud (connexion avec Google) et le projet Firebase (distribution des APK Android). Son adresse est aussi l'adresse de contact de la page de confidentialité : `app/web/privacy.html` la donne.
 
 Ordre conseillé, la première fois :
 
@@ -183,7 +183,7 @@ Avant chaque déploiement en prod, le workflow prend un instantané du volume ; 
 ```sh
 flyctl volumes list --app 99eme-admin                       # id du volume actuel
 flyctl volumes snapshots list <volume-id>                   # choisir un instantané
-flyctl volumes create admin_scouts_data --app 99eme-admin --region ams --snapshot-id <snapshot-id> --yes
+flyctl volumes create admin_scouts_data --app 99eme-admin --region fra --snapshot-id <snapshot-id> --yes
 flyctl machine list --app 99eme-admin                       # id de la machine actuelle
 flyctl machine clone <machine-id> --app 99eme-admin --attach-volume <new-volume-id>:/data
 flyctl machine destroy <machine-id> --app 99eme-admin --force
