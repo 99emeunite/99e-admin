@@ -143,7 +143,22 @@ class _SectionScreenState extends State<SectionScreen> {
                     for (final p in members)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(p.name),
+                        title: Text.rich(
+                          TextSpan(
+                            text: p.name,
+                            children: [
+                              if (p.totem != null)
+                                TextSpan(
+                                  text: ' · ${p.totem}',
+                                  style: TextStyle(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                         subtitle: p.birthDate == null
                             ? null
                             : Text(_born(p.birthDate!)),

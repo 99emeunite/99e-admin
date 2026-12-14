@@ -25,6 +25,7 @@ Map<String, dynamic> person(
   String last,
   List<String> functions, {
   Map<String, dynamic>? user,
+  String? totem,
 }) => {
   'id': id,
   'firstName': first,
@@ -41,7 +42,7 @@ Map<String, dynamic> person(
     'postalCode': '1080',
     'city': 'Molenbeek-Saint-Jean',
   },
-  'totem': null,
+  'totem': totem,
   'user': user,
   'functions': functions,
 };
@@ -113,7 +114,7 @@ void main() {
   });
 
   testWidgets(
-    'a section opens on its members: its lead first, then the other staff, the Animés last; with its name in Desk',
+    'a section opens on its members, each with their totem: its lead first, then the other staff, the Animés last; with its name in Desk',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -137,7 +138,9 @@ void main() {
               person(1, 'Mowgli', 'Jungle', ['Scout']),
               person(2, 'Akru', 'Aigle', ['Animateur']),
               person(3, 'Raksha', 'Louve', ['Scout']),
-              person(4, 'Baloo', 'Ours', ['Animateur responsable']),
+              person(4, 'Baloo', 'Ours', [
+                'Animateur responsable',
+              ], totem: 'Ours brun'),
             ],
           },
         ),
@@ -158,7 +161,7 @@ void main() {
       );
       final headers = [
         'Animateur responsable (1)',
-        'Baloo Ours',
+        'Baloo Ours · Ours brun',
         'Animateur (1)',
         'Akru Aigle',
         'Animés (2)',
@@ -167,6 +170,8 @@ void main() {
       final ys = [for (final h in headers) tester.getTopLeft(find.text(h)).dy];
       expect(ys, orderedEquals([...ys]..sort()));
       expect(find.textContaining('Scout'), findsNothing);
+      // A member without a totem shows only their name.
+      expect(find.text('Mowgli Jungle'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
