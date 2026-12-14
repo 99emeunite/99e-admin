@@ -81,16 +81,16 @@ class EntryButtons extends StatelessWidget {
   );
 }
 
-String _categoriesText(SectionBooks books, List<EntryLine> lines) {
-  String name(int? id) => id == null
-      ? 'Autre'
-      : books.categories.firstWhere((c) => c.id == id).name;
-  return lines.length == 1
-      ? name(lines.single.categoryId)
-      : lines
-            .map((l) => '${name(l.categoryId)} ${euros(l.amount)}')
-            .join(' · ');
-}
+/// « Autre » for none of the unit's categories.
+String categoryName(SectionBooks books, int? id) =>
+    id == null ? 'Autre' : books.categories.firstWhere((c) => c.id == id).name;
+
+String _categoriesText(SectionBooks books, List<EntryLine> lines) =>
+    lines.length == 1
+    ? categoryName(books, lines.single.categoryId)
+    : lines
+          .map((l) => '${categoryName(books, l.categoryId)} ${euros(l.amount)}')
+          .join(' · ');
 
 /// « en espèces », « sur Compte courant ».
 String _where(SectionBooks books, int? bankAccountId) => bankAccountId == null
