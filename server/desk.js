@@ -1,6 +1,6 @@
 import { HttpError, int } from './http.js';
 import { tx } from './db.js';
-import { BRANCHES } from './admin.js';
+import { BRANCHES, sectionJson } from './admin.js';
 
 // Desk's branch names, as its export writes them (with or without accents), to ours. Desk lists the
 // unit staff with no branch.
@@ -94,7 +94,13 @@ function read(bytes) {
     const unit = r["Fonction au sein de l'unité"].split('-')[0].trim();
     const code = r.Section || unit;
     if (!sections.has(code)) {
-      sections.set(code, { code, name: r.SECTION || (r.Section ? code : UNIT_STAFF_NAME), branch, people: new Set() });
+      sections.set(code, {
+        code,
+        deskName: r.SECTION || null,
+        name: r.SECTION || (r.Section ? code : UNIT_STAFF_NAME),
+        branch,
+        people: new Set(),
+      });
     }
     sections.get(code).people.add(r.Tiers);
 
@@ -166,6 +172,7 @@ function importDesk(db, file, userId, apply) {
             state = 'created';
           }
         }
+        db.prepare('UPDATE sections SET desk_name = ? WHERE id = ?').run(s.deskName, row.id);
         sectionId.set(s.code, row.id);
         sections.push({ name: row.name, branch: row.branch, members: s.people.size, state });
       }
@@ -251,7 +258,7 @@ export function addDeskRoutes(r, db) {
     '/api/admin/sections/:id/people',
     (ctx) => {
       const id = readId(ctx);
-      const section = db.prepare('SELECT id, name, branch FROM sections WHERE id = ?').get(id);
+      const section = db.prepare('SELECT id, name, branch, desk_code, desk_name FROM sections WHERE id = ?').get(id);
       if (!section) throw new HttpError(404, 'not_found');
       const people = db
         .prepare(
@@ -262,7 +269,7 @@ export function addDeskRoutes(r, db) {
         .all(id)
         .map((p) => ({ ...personJson(p), functions: JSON.parse(p.functions) }))
         .sort((a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName));
-      return { section, people };
+      return { section: sectionJson(section), people };
     },
     admin,
   );

@@ -7,6 +7,16 @@ const INVITE_DAYS = 14;
 // By age, youngest first: the order the sections are listed in.
 export const BRANCHES = ['baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'route', 'iama', 'staff'];
 
+/** [deskCode] is null for a section made here and not found in Desk; [deskName] too, and for the
+ * unit staff, which Desk lists without a section. */
+export const sectionJson = (s) => ({
+  id: s.id,
+  name: s.name,
+  branch: s.branch,
+  deskCode: s.desk_code,
+  deskName: s.desk_name,
+});
+
 export function addAdminRoutes(r, db) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
@@ -154,11 +164,12 @@ export function addAdminRoutes(r, db) {
       return {
         sections: db
           .prepare(
-            `SELECT s.id, s.name, s.branch, COUNT(DISTINCT m.person_id) AS members
+            `SELECT s.id, s.name, s.branch, s.desk_code, s.desk_name, COUNT(DISTINCT m.person_id) AS members
              FROM sections s LEFT JOIN memberships m ON m.section_id = s.id
              GROUP BY s.id ORDER BY s.name COLLATE NOCASE`,
           )
           .all()
+          .map((s) => ({ ...sectionJson(s), members: s.members }))
           .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch)),
         lastDeskImport: last ? { at: last.imported_at, people: last.people, by: last.by_name } : null,
       };

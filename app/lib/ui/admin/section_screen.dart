@@ -112,8 +112,18 @@ class _SectionScreenState extends State<SectionScreen> {
                       BranchLogo(section.branch),
                       const SizedBox(width: 16),
                       Expanded(
-                        child: Text(
-                          '${section.branch.label} · ${membersText(people.length)}',
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${section.branch.label} · ${membersText(people.length)}',
+                            ),
+                            if (deskOrigin(section) case final origin?)
+                              Text(
+                                origin,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                          ],
                         ),
                       ),
                     ],
@@ -153,20 +163,33 @@ class _SectionScreenState extends State<SectionScreen> {
   }
 }
 
-/// The functions in alphabetical order, the members (Desk's « Scout ») last: the staff first.
+/// Desk's functions that lead the section, or the unit, first.
+const _leads = ['Animateur responsable', "Animateur d'unité"];
+
+/// Desk's « Scout »: the members led, shown last.
+const _led = 'Scout';
+
+/// The leads first, then the other functions in alphabetical order, the members led (« Animés »)
+/// last.
 List<(String, List<Person>)> _byFunction(List<Person> people) {
   final groups = <String, List<Person>>{};
   for (final p in people) {
     for (final f in p.functions) {
-      (groups[f.isEmpty ? 'Sans fonction' : f] ??= []).add(p);
+      (groups[f] ??= []).add(p);
     }
   }
-  final names = groups.keys.toList()
+  int rank(String f) => f == _led
+      ? _leads.length + 1
+      : (_leads.contains(f) ? _leads.indexOf(f) : _leads.length);
+  final functions = groups.keys.toList()
     ..sort((a, b) {
-      if ((a == 'Scout') != (b == 'Scout')) return a == 'Scout' ? 1 : -1;
-      return a.compareTo(b);
+      final byRank = rank(a).compareTo(rank(b));
+      return byRank != 0 ? byRank : a.compareTo(b);
     });
-  return [for (final n in names) (n, groups[n]!)];
+  return [
+    for (final f in functions)
+      (f == _led ? 'Animés' : (f.isEmpty ? 'Sans fonction' : f), groups[f]!),
+  ];
 }
 
 /// « 04/03/2016 · 10 ans ».

@@ -113,24 +113,31 @@ void main() {
   });
 
   testWidgets(
-    'a section opens on its members, the staff first, each function with its count',
+    'a section opens on its members: its lead first, then the other staff, the Animés last; with its name in Desk',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/admin/sections': (_) => (
           200,
           sectionsJson([
-            {'id': 3, 'name': 'Meute', 'branch': 'louveteaux', 'members': 3},
+            {'id': 3, 'name': 'Meute', 'branch': 'louveteaux', 'members': 4},
           ]),
         ),
         'GET /api/admin/sections/3/people': (_) => (
           200,
           {
-            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
+            'section': {
+              'id': 3,
+              'name': 'Meute',
+              'branch': 'louveteaux',
+              'deskCode': 'BH099L1',
+              'deskName': 'MEUTE FLEUR ROUGE',
+            },
             'people': [
               person(1, 'Mowgli', 'Jungle', ['Scout']),
-              person(2, 'Baloo', 'Ours', ['Animateur responsable']),
+              person(2, 'Akru', 'Aigle', ['Animateur']),
               person(3, 'Raksha', 'Louve', ['Scout']),
+              person(4, 'Baloo', 'Ours', ['Animateur responsable']),
             ],
           },
         ),
@@ -144,19 +151,26 @@ void main() {
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
-      final staff = tester.getTopLeft(find.text('Animateur responsable (1)'));
-      final scouts = tester.getTopLeft(find.text('Scout (2)'));
-      expect(staff.dy, lessThan(scouts.dy));
+      expect(find.text('Louveteaux · 4 membres'), findsOneWidget);
       expect(
-        tester.getTopLeft(find.text('Baloo Ours')).dy,
-        lessThan(scouts.dy),
+        find.text('Dans Desk : MEUTE FLEUR ROUGE (BH099L1)'),
+        findsOneWidget,
       );
-      expect(find.text('Mowgli Jungle'), findsOneWidget);
+      final headers = [
+        'Animateur responsable (1)',
+        'Baloo Ours',
+        'Animateur (1)',
+        'Akru Aigle',
+        'Animés (2)',
+        'Mowgli Jungle',
+      ];
+      final ys = [for (final h in headers) tester.getTopLeft(find.text(h)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(find.textContaining('Scout'), findsNothing);
 
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
-      expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
+      expect(find.text('Louveteaux · 4 membres'), findsOneWidget);
     },
   );
 
@@ -345,7 +359,13 @@ void main() {
         'GET /api/admin/sections/3/people': (_) => (
           200,
           {
-            'section': {'id': 3, 'name': name, 'branch': 'eclaireurs'},
+            'section': {
+              'id': 3,
+              'name': name,
+              'branch': 'eclaireurs',
+              'deskCode': 'BH099E1',
+              'deskName': 'TROUPE',
+            },
             'people': [],
           },
         ),
@@ -368,6 +388,13 @@ void main() {
       await tester.tap(find.byTooltip('Modifier'));
       await tester.pumpAndSettle();
       expect(find.text('Modifier la section'), findsOneWidget);
+      // Desk's name stays as it is: only the name here changes.
+      expect(
+        find.text(
+          'Dans Desk : TROUPE (BH099E1). L’import la reconnaît à ce code, quel que soit son nom ici.',
+        ),
+        findsOneWidget,
+      );
       await tester.enterText(field('Nom'), 'Clan');
       await tester.tap(find.text('Route'));
       await tester.pump();

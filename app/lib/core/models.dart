@@ -111,6 +111,8 @@ class Section {
     required this.name,
     required this.branch,
     this.members,
+    this.deskCode,
+    this.deskName,
   });
 
   factory Section.fromJson(Map<String, dynamic> j) => Section(
@@ -118,11 +120,22 @@ class Section {
     name: j['name'] as String,
     branch: Branch.values.byName(j['branch'] as String),
     members: j['members'] as int?,
+    deskCode: j['deskCode'] as String?,
+    deskName: j['deskName'] as String?,
   );
 
   final int id;
+
+  /// The administrators' name for it; Desk's is [deskName].
   final String name;
   final Branch branch;
+
+  /// Desk's code for it, by which each import finds it; null for a section Desk does not know.
+  final String? deskCode;
+
+  /// As Desk names it, read again at each import; null for the unit staff, which Desk lists
+  /// without a section.
+  final String? deskName;
 
   /// How many members Desk lists in it; null where the server does not count them.
   final int? members;

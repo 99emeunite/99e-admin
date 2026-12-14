@@ -175,7 +175,7 @@ describe('sections', () => {
     const { id } = (await call('/api/admin/sections', { method: 'POST', token: admin, body: { name: 'Troupe', branch: 'eclaireurs' } })).data;
     const edited = await call(`/api/admin/sections/${id}`, { method: 'PATCH', token: admin, body: { name: 'Poste', branch: 'pionniers' } });
     assert.deepEqual(edited.data, { id, name: 'Poste', branch: 'pionniers' });
-    assert.deepEqual((await call('/api/admin/sections', { token: admin })).data.sections, [{ id, name: 'Poste', branch: 'pionniers', members: 0 }]);
+    assert.deepEqual((await call('/api/admin/sections', { token: admin })).data.sections, [{ id, name: 'Poste', branch: 'pionniers', deskCode: null, deskName: null, members: 0 }]);
 
     assert.equal((await call(`/api/admin/sections/${id}`, { method: 'DELETE', token: admin })).status, 200);
     assert.deepEqual((await call('/api/admin/sections', { token: admin })).data.sections, []);

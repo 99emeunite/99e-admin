@@ -131,6 +131,11 @@ class _SectionsScreenState extends State<SectionsScreen> {
   }
 }
 
+/// « Dans Desk : BALADINS GOONIES (BH099B1) »; null for a section Desk does not know.
+String? deskOrigin(Section s) => s.deskCode == null
+    ? null
+    : 'Dans Desk : ${s.deskName ?? 'sans section'} (${s.deskCode})';
+
 /// « 1 membre », « 41 membres ».
 String membersText(int n) => '$n membre${n > 1 ? 's' : ''}';
 
@@ -283,6 +288,11 @@ class _SectionDialogState extends State<_SectionDialog> {
             decoration: const InputDecoration(labelText: 'Nom'),
             onChanged: (_) => setState(() {}),
           ),
+          if (widget.section case final section? when section.deskCode != null)
+            Text(
+              '${deskOrigin(section)}. L’import la reconnaît à ce code, quel que soit son nom ici.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           const SizedBox(height: 8),
           Text('Branche', style: Theme.of(context).textTheme.titleSmall),
           for (final b in Branch.values)

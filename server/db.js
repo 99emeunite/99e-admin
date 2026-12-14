@@ -91,6 +91,13 @@ const MIGRATIONS = [
     people INTEGER NOT NULL
   );
   `,
+  // v4. Desk's own name for the section (its « SECTION » column), read again at each import: the
+  // section's name here is the administrators'. Before, an imported section was named as in Desk;
+  // the unit staff has no name in Desk.
+  `
+  ALTER TABLE sections ADD COLUMN desk_name TEXT;
+  UPDATE sections SET desk_name = name WHERE desk_code IS NOT NULL AND branch <> 'staff';
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

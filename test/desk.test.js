@@ -164,14 +164,29 @@ describe('Desk import', () => {
     await importDesk(csv(line({ ...mowgli, Nom: 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), true);
 
     const list = await sections();
-    assert.deepEqual(list.map((s) => [s.id, s.name, s.members]), [
-      [meute.id, 'Meute Fleur Rouge', 2],
-      [made.id, 'La Troupe Rangers', 1],
+    // The name given here stays; Desk's own stays beside it, read-only, with its code.
+    assert.deepEqual(list.map((s) => [s.id, s.name, s.deskName, s.deskCode, s.members]), [
+      [meute.id, 'Meute Fleur Rouge', 'MEUTE FLEUR ROUGE', 'BH099L1', 2],
+      [made.id, 'La Troupe Rangers', 'LA TROUPE RANGERS', 'BH099E1', 1],
     ]);
     assert.deepEqual((await people(meute.id)).map((p) => `${p.firstName} ${p.lastName}`), ['Hathi Éléphant', 'Mowgli Jungle-Loup']);
 
     const { lastDeskImport } = (await call('/api/admin/sections', { token: admin })).data;
     assert.deepEqual([lastDeskImport.people, lastDeskImport.by], [3, 'Akela']);
+  });
+
+  test('a section renamed in Desk is still found by its code, and shows Desk’s new name beside the one given here', async () => {
+    const { call, admin, importDesk, sections } = await start();
+    await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'unit', "Equipier d'unité")), true);
+    const [meute, staff] = await sections();
+    assert.deepEqual([staff.name, staff.deskName, staff.deskCode], ['Staff d’unité', null, 'BH099']);
+    await call(`/api/admin/sections/${meute.id}`, { method: 'PATCH', token: admin, body: { name: 'Meute Fleur Rouge', branch: 'louveteaux' } });
+
+    await importDesk(csv(line(mowgli, 'meute', 'Scout', { SECTION: 'MEUTE FLEUR ROUGE ET BLANCHE' })), true);
+    const [again] = await sections();
+    assert.deepEqual([again.id, again.name, again.deskName, again.members], [meute.id, 'Meute Fleur Rouge', 'MEUTE FLEUR ROUGE ET BLANCHE', 1]);
+    const page = (await call(`/api/admin/sections/${meute.id}/people`, { token: admin })).data.section;
+    assert.deepEqual(page, { id: meute.id, name: 'Meute Fleur Rouge', branch: 'louveteaux', deskCode: 'BH099L1', deskName: 'MEUTE FLEUR ROUGE ET BLANCHE' });
   });
 
   test('a file Desk wrote in other years is read too: semicolons, dates as 14/12/2026, Windows-1252', async () => {
@@ -249,4 +264,20 @@ test('the sections made before the Desk import stay, with their ids and branches
   db.prepare("INSERT INTO sections (name, branch, created_at) VALUES ('Clan', 'route', 1)").run();
   migrate(db);
   assert.deepEqual({ ...db.prepare('SELECT id, name, branch, desk_code FROM sections').get() }, { id: 1, name: 'Clan', branch: 'route', desk_code: null });
+});
+
+test('the sections imported before Desk’s name was kept apart take their name as Desk’s, except the unit staff', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 3);
+  const add = db.prepare('INSERT INTO sections (name, branch, desk_code, created_at) VALUES (?, ?, ?, 1)');
+  add.run('MEUTE FLEUR ROUGE', 'louveteaux', 'BH099L1');
+  add.run('Staff d’unité', 'staff', 'BH099');
+  add.run('Clan', 'route', null);
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT name, desk_name FROM sections ORDER BY id').all().map((s) => [s.name, s.desk_name]), [
+    ['MEUTE FLEUR ROUGE', 'MEUTE FLEUR ROUGE'],
+    ['Staff d’unité', null],
+    ['Clan', null],
+  ]);
 });
