@@ -560,6 +560,45 @@ Outstanding outstandingOf(Iterable<Entry> entries) {
   return (due: due, toRepay: toRepay);
 }
 
+/// A creditor's or a debtor's part in some entries, in cents: [total] the amount of their [count]
+/// entries, [repaid] what of it they have repaid, or been repaid.
+typedef CounterpartyBalance = ({
+  int counterpartyId,
+  String name,
+  CategoryKind kind,
+  int count,
+  int total,
+  int repaid,
+});
+
+/// Those of [entries] with a creditor or a debtor, by counterparty, in the order first met.
+List<CounterpartyBalance> counterpartyBalancesOf(Iterable<Entry> entries) {
+  final balances = <int, CounterpartyBalance>{};
+  for (final e in entries) {
+    final id = e.fields.counterpartyId;
+    if (id == null) continue;
+    final b =
+        balances[id] ??
+        (
+          counterpartyId: id,
+          name: e.counterpartyName!,
+          kind: e.kind,
+          count: 0,
+          total: 0,
+          repaid: 0,
+        );
+    balances[id] = (
+      counterpartyId: id,
+      name: b.name,
+      kind: b.kind,
+      count: b.count + 1,
+      total: b.total + e.fields.amount,
+      repaid: b.repaid + (e.fields.repaidOn == null ? 0 : e.fields.amount),
+    );
+  }
+  return [...balances.values];
+}
+
 /// The income and expenses of [entries].
 Balance balanceOf(Iterable<Entry> entries) {
   var income = 0, expenses = 0;

@@ -6,6 +6,7 @@ import 'compta/books_screen.dart';
 import 'compta/categories_screen.dart';
 import 'compta/common_activities_screen.dart';
 import 'compta/compta_screen.dart';
+import 'compta/counterparty_screen.dart';
 
 /// A page opened over its module with a back button, under the address of the page it opens from.
 class ModulePage {
@@ -51,6 +52,15 @@ final modules = <Module>[
               sectionId: int.parse(route.pathParameters['id']!),
               yearId: int.parse(route.pathParameters['yearId']!),
               activityId: int.parse(route.pathParameters['activityId']!),
+            ),
+          ),
+          'counterparties/:counterpartyId': ModulePage(
+            (route) => CounterpartyScreen(
+              sectionId: int.parse(route.pathParameters['id']!),
+              yearId: int.parse(route.pathParameters['yearId']!),
+              counterpartyId: int.parse(
+                route.pathParameters['counterpartyId']!,
+              ),
             ),
           ),
         },

@@ -1102,6 +1102,140 @@ void main() {
   );
 
   testWidgets(
+    'under « Tiers », a section’s debtors and creditors of the year each say what they owe or are owed, the most first, and open on their own income or expenses',
+    (tester) async {
+      final mowgli = {'id': 6, 'name': 'Mowgli'};
+      final kaa = {'id': 9, 'name': 'Kaa'};
+      final server = books(
+        canWrite: false,
+        entries: () => [
+          entry(
+            15,
+            'income',
+            '2026-12-06',
+            77000,
+            'Camp de Mowgli',
+            creditor: mowgli,
+          ),
+          entry(
+            14,
+            'income',
+            '2026-12-05',
+            3000,
+            'Cotisation de Mowgli',
+            creditor: mowgli,
+            repaidOn: '2026-12-08',
+          ),
+          entry(
+            13,
+            'expense',
+            '2026-12-04',
+            2000,
+            'Timbres',
+            creditor: kaa,
+            repaidOn: '2026-12-09',
+          ),
+          entry(
+            12,
+            'expense',
+            '2026-12-03',
+            40000,
+            'Acompte terrain',
+            creditor: raksha,
+          ),
+          entry(
+            11,
+            'expense',
+            '2026-12-02',
+            5000,
+            'Bricolage',
+            creditor: raksha,
+            repaidOn: '2026-12-10',
+          ),
+          entry(10, 'expense', '2026-12-01', 1250, 'Courses'),
+        ],
+      );
+      await openTab(tester, server, baloo, 'Tiers');
+      expect(
+        find.text('Débiteurs · ${euros(77000)} à recevoir'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('2 recettes · ${euros(3000)} reçus sur ${euros(80000)}'),
+        findsOneWidget,
+      );
+      expect(find.text(euros(77000)), findsOneWidget);
+      expect(
+        find.text('Créditeurs · ${euros(40000)} à rembourser'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('2 dépenses · ${euros(5000)} remboursés sur ${euros(45000)}'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('1 dépense · ${euros(2000)} remboursés sur ${euros(2000)}'),
+        findsOneWidget,
+      );
+      expect(find.text('Réglé'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Raksha')).dy <
+            tester.getTopLeft(find.text('Kaa')).dy,
+        isTrue,
+        reason: 'the one owed the most first',
+      );
+
+      await tester.tap(find.text('Mowgli'));
+      await tester.pumpAndSettle();
+      expect(find.text('Débiteur · Meute · 2026-2027'), findsOneWidget);
+      for (final (label, amount) in [
+        ('Dû', 80000),
+        ('Reçu', 3000),
+        ('Reste dû', 77000),
+      ]) {
+        expect(
+          find.descendant(
+            of: find
+                .ancestor(of: find.text(label), matching: find.byType(Column))
+                .first,
+            matching: find.text(euros(amount)),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      expect(find.text('2 opérations'), findsOneWidget);
+      expect(find.text('Camp de Mowgli'), findsOneWidget);
+      expect(find.text('Cotisation de Mowgli'), findsOneWidget);
+      expect(find.text('Acompte terrain'), findsNothing);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.text('Raksha'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a section with no debtor nor creditor of the year says so under « Tiers »',
+    (tester) async {
+      await openTab(
+        tester,
+        books(canWrite: false, entries: () => []),
+        baloo,
+        'Tiers',
+      );
+      expect(
+        find.text('Aucune recette due par un débiteur en 2026-2027.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Aucune dépense avancée par un créditeur en 2026-2027.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     'a treasurer enters an expense from an activity’s page, the activity’s from the start',
     (tester) async {
       var entries = <Map<String, dynamic>>[];

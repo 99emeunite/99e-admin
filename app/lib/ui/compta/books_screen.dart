@@ -8,11 +8,12 @@ import 'balance_figures.dart';
 import 'entries.dart';
 import 'section_activities.dart';
 import 'section_bank_accounts.dart';
+import 'section_counterparties.dart';
 import 'transfers.dart';
 
 /// A section's page for a scout year, under tabs: its activities that year, each with its balance;
 /// its expenses and income and its transfers, the latest first, which its treasurers enter; its bank
-/// accounts.
+/// accounts; its debtors and creditors.
 class BooksScreen extends StatefulWidget {
   const BooksScreen({super.key, required this.sectionId, required this.yearId});
 
@@ -109,7 +110,7 @@ class _BooksScreenState extends State<BooksScreen> {
   Widget build(BuildContext context) {
     final books = _books;
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
@@ -122,6 +123,7 @@ class _BooksScreenState extends State<BooksScreen> {
               Tab(text: 'Activités'),
               Tab(text: 'Opérations'),
               Tab(text: 'Banque'),
+              Tab(text: 'Tiers'),
             ],
           ),
         ),
@@ -182,6 +184,7 @@ class _BooksScreenState extends State<BooksScreen> {
                       onChanged: _load,
                     ),
                   ]),
+                  _tab([SectionCounterparties(books: books)]),
                 ],
               ),
       ),
