@@ -57,7 +57,7 @@ Map<String, dynamic> activity(
   'canEdit': canEdit,
 };
 
-const menu = 'Catégories et activités communes';
+const menu = 'Catégories, activités communes et familles';
 
 void main() {
   testWidgets('an animateur reads « Lecture seule » beside their section', (

@@ -293,13 +293,15 @@ class AppState extends ChangeNotifier {
       );
 
   /// The scout years, the sections whose books the member may read with their activities, whether
-  /// they are a treasurer of the unit staff, and whether their account is linked to a member.
+  /// they are of the unit staff and one of its treasurers, and whether their account is linked to a
+  /// member.
   Future<
     ({
       List<ScoutYear> years,
       List<Activity> activities,
       List<ComptaSection> sections,
       bool unitTreasurer,
+      bool unitStaff,
       bool linked,
     })
   >
@@ -319,7 +321,21 @@ class AppState extends ChangeNotifier {
           ComptaSection.fromJson(s as Map<String, dynamic>),
       ],
       unitTreasurer: data['unitTreasurer'] == true,
+      unitStaff: data['unitStaff'] == true,
       linked: data['linked'] == true,
+    );
+  }
+
+  /// The unit's families, each member with what they owe or are owed in the scout year [yearId].
+  Future<({ScoutYear year, List<Family> families})> families(int yearId) async {
+    final data =
+        await _call(() => api.get('/api/compta/years/$yearId/families')) as Map;
+    return (
+      year: ScoutYear.fromJson(data['year'] as Map<String, dynamic>),
+      families: [
+        for (final f in data['families'] as List)
+          Family.fromJson(f as Map<String, dynamic>),
+      ],
     );
   }
 

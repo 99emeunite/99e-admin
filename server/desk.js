@@ -406,6 +406,23 @@ const contactJson = (c) => ({
   mobile: c.mobile,
 });
 
+/** The unit's families, their members by name, each with their sections; by their first member. */
+export function listFamilies(db) {
+  const families = new Map();
+  const members = db
+    .prepare(
+      `SELECT p.id, p.first_name, p.last_name, p.family,
+              json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections
+       FROM people p LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
+       WHERE p.family IS NOT NULL GROUP BY p.id`,
+    )
+    .all()
+    .map((p) => ({ family: p.family, id: p.id, firstName: p.first_name, lastName: p.last_name, sections: JSON.parse(p.sections) }))
+    .sort(byPerson);
+  for (const { family, ...m } of members) families.set(family, [...(families.get(family) ?? []), m]);
+  return [...families].map(([key, members]) => ({ key, members }));
+}
+
 /** Every member of the unit, by name, with their sections. */
 export const listPeople = (db) =>
   db

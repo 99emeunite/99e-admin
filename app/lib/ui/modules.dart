@@ -7,6 +7,7 @@ import 'compta/categories_screen.dart';
 import 'compta/common_activities_screen.dart';
 import 'compta/compta_screen.dart';
 import 'compta/counterparty_screen.dart';
+import 'compta/families_screen.dart';
 
 /// A page opened over its module with a back button, under the address of the page it opens from.
 class ModulePage {
@@ -40,6 +41,18 @@ final modules = <Module>[
         (route) => CommonActivitiesScreen(
           yearId: int.parse(route.pathParameters['yearId']!),
         ),
+      ),
+      'years/:yearId/families': ModulePage(
+        (route) =>
+            FamiliesScreen(yearId: int.parse(route.pathParameters['yearId']!)),
+        pages: {
+          ':family': ModulePage(
+            (route) => FamilyScreen(
+              yearId: int.parse(route.pathParameters['yearId']!),
+              familyKey: route.pathParameters['family']!,
+            ),
+          ),
+        },
       ),
       'sections/:id/years/:yearId': ModulePage(
         (route) => BooksScreen(

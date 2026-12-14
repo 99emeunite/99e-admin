@@ -718,6 +718,79 @@ Outstanding outstandingOf(Iterable<Entry> entries) {
   return (due: due, toRepay: toRepay);
 }
 
+/// An income a family member owes, or an expense they advanced, of any section.
+typedef FamilyEntry = ({
+  Entry entry,
+  int sectionId,
+  String section,
+  String activity,
+});
+
+/// A member of one of the unit's families, with the income they owe and the expenses they advanced
+/// in a scout year.
+class FamilyMember {
+  const FamilyMember({
+    required this.id,
+    required this.firstName,
+    required this.lastName,
+    required this.sections,
+    required this.entries,
+  });
+
+  factory FamilyMember.fromJson(Map<String, dynamic> j) => FamilyMember(
+    id: j['id'] as int,
+    firstName: j['firstName'] as String,
+    lastName: j['lastName'] as String,
+    sections: [for (final s in j['sections'] as List) s as String],
+    entries: [
+      for (final e in (j['entries'] as List).cast<Map<String, dynamic>>())
+        (
+          entry: Entry.fromJson(e),
+          sectionId: e['sectionId'] as int,
+          section: e['sectionName'] as String,
+          activity: e['activityName'] as String,
+        ),
+    ],
+  );
+
+  final int id;
+  final String firstName;
+  final String lastName;
+  final List<String> sections;
+
+  /// The latest first.
+  final List<FamilyEntry> entries;
+
+  String get name => '$firstName $lastName';
+}
+
+/// Members who share an e-mail address, a phone number or an address in Desk.
+class Family {
+  const Family({required this.key, required this.members});
+
+  factory Family.fromJson(Map<String, dynamic> j) => Family(
+    key: j['key'] as String,
+    members: [
+      for (final m in (j['members'] as List).cast<Map<String, dynamic>>())
+        FamilyMember.fromJson(m),
+    ],
+  );
+
+  /// Stands for the family in its address, until an import makes it otherwise.
+  final String key;
+
+  /// By name.
+  final List<FamilyMember> members;
+
+  /// « Jungle », « Jungle · Louve »: its members' surnames.
+  String get name => {for (final m in members) m.lastName}.join(' · ');
+
+  Iterable<Entry> get entries => [
+    for (final m in members)
+      for (final e in m.entries) e.entry,
+  ];
+}
+
 /// A creditor's or a debtor's part in some entries, in cents: [total] the amount of their [count]
 /// entries, [repaid] what of it they have repaid, or been repaid.
 typedef CounterpartyBalance = ({

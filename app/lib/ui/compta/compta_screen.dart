@@ -23,6 +23,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
   List<Activity> _activities = [];
   List<ComptaSection> _sections = [];
   var _unitTreasurer = false;
+  var _unitStaff = false;
   var _linked = false;
   int? _yearId;
   Object? _error;
@@ -43,6 +44,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
         _activities = got.activities;
         _sections = got.sections;
         _unitTreasurer = got.unitTreasurer;
+        _unitStaff = got.unitStaff;
         _linked = got.linked;
         if (!got.years.any((y) => y.id == _yearId)) {
           _yearId =
@@ -227,7 +229,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
                   ),
                 ),
                 PopupMenuButton<String>(
-                  tooltip: 'Catégories et activités communes',
+                  tooltip: 'Catégories, activités communes et familles',
                   onSelected: context.go,
                   itemBuilder: (_) => [
                     const PopupMenuItem(
@@ -238,6 +240,11 @@ class _ComptaScreenState extends State<ComptaScreen> {
                       PopupMenuItem(
                         value: '/compta/years/${year.id}/activities',
                         child: const Text('Activités communes'),
+                      ),
+                    if (_unitStaff && year != null)
+                      PopupMenuItem(
+                        value: '/compta/years/${year.id}/families',
+                        child: const Text('Familles'),
                       ),
                   ],
                 ),

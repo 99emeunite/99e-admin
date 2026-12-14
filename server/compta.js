@@ -1,7 +1,7 @@
 import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { LED, listPeople } from './desk.js';
+import { LED, listFamilies, listPeople } from './desk.js';
 
 export function comptaRights(db, userId) {
   const led = db
@@ -15,6 +15,7 @@ export function comptaRights(db, userId) {
   const leads = (sectionId) => led.some((l) => l.section_id === sectionId);
   return {
     leads,
+    unitStaff,
     reads: (sectionId) => unitStaff || leads(sectionId),
     writes: (sectionId) => led.some((l) => l.section_id === sectionId && l.treasurer),
     unitTreasurer: led.some((l) => l.branch === 'staff' && l.treasurer),
@@ -64,6 +65,7 @@ export function addComptaRoutes(r, db) {
         .sort((a, b) => ownFirst(rights, a.id) - ownFirst(rights, b.id) || BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
         .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id), member: rights.leads(s.id), totals: totalsOf(s.id) })),
       unitTreasurer: rights.unitTreasurer,
+      unitStaff: rights.unitStaff,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
   });
@@ -507,6 +509,29 @@ export function addComptaRoutes(r, db) {
         `${year.start_year + 1}-09-01`,
       ),
       ...balancesOf(sectionId, year),
+    };
+  });
+  // Who owes what across the sections: the unit staff's, who read them all.
+  r.add('GET', '/api/compta/years/:yearId/families', (ctx) => {
+    if (!comptaRights(db, ctx.user.id).unitStaff) throw new HttpError(403, 'forbidden');
+    const yearId = readId(ctx, 'yearId');
+    const year = db.prepare('SELECT id, start_year FROM scout_years WHERE id = ?').get(yearId);
+    if (!year) throw new HttpError(404, 'not_found');
+    const sectionName = new Map(db.prepare('SELECT id, name FROM sections').all().map((s) => [s.id, s.name]));
+    const activityName = new Map(activities().map((a) => [a.id, a.name]));
+    return {
+      year: scoutYearJson(year),
+      families: listFamilies(db).map((f) => ({
+        ...f,
+        members: f.members.map((m) => ({
+          ...m,
+          entries: entries('cr.person_id = ? AND a.scout_year_id = ?', m.id, yearId).map((e) => ({
+            ...e,
+            sectionName: sectionName.get(e.sectionId),
+            activityName: activityName.get(e.activityId),
+          })),
+        })),
+      })),
     };
   });
   r.add('POST', '/api/compta/sections/:id/entries', (ctx) => {
