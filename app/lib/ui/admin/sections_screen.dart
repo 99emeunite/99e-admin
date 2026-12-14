@@ -17,6 +17,7 @@ class SectionsScreen extends StatefulWidget {
 
 class _SectionsScreenState extends State<SectionsScreen> {
   List<Section>? _sections;
+  List<({Person person, List<String> sections})>? _delegates;
   DeskImportDone? _lastDeskImport;
   Object? _error;
   var _busy = false;
@@ -28,17 +29,28 @@ class _SectionsScreenState extends State<SectionsScreen> {
   }
 
   Future<void> _load() async {
+    final app = context.readApp;
     try {
-      final got = await context.readApp.sections();
+      final got = await app.sections();
+      final delegates = await app.delegates();
       if (!mounted) return;
       setState(() {
         _sections = got.sections;
+        _delegates = delegates;
         _lastDeskImport = got.lastDeskImport;
         _error = null;
       });
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  Future<void> _show(Person person) async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => PersonDialog(person),
+    );
+    if (changed == true) await _load();
   }
 
   Future<void> _create() async {
@@ -83,12 +95,34 @@ class _SectionsScreenState extends State<SectionsScreen> {
   @override
   Widget build(BuildContext context) {
     final sections = _sections;
-    if (sections == null) {
+    final delegates = _delegates;
+    if (sections == null || delegates == null) {
       return _error == null
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
+    final theme = Theme.of(context);
     final last = _lastDeskImport;
+    final youth = [
+      for (final s in sections)
+        if (s.branch != Branch.staff) s,
+    ];
+    final staff = [
+      for (final s in sections)
+        if (s.branch == Branch.staff) s,
+    ];
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(top: 24, bottom: 4),
+      child: Text(text, style: theme.textTheme.titleMedium),
+    );
+    Widget section(Section s, String subtitle) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: BranchLogo(s.branch),
+      title: Text(s.name),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => _open(s),
+    );
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
@@ -114,19 +148,44 @@ class _SectionsScreenState extends State<SectionsScreen> {
             last == null
                 ? 'Exportez de Desk la liste de tous les membres (CSV), puis importez-la ici.'
                 : 'Dernier import Desk le ${frDate(last.at)}${last.by == null ? '' : ' par ${last.by}'} : ${membersText(last.people)}.',
-            style: Theme.of(context).textTheme.bodySmall,
+            style: theme.textTheme.bodySmall,
           ),
-          const SizedBox(height: 16),
-          if (sections.isEmpty) const Text('Aucune section pour l’instant.'),
-          for (final s in sections)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: BranchLogo(s.branch),
-              title: Text(s.name),
-              subtitle: Text('${s.branch.label} · ${membersText(s.members!)}'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _open(s),
+          heading('Sections'),
+          if (youth.isEmpty) const Text('Aucune section pour l’instant.'),
+          for (final s in youth)
+            section(s, '${s.branch.label} · ${membersText(s.members!)}'),
+          if (staff.isNotEmpty) ...[
+            heading('Staff d’unité'),
+            for (final s in staff) section(s, membersText(s.members!)),
+          ],
+          heading('Délégués'),
+          if (delegates.isEmpty)
+            const Text('Desk ne compte encore aucun délégué.'),
+          for (final (function, members) in byFunction(
+            delegates,
+            (d) => d.person.functions,
+          )) ...[
+            const SizedBox(height: 8),
+            Text(
+              '$function (${members.length})',
+              style: theme.textTheme.titleSmall,
             ),
+            for (final (:person, sections: led) in members)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: NameWithTotem(person.name, person.shownTotem),
+                subtitle: Text(
+                  led.isEmpty ? 'Dans aucune section' : led.join(', '),
+                ),
+                trailing: person.userName == null
+                    ? null
+                    : Tooltip(
+                        message: 'Compte : ${person.userName}',
+                        child: const Icon(Icons.account_circle),
+                      ),
+                onTap: () => _show(person),
+              ),
+          ],
         ],
       ),
     );
@@ -158,6 +217,23 @@ class _DeskPreview extends StatelessWidget {
       title: name,
       subtitle: Text(detail, style: muted),
     );
+    List<Widget> byFunctions(List<DeskListed> people) => [
+      for (final (function, members) in byFunction(
+        people,
+        (m) => m.functions,
+      )) ...[
+        const SizedBox(height: 8),
+        Text(
+          '$function (${members.length})',
+          style: theme.textTheme.titleSmall,
+        ),
+        for (final m in members)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: NameWithTotem(m.name, m.totem),
+          ),
+      ],
+    ];
     return AlertDialog(
       title: const Text('Importer de Desk ?'),
       scrollable: true,
@@ -199,23 +275,25 @@ class _DeskPreview extends StatelessWidget {
                 DeskSectionState.created =>
                   '${membersText(s.members)} · nouvelle section',
               }, style: muted),
-              children: [
-                for (final (function, members) in byFunction(
-                  s.people,
-                  (m) => m.functions,
-                )) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    '$function (${members.length})',
-                    style: theme.textTheme.titleSmall,
-                  ),
-                  for (final m in members)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      child: NameWithTotem(m.name, m.totem),
-                    ),
-                ],
-              ],
+              children: byFunctions(s.people),
+            ),
+          if (p.delegates.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(left: 8),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+              leading: const SizedBox(
+                width: 40,
+                child: Icon(Icons.how_to_vote_outlined),
+              ),
+              title: const Text('Délégués'),
+              subtitle: Text(
+                p.delegates.length == 1
+                    ? '1 membre, compté dans sa section'
+                    : '${p.delegates.length} membres, comptés dans leur section',
+                style: muted,
+              ),
+              children: byFunctions(p.delegates),
             ),
         ],
       ),

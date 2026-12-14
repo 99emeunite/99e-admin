@@ -211,6 +211,19 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// The délégués and suppléants délégués, [Person.functions] their roles, with the sections they
+  /// lead.
+  Future<List<({Person person, List<String> sections})>> delegates() async {
+    final data = await _call(() => api.get('/api/admin/delegates')) as Map;
+    return [
+      for (final d in (data['delegates'] as List).cast<Map<String, dynamic>>())
+        (
+          person: Person.fromJson(d),
+          sections: [for (final s in d['sections'] as List) s as String],
+        ),
+    ];
+  }
+
   /// What importing [file] would do; with [apply], done.
   Future<DeskImport> deskImport(Uint8List file, {required bool apply}) async =>
       DeskImport.fromJson(

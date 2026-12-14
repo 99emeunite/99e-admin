@@ -57,6 +57,7 @@ void main() {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/admin/users': (_) => (200, {'users': []}),
+        'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
         'GET /api/admin/sections': (_) => (200, sectionsJson(sections)),
         'POST /api/admin/sections': (body) {
           sections = [
@@ -68,7 +69,7 @@ void main() {
       await pumpApp(tester, server, user: userJson());
       await tester.tap(find.byTooltip('Passer en mode admin'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Sections'));
+      await tester.tap(find.text('Membres'));
       await tester.pumpAndSettle();
       expect(find.text('Aucune section pour l’instant.'), findsOneWidget);
 
@@ -90,11 +91,81 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the Membres tab lists the sections, then the unit staff apart, then the délégués and suppléants délégués, each with the sections they lead, their details opening as in their section',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/sections': (_) => (
+          200,
+          sectionsJson([
+            {'id': 1, 'name': 'Meute', 'branch': 'louveteaux', 'members': 4},
+            {'id': 2, 'name': 'Troupe', 'branch': 'eclaireurs', 'members': 3},
+            {'id': 3, 'name': 'Équipe', 'branch': 'staff', 'members': 2},
+          ]),
+        ),
+        'GET /api/admin/delegates': (_) => (
+          200,
+          {
+            'delegates': [
+              {
+                ...person(4, 'Baloo', 'Ours', ['Délégué'], totem: 'Ours brun'),
+                'sections': ['Meute'],
+              },
+              {
+                ...person(5, 'Kaa', 'Python', ['Suppléant délégué']),
+                'sections': ['Troupe'],
+              },
+            ],
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: userJson());
+      // A phone tall enough for the whole list: a ListView builds only what it shows.
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      await tester.tap(find.byTooltip('Passer en mode admin'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Membres'));
+      await tester.pumpAndSettle();
+
+      final lines = [
+        'Sections',
+        'Louveteaux · 4 membres',
+        'Éclaireurs · 3 membres',
+        'Staff d’unité',
+        'Équipe',
+        'Délégués',
+        'Délégué (1)',
+        'Baloo Ours · Ours brun',
+        'Suppléant délégué (1)',
+        'Kaa Python',
+      ];
+      final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(find.text('2 membres'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Kaa Python'),
+          matching: find.text('Troupe'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Baloo Ours · Ours brun'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AlertDialog, 'Baloo Ours'), findsOneWidget);
+      expect(find.text('Totem : Ours brun'), findsOneWidget);
+      // The books are kept by section: designated from the section's list.
+      expect(find.text('Comptable de la section'), findsNothing);
+    },
+  );
+
   testWidgets('the route, the Iama and the unit staff show the app’s logo', (
     tester,
   ) async {
     final server = FakeServer({
       'GET /api/me': (_) => (200, {'user': userJson()}),
+      'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
       'GET /api/admin/sections': (_) => (
         200,
         sectionsJson([
@@ -120,6 +191,7 @@ void main() {
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
         'GET /api/admin/sections': (_) => (
           200,
           sectionsJson([
@@ -409,6 +481,7 @@ void main() {
       };
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
         'GET /api/admin/sections': (_) => (200, sectionsJson(sections)),
         'POST /api/admin/desk-import': (body) {
           if (body['apply'] == true) {
@@ -438,6 +511,9 @@ void main() {
                 member('Raksha', 'Louve', 'Louve grise', 'sections', [
                   'MEUTE FLEUR ROUGE',
                 ]),
+              ],
+              'delegates': [
+                member('Bagheera', 'Panthère', null, 'functions', ['Délégué']),
               ],
               'sections': [
                 {
@@ -497,6 +573,13 @@ void main() {
         findsOneWidget,
       );
 
+      expect(find.text('1 membre, compté dans sa section'), findsOneWidget);
+      await tester.ensureVisible(find.text('1 membre, compté dans sa section'));
+      await tester.tap(find.text('1 membre, compté dans sa section'));
+      await tester.pumpAndSettle();
+      expect(find.text('Délégué (1)'), findsOneWidget);
+      expect(find.text('Bagheera Panthère'), findsOneWidget);
+
       // A section unfolds on its members, its lead first, the Animés last.
       expect(find.text('Akru Aigle · Aigle royal'), findsNothing);
       await tester.tap(find.text('3 membres · nouvelle section'));
@@ -527,6 +610,7 @@ void main() {
   ) async {
     final server = FakeServer({
       'GET /api/me': (_) => (200, {'user': userJson()}),
+      'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
       'GET /api/admin/sections': (_) => (200, sectionsJson([])),
       'POST /api/admin/desk-import': (_) => (
         400,
@@ -628,6 +712,7 @@ void main() {
       ];
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
         'GET /api/admin/sections': (_) => (200, sectionsJson(sections)),
         'GET /api/admin/sections/4/people': (_) =>
             (200, {'section': sections.single, 'people': []}),

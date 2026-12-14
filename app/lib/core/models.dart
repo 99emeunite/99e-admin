@@ -352,6 +352,7 @@ class DeskImport {
     required this.people,
     required this.arriving,
     required this.leaving,
+    required this.delegates,
     required this.sections,
   });
 
@@ -360,6 +361,11 @@ class DeskImport {
     List<String> strings(Object? list) => [
       for (final s in list as List) s as String,
     ];
+    DeskListed listed(Map<String, dynamic> p) => (
+      name: name(p),
+      totem: totemShown(p['totem'] as String?, p['cubTotem'] as String?),
+      functions: strings(p['functions']),
+    );
     List<DeskMoving> moving(Object? list) => [
       for (final p in (list as List).cast<Map<String, dynamic>>())
         (
@@ -372,6 +378,10 @@ class DeskImport {
       people: j['people'] as int,
       arriving: moving(j['arriving']),
       leaving: moving(j['leaving']),
+      delegates: [
+        for (final p in (j['delegates'] as List).cast<Map<String, dynamic>>())
+          listed(p),
+      ],
       sections: [
         for (final s in (j['sections'] as List).cast<Map<String, dynamic>>())
           (
@@ -382,14 +392,7 @@ class DeskImport {
             people: [
               for (final p
                   in (s['people'] as List).cast<Map<String, dynamic>>())
-                (
-                  name: name(p),
-                  totem: totemShown(
-                    p['totem'] as String?,
-                    p['cubTotem'] as String?,
-                  ),
-                  functions: strings(p['functions']),
-                ),
+                listed(p),
             ],
           ),
       ],
@@ -404,6 +407,10 @@ class DeskImport {
 
   /// No longer in Desk: out of the registry.
   final List<DeskMoving> leaving;
+
+  /// Their [DeskListed.functions] the roles of délégué and suppléant délégué, which put no one in
+  /// the unit staff.
+  final List<DeskListed> delegates;
   final List<
     ({
       String name,

@@ -18,6 +18,10 @@ const REQUIRED = ['Tiers', 'Nom', 'Prenom', 'FONCTION', 'Branche', 'Section', 'S
 
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
+/** Desk's « Délégué » and « Suppléant délégué », however it spells them: a role some animateurs hold,
+ * which Desk lists on a line of the unit staff without making them part of it. */
+const isDelegate = (fn) => plain(fn).includes('delegu');
+
 /** UTF-8, or else Windows-1252, as a spreadsheet saving the file again may leave it. */
 function decode(bytes) {
   try {
@@ -91,6 +95,17 @@ function read(bytes) {
     }
     const branch = BRANCH_OF[plain(r.Branche)];
     if (!branch) unknownBranches.add(r.Branche);
+    let person = people.get(r.Tiers);
+    if (!person) {
+      person = { deskId: r.Tiers, rows: [], functions: new Set(), delegations: new Set() };
+      people.set(r.Tiers, person);
+    }
+    person.rows.push(r);
+    if (isDelegate(r.FONCTION)) {
+      person.delegations.add(r.FONCTION);
+      return;
+    }
+
     const unit = r["Fonction au sein de l'unité"].split('-')[0].trim();
     const code = r.Section || unit;
     if (!sections.has(code)) {
@@ -103,13 +118,6 @@ function read(bytes) {
       });
     }
     sections.get(code).people.add(r.Tiers);
-
-    let person = people.get(r.Tiers);
-    if (!person) {
-      person = { deskId: r.Tiers, rows: [], functions: new Set() };
-      people.set(r.Tiers, person);
-    }
-    person.rows.push(r);
     person.functions.add(`${code}\u0000${r.FONCTION}`);
   });
   if (invalid.length) throw new HttpError(400, 'desk_invalid_rows', { lines: invalid });
@@ -157,6 +165,8 @@ function cubTotem(memberships, stored) {
     ? { name: CUB_LEADER, fixed: true }
     : { name: stored, fixed: false };
 }
+
+const bySection = (a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch) || byName.compare(a.name, b.name);
 
 const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
 
@@ -238,7 +248,8 @@ function importDesk(db, file, userId, apply) {
          RETURNING id`,
       );
       const member = db.prepare('INSERT INTO memberships (person_id, section_id, function) VALUES (?, ?, ?)');
-      db.exec('DELETE FROM memberships');
+      const delegate = db.prepare('INSERT INTO delegates (person_id, function) VALUES (?, ?)');
+      db.exec('DELETE FROM memberships; DELETE FROM delegates;');
       for (const p of file.people.values()) {
         const { id } = upsert.get(
           p.deskId, p.lastName, p.firstName, p.gender, p.birthDate, p.email, p.phone, p.mobile,
@@ -248,6 +259,7 @@ function importDesk(db, file, userId, apply) {
           const [code, fn] = f.split('\u0000');
           member.run(id, sectionId.get(code), fn);
         }
+        for (const fn of p.delegations) delegate.run(id, fn);
       }
       // Coming back to lead the section later does not make them its treasurer again unasked.
       db.prepare(
@@ -279,8 +291,12 @@ function importDesk(db, file, userId, apply) {
           })
           .sort(byPerson),
         leaving: [...leaving.values()].sort(byPerson),
+        delegates: [...file.people.values()]
+          .filter((p) => p.delegations.size)
+          .map((p) => ({ firstName: p.firstName, lastName: p.lastName, totem: p.totem, functions: [...p.delegations] }))
+          .sort(byPerson),
         sections: sections
-          .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch) || byName.compare(a.name, b.name))
+          .sort(bySection)
           .map(({ code, ...x }) => x),
       };
       if (!apply) throw PREVIEW;
@@ -348,6 +364,34 @@ export function addDeskRoutes(r, db) {
         })
         .sort(byPerson);
       return { section: sectionJson(section), people };
+    },
+    admin,
+  );
+  r.add(
+    'GET',
+    '/api/admin/delegates',
+    () => {
+      const led = db.prepare(
+        `SELECT DISTINCT s.name, s.branch FROM memberships m JOIN sections s ON s.id = m.section_id
+         WHERE m.person_id = ? AND m.function <> ?`,
+      );
+      const delegates = db
+        .prepare(
+          `SELECT p.*, u.name AS user_name, json_group_array(d.function) AS functions
+           FROM delegates d JOIN people p ON p.id = d.person_id LEFT JOIN users u ON u.id = p.user_id
+           GROUP BY p.id`,
+        )
+        .all()
+        .map((p) => ({
+          ...personJson(p),
+          functions: JSON.parse(p.functions),
+          sections: led
+            .all(p.id, LED)
+            .sort(bySection)
+            .map((s) => s.name),
+        }))
+        .sort(byPerson);
+      return { delegates };
     },
     admin,
   );

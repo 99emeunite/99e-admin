@@ -50,6 +50,7 @@ describe('Desk import', () => {
         { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', cubTotem: 'Akela', sections: ['MEUTE FLEUR ROUGE'] },
       ],
       leaving: [],
+      delegates: [],
       sections: [
         {
           name: 'MEUTE FLEUR ROUGE',
@@ -127,6 +128,7 @@ describe('Desk import', () => {
       arriving: [{ firstName: 'Hathi', lastName: 'Éléphant', totem: null, cubTotem: null, sections: ['Meute Fleur Rouge'] }],
       // With the sections they leave, under the names given here.
       leaving: [{ firstName: 'Raksha', lastName: 'Louve', totem: 'Louve grise', cubTotem: null, sections: ['Meute Fleur Rouge'] }],
+      delegates: [],
       sections: [
         {
           name: 'Meute Fleur Rouge',
@@ -205,6 +207,49 @@ describe('Desk import', () => {
     }
     assert.equal((await name('')).status, 200);
     assert.deepEqual((await people(meute.id))[1].cubTotem, { name: null, fixed: false });
+  });
+
+  test('a délégué and a suppléant délégué are animateurs of their section given a role, not members of the unit staff: each listed once, with their sections', async () => {
+    const { call, admin, importDesk, sections, people } = await start();
+    const file = csv(
+      line(mowgli, 'meute'),
+      line(baloo, 'meute', 'Animateur responsable'),
+      line(baloo, 'unit', 'Délégué', { 'Fonction principale': 'false' }),
+      line(kaa, 'troupe', 'Animateur'),
+      line(kaa, 'unit', 'Suppléant délégué', { 'Fonction principale': 'false' }),
+      line(hathi, 'unit', "Animateur d'unité"),
+    );
+    const preview = await importDesk(file, false);
+    assert.deepEqual(preview.data.delegates, [
+      { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', functions: ['Délégué'] },
+      { firstName: 'Kaa', lastName: 'Python', totem: null, functions: ['Suppléant délégué'] },
+    ]);
+    assert.deepEqual(preview.data.sections.map((s) => [s.name, s.members, s.people.map((p) => p.firstName)]), [
+      ['MEUTE FLEUR ROUGE', 2, ['Mowgli', 'Baloo']],
+      ['LA TROUPE RANGERS', 1, ['Kaa']],
+      ['Staff d’unité', 1, ['Hathi']],
+    ]);
+    await importDesk(file, true);
+
+    const list = await sections();
+    assert.deepEqual(list.map((s) => [s.name, s.members]), [
+      ['MEUTE FLEUR ROUGE', 2],
+      ['LA TROUPE RANGERS', 1],
+      ['Staff d’unité', 1],
+    ]);
+    assert.deepEqual((await people(list[2].id)).map((p) => p.firstName), ['Hathi']);
+    const baloos = (await people(list[0].id)).find((p) => p.firstName === 'Baloo');
+
+    const delegates = (await call('/api/admin/delegates', { token: admin })).data.delegates;
+    assert.deepEqual(delegates.map((d) => [d.id, d.firstName, d.functions, d.sections]), [
+      [baloos.id, 'Baloo', ['Délégué'], ['MEUTE FLEUR ROUGE']],
+      [delegates[1].id, 'Kaa', ['Suppléant délégué'], ['LA TROUPE RANGERS']],
+    ]);
+    assert.deepEqual(delegates[0].totem, 'Ours brun');
+
+    // Once Desk no longer gives Kaa the role, Kaa is no longer listed.
+    await importDesk(csv(line(baloo, 'meute', 'Animateur responsable'), line(baloo, 'unit', 'Délégué'), line(kaa, 'troupe', 'Animateur')), true);
+    assert.deepEqual((await call('/api/admin/delegates', { token: admin })).data.delegates.map((d) => d.firstName), ['Baloo']);
   });
 
   test('a section renamed in Desk is still found by its code, and shows Desk’s new name beside the one given here', async () => {
@@ -296,6 +341,25 @@ test('the sections made before the Desk import stay, with their ids and branches
   db.prepare("INSERT INTO sections (name, branch, created_at) VALUES ('Clan', 'route', 1)").run();
   migrate(db);
   assert.deepEqual({ ...db.prepare('SELECT id, name, branch, desk_code FROM sections').get() }, { id: 1, name: 'Clan', branch: 'route', desk_code: null });
+});
+
+test('the délégués imported into the unit staff before leave it for their role, the rest of the unit staff staying', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 8);
+  db.prepare("INSERT INTO sections (id, name, branch, desk_code, created_at) VALUES (1, 'Staff d’unité', 'staff', 'BH099', 1)").run();
+  const person = db.prepare("INSERT INTO people (id, desk_id, last_name, first_name) VALUES (?, ?, ?, 'X')");
+  const member = db.prepare('INSERT INTO memberships (person_id, section_id, function) VALUES (?, 1, ?)');
+  for (const [id, fn] of [[1, 'Délégué'], [2, 'Suppléant délégué'], [3, "Animateur d'unité"]]) {
+    person.run(id, String(id), fn);
+    member.run(id, fn);
+  }
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT person_id, function FROM memberships').all().map((m) => [m.person_id, m.function]), [[3, "Animateur d'unité"]]);
+  assert.deepEqual(db.prepare('SELECT person_id, function FROM delegates ORDER BY person_id').all().map((d) => [d.person_id, d.function]), [
+    [1, 'Délégué'],
+    [2, 'Suppléant délégué'],
+  ]);
 });
 
 test('the sections imported before Desk’s name was kept apart take their name as Desk’s, except the unit staff', () => {

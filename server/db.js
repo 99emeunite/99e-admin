@@ -146,6 +146,18 @@ const MIGRATIONS = [
   );
   CREATE INDEX activity_sections_section ON activity_sections(section_id);
   `,
+  // v9. Desk's « Délégué » and « Suppléant délégué » are roles some animateurs hold, listed by Desk in
+  // the unit staff's lines but no place in it: out of the memberships, with Desk's own words for them.
+  // Matched as isDelegate does (desk.js); LIKE knows no accents.
+  `
+  CREATE TABLE delegates (
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    function TEXT NOT NULL,
+    PRIMARY KEY (person_id, function)
+  );
+  INSERT INTO delegates (person_id, function) SELECT DISTINCT person_id, function FROM memberships WHERE function LIKE '%d_l_gu%';
+  DELETE FROM memberships WHERE function LIKE '%d_l_gu%';
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -91,6 +91,12 @@ describe('Compta: who reads and who keeps which books', () => {
     assert.deepEqual((await call('/api/compta', { token: admin })).data, { years: [], activities: [], sections: [], unitTreasurer: false });
   });
 
+  test('a délégué reads their own section’s books only: the role does not put them in the unit staff', async () => {
+    const { compta, importDesk } = await start();
+    await importDesk(csv(...UNIT, line(raksha, 'unit', 'Délégué', { 'Fonction principale': 'false' })));
+    assert.deepEqual(shown(await compta('Raksha')), [['louveteaux', false]]);
+  });
+
   test('the unit staff reads every section’s books, by age, and keeps only its own as treasurer', async () => {
     const { designate, compta } = await start();
     await designate('staff', 'Hathi');
