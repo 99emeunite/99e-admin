@@ -152,7 +152,7 @@ class AppState extends ChangeNotifier {
 
   Future<List<PersonSummary>> people() => _people('/api/admin/people');
 
-  /// For a treasurer to choose a creditor among.
+  /// For a treasurer to choose a counterparty among.
   Future<List<PersonSummary>> unitMembers() => _people('/api/compta/people');
 
   Future<List<PersonSummary>> _people(String path) async {
@@ -406,7 +406,7 @@ class AppState extends ChangeNotifier {
       List<Activity> activities,
       List<ComptaCategory> categories,
       List<BankAccount> bankAccounts,
-      List<Creditor> creditors,
+      List<Counterparty> counterparties,
       List<Entry> entries,
     })
   >
@@ -434,9 +434,9 @@ class AppState extends ChangeNotifier {
         for (final a in data['bankAccounts'] as List)
           BankAccount.fromJson(a as Map<String, dynamic>),
       ],
-      creditors: [
-        for (final c in data['creditors'] as List)
-          Creditor.fromJson(c as Map<String, dynamic>),
+      counterparties: [
+        for (final c in data['counterparties'] as List)
+          Counterparty.fromJson(c as Map<String, dynamic>),
       ],
       entries: [
         for (final e in data['entries'] as List)
@@ -454,7 +454,7 @@ class AppState extends ChangeNotifier {
         {'categoryId': c.categoryId, 'amount': c.amount},
     ],
     'description': f.description,
-    'creditorId': f.creditorId,
+    'counterpartyId': f.counterpartyId,
     'repaidOn': f.repaidOn == null ? null : isoDate(f.repaidOn!),
     'bankAccountId': f.bankAccountId,
   };
@@ -471,14 +471,14 @@ class AppState extends ChangeNotifier {
       _call(() => api.patch('/api/compta/entries/$id', _entryBody(f)));
 
   /// [personId] for one of the unit's members.
-  Future<Creditor> addCreditor({
+  Future<Counterparty> addCounterparty({
     int? personId,
     required String name,
     String? email,
     String? iban,
-  }) async => Creditor.fromJson(
+  }) async => Counterparty.fromJson(
     await _call(
-          () => api.post('/api/compta/creditors', {
+          () => api.post('/api/compta/counterparties', {
             'personId': personId,
             'name': name,
             'email': email,
@@ -488,14 +488,14 @@ class AppState extends ChangeNotifier {
         as Map<String, dynamic>,
   );
 
-  Future<Creditor> updateCreditor(
+  Future<Counterparty> updateCounterparty(
     int id, {
     required String name,
     String? email,
     String? iban,
-  }) async => Creditor.fromJson(
+  }) async => Counterparty.fromJson(
     await _call(
-          () => api.patch('/api/compta/creditors/$id', {
+          () => api.patch('/api/compta/counterparties/$id', {
             'name': name,
             'email': email,
             'iban': iban,

@@ -231,6 +231,13 @@ const MIGRATIONS = [
     WHERE debtor IS NOT NULL AND kind = 'income';
   ALTER TABLE entries DROP COLUMN debtor;
   `,
+  // v14. A creditor of an expense and a debtor of an income are kept alike, as the entry's
+  // counterparty. The index entries_creditor keeps its name: a DROP would run this migration without
+  // foreign keys, and the renaming would then leave entries' reference to the old table.
+  `
+  ALTER TABLE creditors RENAME TO counterparties;
+  ALTER TABLE entries RENAME COLUMN creditor_id TO counterparty_id;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

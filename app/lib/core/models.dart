@@ -376,7 +376,7 @@ typedef EntryFields = ({
   int activityId,
   List<EntryLine> categories,
   String description,
-  int? creditorId,
+  int? counterpartyId,
   DateTime? repaidOn,
   int? bankAccountId,
 });
@@ -387,7 +387,7 @@ class Entry {
     required this.id,
     required this.kind,
     required this.fields,
-    this.creditorName,
+    this.counterpartyName,
   });
 
   factory Entry.fromJson(Map<String, dynamic> j) => Entry(
@@ -402,25 +402,25 @@ class Entry {
           (categoryId: c['categoryId'] as int?, amount: c['amount'] as int),
       ],
       description: j['description'] as String,
-      creditorId: j['creditorId'] as int?,
+      counterpartyId: j['counterpartyId'] as int?,
       repaidOn: j['repaidOn'] == null
           ? null
           : DateTime.parse(j['repaidOn'] as String),
       bankAccountId: j['bankAccountId'] as int?,
     ),
-    creditorName: j['creditorName'] as String?,
+    counterpartyName: j['counterpartyName'] as String?,
   );
 
   final int id;
   final CategoryKind kind;
   final EntryFields fields;
-  final String? creditorName;
+  final String? counterpartyName;
 }
 
 /// Who advanced an expense in a section's stead, to be repaid: one of the unit's members
 /// ([personId]) or someone from outside.
-class Creditor {
-  const Creditor({
+class Counterparty {
+  const Counterparty({
     required this.id,
     this.personId,
     required this.name,
@@ -428,7 +428,7 @@ class Creditor {
     this.iban,
   });
 
-  factory Creditor.fromJson(Map<String, dynamic> j) => Creditor(
+  factory Counterparty.fromJson(Map<String, dynamic> j) => Counterparty(
     id: j['id'] as int,
     personId: j['personId'] as int?,
     name: j['name'] as String,

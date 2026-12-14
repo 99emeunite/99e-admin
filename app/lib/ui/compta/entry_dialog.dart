@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../messages.dart';
-import 'creditor_dialog.dart';
+import 'counterparty_dialog.dart';
 
 // Ids start at 1: a dropdown cannot select null, so 0 stands for « Autre » among the categories and
 // for cash among the bank accounts, both sent as null.
@@ -30,7 +30,7 @@ class EntryDialog extends StatefulWidget {
     required this.activities,
     required this.categories,
     required this.bankAccounts,
-    required this.creditors,
+    required this.counterparties,
     required this.save,
     this.delete,
   });
@@ -40,7 +40,7 @@ class EntryDialog extends StatefulWidget {
   final List<Activity> activities;
   final List<ComptaCategory> categories;
   final List<BankAccount> bankAccounts;
-  final List<Creditor> creditors;
+  final List<Counterparty> counterparties;
   final Future<void> Function(EntryFields fields) save;
   final Future<void> Function()? delete;
 
@@ -64,8 +64,8 @@ class _EntryDialogState extends State<EntryDialog> {
             _Line(c.categoryId ?? _other, c.amount),
         ];
   late final _description = TextEditingController(text: _fields?.description);
-  late final _creditors = [...widget.creditors];
-  late var _creditorId = _fields?.creditorId;
+  late final _counterparties = [...widget.counterparties];
+  late var _counterpartyId = _fields?.counterpartyId;
   late var _repaidOn = _fields?.repaidOn;
   late var _accountId = _fields == null
       ? widget.bankAccounts.where((a) => a.isDefault).firstOrNull?.id ?? _cash
@@ -153,19 +153,19 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
-  Future<void> _pickCreditor() async {
-    final picked = await showDialog<Creditor>(
+  Future<void> _pickCounterparty() async {
+    final picked = await showDialog<Counterparty>(
       context: context,
-      builder: (_) => CreditorPicker(
-        creditors: _creditors,
-        selectedId: _creditorId,
+      builder: (_) => CounterpartyPicker(
+        counterparties: _counterparties,
+        selectedId: _counterpartyId,
         changed: (c) => setState(() {
-          _creditors.removeWhere((x) => x.id == c.id);
-          _creditors.add(c);
+          _counterparties.removeWhere((x) => x.id == c.id);
+          _counterparties.add(c);
         }),
       ),
     );
-    if (picked != null) setState(() => _creditorId = picked.id);
+    if (picked != null) setState(() => _counterpartyId = picked.id);
   }
 
   List<DropdownMenuItem<int>> _choices(_Line line) => [
@@ -229,8 +229,10 @@ class _EntryDialogState extends State<EntryDialog> {
     final theme = Theme.of(context);
     final total = parseCents(_amount.text);
     final split = total == null ? null : _split(total);
-    final creditorId = _creditorId;
-    final creditor = _creditors.where((c) => c.id == creditorId).firstOrNull;
+    final counterpartyId = _counterpartyId;
+    final counterparty = _counterparties
+        .where((c) => c.id == counterpartyId)
+        .firstOrNull;
     final activityId = _activityId;
     final ready =
         !_busy &&
@@ -255,8 +257,8 @@ class _EntryDialogState extends State<EntryDialog> {
               activityId: activityId,
               categories: split,
               description: _description.text.trim(),
-              creditorId: creditorId,
-              repaidOn: creditorId == null ? null : _repaidOn,
+              counterpartyId: counterpartyId,
+              repaidOn: counterpartyId == null ? null : _repaidOn,
               bankAccountId: _accountId == _cash ? null : _accountId,
             ))
           : null,
@@ -330,23 +332,23 @@ class _EntryDialogState extends State<EntryDialog> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.person_outline),
-            title: Text(creditor?.name ?? 'Payée par la section'),
+            title: Text(counterparty?.name ?? 'Payée par la section'),
             subtitle: const Text(
               'Créditeur : qui l’a avancée, à rembourser (facultatif)',
             ),
-            onTap: _pickCreditor,
-            trailing: creditorId == null
+            onTap: _pickCounterparty,
+            trailing: counterpartyId == null
                 ? null
                 : IconButton(
                     tooltip: 'Aucun créditeur',
                     icon: const Icon(Icons.clear),
                     onPressed: () => setState(() {
-                      _creditorId = null;
+                      _counterpartyId = null;
                       _repaidOn = null;
                     }),
                   ),
           ),
-        if (creditorId != null)
+        if (counterpartyId != null)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const Icon(Icons.event_available),
@@ -375,7 +377,7 @@ class _EntryDialogState extends State<EntryDialog> {
           decoration: InputDecoration(
             labelText: !_expense
                 ? 'Reçue sur'
-                : creditorId != null
+                : counterpartyId != null
                 ? 'Remboursée depuis'
                 : 'Payée depuis',
           ),

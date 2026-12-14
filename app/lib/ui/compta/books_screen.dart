@@ -24,7 +24,7 @@ class _BooksScreenState extends State<BooksScreen> {
   List<Activity> _activities = [];
   List<ComptaCategory> _categories = [];
   List<BankAccount> _bankAccounts = [];
-  List<Creditor> _creditors = [];
+  List<Counterparty> _counterparties = [];
   List<Entry> _entries = [];
   Object? _error;
 
@@ -45,7 +45,7 @@ class _BooksScreenState extends State<BooksScreen> {
         _activities = got.activities;
         _categories = got.categories;
         _bankAccounts = got.bankAccounts;
-        _creditors = got.creditors;
+        _counterparties = got.counterparties;
         _entries = got.entries;
         _error = null;
       });
@@ -64,7 +64,7 @@ class _BooksScreenState extends State<BooksScreen> {
         activities: _activities,
         categories: _categories,
         bankAccounts: _bankAccounts,
-        creditors: _creditors,
+        counterparties: _counterparties,
         save: (fields) => entry == null
             ? app.addEntry(widget.sectionId, kind, fields)
             : app.updateEntry(entry.id, fields),
@@ -117,8 +117,8 @@ class _BooksScreenState extends State<BooksScreen> {
         [
           '${frDate(f.date)} · ${activity.name}',
           _categoriesText(f.categories),
-          if (e.creditorName case final creditor?)
-            'Avancée par $creditor · ${f.repaidOn == null ? 'à rembourser' : 'remboursée le ${frDate(f.repaidOn!)} ${_where(f.bankAccountId)}'}'
+          if (e.counterpartyName case final counterparty?)
+            'Avancée par $counterparty · ${f.repaidOn == null ? 'à rembourser' : 'remboursée le ${frDate(f.repaidOn!)} ${_where(f.bankAccountId)}'}'
           else
             '${expense ? 'Payée' : 'Reçue'} ${_where(f.bankAccountId)}',
         ].join('\n'),

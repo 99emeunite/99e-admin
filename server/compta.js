@@ -31,7 +31,7 @@ function iban(v) {
 }
 
 const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban, isDefault: !!a.is_default });
-const creditorJson = (c) => ({ id: c.id, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
+const counterpartyJson = (c) => ({ id: c.id, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
 const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 
 export function addComptaRoutes(r, db) {
@@ -266,9 +266,9 @@ export function addComptaRoutes(r, db) {
   const treasurer = (ctx) => {
     if (!comptaRights(db, ctx.user.id).treasurer) throw new HttpError(403, 'forbidden');
   };
-  const creditors = () =>
-    db.prepare('SELECT id, person_id, name, email, iban FROM creditors ORDER BY name COLLATE NOCASE, id').all().map(creditorJson);
-  const readCreditor = (body) => {
+  const counterparties = () =>
+    db.prepare('SELECT id, person_id, name, email, iban FROM counterparties ORDER BY name COLLATE NOCASE, id').all().map(counterpartyJson);
+  const readCounterparty = (body) => {
     const { name, email, iban: given } = body ?? {};
     const address = email === null ? '' : str(email, { max: 200, field: 'email' });
     if (address && !EMAIL_RE.test(address)) throw new HttpError(400, 'invalid', { field: 'email' });
@@ -283,28 +283,28 @@ export function addComptaRoutes(r, db) {
     treasurer(ctx);
     return { people: listPeople(db) };
   });
-  // A member is one creditor at most: the one already there is chosen rather than another made.
-  r.add('POST', '/api/compta/creditors', (ctx) => {
+  // A member is one counterparty at most: the one already there is chosen rather than another made.
+  r.add('POST', '/api/compta/counterparties', (ctx) => {
     treasurer(ctx);
     const { personId } = ctx.body ?? {};
     if (personId !== null && !(Number.isInteger(personId) && db.prepare('SELECT 1 FROM people WHERE id = ?').get(personId))) {
       throw new HttpError(400, 'invalid', { field: 'personId' });
     }
-    const c = readCreditor(ctx.body);
-    if (personId !== null && db.prepare('SELECT 1 FROM creditors WHERE person_id = ?').get(personId)) throw new HttpError(409, 'creditor_taken');
+    const c = readCounterparty(ctx.body);
+    if (personId !== null && db.prepare('SELECT 1 FROM counterparties WHERE person_id = ?').get(personId)) throw new HttpError(409, 'counterparty_taken');
     const row = db
-      .prepare('INSERT INTO creditors (person_id, name, email, iban, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, person_id, name, email, iban')
+      .prepare('INSERT INTO counterparties (person_id, name, email, iban, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, person_id, name, email, iban')
       .get(personId, c.name, c.email, c.iban, Date.now());
-    return { status: 201, body: creditorJson(row) };
+    return { status: 201, body: counterpartyJson(row) };
   });
-  r.add('PATCH', '/api/compta/creditors/:id', (ctx) => {
+  r.add('PATCH', '/api/compta/counterparties/:id', (ctx) => {
     treasurer(ctx);
-    const c = readCreditor(ctx.body);
+    const c = readCounterparty(ctx.body);
     const row = db
-      .prepare('UPDATE creditors SET name = ?, email = ?, iban = ? WHERE id = ? RETURNING id, person_id, name, email, iban')
+      .prepare('UPDATE counterparties SET name = ?, email = ?, iban = ? WHERE id = ? RETURNING id, person_id, name, email, iban')
       .get(c.name, c.email, c.iban, readId(ctx));
     if (!row) throw new HttpError(404, 'not_found');
-    return creditorJson(row);
+    return counterpartyJson(row);
   });
 
   const isDate = (v) => {
@@ -313,7 +313,7 @@ export function addComptaRoutes(r, db) {
     return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
   };
   const readEntry = (body, sectionId, kind) => {
-    const { date, amount, activityId, categories, description, creditorId, repaidOn, bankAccountId } = body ?? {};
+    const { date, amount, activityId, categories, description, counterpartyId, repaidOn, bankAccountId } = body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
     // Up to a billion euros: far beyond any section's books, well within a safe integer.
     if (!Number.isInteger(amount) || amount < 1 || amount > 100_000_000_000) throw new HttpError(400, 'invalid', { field: 'amount' });
@@ -333,9 +333,9 @@ export function addComptaRoutes(r, db) {
       new Set(categories.map((c) => c.categoryId)).size === categories.length &&
       categories.reduce((sum, c) => sum + c.amount, 0) === amount;
     if (!split) throw new HttpError(400, 'invalid', { field: 'categories' });
-    const creditor = creditorId === null || (kind === 'expense' && Number.isInteger(creditorId) && db.prepare('SELECT 1 FROM creditors WHERE id = ?').get(creditorId));
-    if (!creditor) throw new HttpError(400, 'invalid', { field: 'creditorId' });
-    if (repaidOn !== null && !(creditorId !== null && isDate(repaidOn))) throw new HttpError(400, 'invalid', { field: 'repaidOn' });
+    const counterparty = counterpartyId === null || (kind === 'expense' && Number.isInteger(counterpartyId) && db.prepare('SELECT 1 FROM counterparties WHERE id = ?').get(counterpartyId));
+    if (!counterparty) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
+    if (repaidOn !== null && !(counterpartyId !== null && isDate(repaidOn))) throw new HttpError(400, 'invalid', { field: 'repaidOn' });
     const account =
       bankAccountId === null ||
       (Number.isInteger(bankAccountId) && db.prepare('SELECT 1 FROM bank_accounts WHERE id = ? AND section_id = ?').get(bankAccountId, sectionId));
@@ -346,7 +346,7 @@ export function addComptaRoutes(r, db) {
       activityId,
       categories: categories.map((c) => ({ categoryId: c.categoryId, amount: c.amount })),
       description: str(description, { min: 1, max: 200, field: 'description' }),
-      creditorId,
+      counterpartyId,
       repaidOn,
       bankAccountId,
     };
@@ -354,11 +354,11 @@ export function addComptaRoutes(r, db) {
   const entries = (where, ...args) =>
     db
       .prepare(
-        `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.creditor_id, cr.name AS creditor_name,
+        `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.counterparty_id, cr.name AS counterparty_name,
                 e.repaid_on, e.bank_account_id,
                 json_group_array(json_object('categoryId', c.category_id, 'amount', c.amount) ORDER BY c.rowid) AS categories
          FROM entries e JOIN entry_categories c ON c.entry_id = e.id JOIN activities a ON a.id = e.activity_id
-         LEFT JOIN creditors cr ON cr.id = e.creditor_id
+         LEFT JOIN counterparties cr ON cr.id = e.counterparty_id
          WHERE ${where} GROUP BY e.id ORDER BY e.date DESC, e.id DESC`,
       )
       .all(...args)
@@ -371,8 +371,8 @@ export function addComptaRoutes(r, db) {
         activityId: e.activity_id,
         categories: JSON.parse(e.categories),
         description: e.description,
-        creditorId: e.creditor_id,
-        creditorName: e.creditor_name,
+        counterpartyId: e.counterparty_id,
+        counterpartyName: e.counterparty_name,
         repaidOn: e.repaid_on,
         bankAccountId: e.bank_account_id,
       }));
@@ -406,7 +406,7 @@ export function addComptaRoutes(r, db) {
       categories: db.prepare('SELECT id, kind, name FROM categories ORDER BY name, id').all().map(categoryJson),
       bankAccounts: bankAccountsOf(sectionId),
       // Their e-mail addresses and accounts are the treasurers' to repay them by.
-      creditors: canWrite ? creditors() : [],
+      counterparties: canWrite ? counterparties() : [],
       entries: entries('e.section_id = ? AND a.scout_year_id = ?', sectionId, yearId),
     };
   });
@@ -419,10 +419,10 @@ export function addComptaRoutes(r, db) {
     const id = tx(db, () => {
       const { id } = db
         .prepare(
-          `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, creditor_id, repaid_on, bank_account_id, created_at)
+          `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, counterparty_id, repaid_on, bank_account_id, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         )
-        .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.creditorId, e.repaidOn, e.bankAccountId, Date.now());
+        .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, Date.now());
       splitInto(id, e.categories);
       return id;
     });
@@ -433,8 +433,8 @@ export function addComptaRoutes(r, db) {
     const e = readEntry(ctx.body, entry.sectionId, entry.kind);
     tx(db, () => {
       db.prepare(
-        'UPDATE entries SET activity_id = ?, date = ?, amount = ?, description = ?, creditor_id = ?, repaid_on = ?, bank_account_id = ? WHERE id = ?',
-      ).run(e.activityId, e.date, e.amount, e.description, e.creditorId, e.repaidOn, e.bankAccountId, entry.id);
+        'UPDATE entries SET activity_id = ?, date = ?, amount = ?, description = ?, counterparty_id = ?, repaid_on = ?, bank_account_id = ? WHERE id = ?',
+      ).run(e.activityId, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, entry.id);
       db.prepare('DELETE FROM entry_categories WHERE entry_id = ?').run(entry.id);
       splitInto(entry.id, e.categories);
     });

@@ -6,47 +6,47 @@ import '../messages.dart';
 import '../person_picker.dart';
 import '../scope.dart';
 
-String _details(Creditor c) => [
+String _details(Counterparty c) => [
   if (c.personId != null) 'Membre de l’unité',
   ?c.email,
   if (c.iban case final iban?) spaced(iban),
 ].join(' · ');
 
-/// The unit's creditors with a search box, each to choose or edit, and a way to add one; pops the
-/// one chosen. [changed] hears of each creditor added or edited.
-class CreditorPicker extends StatefulWidget {
-  const CreditorPicker({
+/// The unit's counterparties with a search box, each to choose or edit, and a way to add one; pops the
+/// one chosen. [changed] hears of each counterparty added or edited.
+class CounterpartyPicker extends StatefulWidget {
+  const CounterpartyPicker({
     super.key,
-    required this.creditors,
+    required this.counterparties,
     this.selectedId,
     required this.changed,
   });
 
-  final List<Creditor> creditors;
+  final List<Counterparty> counterparties;
   final int? selectedId;
-  final void Function(Creditor creditor) changed;
+  final void Function(Counterparty counterparty) changed;
 
   @override
-  State<CreditorPicker> createState() => _CreditorPickerState();
+  State<CounterpartyPicker> createState() => _CounterpartyPickerState();
 }
 
-class _CreditorPickerState extends State<CreditorPicker> {
-  late final _creditors = [...widget.creditors];
+class _CounterpartyPickerState extends State<CounterpartyPicker> {
+  late final _counterparties = [...widget.counterparties];
   var _query = '';
 
-  Future<Creditor?> _edit([Creditor? creditor]) async {
-    final saved = await showDialog<Creditor>(
+  Future<Counterparty?> _edit([Counterparty? counterparty]) async {
+    final saved = await showDialog<Counterparty>(
       context: context,
-      builder: (_) => CreditorDialog(
-        creditor: creditor,
-        takenPersonIds: {for (final c in _creditors) ?c.personId},
+      builder: (_) => CounterpartyDialog(
+        counterparty: counterparty,
+        takenPersonIds: {for (final c in _counterparties) ?c.personId},
       ),
     );
     if (saved == null) return null;
     widget.changed(saved);
     setState(() {
-      _creditors.removeWhere((c) => c.id == saved.id);
-      _creditors.add(saved);
+      _counterparties.removeWhere((c) => c.id == saved.id);
+      _counterparties.add(saved);
     });
     return saved;
   }
@@ -55,7 +55,7 @@ class _CreditorPickerState extends State<CreditorPicker> {
   Widget build(BuildContext context) {
     final query = _query.trim().toLowerCase();
     final shown = [
-      for (final c in _creditors)
+      for (final c in _counterparties)
         if (c.name.toLowerCase().contains(query)) c,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return ScreenDialog(
@@ -120,29 +120,31 @@ class _CreditorPickerState extends State<CreditorPicker> {
   }
 }
 
-/// Adds a creditor, one of the unit's members or someone from outside, or edits [creditor]; pops
-/// the creditor saved. [takenPersonIds]: the members already creditors.
-class CreditorDialog extends StatefulWidget {
-  const CreditorDialog({
+/// Adds a counterparty, one of the unit's members or someone from outside, or edits [counterparty]; pops
+/// the counterparty saved. [takenPersonIds]: the members already counterparties.
+class CounterpartyDialog extends StatefulWidget {
+  const CounterpartyDialog({
     super.key,
-    this.creditor,
+    this.counterparty,
     required this.takenPersonIds,
   });
 
-  final Creditor? creditor;
+  final Counterparty? counterparty;
   final Set<int> takenPersonIds;
 
   @override
-  State<CreditorDialog> createState() => _CreditorDialogState();
+  State<CounterpartyDialog> createState() => _CounterpartyDialogState();
 }
 
-class _CreditorDialogState extends State<CreditorDialog> {
-  late var _member = widget.creditor == null;
+class _CounterpartyDialogState extends State<CounterpartyDialog> {
+  late var _member = widget.counterparty == null;
   PersonSummary? _person;
-  late final _name = TextEditingController(text: widget.creditor?.name);
-  late final _email = TextEditingController(text: widget.creditor?.email);
+  late final _name = TextEditingController(text: widget.counterparty?.name);
+  late final _email = TextEditingController(text: widget.counterparty?.email);
   late final _iban = TextEditingController(
-    text: widget.creditor?.iban == null ? '' : spaced(widget.creditor!.iban!),
+    text: widget.counterparty?.iban == null
+        ? ''
+        : spaced(widget.counterparty!.iban!),
   );
   var _busy = false;
   String? _error;
@@ -195,14 +197,14 @@ class _CreditorDialogState extends State<CreditorDialog> {
     final email = _email.text.trim().isEmpty ? null : _email.text.trim();
     final iban = _iban.text.trim().isEmpty ? null : _iban.text.trim();
     try {
-      final saved = switch (widget.creditor) {
-        null => await app.addCreditor(
+      final saved = switch (widget.counterparty) {
+        null => await app.addCounterparty(
           personId: _member ? _person!.id : null,
           name: name,
           email: email,
           iban: iban,
         ),
-        final c => await app.updateCreditor(
+        final c => await app.updateCounterparty(
           c.id,
           name: name,
           email: email,
@@ -222,16 +224,18 @@ class _CreditorDialogState extends State<CreditorDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final creditor = widget.creditor;
+    final counterparty = widget.counterparty;
     final ready =
         !_busy &&
         _name.text.trim().isNotEmpty &&
-        (creditor != null || !_member || _person != null);
+        (counterparty != null || !_member || _person != null);
     return FormDialog(
-      title: creditor == null ? 'Nouveau créditeur' : 'Modifier le créditeur',
+      title: counterparty == null
+          ? 'Nouveau créditeur'
+          : 'Modifier le créditeur',
       save: ready ? _save : null,
       children: [
-        if (creditor == null) ...[
+        if (counterparty == null) ...[
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: true, label: Text('Membre de l’unité')),
@@ -250,7 +254,7 @@ class _CreditorDialogState extends State<CreditorDialog> {
                   : const Text('Toucher pour en choisir un autre'),
               onTap: _pickMember,
             ),
-        ] else if (creditor.personId != null)
+        ] else if (counterparty.personId != null)
           const Text('Membre de l’unité'),
         TextField(
           controller: _name,

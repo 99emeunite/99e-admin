@@ -38,8 +38,8 @@ Map<String, dynamic> entry(
         {'categoryId': null, 'amount': amount},
       ],
   'description': description,
-  'creditorId': creditor?['id'],
-  'creditorName': creditor?['name'],
+  'counterpartyId': creditor?['id'],
+  'counterpartyName': creditor?['name'],
   'repaidOn': repaidOn,
   'bankAccountId': bankAccountId,
 };
@@ -105,7 +105,7 @@ FakeServer books({
           ],
       'categories': categories,
       'bankAccounts': bankAccounts,
-      'creditors': creditors,
+      'counterparties': creditors,
       'entries': entries(),
     },
   ),
@@ -159,7 +159,7 @@ void main() {
             {'categoryId': null, 'amount': 4250},
           ],
           'description': 'Courses du samedi',
-          'creditorId': null,
+          'counterpartyId': null,
           'repaidOn': null,
           'bankAccountId': null,
         },
@@ -251,7 +251,7 @@ void main() {
                 'sectionId': 1,
                 'kind': 'expense',
                 ...body,
-                'creditorName': 'Raksha',
+                'counterpartyName': 'Raksha',
               },
             ];
             return (200, entries.first);
@@ -296,7 +296,7 @@ void main() {
             {'categoryId': null, 'amount': 1250},
           ],
           'description': 'Bricolage',
-          'creditorId': 4,
+          'counterpartyId': 4,
           'repaidOn': '2026-10-10',
           'bankAccountId': 7,
         },
@@ -394,7 +394,7 @@ void main() {
               ],
             },
           ),
-          'POST /api/compta/creditors': (body) =>
+          'POST /api/compta/counterparties': (body) =>
               (201, {'id': 4, ...body, 'iban': 'BE71096123456769'}),
           'POST /api/compta/sections/1/entries': (body) =>
               (201, {'id': 9, 'sectionId': 1, ...body}),
@@ -433,7 +433,7 @@ void main() {
       );
       await tester.tap(find.text('Enregistrer').last);
       await tester.pumpAndSettle();
-      expect(server.bodiesOf('POST /api/compta/creditors'), [
+      expect(server.bodiesOf('POST /api/compta/counterparties'), [
         {
           'personId': 3,
           'name': 'Raksha Louve',
@@ -447,7 +447,10 @@ void main() {
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       final sent = server.bodiesOf('POST /api/compta/sections/1/entries');
-      expect([sent.single['creditorId'], sent.single['repaidOn']], [4, null]);
+      expect(
+        [sent.single['counterpartyId'], sent.single['repaidOn']],
+        [4, null],
+      );
     },
   );
 
@@ -458,7 +461,8 @@ void main() {
         canWrite: true,
         entries: () => [],
         more: {
-          'POST /api/compta/creditors': (body) => (201, {'id': 5, ...body}),
+          'POST /api/compta/counterparties': (body) =>
+              (201, {'id': 5, ...body}),
         },
       );
       await pumpApp(
@@ -490,7 +494,7 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Enregistrer').last);
       await tester.pumpAndSettle();
-      expect(server.bodiesOf('POST /api/compta/creditors'), [
+      expect(server.bodiesOf('POST /api/compta/counterparties'), [
         {
           'personId': null,
           'name': 'Boulangerie Dupont',

@@ -433,7 +433,7 @@ describe('Compta: a section’s expenses and income', () => {
       activityId: camp.id,
       categories: [{ categoryId: null, amount: 4250 }],
       description: 'Courses du samedi',
-      creditorId: null,
+      counterpartyId: null,
       repaidOn: null,
       bankAccountId: null,
     };
@@ -449,7 +449,7 @@ describe('Compta: a section’s expenses and income', () => {
     const made = await enter('Baloo', expense);
     assert.equal(made.status, 201);
     const { kind, ...fields } = expense;
-    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, creditorName: null };
+    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null };
     assert.deepEqual(made.data, entry);
 
     for (const who of ['Baloo', 'Raksha', 'Hathi']) {
@@ -482,46 +482,46 @@ describe('Compta: a section’s expenses and income', () => {
   test('an expense advanced by a creditor, a member or someone from outside, says when they were repaid; without one, no repayment date', async () => {
     const { call, enter, books, expense, tokens, people } = await withBooks();
     const raksha = (await people('louveteaux')).find((p) => p.firstName === 'Raksha');
-    const creditor = (body, who = 'Baloo') => call('/api/compta/creditors', { method: 'POST', token: tokens[who], body });
+    const creditor = (body, who = 'Baloo') => call('/api/compta/counterparties', { method: 'POST', token: tokens[who], body });
     const member = await creditor({ personId: raksha.id, name: 'Raksha Louve', email: 'raksha@example.be', iban: 'be71 0961 2345 6769' });
     assert.equal(member.status, 201);
     assert.deepEqual(member.data, { id: member.data.id, personId: raksha.id, name: 'Raksha Louve', email: 'raksha@example.be', iban: 'BE71096123456769' });
     const outside = await creditor({ personId: null, name: 'Boulangerie Dupont', email: null, iban: null });
     assert.equal(outside.status, 201);
 
-    const advanced = await enter('Baloo', { ...expense, creditorId: member.data.id });
-    assert.deepEqual([advanced.data.creditorId, advanced.data.creditorName, advanced.data.repaidOn], [member.data.id, 'Raksha Louve', null]);
+    const advanced = await enter('Baloo', { ...expense, counterpartyId: member.data.id });
+    assert.deepEqual([advanced.data.counterpartyId, advanced.data.counterpartyName, advanced.data.repaidOn], [member.data.id, 'Raksha Louve', null]);
     const repaid = await call(`/api/compta/entries/${advanced.data.id}`, {
       method: 'PATCH',
       token: tokens.Baloo,
-      body: { ...expense, creditorId: member.data.id, repaidOn: '2026-10-10' },
+      body: { ...expense, counterpartyId: member.data.id, repaidOn: '2026-10-10' },
     });
     assert.equal(repaid.data.repaidOn, '2026-10-10');
     const read = (await books('Raksha')).data;
-    assert.deepEqual([read.entries[0].creditorName, read.entries[0].repaidOn], ['Raksha Louve', '2026-10-10']);
-    assert.deepEqual(read.creditors, [], 'their e-mail addresses and accounts are the treasurers’');
-    assert.deepEqual((await books('Baloo')).data.creditors.map((c) => c.name), ['Boulangerie Dupont', 'Raksha Louve']);
+    assert.deepEqual([read.entries[0].counterpartyName, read.entries[0].repaidOn], ['Raksha Louve', '2026-10-10']);
+    assert.deepEqual(read.counterparties, [], 'their e-mail addresses and accounts are the treasurers’');
+    assert.deepEqual((await books('Baloo')).data.counterparties.map((c) => c.name), ['Boulangerie Dupont', 'Raksha Louve']);
 
     assert.deepEqual((await enter('Baloo', { ...expense, repaidOn: '2026-10-10' })).data, { error: 'invalid', field: 'repaidOn' });
-    assert.deepEqual((await enter('Baloo', { ...expense, creditorId: 999 })).data, { error: 'invalid', field: 'creditorId' });
+    assert.deepEqual((await enter('Baloo', { ...expense, counterpartyId: 999 })).data, { error: 'invalid', field: 'counterpartyId' });
   });
 
   test('a member is one creditor at most; a creditor has a name, and maybe a valid e-mail address and IBAN; any treasurer keeps them', async () => {
     const { call, tokens, people } = await withBooks();
     const raksha = (await people('louveteaux')).find((p) => p.firstName === 'Raksha');
-    const creditor = (body, who = 'Baloo') => call('/api/compta/creditors', { method: 'POST', token: tokens[who], body });
+    const creditor = (body, who = 'Baloo') => call('/api/compta/counterparties', { method: 'POST', token: tokens[who], body });
     const valid = { personId: null, name: 'Akela', email: null, iban: null };
     assert.equal((await creditor(valid, 'Raksha')).status, 403);
     assert.equal((await creditor(valid, 'Hathi')).status, 201);
     assert.equal((await creditor({ ...valid, personId: raksha.id })).status, 201);
-    assert.deepEqual((await creditor({ ...valid, personId: raksha.id })).data, { error: 'creditor_taken' });
+    assert.deepEqual((await creditor({ ...valid, personId: raksha.id })).data, { error: 'counterparty_taken' });
     for (const [field, value] of [['name', ' '], ['email', 'raksha'], ['iban', 'BE68 5390 0754 7035'], ['personId', 999]]) {
       assert.deepEqual((await creditor({ ...valid, [field]: value })).data, { error: 'invalid', field }, field);
     }
     const { id } = (await creditor(valid)).data;
-    const edited = await call(`/api/compta/creditors/${id}`, { method: 'PATCH', token: tokens.Baloo, body: { name: 'Akela', email: 'akela@example.be', iban: 'BE68539007547034' } });
+    const edited = await call(`/api/compta/counterparties/${id}`, { method: 'PATCH', token: tokens.Baloo, body: { name: 'Akela', email: 'akela@example.be', iban: 'BE68539007547034' } });
     assert.deepEqual(edited.data, { id, personId: null, name: 'Akela', email: 'akela@example.be', iban: 'BE68539007547034' });
-    assert.equal((await call(`/api/compta/creditors/${id}`, { method: 'PATCH', token: tokens.Raksha, body: { name: 'Akela', email: null, iban: null } })).status, 403);
+    assert.equal((await call(`/api/compta/counterparties/${id}`, { method: 'PATCH', token: tokens.Raksha, body: { name: 'Akela', email: null, iban: null } })).status, 403);
 
     assert.equal((await call('/api/compta/people', { token: tokens.Raksha })).status, 403);
     const listed = (await call('/api/compta/people', { token: tokens.Baloo })).data.people;
@@ -563,8 +563,8 @@ describe('Compta: a section’s expenses and income', () => {
     const wrongList = await enter('Baloo', { ...income, categories: [{ categoryId: food.id, amount: 4250 }] });
     assert.deepEqual(wrongList.data, { error: 'invalid', field: 'categories' });
     assert.deepEqual((await enter('Baloo', { ...income, kind: 'gift' })).data, { error: 'invalid', field: 'kind' });
-    const { id } = (await call('/api/compta/creditors', { method: 'POST', token: tokens.Baloo, body: { personId: null, name: 'Akela', email: null, iban: null } })).data;
-    assert.deepEqual((await enter('Baloo', { ...income, creditorId: id })).data, { error: 'invalid', field: 'creditorId' }, 'an income has no creditor');
+    const { id } = (await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body: { personId: null, name: 'Akela', email: null, iban: null } })).data;
+    assert.deepEqual((await enter('Baloo', { ...income, counterpartyId: id })).data, { error: 'invalid', field: 'counterpartyId' }, 'an income has no creditor');
   });
 
   test('an entry has a real date, an amount in cents, an activity of its section and a description', async () => {
@@ -634,9 +634,9 @@ test('the « débiteur » of an expense entered before becomes its creditor; tha
       (4, 1, 1, 'expense', '2026-10-06', 100, 'Timbres', NULL, NULL, 1);
   `);
   migrate(db);
-  assert.deepEqual(db.prepare('SELECT id, person_id, name FROM creditors').all().map((c) => ({ ...c })), [{ id: 1, person_id: null, name: 'Raksha' }]);
+  assert.deepEqual(db.prepare('SELECT id, person_id, name FROM counterparties').all().map((c) => ({ ...c })), [{ id: 1, person_id: null, name: 'Raksha' }]);
   assert.deepEqual(
-    db.prepare('SELECT description, creditor_id, repaid_on, bank_account_id FROM entries ORDER BY id').all().map((e) => Object.values(e)),
+    db.prepare('SELECT description, counterparty_id, repaid_on, bank_account_id FROM entries ORDER BY id').all().map((e) => Object.values(e)),
     [
       ['Courses', 1, '2026-10-10', null],
       ['Bricolage', 1, null, null],
