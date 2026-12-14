@@ -287,6 +287,11 @@ const MIGRATIONS = [
   CREATE INDEX transfers_from_account ON transfers(from_account_id);
   CREATE INDEX transfers_to_account ON transfers(to_account_id);
   `,
+  // v17. The incomes charged at once to members of a section share the id of the first of them,
+  // for the books to show them together; null for any other entry.
+  `
+  ALTER TABLE entries ADD COLUMN batch_id INTEGER;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -171,15 +171,15 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 ),
               ),
             ),
-            for (final e in entries)
-              EntryTile(
-                books: books,
-                entry: e,
-                withActivity: false,
-                onTap: books.canWrite
-                    ? () => _edit(books, e.kind, entry: e)
-                    : null,
-              ),
+            for (final t in entryTiles(
+              books,
+              entries,
+              withActivity: false,
+              edit: books.canWrite
+                  ? (e) => _edit(books, e.kind, entry: e)
+                  : null,
+            ))
+              t.tile,
           ],
         ),
       ),

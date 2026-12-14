@@ -388,6 +388,7 @@ class Entry {
     required this.kind,
     required this.fields,
     this.counterpartyName,
+    this.batchId,
   });
 
   factory Entry.fromJson(Map<String, dynamic> j) => Entry(
@@ -409,12 +410,16 @@ class Entry {
       bankAccountId: j['bankAccountId'] as int?,
     ),
     counterpartyName: j['counterpartyName'] as String?,
+    batchId: j['batchId'] as int?,
   );
 
   final int id;
   final CategoryKind kind;
   final EntryFields fields;
   final String? counterpartyName;
+
+  /// Shared by the incomes charged at once to members of the section.
+  final int? batchId;
 }
 
 /// Who advanced an expense in a section's stead, to be repaid (its creditor), or owes the section an

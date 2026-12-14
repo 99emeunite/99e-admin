@@ -647,7 +647,7 @@ void main() {
   );
 
   testWidgets(
-    'a treasurer charges a new income to each member of the section ticked, every animé to start with, each due by them',
+    'a treasurer charges a new income to each member of the section ticked, every animé to start with, each due by them, all on one line that opens on each',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
       final server = books(
@@ -669,6 +669,7 @@ void main() {
                   'kind': 'income',
                   ...body,
                   'counterpartyName': name,
+                  'batchId': 9,
                 }..remove('personIds'),
             ];
             return (201, {'entries': entries});
@@ -735,14 +736,20 @@ void main() {
           'personIds': [1, 2],
         },
       ]);
-      expect(
-        find.textContaining('Due par Mowgli Jungle · à rembourser'),
-        findsOneWidget,
-      );
-      expect(
-        find.textContaining('Due par Baloo Ours · à rembourser'),
-        findsOneWidget,
-      );
+      expect(find.text('Acompte camp'), findsOneWidget);
+      expect(find.textContaining('2 membres · 2 à rembourser'), findsOneWidget);
+      expect(find.text('+70,00\u00a0€'), findsOneWidget);
+      expect(find.text('Mowgli Jungle'), findsNothing);
+
+      await tester.tap(find.text('Acompte camp'));
+      await tester.pumpAndSettle();
+      expect(find.text('Baloo Ours'), findsOneWidget);
+      expect(find.text('Mowgli Jungle'), findsOneWidget);
+      expect(find.text('à rembourser'), findsNWidgets(2));
+      expect(find.text('+35,00\u00a0€'), findsNWidgets(2));
+      await tester.tap(find.text('Mowgli Jungle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Modifier la recette'), findsOneWidget);
     },
   );
 

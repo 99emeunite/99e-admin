@@ -150,3 +150,132 @@ class EntryTile extends StatelessWidget {
     );
   }
 }
+
+/// [entries] in their order, a tile each, but one for the incomes charged at once to members, where
+/// the first of them is; [edit] opens one for a treasurer.
+List<({DateTime date, Widget tile})> entryTiles(
+  SectionBooks books,
+  List<Entry> entries, {
+  required bool withActivity,
+  required void Function(Entry entry)? edit,
+}) {
+  final batches = <int, List<Entry>>{};
+  final groups = <List<Entry>>[];
+  for (final e in entries) {
+    if (e.batchId case final batch?) {
+      if (batches[batch] case final group?) {
+        group.add(e);
+        continue;
+      }
+      groups.add(batches[batch] = [e]);
+    } else {
+      groups.add([e]);
+    }
+  }
+  return [
+    for (final group in groups)
+      (
+        date: group.first.fields.date,
+        tile: group.length == 1
+            ? EntryTile(
+                books: books,
+                entry: group.single,
+                withActivity: withActivity,
+                onTap: edit == null ? null : () => edit(group.single),
+              )
+            : EntryBatch(
+                books: books,
+                entries: group,
+                withActivity: withActivity,
+                edit: edit,
+              ),
+      ),
+  ];
+}
+
+/// The incomes charged at once to members of the section, on one line that opens on each of them.
+class EntryBatch extends StatefulWidget {
+  const EntryBatch({
+    super.key,
+    required this.books,
+    required this.entries,
+    required this.withActivity,
+    required this.edit,
+  });
+
+  final SectionBooks books;
+  final List<Entry> entries;
+  final bool withActivity;
+  final void Function(Entry entry)? edit;
+
+  @override
+  State<EntryBatch> createState() => _EntryBatchState();
+}
+
+class _EntryBatchState extends State<EntryBatch> {
+  var _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final books = widget.books;
+    final entries = [...widget.entries]
+      // A treasurer may have taken the debtor off one of them since.
+      ..sort(
+        (a, b) =>
+            (a.counterpartyName ?? '').compareTo(b.counterpartyName ?? ''),
+      );
+    final first = entries.first;
+    final due = entries
+        .where((e) => e.counterpartyName != null && e.fields.repaidOn == null)
+        .length;
+    final total = entries.fold(0, (sum, e) => sum + e.fields.amount);
+    final titleSmall = Theme.of(context).textTheme.titleSmall;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.add_circle_outline),
+          title: Text(first.fields.description),
+          subtitle: Text(
+            [
+              ..._whenAndWhat(
+                books,
+                first.fields,
+                withActivity: widget.withActivity,
+              ),
+              '${entries.length} membres · ${switch (due) {
+                0 => 'toutes remboursées',
+                1 => '1 à rembourser',
+                _ => '$due à rembourser',
+              }}',
+            ].join('\n'),
+          ),
+          isThreeLine: true,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('+${euros(total)}', style: titleSmall),
+              Icon(_open ? Icons.expand_less : Icons.expand_more),
+            ],
+          ),
+          onTap: () => setState(() => _open = !_open),
+        ),
+        if (_open)
+          for (final e in entries)
+            ListTile(
+              contentPadding: const EdgeInsets.only(left: 40),
+              dense: true,
+              title: Text(e.counterpartyName ?? 'Aucun débiteur'),
+              subtitle: Text(
+                e.counterpartyName == null
+                    ? 'Reçue ${_where(books, e.fields.bankAccountId)}'
+                    : _repayment(books, e.fields),
+              ),
+              trailing: Text('+${euros(e.fields.amount)}', style: titleSmall),
+              onTap: widget.edit == null ? null : () => widget.edit!(e),
+            ),
+      ],
+    );
+  }
+}

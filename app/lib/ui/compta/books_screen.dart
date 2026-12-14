@@ -73,16 +73,12 @@ class _BooksScreenState extends State<BooksScreen> {
   /// The latest first; on one day, the expenses and income before the transfers.
   List<Widget> _operations(SectionBooks books) {
     final tiles = [
-      for (final e in books.entries)
-        (
-          date: e.fields.date,
-          tile: EntryTile(
-            books: books,
-            entry: e,
-            withActivity: true,
-            onTap: books.canWrite ? () => _edit(books, e.kind, e) : null,
-          ),
-        ),
+      ...entryTiles(
+        books,
+        books.entries,
+        withActivity: true,
+        edit: books.canWrite ? (e) => _edit(books, e.kind, e) : null,
+      ),
       for (final t in books.transfers)
         (
           date: t.fields.date,

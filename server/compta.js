@@ -375,7 +375,7 @@ export function addComptaRoutes(r, db) {
     db
       .prepare(
         `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.counterparty_id, cr.name AS counterparty_name,
-                e.repaid_on, e.bank_account_id,
+                e.repaid_on, e.bank_account_id, e.batch_id,
                 json_group_array(json_object('categoryId', c.category_id, 'amount', c.amount) ORDER BY c.rowid) AS categories
          FROM entries e JOIN entry_categories c ON c.entry_id = e.id JOIN activities a ON a.id = e.activity_id
          LEFT JOIN counterparties cr ON cr.id = e.counterparty_id
@@ -395,6 +395,7 @@ export function addComptaRoutes(r, db) {
         counterpartyName: e.counterparty_name,
         repaidOn: e.repaid_on,
         bankAccountId: e.bank_account_id,
+        batchId: e.batch_id,
       }));
   const splitInto = (entryId, categories) => {
     const line = db.prepare('INSERT INTO entry_categories (entry_id, category_id, amount) VALUES (?, ?, ?)');
@@ -511,12 +512,14 @@ export function addComptaRoutes(r, db) {
       `INSERT INTO counterparties (kind, person_id, name, email, iban, created_at)
        SELECT 'income', id, first_name || ' ' || last_name, email, NULL, ? FROM people WHERE id = ? RETURNING id`,
     );
-    const ids = tx(db, () =>
-      personIds.map((personId) => {
+    const ids = tx(db, () => {
+      const made = personIds.map((personId) => {
         const debtor = debtorOf.get(personId) ?? addDebtor.get(Date.now(), personId);
         return insertEntry(sectionId, 'income', { ...e, counterpartyId: debtor.id });
-      }),
-    );
+      });
+      db.prepare('UPDATE entries SET batch_id = ? WHERE id IN (SELECT value FROM json_each(?))').run(made[0], JSON.stringify(made));
+      return made;
+    });
     return { status: 201, body: { entries: ids.map((id) => entries('e.id = ?', id)[0]) } };
   });
   r.add('PATCH', '/api/compta/entries/:id', (ctx) => {

@@ -469,7 +469,7 @@ describe('Compta: a section’s expenses and income', () => {
     const made = await enter('Baloo', expense);
     assert.equal(made.status, 201);
     const { kind, ...fields } = expense;
-    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null };
+    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null, batchId: null };
     assert.deepEqual(made.data, entry);
 
     for (const who of ['Baloo', 'Raksha', 'Hathi']) {
@@ -704,7 +704,8 @@ describe('Compta: a section’s expenses and income', () => {
       })
     ).data;
     // As the app sends it.
-    const income = { ...expense, date: '2026-11-02', amount: 3500, description: 'Acompte camp', categories: [{ categoryId: dues.id, amount: 3500 }] };
+    const { kind, ...fields } = expense;
+    const income = { ...fields, date: '2026-11-02', amount: 3500, description: 'Acompte camp', categories: [{ categoryId: dues.id, amount: 3500 }] };
     const charge = (body, who = 'Baloo') => call(`/api/compta/sections/${sections.louveteaux}/member-incomes`, { method: 'POST', token: tokens[who], body });
     const made = await charge({ ...income, personIds: [id('Mowgli'), id('Raksha')] });
     assert.equal(made.status, 201);
@@ -719,6 +720,14 @@ describe('Compta: a section’s expenses and income', () => {
     const mowgli = counterparties.find((c) => c.personId === id('Mowgli'));
     assert.deepEqual([mowgli.kind, mowgli.name], ['income', 'Mowgli Jungle']);
     assert.equal(made.data.entries[1].counterpartyId, raksha.id, 'the debtor already there');
+    const [first, second] = made.data.entries;
+    assert.deepEqual([first.batchId, second.batchId], [first.id, first.id], 'charged together');
+    const repaid = await call(`/api/compta/entries/${second.id}`, {
+      method: 'PATCH',
+      token: tokens.Baloo,
+      body: { ...income, counterpartyId: raksha.id, repaidOn: '2026-11-20' },
+    });
+    assert.deepEqual([repaid.data.repaidOn, repaid.data.batchId], ['2026-11-20', first.id], 'still with the others once repaid');
     assert.equal(entries.length, 2);
 
     const kaa = (await people('eclaireurs')).find((p) => p.firstName === 'Kaa').id;
