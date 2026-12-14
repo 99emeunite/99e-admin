@@ -38,7 +38,7 @@ void main() {
       await tester.tap(find.text('Nouvelle année scoute'));
       await tester.pumpAndSettle();
       expect(find.text('2027-2028'), findsOneWidget);
-      expect(find.text('De septembre 2027 à août 2028.'), findsOneWidget);
+      expect(find.text('De septembre 2027 à septembre 2028.'), findsOneWidget);
       await tester.tap(find.byTooltip('Année précédente'));
       await tester.pump();
       await tester.tap(find.text('Ajouter'));

@@ -89,7 +89,7 @@ class _YearsScreenState extends State<YearsScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'La comptabilité de chaque section se tient par année scoute, de septembre à août.',
+            'La comptabilité de chaque section se tient par année scoute, de septembre à septembre.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
@@ -176,7 +176,7 @@ class _YearDialogState extends State<_YearDialog> {
           ),
           const SizedBox(height: 8),
           Text(
-            'De septembre $_startYear à août ${_startYear + 1}.',
+            'De septembre $_startYear à septembre ${_startYear + 1}.',
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall,
           ),
