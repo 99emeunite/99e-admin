@@ -454,19 +454,41 @@ class Counterparty {
 String isoDate(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+/// A section's income and expenses of a scout year, in cents.
+typedef Balance = ({int income, int expenses});
+
 /// A section whose books the member reads.
 class ComptaSection {
-  const ComptaSection({required this.section, required this.canWrite});
+  const ComptaSection({
+    required this.section,
+    required this.canWrite,
+    required this.member,
+    required this.totals,
+  });
 
   factory ComptaSection.fromJson(Map<String, dynamic> j) => ComptaSection(
     section: Section.fromJson(j),
     canWrite: j['canWrite'] == true,
+    member: j['member'] == true,
+    totals: {
+      for (final t in (j['totals'] as List).cast<Map<String, dynamic>>())
+        t['yearId'] as int: (
+          income: t['income'] as int,
+          expenses: t['expenses'] as int,
+        ),
+    },
   );
 
   final Section section;
 
   /// The member is one of its treasurers.
   final bool canWrite;
+
+  /// The member is one of its animateurs, rather than reading it from the unit staff.
+  final bool member;
+
+  /// By the id of each scout year.
+  final Map<int, Balance> totals;
 }
 
 class BankAccount {

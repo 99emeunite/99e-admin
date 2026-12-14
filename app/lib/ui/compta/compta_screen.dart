@@ -6,9 +6,11 @@ import '../branch_logo.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'balance_figures.dart';
+import 'entry_dialog.dart';
 
-/// The sections whose books the member may read, by scout year: their own section's for an
-/// animateur, every section's for the unit staff.
+/// The balance, by scout year, of each section whose books the member may read: their own
+/// section's for an animateur, every section's for the unit staff, their own first.
 class ComptaScreen extends StatefulWidget {
   const ComptaScreen({super.key});
 
@@ -18,6 +20,7 @@ class ComptaScreen extends StatefulWidget {
 
 class _ComptaScreenState extends State<ComptaScreen> {
   List<ScoutYear>? _years;
+  List<Activity> _activities = [];
   List<ComptaSection> _sections = [];
   var _unitTreasurer = false;
   var _linked = false;
@@ -37,6 +40,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
       final current = scoutYearOf(DateTime.now());
       setState(() {
         _years = got.years;
+        _activities = got.activities;
         _sections = got.sections;
         _unitTreasurer = got.unitTreasurer;
         _linked = got.linked;
@@ -53,6 +57,131 @@ class _ComptaScreenState extends State<ComptaScreen> {
     }
   }
 
+  Future<void> _enter(
+    ComptaSection c,
+    ScoutYear year,
+    CategoryKind kind,
+  ) async {
+    final app = context.readApp;
+    try {
+      final books = await app.books(c.section.id, year.id);
+      if (!mounted) return;
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (_) => EntryDialog(
+          kind: kind,
+          activities: books.activities,
+          categories: books.categories,
+          bankAccounts: books.bankAccounts,
+          counterparties: books.counterparties,
+          save: (fields) => app.addEntry(c.section.id, kind, fields),
+        ),
+      );
+      if (saved == true) await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Widget _card(ComptaSection c, ScoutYear? year) {
+    final theme = Theme.of(context);
+    return Card.outlined(
+      margin: const EdgeInsets.only(top: 8),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: year == null
+            ? null
+            : () => context.go(
+                '/compta/sections/${c.section.id}/years/${year.id}',
+              ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  BranchLogo(c.section.branch, size: 40),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          c.section.name,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        Text(
+                          '${c.section.branch.label} · ${c.canWrite ? 'Comptable' : 'Lecture seule'}',
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (year != null) const Icon(Icons.chevron_right),
+                ],
+              ),
+              if (year != null) ...[
+                const SizedBox(height: 12),
+                BalanceFigures(
+                  income: c.totals[year.id]!.income,
+                  expenses: c.totals[year.id]!.expenses,
+                ),
+                if (c.canWrite) ...[
+                  const SizedBox(height: 12),
+                  if (_activities.any(
+                    (a) =>
+                        a.yearId == year.id &&
+                        a.sectionIds.contains(c.section.id),
+                  ))
+                    Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            icon: const Icon(Icons.remove),
+                            label: const Text('Dépense'),
+                            onPressed: () =>
+                                _enter(c, year, CategoryKind.expense),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: FilledButton.icon(
+                            icon: const Icon(Icons.add),
+                            label: const Text('Recette'),
+                            onPressed: () =>
+                                _enter(c, year, CategoryKind.income),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    Text(
+                      'Ajoutez d’abord une activité à ${c.section.name} pour ${year.label}, dans l’onglet « Activités » de la section : chaque dépense ou recette est celle d’une activité.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _heading(String text) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Text(
+        text,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.primary,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final years = _years;
@@ -61,8 +190,15 @@ class _ComptaScreenState extends State<ComptaScreen> {
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
-    final theme = Theme.of(context);
     final year = years.where((y) => y.id == _yearId).firstOrNull;
+    final mine = [
+      for (final c in _sections)
+        if (c.member) c,
+    ];
+    final others = [
+      for (final c in _sections)
+        if (!c.member) c,
+    ];
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
@@ -125,21 +261,14 @@ class _ComptaScreenState extends State<ComptaScreen> {
               const Text(
                 'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
               ),
-            for (final c in _sections)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: BranchLogo(c.section.branch),
-                title: Text(c.section.name, style: theme.textTheme.titleMedium),
-                subtitle: Text(
-                  '${c.section.branch.label} · ${c.canWrite ? 'Comptable' : 'Lecture seule'}',
-                ),
-                trailing: year == null ? null : const Icon(Icons.chevron_right),
-                onTap: year == null
-                    ? null
-                    : () => context.go(
-                        '/compta/sections/${c.section.id}/years/${year.id}',
-                      ),
-              ),
+            if (others.isEmpty || mine.isEmpty)
+              for (final c in _sections) _card(c, year)
+            else ...[
+              _heading('Vos sections'),
+              for (final c in mine) _card(c, year),
+              _heading('Autres sections'),
+              for (final c in others) _card(c, year),
+            ],
           ],
         ],
       ),

@@ -98,11 +98,21 @@ describe('Compta: who reads and who keeps which books', () => {
     assert.deepEqual(shown(await compta('Raksha')), [['louveteaux', false]]);
   });
 
-  test('the unit staff reads every section’s books, by age, and keeps only its own as treasurer', async () => {
+  test('the unit staff reads every section’s books, its own first then the others by age, and keeps only its own as treasurer', async () => {
     const { designate, compta } = await start();
     await designate('staff', 'Hathi');
-    assert.deepEqual(shown(await compta('Hathi')), [['louveteaux', false], ['eclaireurs', false], ['staff', true]]);
-    assert.deepEqual(shown(await compta('Bagheera')), [['louveteaux', false], ['eclaireurs', false], ['staff', false]]);
+    assert.deepEqual(shown(await compta('Hathi')), [['staff', true], ['louveteaux', false], ['eclaireurs', false]]);
+    assert.deepEqual(shown(await compta('Bagheera')), [['staff', false], ['louveteaux', false], ['eclaireurs', false]]);
+    assert.deepEqual((await compta('Bagheera')).sections.map((s) => s.member), [true, false, false]);
+    assert.deepEqual((await compta('Kaa')).sections.map((s) => s.member), [true]);
+  });
+
+  test('a member of two sections reads first the one they keep the books of, whatever its age', async () => {
+    const { designate, compta, importDesk } = await start();
+    await importDesk(csv(...UNIT, line(raksha, 'troupe', 'Animateur', { 'Fonction principale': 'false' })));
+    assert.deepEqual(shown(await compta('Raksha')), [['louveteaux', false], ['eclaireurs', false]]);
+    await designate('eclaireurs', 'Raksha');
+    assert.deepEqual(shown(await compta('Raksha')), [['eclaireurs', true], ['louveteaux', false]]);
   });
 
   test('a treasurer stops being one when they are designated no longer', async () => {
@@ -470,6 +480,31 @@ describe('Compta: a section’s expenses and income', () => {
       assert.deepEqual([data.section.id, data.year], [sections.louveteaux, { id: year.id, startYear: 2026 }]);
     }
     assert.equal((await books('Kaa')).status, 403);
+  });
+
+  test('the Compta gives each section’s income and expenses of each scout year, to all its readers', async () => {
+    const { call, admin, enter, expense, compta, sections, tokens, year } = await withBooks();
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    const nextCamp = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, {
+      method: 'POST',
+      token: tokens.Baloo,
+      body: { yearId: next.id, name: 'Camp' },
+    })).data;
+    await enter('Baloo', expense);
+    await enter('Baloo', { ...expense, amount: 750, categories: [{ categoryId: null, amount: 750 }] });
+    await enter('Baloo', { ...expense, kind: 'income', amount: 12000, categories: [{ categoryId: null, amount: 12000 }] });
+    await enter('Baloo', { ...expense, activityId: nextCamp.id, date: '2027-10-02' });
+
+    const meute = [
+      { yearId: next.id, income: 0, expenses: 4250 },
+      { yearId: year.id, income: 12000, expenses: 5000 },
+    ];
+    const none = [
+      { yearId: next.id, income: 0, expenses: 0 },
+      { yearId: year.id, income: 0, expenses: 0 },
+    ];
+    for (const who of ['Baloo', 'Raksha']) assert.deepEqual((await compta(who)).sections.map((s) => s.totals), [meute], who);
+    assert.deepEqual((await compta('Hathi')).sections.map((s) => [s.branch, s.totals]), [['staff', none], ['louveteaux', meute], ['eclaireurs', none]]);
   });
 
   test('an expense split among several categories has their amounts add up to its own', async () => {

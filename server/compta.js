@@ -12,8 +12,10 @@ function comptaRights(db, userId) {
     )
     .all(userId, LED);
   const unitStaff = led.some((l) => l.branch === 'staff');
+  const leads = (sectionId) => led.some((l) => l.section_id === sectionId);
   return {
-    reads: (sectionId) => unitStaff || led.some((l) => l.section_id === sectionId),
+    leads,
+    reads: (sectionId) => unitStaff || leads(sectionId),
     writes: (sectionId) => led.some((l) => l.section_id === sectionId && l.treasurer),
     unitTreasurer: led.some((l) => l.branch === 'staff' && l.treasurer),
     treasurer: led.some((l) => l.treasurer),
@@ -49,12 +51,24 @@ export function addComptaRoutes(r, db) {
         .prepare('SELECT id, name, branch, desk_code, desk_name FROM sections ORDER BY name COLLATE NOCASE')
         .all()
         .filter((s) => rights.reads(s.id))
-        .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
-        .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id) })),
+        .sort((a, b) => ownFirst(rights, a.id) - ownFirst(rights, b.id) || BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
+        .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id), member: rights.leads(s.id), totals: totalsOf(s.id) })),
       unitTreasurer: rights.unitTreasurer,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
   });
+
+  const ownFirst = (rights, sectionId) => (rights.writes(sectionId) ? 0 : rights.leads(sectionId) ? 1 : 2);
+  const totalsOf = (sectionId) =>
+    db
+      .prepare(
+        `SELECT y.id AS yearId,
+                COALESCE(SUM(CASE WHEN e.kind = 'income' THEN e.amount END), 0) AS income,
+                COALESCE(SUM(CASE WHEN e.kind = 'expense' THEN e.amount END), 0) AS expenses
+         FROM scout_years y LEFT JOIN activities a ON a.scout_year_id = y.id LEFT JOIN entries e ON e.activity_id = a.id AND e.section_id = ?
+         GROUP BY y.id ORDER BY y.start_year DESC`,
+      )
+      .all(sectionId);
 
   const bankAccountsOf = (sectionId) =>
     db

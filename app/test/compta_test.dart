@@ -4,11 +4,14 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
+/// [totals] by year id: the section's (income, expenses), in cents; nothing entered in the others.
 Map<String, dynamic> comptaSection(
   int id,
   String name,
   String branch, {
   bool canWrite = false,
+  bool member = true,
+  Map<int, (int, int)> totals = const {},
 }) => {
   'id': id,
   'name': name,
@@ -16,6 +19,15 @@ Map<String, dynamic> comptaSection(
   'deskCode': null,
   'deskName': null,
   'canWrite': canWrite,
+  'member': member,
+  'totals': [
+    for (final yearId in [2, 1])
+      {
+        'yearId': yearId,
+        'income': totals[yearId]?.$1 ?? 0,
+        'expenses': totals[yearId]?.$2 ?? 0,
+      },
+  ],
 };
 
 final raksha = userJson(id: 3, name: 'Raksha', isAdmin: false);
@@ -67,6 +79,8 @@ void main() {
     await pumpApp(tester, server, user: raksha, location: '/compta');
     expect(find.text('Meute Fleur Rouge'), findsOneWidget);
     expect(find.text('Louveteaux · Lecture seule'), findsOneWidget);
+    expect(find.text('Vos sections'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Dépense'), findsNothing);
   });
 
   testWidgets('a section’s treasurer reads « Comptable » beside it', (
@@ -160,6 +174,187 @@ void main() {
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
       expect(find.text('Meute · ${label(current + 1)}'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the Compta shows each section’s income, expenses and balance of the year chosen, a balance below zero with its sign',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': [],
+            'sections': [
+              comptaSection(
+                1,
+                'Meute',
+                'louveteaux',
+                totals: {1: (234000, 181245), 2: (0, 4250)},
+              ),
+            ],
+            'unitTreasurer': false,
+            'linked': true,
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      expect(find.text('Recettes'), findsOneWidget);
+      expect(find.text('2\u00a0340,00\u00a0€'), findsOneWidget);
+      expect(find.text('1\u00a0812,45\u00a0€'), findsOneWidget);
+      expect(find.text('527,55\u00a0€'), findsOneWidget);
+
+      await tester.tap(find.text(label(current + 1)));
+      await tester.pumpAndSettle();
+      expect(find.text('0,00\u00a0€'), findsOneWidget);
+      expect(find.text('42,50\u00a0€'), findsOneWidget);
+      expect(find.text('−42,50\u00a0€'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the unit staff reads its own sections under « Vos sections », above the others',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': [],
+            'sections': [
+              comptaSection(3, 'Staff', 'staff'),
+              comptaSection(1, 'Meute', 'louveteaux', member: false),
+              comptaSection(2, 'Troupe', 'eclaireurs', member: false),
+            ],
+            'unitTreasurer': false,
+            'linked': true,
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/compta');
+      final tops = [
+        for (final text in [
+          'Vos sections',
+          'Staff',
+          'Autres sections',
+          'Meute',
+          'Troupe',
+        ])
+          tester.getTopLeft(find.text(text)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+    },
+  );
+
+  testWidgets(
+    'a section’s treasurer enters an expense from the Compta, and the section’s balance follows',
+    (tester) async {
+      var expenses = 0;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': [
+              activity(5, 1, 'Camp', [1]),
+            ],
+            'sections': [
+              comptaSection(
+                1,
+                'Meute',
+                'louveteaux',
+                canWrite: true,
+                totals: {1: (0, expenses)},
+              ),
+            ],
+            'unitTreasurer': false,
+            'linked': true,
+          },
+        ),
+        'GET /api/compta/sections/1/years/1/entries': (_) => (
+          200,
+          {
+            'section': comptaSection(1, 'Meute', 'louveteaux'),
+            'year': {'id': 1, 'startYear': current},
+            'canWrite': true,
+            'unitTreasurer': false,
+            'activities': [
+              activity(5, 1, 'Camp', [1]),
+            ],
+            'categories': [],
+            'bankAccounts': [],
+            'counterparties': [],
+            'entries': [],
+          },
+        ),
+        'POST /api/compta/sections/1/entries': (body) {
+          expenses = body['amount'] as int;
+          return (201, {'id': 9, 'sectionId': 1, ...body});
+        },
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      await tester.tap(find.widgetWithText(FilledButton, 'Dépense'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Montant'), '42,5');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description'),
+        'Courses du samedi',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      final sent = server
+          .bodiesOf('POST /api/compta/sections/1/entries')
+          .single;
+      expect(
+        [sent['kind'], sent['amount'], sent['activityId']],
+        ['expense', 4250, 5],
+      );
+      expect(find.text('Louveteaux · Comptable'), findsOneWidget);
+      expect(find.text('−42,50\u00a0€'), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Recette'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle recette'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a treasurer whose section has no activity that year is told on the Compta to add one first',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': [
+              activity(5, 2, 'Camp', [1]),
+            ],
+            'sections': [
+              comptaSection(1, 'Meute', 'louveteaux', canWrite: true),
+            ],
+            'unitTreasurer': false,
+            'linked': true,
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      expect(
+        find.text(
+          'Ajoutez d’abord une activité à Meute pour ${label(current)}, dans l’onglet « Activités » de la section : chaque dépense ou recette est celle d’une activité.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(FilledButton, 'Dépense'), findsNothing);
+
+      await tester.tap(find.text(label(current + 1)));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, 'Dépense'), findsOneWidget);
     },
   );
 
