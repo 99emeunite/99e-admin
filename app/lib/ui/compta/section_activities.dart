@@ -42,13 +42,7 @@ class SectionActivities extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Icon(activity.common ? Icons.diversity_3_outlined : Icons.event),
       title: Text(activity.name),
-      subtitle: Text(
-        [
-          if (activity.common) 'Activité commune',
-          '+${euros(income)}',
-          '−${euros(expenses)}',
-        ].join(' · '),
-      ),
+      subtitle: Text('+${euros(income)} · −${euros(expenses)}'),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

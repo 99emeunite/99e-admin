@@ -883,7 +883,7 @@ void main() {
       expect(find.text('370,00 €'), findsOneWidget);
       expect(find.text('+0,00 € · −128,50 €'), findsOneWidget);
       expect(find.text('−128,50 €'), findsOneWidget);
-      expect(find.text('Activité commune · +0,00 € · −0,00 €'), findsOneWidget);
+      expect(find.text('+0,00 € · −0,00 €'), findsOneWidget);
       expect(find.text('Acompte terrain'), findsNothing);
 
       await tester.tap(find.text('Camp'));
@@ -1037,7 +1037,7 @@ void main() {
   );
 
   testWidgets(
-    'a common activity is read beside the section’s own, and changed by no one on its page, a unit staff treasurer included',
+    'a common activity is read beside the section’s own, with nothing saying it is common, and changed by no one on its page, a unit staff treasurer included',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': hathi}),
@@ -1061,17 +1061,12 @@ void main() {
       });
       await openTab(tester, server, hathi, 'Activités');
       expect(find.text('Camp'), findsOneWidget);
-      expect(find.textContaining('Activité commune'), findsOneWidget);
+      expect(find.textContaining('Activité commune'), findsNothing);
       expect(find.textContaining('Ajouter une activité'), findsNothing);
 
       await tester.tap(find.text('Souper d’unité'));
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Activité commune : elle ne compte ici que les dépenses et recettes de Meute.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Activité commune'), findsNothing);
       expect(find.byTooltip('Modifier Souper d’unité'), findsNothing);
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();

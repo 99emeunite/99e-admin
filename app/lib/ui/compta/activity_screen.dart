@@ -148,13 +148,6 @@ class _ActivityScreenState extends State<ActivityScreen> {
         onRefresh: _load,
         child: PageBody(
           children: [
-            if (activity.common)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Text(
-                  'Activité commune : elle ne compte ici que les dépenses et recettes de ${books.section.name}.',
-                ),
-              ),
             BalanceFigures(balanceOf(entries)),
             if (books.canWrite) ...[
               const SizedBox(height: 16),
