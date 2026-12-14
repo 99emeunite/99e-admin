@@ -153,6 +153,7 @@ class Person {
     this.mobile,
     this.address,
     this.totem,
+    this.cubTotem,
     this.userId,
     this.userName,
     this.functions = const [],
@@ -184,6 +185,13 @@ class Person {
               ].whereType<String>().join(' '),
             ].where((l) => l.isNotEmpty).join(', '),
       totem: j['totem'] as String?,
+      cubTotem: switch (j['cubTotem']) {
+        {'name': final String? name, 'fixed': final bool fixed} => (
+          name: name,
+          fixed: fixed,
+        ),
+        _ => null,
+      },
       userId: user?['id'] as int?,
       userName: user?['name'] as String?,
       functions: [for (final f in j['functions'] as List) f as String],
@@ -201,6 +209,10 @@ class Person {
   /// On one line: « Rue des Loups 7, 1080 Molenbeek-Saint-Jean ».
   final String? address;
   final String? totem;
+
+  /// In a meute's staff: Akela for the animateur responsable, fixed; the others' entered here,
+  /// null until then.
+  final CubTotem? cubTotem;
   final int? userId;
   final String? userName;
 
@@ -208,7 +220,15 @@ class Person {
   final List<String> functions;
 
   String get name => '$firstName $lastName';
+
+  String? get shownTotem => totemShown(totem, cubTotem?.name);
 }
+
+typedef CubTotem = ({String? name, bool fixed});
+
+/// The totem shown beside a member's name: in a meute's staff their louveteau totem, once it is
+/// known, else Desk's.
+String? totemShown(String? totem, String? cubTotem) => cubTotem ?? totem;
 
 /// A member arriving in the registry, or leaving it, with the sections they join or leave.
 typedef DeskMoving = ({String name, String? totem, List<String> sections});
@@ -234,7 +254,7 @@ class DeskImport {
       for (final p in (list as List).cast<Map<String, dynamic>>())
         (
           name: name(p),
-          totem: p['totem'] as String?,
+          totem: totemShown(p['totem'] as String?, p['cubTotem'] as String?),
           sections: strings(p['sections']),
         ),
     ];
@@ -254,7 +274,10 @@ class DeskImport {
                   in (s['people'] as List).cast<Map<String, dynamic>>())
                 (
                   name: name(p),
-                  totem: p['totem'] as String?,
+                  totem: totemShown(
+                    p['totem'] as String?,
+                    p['cubTotem'] as String?,
+                  ),
                   functions: strings(p['functions']),
                 ),
             ],

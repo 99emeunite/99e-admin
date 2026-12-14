@@ -1,4 +1,4 @@
-import { HttpError, int } from './http.js';
+import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, sectionJson } from './admin.js';
 
@@ -142,6 +142,20 @@ function read(bytes) {
 const PREVIEW = Symbol('preview');
 // SQLite's NOCASE knows only ASCII: it would put « Éléphant » after « Zèbre ».
 const byName = new Intl.Collator('fr', { sensitivity: 'base' });
+const CUB_LEADER = 'Akela';
+
+/**
+ * The name a meute's animateur goes by there, from the functions held in louveteaux sections:
+ * null for a cub or anyone outside the meutes.
+ */
+function cubTotem(memberships, stored) {
+  const led = memberships.filter((m) => m.branch === 'louveteaux' && m.function !== 'Scout');
+  if (!led.length) return null;
+  return led.some((m) => m.function === 'Animateur responsable')
+    ? { name: CUB_LEADER, fixed: true }
+    : { name: stored, fixed: false };
+}
+
 const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
 
 /**
@@ -158,17 +172,23 @@ function importDesk(db, file, userId, apply) {
       // Read before the memberships go: the sections they leave.
       const leaving = new Map();
       const before = db.prepare(
-        `SELECT p.first_name, p.last_name, p.totem, s.name AS section
+        `SELECT p.first_name, p.last_name, p.totem, p.cub_totem, s.name AS section, s.branch, m.function
          FROM people p LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
          WHERE p.desk_id = ?`,
       );
       for (const d of gone) {
-        for (const r of before.all(d)) {
-          const p = leaving.get(d) ?? { firstName: r.first_name, lastName: r.last_name, totem: r.totem, sections: [] };
-          if (r.section && !p.sections.includes(r.section)) p.sections.push(r.section);
-          leaving.set(d, p);
-        }
+        const rows = before.all(d);
+        const [r] = rows;
+        leaving.set(d, {
+          firstName: r.first_name,
+          lastName: r.last_name,
+          totem: r.totem,
+          cubTotem: cubTotem(rows, r.cub_totem)?.name ?? null,
+          sections: [...new Set(rows.filter((x) => x.section).map((x) => x.section))],
+        });
       }
+      const stored = db.prepare('SELECT cub_totem FROM people WHERE desk_id = ?');
+      const storedCubTotem = (d) => stored.get(d)?.cub_totem ?? null;
       const sections = [];
       const sectionId = new Map();
       for (const s of file.sections.values()) {
@@ -192,11 +212,13 @@ function importDesk(db, file, userId, apply) {
         sectionId.set(s.code, row.id);
         const people = [...s.people].map((d) => {
           const p = file.people.get(d);
+          const functions = [...p.functions].filter((f) => f.startsWith(`${s.code}\u0000`)).map((f) => f.split('\u0000')[1]);
           return {
             firstName: p.firstName,
             lastName: p.lastName,
             totem: p.totem,
-            functions: [...p.functions].filter((f) => f.startsWith(`${s.code}\u0000`)).map((f) => f.split('\u0000')[1]),
+            cubTotem: cubTotem(functions.map((f) => ({ branch: row.branch, function: f })), storedCubTotem(d))?.name ?? null,
+            functions,
           };
         });
         sections.push({ code: s.code, name: row.name, branch: row.branch, members: s.people.size, state, people: people.sort(byPerson) });
@@ -230,17 +252,24 @@ function importDesk(db, file, userId, apply) {
 
       const now = Date.now();
       db.prepare('INSERT INTO desk_imports (imported_by, imported_at, people) VALUES (?, ?, ?)').run(userId, now, file.people.size);
-      const sectionName = new Map(sections.map((x) => [x.code, x.name]));
+      const sectionOf = new Map(sections.map((x) => [x.code, x]));
       summary = {
         people: file.people.size,
         arriving: [...file.people.values()]
           .filter((p) => !known.has(p.deskId))
-          .map((p) => ({
-            firstName: p.firstName,
-            lastName: p.lastName,
-            totem: p.totem,
-            sections: [...new Set([...p.functions].map((f) => sectionName.get(f.split('\u0000')[0])))],
-          }))
+          .map((p) => {
+            const held = [...p.functions].map((f) => {
+              const [code, fn] = f.split('\u0000');
+              return { ...sectionOf.get(code), function: fn };
+            });
+            return {
+              firstName: p.firstName,
+              lastName: p.lastName,
+              totem: p.totem,
+              cubTotem: cubTotem(held, null)?.name ?? null,
+              sections: [...new Set(held.map((h) => h.name))],
+            };
+          })
           .sort(byPerson),
         leaving: [...leaving.values()].sort(byPerson),
         sections: sections
@@ -300,7 +329,14 @@ export function addDeskRoutes(r, db) {
            WHERE m.section_id = ? GROUP BY p.id`,
         )
         .all(id)
-        .map((p) => ({ ...personJson(p), functions: JSON.parse(p.functions) }))
+        .map((p) => {
+          const functions = JSON.parse(p.functions);
+          return {
+            ...personJson(p),
+            cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
+            functions,
+          };
+        })
         .sort(byPerson);
       return { section: sectionJson(section), people };
     },
@@ -311,7 +347,14 @@ export function addDeskRoutes(r, db) {
     '/api/admin/people/:id',
     (ctx) => {
       const id = readId(ctx);
-      const { userId } = ctx.body ?? {};
+      const body = ctx.body ?? {};
+      if (!db.prepare('SELECT 1 FROM people WHERE id = ?').get(id)) throw new HttpError(404, 'not_found');
+      if ('cubTotem' in body) {
+        const name = body.cubTotem === null ? '' : str(body.cubTotem, { max: 80, field: 'cubTotem' });
+        db.prepare('UPDATE people SET cub_totem = ? WHERE id = ?').run(name || null, id);
+        return { ok: true };
+      }
+      const { userId } = body;
       if (userId !== null && !Number.isInteger(userId)) throw new HttpError(400, 'invalid', { field: 'userId' });
       if (userId !== null) {
         if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) throw new HttpError(404, 'not_found');
@@ -319,7 +362,7 @@ export function addDeskRoutes(r, db) {
           throw new HttpError(409, 'user_already_linked');
         }
       }
-      if (!db.prepare('UPDATE people SET user_id = ? WHERE id = ?').run(userId, id).changes) throw new HttpError(404, 'not_found');
+      db.prepare('UPDATE people SET user_id = ? WHERE id = ?').run(userId, id);
       return { ok: true };
     },
     admin,

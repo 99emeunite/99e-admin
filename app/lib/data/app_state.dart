@@ -227,6 +227,10 @@ class AppState extends ChangeNotifier {
   Future<void> linkPerson(int personId, int? userId) =>
       _call(() => api.patch('/api/admin/people/$personId', {'userId': userId}));
 
+  /// Empty: not chosen yet.
+  Future<void> setCubTotem(int personId, String name) =>
+      _call(() => api.patch('/api/admin/people/$personId', {'cubTotem': name}));
+
   Future<void> createSection(String name, Branch branch) => _call(
     () =>
         api.post('/api/admin/sections', {'name': name, 'branch': branch.name}),

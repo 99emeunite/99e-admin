@@ -146,7 +146,7 @@ class _SectionScreenState extends State<SectionScreen> {
                     for (final p in members)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: NameWithTotem(p.name, p.totem),
+                        title: NameWithTotem(p.name, p.shownTotem),
                         subtitle: p.birthDate == null
                             ? null
                             : Text(_born(p.birthDate!)),
@@ -233,7 +233,8 @@ String _born(DateTime birth) {
   return '${frDate(birth)} · $age an${age > 1 ? 's' : ''}';
 }
 
-/// A member's details, and the account linked to them. Pops true once the link changed.
+/// A member's details, and the account linked to them. Pops true once the link or the louveteau
+/// totem changed.
 class _PersonDialog extends StatelessWidget {
   const _PersonDialog(this.person);
 
@@ -278,6 +279,14 @@ class _PersonDialog extends StatelessWidget {
     }
   }
 
+  Future<void> _nameCub(BuildContext context) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CubTotemDialog(person),
+    );
+    if (saved == true && context.mounted) Navigator.pop(context, true);
+  }
+
   Future<void> _unlink(BuildContext context) async {
     try {
       await context.readApp.linkPerson(person.id, null);
@@ -309,7 +318,20 @@ class _PersonDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (p.totem != null) row(Icons.pets, p.totem!),
+          if (p.totem != null) row(Icons.pets, 'Totem : ${p.totem}'),
+          if (p.cubTotem case final cub?)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.forest_outlined),
+              title: Text('Totem louveteau : ${cub.name ?? 'à définir'}'),
+              trailing: cub.fixed
+                  ? null
+                  : IconButton(
+                      tooltip: 'Modifier le totem louveteau',
+                      icon: const Icon(Icons.edit_outlined),
+                      onPressed: () => _nameCub(context),
+                    ),
+            ),
           if (p.birthDate != null)
             row(Icons.cake_outlined, _born(p.birthDate!)),
           if (p.email != null) row(Icons.mail_outline, p.email!, copy: true),
@@ -337,6 +359,86 @@ class _PersonDialog extends StatelessWidget {
         FilledButton(
           onPressed: () => Navigator.pop(context, false),
           child: const Text('Fermer'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CubTotemDialog extends StatefulWidget {
+  const _CubTotemDialog(this.person);
+
+  final Person person;
+
+  @override
+  State<_CubTotemDialog> createState() => _CubTotemDialogState();
+}
+
+class _CubTotemDialogState extends State<_CubTotemDialog> {
+  late final _name = TextEditingController(text: widget.person.cubTotem!.name);
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.readApp.setCubTotem(widget.person.id, _name.text.trim());
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Totem louveteau de ${widget.person.firstName}'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _name,
+            autofocus: true,
+            maxLength: 80,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Totem louveteau',
+              helperText: 'Montré à la place du totem dans la meute.',
+            ),
+            onSubmitted: (_) => _busy ? null : _save(),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: const Text('Enregistrer'),
         ),
       ],
     );

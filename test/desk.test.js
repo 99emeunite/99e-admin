@@ -93,8 +93,8 @@ describe('Desk import', () => {
     assert.deepEqual(preview.data, {
       people: 2,
       arriving: [
-        { firstName: 'Mowgli', lastName: 'Jungle', totem: null, sections: ['MEUTE FLEUR ROUGE'] },
-        { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', sections: ['MEUTE FLEUR ROUGE'] },
+        { firstName: 'Mowgli', lastName: 'Jungle', totem: null, cubTotem: null, sections: ['MEUTE FLEUR ROUGE'] },
+        { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', cubTotem: 'Akela', sections: ['MEUTE FLEUR ROUGE'] },
       ],
       leaving: [],
       sections: [
@@ -104,8 +104,8 @@ describe('Desk import', () => {
           members: 2,
           state: 'created',
           people: [
-            { firstName: 'Mowgli', lastName: 'Jungle', totem: null, functions: ['Scout'] },
-            { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', functions: ['Animateur responsable'] },
+            { firstName: 'Mowgli', lastName: 'Jungle', totem: null, cubTotem: null, functions: ['Scout'] },
+            { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', cubTotem: 'Akela', functions: ['Animateur responsable'] },
           ],
         },
       ],
@@ -153,6 +153,7 @@ describe('Desk import', () => {
       address: { street: 'Rue des Loups', number: '7', box: null, postalCode: '1080', city: 'Molenbeek-Saint-Jean' },
       totem: 'Ours brun',
       user: null,
+      cubTotem: { name: 'Akela', fixed: true },
       functions: ['Animateur responsable'],
     });
     assert.deepEqual((await people(list[3].id)).map((p) => [p.firstName, p.functions]), [['Baloo', ["Equipier d'unité"]]]);
@@ -169,9 +170,9 @@ describe('Desk import', () => {
     const preview = await importDesk(csv(line({ ...mowgli, Nom: 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), false);
     assert.deepEqual(preview.data, {
       people: 3,
-      arriving: [{ firstName: 'Hathi', lastName: 'Éléphant', totem: null, sections: ['Meute Fleur Rouge'] }],
+      arriving: [{ firstName: 'Hathi', lastName: 'Éléphant', totem: null, cubTotem: null, sections: ['Meute Fleur Rouge'] }],
       // With the sections they leave, under the names given here.
-      leaving: [{ firstName: 'Raksha', lastName: 'Louve', totem: 'Louve grise', sections: ['Meute Fleur Rouge'] }],
+      leaving: [{ firstName: 'Raksha', lastName: 'Louve', totem: 'Louve grise', cubTotem: null, sections: ['Meute Fleur Rouge'] }],
       sections: [
         {
           name: 'Meute Fleur Rouge',
@@ -179,8 +180,8 @@ describe('Desk import', () => {
           members: 2,
           state: 'kept',
           people: [
-            { firstName: 'Hathi', lastName: 'Éléphant', totem: null, functions: ['Scout'] },
-            { firstName: 'Mowgli', lastName: 'Jungle-Loup', totem: null, functions: ['Scout'] },
+            { firstName: 'Hathi', lastName: 'Éléphant', totem: null, cubTotem: null, functions: ['Scout'] },
+            { firstName: 'Mowgli', lastName: 'Jungle-Loup', totem: null, cubTotem: null, functions: ['Scout'] },
           ],
         },
         {
@@ -188,7 +189,7 @@ describe('Desk import', () => {
           branch: 'eclaireurs',
           members: 1,
           state: 'kept',
-          people: [{ firstName: 'Kaa', lastName: 'Python', totem: null, functions: ['Scout'] }],
+          people: [{ firstName: 'Kaa', lastName: 'Python', totem: null, cubTotem: null, functions: ['Scout'] }],
         },
       ],
     });
@@ -204,6 +205,52 @@ describe('Desk import', () => {
 
     const { lastDeskImport } = (await call('/api/admin/sections', { token: admin })).data;
     assert.deepEqual([lastDeskImport.people, lastDeskImport.by], [3, 'Akela']);
+  });
+
+  test('a meute’s animateurs go by their louveteau totem: Akela for the one in charge, the others’ entered here and kept by each import', async () => {
+    const { call, admin, importDesk, sections, people } = await start();
+    const file = (...more) =>
+      csv(
+        line(mowgli, 'meute'),
+        line(baloo, 'meute', 'Animateur responsable'),
+        line(baloo, 'unit', "Equipier d'unité", { 'Fonction principale': 'false' }),
+        line(kaa, 'troupe', 'Animateur'),
+        ...more,
+      );
+    await importDesk(file(line(raksha, 'meute', 'Animateur', { Totem: 'Louve grise' })), true);
+    const [meute, troupe, staff] = await sections();
+    const cubTotems = async (sectionId) => (await people(sectionId)).map((p) => [p.firstName, p.cubTotem]);
+    // By surname: Jungle, Louve, Ours.
+    assert.deepEqual(await cubTotems(meute.id), [
+      ['Mowgli', null],
+      ['Raksha', { name: null, fixed: false }],
+      ['Baloo', { name: 'Akela', fixed: true }],
+    ]);
+    assert.deepEqual(await cubTotems(troupe.id), [['Kaa', null]]);
+    assert.deepEqual(await cubTotems(staff.id), [['Baloo', null]]);
+
+    const r = (await people(meute.id))[1];
+    const name = (cubTotem) => call(`/api/admin/people/${r.id}`, { method: 'PATCH', token: admin, body: { cubTotem } });
+    assert.equal((await name(' Chil ')).status, 200);
+    assert.deepEqual((await people(meute.id))[1].cubTotem, { name: 'Chil', fixed: false });
+
+    const again = await importDesk(file(line(raksha, 'meute', 'Animateur', { Totem: 'Louve grise' })), false);
+    assert.deepEqual(again.data.sections[0].people.map((p) => [p.firstName, p.totem, p.cubTotem]), [
+      ['Mowgli', null, null],
+      ['Raksha', 'Louve grise', 'Chil'],
+      ['Baloo', 'Ours brun', 'Akela'],
+    ]);
+    await importDesk(file(line(raksha, 'meute', 'Animateur', { Totem: 'Louve grise' })), true);
+    assert.deepEqual((await people(meute.id))[1].cubTotem, { name: 'Chil', fixed: false });
+    assert.deepEqual((await importDesk(file(), false)).data.leaving, [
+      { firstName: 'Raksha', lastName: 'Louve', totem: 'Louve grise', cubTotem: 'Chil', sections: ['MEUTE FLEUR ROUGE'] },
+    ]);
+
+    for (const wrong of [7, 'x'.repeat(81)]) {
+      assert.deepEqual(Object.values(await name(wrong)), [400, { error: 'invalid', field: 'cubTotem' }]);
+    }
+    assert.equal((await name('')).status, 200);
+    assert.deepEqual((await people(meute.id))[1].cubTotem, { name: null, fixed: false });
   });
 
   test('a section renamed in Desk is still found by its code, and shows Desk’s new name beside the one given here', async () => {

@@ -98,6 +98,10 @@ const MIGRATIONS = [
   ALTER TABLE sections ADD COLUMN desk_name TEXT;
   UPDATE sections SET desk_name = name WHERE desk_code IS NOT NULL AND branch <> 'staff';
   `,
+  // Entered here: Desk has no column for it, so an import leaves it as it is.
+  `
+  ALTER TABLE people ADD COLUMN cub_totem TEXT;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

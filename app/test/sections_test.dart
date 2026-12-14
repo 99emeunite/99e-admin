@@ -26,6 +26,7 @@ Map<String, dynamic> person(
   List<String> functions, {
   Map<String, dynamic>? user,
   String? totem,
+  Map<String, dynamic>? cubTotem,
 }) => {
   'id': id,
   'firstName': first,
@@ -43,6 +44,7 @@ Map<String, dynamic> person(
     'city': 'Molenbeek-Saint-Jean',
   },
   'totem': totem,
+  'cubTotem': cubTotem,
   'user': user,
   'functions': functions,
 };
@@ -114,7 +116,7 @@ void main() {
   });
 
   testWidgets(
-    'a section opens on its members, each with their totem: its lead first, then the other staff, the Animés last; with its name in Desk',
+    'a section opens on its members, each with their totem, Akela for the meute’s lead: its lead first, then the other staff, the Animés last; with its name in Desk',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -136,11 +138,23 @@ void main() {
             },
             'people': [
               person(1, 'Mowgli', 'Jungle', ['Scout']),
-              person(2, 'Akru', 'Aigle', ['Animateur']),
+              person(
+                2,
+                'Akru',
+                'Aigle',
+                ['Animateur'],
+                totem: 'Aigle royal',
+                cubTotem: {'name': null, 'fixed': false},
+              ),
               person(3, 'Raksha', 'Louve', ['Scout']),
-              person(4, 'Baloo', 'Ours', [
-                'Animateur responsable',
-              ], totem: 'Ours brun'),
+              person(
+                4,
+                'Baloo',
+                'Ours',
+                ['Animateur responsable'],
+                totem: 'Ours brun',
+                cubTotem: {'name': 'Akela', 'fixed': true},
+              ),
             ],
           },
         ),
@@ -161,9 +175,10 @@ void main() {
       );
       final headers = [
         'Animateur responsable (1)',
-        'Baloo Ours · Ours brun',
+        'Baloo Ours · Akela',
         'Animateur (1)',
-        'Akru Aigle',
+        // No louveteau totem entered yet: Desk's.
+        'Akru Aigle · Aigle royal',
         'Animés (2)',
         'Mowgli Jungle',
       ];
@@ -242,7 +257,77 @@ void main() {
   });
 
   testWidgets(
-    'a Desk file is shown before it is imported: its new members and those leaving, with their totem, and each section’s members',
+    'a meute’s animateur is given their louveteau totem in their details, Akela’s being fixed',
+    (tester) async {
+      var akru = person(
+        2,
+        'Akru',
+        'Aigle',
+        ['Animateur'],
+        totem: 'Aigle royal',
+        cubTotem: {'name': null, 'fixed': false},
+      );
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/sections/3/people': (_) => (
+          200,
+          {
+            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
+            'people': [
+              akru,
+              person(
+                4,
+                'Baloo',
+                'Ours',
+                ['Animateur responsable'],
+                totem: 'Ours brun',
+                cubTotem: {'name': 'Akela', 'fixed': true},
+              ),
+            ],
+          },
+        ),
+        'PATCH /api/admin/people/2': (body) {
+          akru = {
+            ...akru,
+            'cubTotem': {'name': body['cubTotem'], 'fixed': false},
+          };
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/sections/3',
+      );
+
+      await tester.tap(find.text('Baloo Ours · Akela'));
+      await tester.pumpAndSettle();
+      expect(find.text('Totem : Ours brun'), findsOneWidget);
+      expect(find.text('Totem louveteau : Akela'), findsOneWidget);
+      expect(find.byTooltip('Modifier le totem louveteau'), findsNothing);
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Akru Aigle · Aigle royal'));
+      await tester.pumpAndSettle();
+      expect(find.text('Totem louveteau : à définir'), findsOneWidget);
+      await tester.tap(find.byTooltip('Modifier le totem louveteau'));
+      await tester.pumpAndSettle();
+      await tester.enterText(field('Totem louveteau'), ' Chil ');
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+
+      expect(server.bodiesOf('PATCH /api/admin/people/2'), [
+        {'cubTotem': 'Chil'},
+      ]);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Akru Aigle · Chil'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a Desk file is shown before it is imported: its new members and those leaving, with their totem or louveteau totem, and each section’s members',
     (tester) async {
       final file = utf8.encode('Tiers,Nom\n1000001,Jungle\n');
       var sections = <Map<String, dynamic>>[];
@@ -251,8 +336,15 @@ void main() {
         String last,
         String? totem,
         String key,
-        List<String> values,
-      ) => {'firstName': first, 'lastName': last, 'totem': totem, key: values};
+        List<String> values, {
+        String? cubTotem,
+      }) => {
+        'firstName': first,
+        'lastName': last,
+        'totem': totem,
+        'cubTotem': cubTotem,
+        key: values,
+      };
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/admin/sections': (_) => (200, sectionsJson(sections)),
@@ -278,7 +370,7 @@ void main() {
                 member('Baloo', 'Ours', 'Ours brun', 'sections', [
                   'MEUTE FLEUR ROUGE',
                   'Staff d’unité',
-                ]),
+                ], cubTotem: 'Akela'),
               ],
               'leaving': [
                 member('Raksha', 'Louve', 'Louve grise', 'sections', [
@@ -298,7 +390,7 @@ void main() {
                     ]),
                     member('Baloo', 'Ours', 'Ours brun', 'functions', [
                       'Animateur responsable',
-                    ]),
+                    ], cubTotem: 'Akela'),
                   ],
                 },
                 {
@@ -328,7 +420,7 @@ void main() {
         find.text('244 membres dans le fichier, dont 2 nouveaux.'),
         findsOneWidget,
       );
-      expect(find.text('Baloo Ours · Ours brun'), findsOneWidget);
+      expect(find.text('Baloo Ours · Akela'), findsOneWidget);
       expect(find.text('MEUTE FLEUR ROUGE, Staff d’unité'), findsOneWidget);
       expect(
         find.text(
@@ -354,6 +446,8 @@ void main() {
       ];
       final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
       expect(ys, orderedEquals([...ys]..sort()));
+      // Among the new members, and in the section.
+      expect(find.text('Baloo Ours · Akela'), findsNWidgets(2));
 
       await tester.tap(find.text('Importer'));
       await tester.pumpAndSettle();
