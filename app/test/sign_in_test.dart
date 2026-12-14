@@ -7,7 +7,7 @@ Finder field(String label) => find.widgetWithText(TextField, label);
 
 void main() {
   testWidgets(
-    'the first account is made with the setup code and opens on the administration',
+    'the first account is made with the setup code and is an administrator',
     (tester) async {
       final server = FakeServer({
         'GET /api/auth/status': (_) =>
@@ -32,7 +32,7 @@ void main() {
         'setupCode': 'SETUP-1',
       });
       expect(find.text('Bonjour Akela'), findsOneWidget);
-      expect(find.text('Invitations'), findsOneWidget);
+      expect(find.byTooltip('Passer en mode admin'), findsOneWidget);
     },
   );
 

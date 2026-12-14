@@ -2,48 +2,98 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/app_info.dart';
+import 'modules.dart';
 import 'scope.dart';
 
 typedef _Destination = ({String path, IconData icon, String label});
 
-/// The frame around every page once signed in: a bar of destinations at the bottom on a phone, at
-/// the side on a wider screen.
+/// Where each mode was left, so that the admin mode button comes back to it.
+class ModeMemory {
+  String? usual;
+  String? admin;
+}
+
+/// The usual frame: the modules, from the home page, and the member's account.
 class Shell extends StatelessWidget {
-  const Shell({super.key, required this.location, required this.child});
+  const Shell({
+    super.key,
+    required this.location,
+    required this.memory,
+    required this.child,
+  });
 
   final String location;
+  final ModeMemory memory;
   final Widget child;
-
-  static const _home = (path: '/', icon: Icons.home_outlined, label: 'Accueil');
-  static const _members = (
-    path: '/admin/members',
-    icon: Icons.group_outlined,
-    label: 'Membres',
-  );
-  static const _invites = (
-    path: '/admin/invites',
-    icon: Icons.mail_outline,
-    label: 'Invitations',
-  );
-  static const _account = (
-    path: '/account',
-    icon: Icons.person_outline,
-    label: 'Mon compte',
-  );
 
   @override
   Widget build(BuildContext context) {
-    final admin = context.app.user?.isAdmin ?? false;
-    final List<_Destination> destinations = [
-      _home,
-      if (admin) ...[_members, _invites],
-      _account,
-    ];
-    final selected = destinations.indexWhere((d) => d.path == location);
-    void go(int i) => context.go(destinations[i].path);
+    memory.usual = location;
+    final module = modules
+        .where((m) => location == m.path || location.startsWith('${m.path}/'))
+        .firstOrNull;
+    return Scaffold(
+      appBar: AppBar(
+        leading: location == '/'
+            ? null
+            : IconButton(
+                tooltip: 'Modules',
+                icon: const Icon(Icons.apps),
+                onPressed: () => context.go('/'),
+              ),
+        title: Text(
+          module?.name ?? (location == '/account' ? 'Mon compte' : appName),
+        ),
+        actions: [
+          if (context.app.user?.isAdmin ?? false)
+            _AdminModeButton(memory: memory),
+          IconButton(
+            tooltip: 'Mon compte',
+            isSelected: location == '/account',
+            icon: const Icon(Icons.person_outline),
+            selectedIcon: const Icon(Icons.person),
+            onPressed: () => context.go('/account'),
+          ),
+        ],
+      ),
+      body: child,
+    );
+  }
+}
+
+/// The admin mode: members and invites, under a bar of its own colour, at the bottom on a phone, at
+/// the side on a wider screen.
+class AdminShell extends StatelessWidget {
+  const AdminShell({
+    super.key,
+    required this.location,
+    required this.memory,
+    required this.child,
+  });
+
+  final String location;
+  final ModeMemory memory;
+  final Widget child;
+
+  static const List<_Destination> _destinations = [
+    (path: '/admin/members', icon: Icons.group_outlined, label: 'Membres'),
+    (path: '/admin/invites', icon: Icons.mail_outline, label: 'Invitations'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    memory.admin = location;
+    final scheme = Theme.of(context).colorScheme;
+    final selected = _destinations.indexWhere((d) => d.path == location);
+    void go(int i) => context.go(_destinations[i].path);
     final wide = MediaQuery.sizeOf(context).width >= 720;
     return Scaffold(
-      appBar: AppBar(title: const Text(appName)),
+      appBar: AppBar(
+        backgroundColor: scheme.primaryContainer,
+        foregroundColor: scheme.onPrimaryContainer,
+        title: const Text('Administration'),
+        actions: [_AdminModeButton(memory: memory, on: true)],
+      ),
       body: wide
           ? Row(
               children: [
@@ -52,7 +102,7 @@ class Shell extends StatelessWidget {
                   onDestinationSelected: go,
                   labelType: NavigationRailLabelType.all,
                   destinations: [
-                    for (final d in destinations)
+                    for (final d in _destinations)
                       NavigationRailDestination(
                         icon: Icon(d.icon),
                         label: Text(d.label),
@@ -70,12 +120,31 @@ class Shell extends StatelessWidget {
               selectedIndex: selected < 0 ? 0 : selected,
               onDestinationSelected: go,
               destinations: [
-                for (final d in destinations)
+                for (final d in _destinations)
                   NavigationDestination(icon: Icon(d.icon), label: d.label),
               ],
             ),
     );
   }
+}
+
+/// The administrator's way in and out of the admin mode: the mode follows the address
+/// (/admin/...).
+class _AdminModeButton extends StatelessWidget {
+  const _AdminModeButton({required this.memory, this.on = false});
+
+  final ModeMemory memory;
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    tooltip: on ? 'Quitter le mode admin' : 'Passer en mode admin',
+    isSelected: on,
+    icon: const Icon(Icons.admin_panel_settings_outlined),
+    selectedIcon: const Icon(Icons.admin_panel_settings),
+    onPressed: () =>
+        context.go(on ? memory.usual ?? '/' : memory.admin ?? '/admin/members'),
+  );
 }
 
 /// A page's content, centred and no wider than reads well.

@@ -5,6 +5,7 @@ import 'account_screen.dart';
 import 'admin/invites_screen.dart';
 import 'admin/members_screen.dart';
 import 'home_screen.dart';
+import 'modules.dart';
 import 'shell.dart';
 import 'sign_in_screen.dart';
 
@@ -12,46 +13,66 @@ const signInPath = '/sign-in';
 
 /// Every page has an address, so that a reload or a link opens the same page. Signed out, the app
 /// asks to sign in, then opens the page asked for.
-GoRouter buildRouter(AppState state, {String? initialLocation}) => GoRouter(
-  initialLocation: initialLocation ?? '/',
-  refreshListenable: state,
-  redirect: (context, route) {
-    final atSignIn = route.matchedLocation == signInPath;
-    if (!state.signedIn) {
-      if (atSignIn) return null;
-      final asked = route.uri.toString();
-      return asked == '/'
-          ? signInPath
-          : Uri(path: signInPath, queryParameters: {'from': asked}).toString();
-    }
-    if (atSignIn) {
-      final from = route.uri.queryParameters['from'];
-      return from != null && from.startsWith('/') && !from.startsWith('//')
-          ? from
-          : '/';
-    }
-    if (route.matchedLocation.startsWith('/admin') && !state.user!.isAdmin) {
-      return '/';
-    }
-    return null;
-  },
-  routes: [
-    GoRoute(path: signInPath, builder: (_, _) => const SignInScreen()),
-    ShellRoute(
-      builder: (_, route, child) =>
-          Shell(location: route.matchedLocation, child: child),
-      routes: [
-        GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
-        GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
-        GoRoute(
-          path: '/admin/members',
-          builder: (_, _) => const MembersScreen(),
+GoRouter buildRouter(AppState state, {String? initialLocation}) {
+  final memory = ModeMemory();
+  return GoRouter(
+    initialLocation: initialLocation ?? '/',
+    refreshListenable: state,
+    redirect: (context, route) {
+      final atSignIn = route.matchedLocation == signInPath;
+      if (!state.signedIn) {
+        if (atSignIn) return null;
+        final asked = route.uri.toString();
+        return asked == '/'
+            ? signInPath
+            : Uri(
+                path: signInPath,
+                queryParameters: {'from': asked},
+              ).toString();
+      }
+      if (atSignIn) {
+        final from = route.uri.queryParameters['from'];
+        return from != null && from.startsWith('/') && !from.startsWith('//')
+            ? from
+            : '/';
+      }
+      if (route.matchedLocation.startsWith('/admin') && !state.user!.isAdmin) {
+        return '/';
+      }
+      return null;
+    },
+    routes: [
+      GoRoute(path: signInPath, builder: (_, _) => const SignInScreen()),
+      ShellRoute(
+        builder: (_, route, child) => Shell(
+          location: route.matchedLocation,
+          memory: memory,
+          child: child,
         ),
-        GoRoute(
-          path: '/admin/invites',
-          builder: (_, _) => const InvitesScreen(),
+        routes: [
+          GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
+          GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
+          for (final m in modules)
+            GoRoute(path: m.path, builder: (_, _) => m.page),
+        ],
+      ),
+      ShellRoute(
+        builder: (_, route, child) => AdminShell(
+          location: route.matchedLocation,
+          memory: memory,
+          child: child,
         ),
-      ],
-    ),
-  ],
-);
+        routes: [
+          GoRoute(
+            path: '/admin/members',
+            builder: (_, _) => const MembersScreen(),
+          ),
+          GoRoute(
+            path: '/admin/invites',
+            builder: (_, _) => const InvitesScreen(),
+          ),
+        ],
+      ),
+    ],
+  );
+}

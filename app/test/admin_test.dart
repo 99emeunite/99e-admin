@@ -15,8 +15,41 @@ void main() {
       });
       await pumpApp(tester, server, user: member, location: '/admin/members');
       expect(find.text('Bonjour Baloo'), findsOneWidget);
+      expect(find.byTooltip('Passer en mode admin'), findsNothing);
       expect(find.text('Membres'), findsNothing);
       expect(find.text('Invitations'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the admin mode button opens the administration, and each mode comes back to the page it was left on',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/users': (_) => (200, {'users': []}),
+        'GET /api/admin/invites': (_) => (200, {'invites': []}),
+      });
+      await pumpApp(tester, server, user: userJson(), location: '/compta');
+      expect(find.text('Membres'), findsNothing);
+
+      await tester.tap(find.byTooltip('Passer en mode admin'));
+      await tester.pumpAndSettle();
+      expect(find.text('Administration'), findsOneWidget);
+      expect(find.text('0 membre'), findsOneWidget);
+      await tester.tap(find.text('Invitations'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Quitter le mode admin'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('La comptabilité de l’unité viendra ici.'),
+        findsOneWidget,
+      );
+      expect(find.text('Invitations'), findsNothing);
+
+      await tester.tap(find.byTooltip('Passer en mode admin'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aucune invitation pour l’instant.'), findsOneWidget);
     },
   );
 

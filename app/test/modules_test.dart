@@ -1,0 +1,46 @@
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support.dart';
+
+void main() {
+  testWidgets(
+    'the home page lists the modules: Compta opens from it, and the modules button comes back',
+    (tester) async {
+      final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': member}),
+      });
+      await pumpApp(tester, server, user: member);
+      expect(find.byTooltip('Modules'), findsNothing);
+
+      await tester.tap(find.text('Compta'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('La comptabilité de l’unité viendra ici.'),
+        findsOneWidget,
+      );
+      expect(find.text('Compta'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Modules'));
+      await tester.pumpAndSettle();
+      expect(find.text('Bonjour Baloo'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Mon compte opens from the bar, under its own title', (
+    tester,
+  ) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': userJson()}),
+      'GET /api/auth/status': (_) => (200, status()),
+    });
+    await pumpApp(tester, server, user: userJson());
+    await tester.tap(find.byTooltip('Mon compte'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mon compte'), findsOneWidget);
+    expect(find.text('Se déconnecter'), findsOneWidget);
+    await tester.tap(find.byTooltip('Modules'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bonjour Akela'), findsOneWidget);
+  });
+}
