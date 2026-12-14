@@ -10,6 +10,8 @@ import 'counterparty_dialog.dart';
 const _other = 0;
 const _cash = 0;
 
+enum _DueBy { nobody, debtor, members }
+
 class _Line {
   _Line(this.categoryId, [int? amount])
     : amount = TextEditingController(
@@ -21,7 +23,8 @@ class _Line {
 }
 
 /// Enters an expense or an income of [kind], or edits [entry]; pops true once saved or deleted.
-/// [categories] are the unit's, of every kind; [bankAccounts] the section's.
+/// [categories] are the unit's, of every kind; [bankAccounts] the section's. With
+/// [saveForMembers], a new income may be due by several of the section's [members], one each.
 class EntryDialog extends StatefulWidget {
   const EntryDialog({
     super.key,
@@ -31,7 +34,9 @@ class EntryDialog extends StatefulWidget {
     required this.categories,
     required this.bankAccounts,
     required this.counterparties,
+    required this.members,
     required this.save,
+    this.saveForMembers,
     this.delete,
   });
 
@@ -41,7 +46,10 @@ class EntryDialog extends StatefulWidget {
   final List<ComptaCategory> categories;
   final List<BankAccount> bankAccounts;
   final List<Counterparty> counterparties;
+  final List<SectionMember> members;
   final Future<void> Function(EntryFields fields) save;
+  final Future<void> Function(EntryFields fields, List<int> personIds)?
+  saveForMembers;
   final Future<void> Function()? delete;
 
   @override
@@ -73,6 +81,11 @@ class _EntryDialogState extends State<EntryDialog> {
   late var _accountId = _fields == null
       ? widget.bankAccounts.where((a) => a.isDefault).firstOrNull?.id ?? _cash
       : _fields.bankAccountId ?? _cash;
+  late var _dueBy = _counterpartyId == null ? _DueBy.nobody : _DueBy.debtor;
+  late final _chosen = {
+    for (final m in widget.members)
+      if (!m.leader) m.id,
+  };
   var _busy = false;
   String? _error;
 
@@ -119,13 +132,16 @@ class _EntryDialogState extends State<EntryDialog> {
     lastDate: DateTime(2100),
   );
 
-  Future<void> _save(EntryFields fields) async {
+  bool get _canChargeMembers =>
+      widget.saveForMembers != null && widget.members.isNotEmpty;
+
+  Future<void> _save(Future<void> Function() saving) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.save(fields);
+      await saving();
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -170,6 +186,53 @@ class _EntryDialogState extends State<EntryDialog> {
       ),
     );
     if (picked != null) setState(() => _counterpartyId = picked.id);
+  }
+
+  Widget _members(String name, List<SectionMember> people) {
+    final chosen = people.where((m) => _chosen.contains(m.id)).length;
+    return Card.outlined(
+      margin: const EdgeInsets.only(top: 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 12, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              tristate: true,
+              value: chosen == people.length
+                  ? true
+                  : chosen == 0
+                  ? false
+                  : null,
+              title: Text(name),
+              secondary: Text('$chosen sur ${people.length}'),
+              onChanged: (_) => setState(() {
+                final ids = [for (final m in people) m.id];
+                chosen == people.length
+                    ? _chosen.removeAll(ids)
+                    : _chosen.addAll(ids);
+              }),
+            ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final m in people)
+                  FilterChip(
+                    label: Text(m.name),
+                    selected: _chosen.contains(m.id),
+                    onSelected: (on) => setState(
+                      () => on ? _chosen.add(m.id) : _chosen.remove(m.id),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   List<DropdownMenuItem<int>> _choices(_Line line) => [
@@ -238,11 +301,14 @@ class _EntryDialogState extends State<EntryDialog> {
         .where((c) => c.id == counterpartyId)
         .firstOrNull;
     final activityId = _activityId;
+    final forMembers = _dueBy == _DueBy.members;
+    final chosen = _chosen.length;
     final ready =
         !_busy &&
         split != null &&
         activityId != null &&
-        _description.text.trim().isNotEmpty;
+        _description.text.trim().isNotEmpty &&
+        (!forMembers || chosen > 0);
     final unused = [
       for (final id in [_other, for (final c in _categories) c.id])
         if (!_lines.any((l) => l.categoryId == id)) id,
@@ -255,16 +321,23 @@ class _EntryDialogState extends State<EntryDialog> {
           ? (_expense ? 'Modifier la dépense' : 'Modifier la recette')
           : (_expense ? 'Nouvelle dépense' : 'Nouvelle recette'),
       save: ready
-          ? () => _save((
-              date: _date,
-              amount: total!,
-              activityId: activityId,
-              categories: split,
-              description: _description.text.trim(),
-              counterpartyId: counterpartyId,
-              repaidOn: counterpartyId == null ? null : _repaidOn,
-              bankAccountId: _accountId == _cash ? null : _accountId,
-            ))
+          ? () {
+              final EntryFields fields = (
+                date: _date,
+                amount: total!,
+                activityId: activityId,
+                categories: split,
+                description: _description.text.trim(),
+                counterpartyId: counterpartyId,
+                repaidOn: counterpartyId == null ? null : _repaidOn,
+                bankAccountId: _accountId == _cash ? null : _accountId,
+              );
+              _save(
+                forMembers
+                    ? () => widget.saveForMembers!(fields, [..._chosen])
+                    : () => widget.save(fields),
+              );
+            }
           : null,
       children: [
         ListTile(
@@ -281,8 +354,8 @@ class _EntryDialogState extends State<EntryDialog> {
           controller: _amount,
           autofocus: widget.entry == null,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Montant',
+          decoration: InputDecoration(
+            labelText: forMembers ? 'Montant par membre' : 'Montant',
             suffixText: '€',
           ),
           onChanged: (_) => setState(() {}),
@@ -332,30 +405,68 @@ class _EntryDialogState extends State<EntryDialog> {
           decoration: const InputDecoration(labelText: 'Description'),
           onChanged: (_) => setState(() {}),
         ),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.person_outline),
-          title: Text(
-            counterparty?.name ??
-                (_expense ? 'Payée par la section' : 'Aucun débiteur'),
+        if (_canChargeMembers) ...[
+          Text('Qui la doit à la section ?', style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          SegmentedButton<_DueBy>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: _DueBy.nobody, label: Text('Personne')),
+              ButtonSegment(value: _DueBy.debtor, label: Text('Un débiteur')),
+              ButtonSegment(value: _DueBy.members, label: Text('Des membres')),
+            ],
+            selected: {_dueBy},
+            onSelectionChanged: (picked) => setState(() {
+              _dueBy = picked.single;
+              _counterpartyId = null;
+              _repaidOn = null;
+            }),
           ),
-          subtitle: Text(
-            _expense
-                ? 'Créditeur : qui l’a avancée, à rembourser (facultatif)'
-                : 'Débiteur : qui la doit à la section (facultatif)',
+        ],
+        if (forMembers) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'Une recette par membre coché, à son nom, à rembourser : vous noterez ensuite le paiement de chacun.',
           ),
-          onTap: _pickCounterparty,
-          trailing: counterpartyId == null
-              ? null
-              : IconButton(
-                  tooltip: 'Aucun ${counterpartyRole(widget.kind)}',
-                  icon: const Icon(Icons.clear),
-                  onPressed: () => setState(() {
-                    _counterpartyId = null;
-                    _repaidOn = null;
-                  }),
-                ),
-        ),
+          for (final (name, leader) in [
+            ('Animés', false),
+            ('Animateurs', true),
+          ])
+            if (widget.members.where((m) => m.leader == leader).toList()
+                case final people when people.isNotEmpty)
+              _members(name, people),
+          if (total != null && chosen > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                '$chosen ${chosen > 1 ? 'recettes' : 'recette'} de ${euros(total)} · ${euros(total * chosen)} en tout',
+              ),
+            ),
+        ] else if (!_canChargeMembers || _dueBy == _DueBy.debtor)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.person_outline),
+            title: Text(
+              counterparty?.name ??
+                  (_expense ? 'Payée par la section' : 'Aucun débiteur'),
+            ),
+            subtitle: Text(
+              _expense
+                  ? 'Créditeur : qui l’a avancée, à rembourser (facultatif)'
+                  : 'Débiteur : qui la doit à la section (facultatif)',
+            ),
+            onTap: _pickCounterparty,
+            trailing: counterpartyId == null
+                ? null
+                : IconButton(
+                    tooltip: 'Aucun ${counterpartyRole(widget.kind)}',
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(() {
+                      _counterpartyId = null;
+                      _repaidOn = null;
+                    }),
+                  ),
+          ),
         if (counterpartyId != null)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -383,7 +494,10 @@ class _EntryDialogState extends State<EntryDialog> {
           initialValue: _accountId,
           isExpanded: true,
           decoration: InputDecoration(
-            labelText: switch ((_expense, counterpartyId != null)) {
+            labelText: switch ((
+              _expense,
+              counterpartyId != null || forMembers,
+            )) {
               (true, false) => 'Payée depuis',
               (true, true) => 'Remboursée depuis',
               (false, false) => 'Reçue sur',

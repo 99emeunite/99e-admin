@@ -501,6 +501,26 @@ String isoDate(DateTime d) =>
 /// A section's income and expenses of a scout year, in cents.
 typedef Balance = ({int income, int expenses});
 
+/// A member of a section, whom its treasurers may charge an income: an animé, or else an animateur
+/// ([leader]).
+class SectionMember {
+  const SectionMember({
+    required this.id,
+    required this.name,
+    required this.leader,
+  });
+
+  factory SectionMember.fromJson(Map<String, dynamic> j) => SectionMember(
+    id: j['id'] as int,
+    name: j['name'] as String,
+    leader: j['leader'] as bool,
+  );
+
+  final int id;
+  final String name;
+  final bool leader;
+}
+
 /// A section's page for a scout year: its expenses and income and its transfers, the latest first,
 /// its activities that year and its bank accounts, with the unit's categories that entering one
 /// needs.
@@ -513,6 +533,7 @@ typedef SectionBooks = ({
   List<ComptaCategory> categories,
   List<BankAccount> bankAccounts,
   List<Counterparty> counterparties,
+  List<SectionMember> members,
   List<Entry> entries,
   List<Transfer> transfers,
 });

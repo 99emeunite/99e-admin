@@ -410,6 +410,15 @@ export function addComptaRoutes(r, db) {
     splitInto(id, e.categories);
     return id;
   };
+  const membersOf = (sectionId) =>
+    db
+      .prepare(
+        `SELECT p.id, p.first_name, p.last_name, MAX(m.function <> ?) AS leader
+         FROM memberships m JOIN people p ON p.id = m.person_id WHERE m.section_id = ?
+         GROUP BY p.id ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
+      )
+      .all(LED, sectionId)
+      .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, leader: p.leader === 1 }));
   const writableEntry = (ctx) => {
     const [entry] = entries('e.id = ?', readId(ctx));
     if (!entry) throw new HttpError(404, 'not_found');
@@ -438,6 +447,8 @@ export function addComptaRoutes(r, db) {
       bankAccounts: bankAccountsOf(sectionId),
       // Their e-mail addresses and accounts are the treasurers' to repay them by.
       counterparties: canWrite ? counterparties() : [],
+      // Those its treasurers may charge an income each.
+      members: canWrite ? membersOf(sectionId) : [],
       entries: entries('e.section_id = ? AND a.scout_year_id = ?', sectionId, yearId),
       transfers: transfers(
         'section_id = ? AND date >= ? AND date < ?',
@@ -455,6 +466,31 @@ export function addComptaRoutes(r, db) {
     const e = readEntry(ctx.body, sectionId, kind);
     const id = tx(db, () => insertEntry(sectionId, kind, e));
     return { status: 201, body: entries('e.id = ?', id)[0] };
+  });
+  // An income for each member chosen, due by them until they pay it: one not yet among the debtors
+  // becomes one, with their name and e-mail address from Desk.
+  r.add('POST', '/api/compta/sections/:id/member-incomes', (ctx) => {
+    const sectionId = readId(ctx);
+    if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
+    const e = readEntry(ctx.body, sectionId, 'income');
+    if (e.counterpartyId !== null) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
+    const { personIds } = ctx.body;
+    const members = new Set(membersOf(sectionId).map((m) => m.id));
+    const chosen =
+      Array.isArray(personIds) && personIds.length > 0 && personIds.every((id) => members.has(id)) && new Set(personIds).size === personIds.length;
+    if (!chosen) throw new HttpError(400, 'invalid', { field: 'personIds' });
+    const debtorOf = db.prepare(`SELECT id FROM counterparties WHERE kind = 'income' AND person_id = ?`);
+    const addDebtor = db.prepare(
+      `INSERT INTO counterparties (kind, person_id, name, email, iban, created_at)
+       SELECT 'income', id, first_name || ' ' || last_name, email, NULL, ? FROM people WHERE id = ? RETURNING id`,
+    );
+    const ids = tx(db, () =>
+      personIds.map((personId) => {
+        const debtor = debtorOf.get(personId) ?? addDebtor.get(Date.now(), personId);
+        return insertEntry(sectionId, 'income', { ...e, counterpartyId: debtor.id });
+      }),
+    );
+    return { status: 201, body: { entries: ids.map((id) => entries('e.id = ?', id)[0]) } };
   });
   r.add('PATCH', '/api/compta/entries/:id', (ctx) => {
     const entry = writableEntry(ctx);

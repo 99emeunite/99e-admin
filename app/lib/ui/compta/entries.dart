@@ -24,9 +24,14 @@ Future<bool> editEntry(
       categories: books.categories,
       bankAccounts: books.bankAccounts,
       counterparties: books.counterparties,
+      members: books.members,
       save: (fields) => entry == null
           ? app.addEntry(books.section.id, kind, fields)
           : app.updateEntry(entry.id, fields),
+      saveForMembers: entry == null && kind == CategoryKind.income
+          ? (fields, personIds) =>
+                app.addMemberIncomes(books.section.id, fields, personIds)
+          : null,
       delete: entry == null ? null : () => app.deleteEntry(entry.id),
     ),
   );

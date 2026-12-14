@@ -646,6 +646,51 @@ describe('Compta: a section’s expenses and income', () => {
     assert.equal((await call(`/api/compta/transfers/${made.data.id}`, { method: 'DELETE', token: tokens.Baloo })).status, 404);
   });
 
+  test('a section’s treasurer charges an income to each member of the section chosen, due by them, one not yet a debtor becoming one', async () => {
+    const { call, tokens, books, expense, dues, people, sections } = await withBooks();
+    const meute = await people('louveteaux');
+    const id = (firstName) => meute.find((p) => p.firstName === firstName).id;
+    assert.deepEqual((await books('Baloo')).data.members, [
+      { id: id('Baloo'), name: 'Baloo Ours', leader: true },
+      { id: id('Mowgli'), name: 'Mowgli Jungle', leader: false },
+      { id: id('Raksha'), name: 'Raksha Louve', leader: true },
+    ]);
+    assert.deepEqual((await books('Raksha')).data.members, [], 'not a treasurer');
+
+    const raksha = (
+      await call('/api/compta/counterparties', {
+        method: 'POST',
+        token: tokens.Baloo,
+        body: { kind: 'income', personId: id('Raksha'), name: 'Raksha L.', email: null, iban: null },
+      })
+    ).data;
+    // As the app sends it.
+    const income = { ...expense, date: '2026-11-02', amount: 3500, description: 'Acompte camp', categories: [{ categoryId: dues.id, amount: 3500 }] };
+    const charge = (body, who = 'Baloo') => call(`/api/compta/sections/${sections.louveteaux}/member-incomes`, { method: 'POST', token: tokens[who], body });
+    const made = await charge({ ...income, personIds: [id('Mowgli'), id('Raksha')] });
+    assert.equal(made.status, 201);
+    assert.deepEqual(
+      made.data.entries.map((e) => [e.kind, e.amount, e.description, e.counterpartyName, e.repaidOn]),
+      [
+        ['income', 3500, 'Acompte camp', 'Mowgli Jungle', null],
+        ['income', 3500, 'Acompte camp', 'Raksha L.', null],
+      ],
+    );
+    const { counterparties, entries } = (await books('Baloo')).data;
+    const mowgli = counterparties.find((c) => c.personId === id('Mowgli'));
+    assert.deepEqual([mowgli.kind, mowgli.name], ['income', 'Mowgli Jungle']);
+    assert.equal(made.data.entries[1].counterpartyId, raksha.id, 'the debtor already there');
+    assert.equal(entries.length, 2);
+
+    const kaa = (await people('eclaireurs')).find((p) => p.firstName === 'Kaa').id;
+    for (const personIds of [[], [kaa], [id('Mowgli'), id('Mowgli')], undefined]) {
+      assert.deepEqual((await charge({ ...income, personIds })).data, { error: 'invalid', field: 'personIds' }, JSON.stringify(personIds));
+    }
+    assert.deepEqual((await charge({ ...income, counterpartyId: raksha.id, personIds: [id('Mowgli')] })).data, { error: 'invalid', field: 'counterpartyId' });
+    assert.equal((await charge({ ...income, personIds: [id('Mowgli')] }, 'Raksha')).status, 403);
+    assert.equal((await books('Baloo')).data.entries.length, 2);
+  });
+
   test('an income goes in the income categories, may have a debtor but no creditor, and the section’s books of the year list both, the latest first', async () => {
     const { call, tokens, enter, books, expense, dues, food } = await withBooks();
     await enter('Baloo', expense);

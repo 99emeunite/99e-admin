@@ -425,6 +425,10 @@ class AppState extends ChangeNotifier {
         for (final c in data['counterparties'] as List)
           Counterparty.fromJson(c as Map<String, dynamic>),
       ],
+      members: [
+        for (final m in data['members'] as List)
+          SectionMember.fromJson(m as Map<String, dynamic>),
+      ],
       entries: [
         for (final e in data['entries'] as List)
           Entry.fromJson(e as Map<String, dynamic>),
@@ -457,6 +461,18 @@ class AppState extends ChangeNotifier {
           ..._entryBody(f),
         }),
       );
+
+  /// The income [f] for each of [personIds], due by them.
+  Future<void> addMemberIncomes(
+    int sectionId,
+    EntryFields f,
+    List<int> personIds,
+  ) => _call(
+    () => api.post('/api/compta/sections/$sectionId/member-incomes', {
+      ..._entryBody(f),
+      'personIds': personIds,
+    }),
+  );
 
   Future<void> updateEntry(int id, EntryFields f) =>
       _call(() => api.patch('/api/compta/entries/$id', _entryBody(f)));

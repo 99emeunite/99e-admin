@@ -77,6 +77,7 @@ Map<String, dynamic> page({
   List<Map<String, dynamic>>? activities,
   List<Map<String, dynamic>> bankAccounts = const [],
   List<Map<String, dynamic>> counterparties = const [],
+  List<Map<String, dynamic>> members = const [],
   List<Map<String, dynamic>> entries = const [],
   List<Map<String, dynamic>> transfers = const [],
 }) => {
@@ -92,6 +93,7 @@ Map<String, dynamic> page({
   'categories': categories,
   'bankAccounts': bankAccounts,
   'counterparties': counterparties,
+  'members': members,
   'entries': entries,
   'transfers': transfers,
 };
@@ -104,6 +106,7 @@ FakeServer books({
   List<Map<String, dynamic>> bankAccounts = const [],
   List<Map<String, dynamic>> counterparties = const [],
   List<Map<String, dynamic>> Function()? transfers,
+  List<Map<String, dynamic>> members = const [],
   Map<String, (int, Object) Function(Map<String, dynamic>)> more = const {},
 }) => FakeServer({
   'GET /api/me': (_) => (200, {'user': baloo}),
@@ -128,6 +131,7 @@ FakeServer books({
       activities: activities,
       bankAccounts: bankAccounts,
       counterparties: counterparties,
+      members: members,
       entries: entries(),
       transfers: transfers?.call() ?? const [],
     ),
@@ -629,6 +633,106 @@ void main() {
         field.top >= shown.top && field.bottom <= shown.bottom,
         isTrue,
         reason: 'the field at $field, the form showing $shown',
+      );
+    },
+  );
+
+  testWidgets(
+    'a treasurer charges a new income to each member of the section ticked, every animé to start with, each due by them',
+    (tester) async {
+      var entries = <Map<String, dynamic>>[];
+      final server = books(
+        canWrite: true,
+        entries: () => entries,
+        bankAccounts: accounts,
+        members: [
+          {'id': 2, 'name': 'Baloo Ours', 'leader': true},
+          {'id': 1, 'name': 'Mowgli Jungle', 'leader': false},
+          {'id': 3, 'name': 'Shanti Village', 'leader': false},
+        ],
+        more: {
+          'POST /api/compta/sections/1/member-incomes': (body) {
+            entries = [
+              for (final (i, name) in ['Mowgli Jungle', 'Baloo Ours'].indexed)
+                {
+                  'id': 9 + i,
+                  'sectionId': 1,
+                  'kind': 'income',
+                  ...body,
+                  'counterpartyName': name,
+                }..remove('personIds'),
+            ];
+            return (201, {'entries': entries});
+          },
+        },
+      );
+      await openTab(tester, server, baloo, 'Opérations');
+      await tester.tap(find.text('Nouvelle recette'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Montant'), '35');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description'),
+        'Acompte camp',
+      );
+      await tester.pump();
+      expect(find.text('Aucun débiteur'), findsNothing);
+      await tester.ensureVisible(find.text('Un débiteur'));
+      await tester.tap(find.text('Un débiteur'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun débiteur'), findsOneWidget);
+
+      await tester.tap(find.text('Des membres'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun débiteur'), findsNothing);
+      expect(
+        find.widgetWithText(TextField, 'Montant par membre'),
+        findsOneWidget,
+      );
+      expect(find.text('2 sur 2'), findsOneWidget);
+      expect(find.text('0 sur 1'), findsOneWidget);
+      expect(
+        find.text('2 recettes de 35,00 € · 70,00 € en tout'),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(find.text('Shanti Village'));
+      await tester.tap(find.text('Shanti Village'));
+      await tester.ensureVisible(find.text('Baloo Ours'));
+      await tester.tap(find.text('Baloo Ours'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 sur 2'), findsOneWidget);
+      expect(find.text('1 sur 1'), findsOneWidget);
+      await tester.ensureVisible(find.text('Animateurs'));
+      await tester.tap(find.text('Animateurs'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 sur 1'), findsOneWidget);
+      await tester.tap(find.text('Animateurs'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/sections/1/member-incomes'), [
+        {
+          'date': today,
+          'amount': 3500,
+          'activityId': 5,
+          'categories': [
+            {'categoryId': null, 'amount': 3500},
+          ],
+          'description': 'Acompte camp',
+          'counterpartyId': null,
+          'repaidOn': null,
+          'bankAccountId': 8,
+          'personIds': [1, 2],
+        },
+      ]);
+      expect(
+        find.textContaining('Due par Mowgli Jungle · à rembourser'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Due par Baloo Ours · à rembourser'),
+        findsOneWidget,
       );
     },
   );
