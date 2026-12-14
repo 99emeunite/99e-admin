@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/models.dart';
+import '../core/shrink.dart';
 import 'api.dart';
 import 'file_pick.dart';
 import 'google_auth.dart';
@@ -20,14 +21,22 @@ class AppState extends ChangeNotifier {
     required this.serverUrl,
     this.googleAuth,
     required this.filePick,
+    this.shrink = _shrinkAside,
     http.Client? httpClient,
   }) : api = Api(baseUrl: serverUrl, client: httpClient);
+
+  static Future<Uint8List?> _shrinkAside(Uint8List photo) =>
+      compute(shrinkPhoto, photo);
 
   final String serverUrl;
 
   /// Null where Google sign-in is not configured (iOS, for now).
   final GoogleAuth? googleAuth;
   final FilePick filePick;
+
+  /// A photo as it is stored ([shrinkPhoto]), null if it is not an image. Away from the screen's
+  /// thread, where there is another; a test shrinks in place.
+  final Future<Uint8List?> Function(Uint8List photo) shrink;
   final Api api;
   late final SharedPreferences _prefs;
 
@@ -562,6 +571,52 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteTransfer(int id) =>
       _call(() => api.delete('/api/compta/transfers/$id'));
+
+  Future<Receipts> receipts(int sectionId, int yearId) async {
+    final data =
+        await _call(
+              () => api.get(
+                '/api/compta/sections/$sectionId/years/$yearId/receipts',
+              ),
+            )
+            as Map;
+    return (
+      canWrite: data['canWrite'] == true,
+      driveLinked: data['driveLinked'] == true,
+      receipts: [
+        for (final r in data['receipts'] as List)
+          Receipt.fromJson(r as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  Map<String, dynamic> _receiptBody(ReceiptFields f) => {
+    'name': f.name,
+    'date': f.date == null ? null : isoDate(f.date!),
+    'amount': f.amount,
+  };
+
+  /// [photo] as [shrink] gives it.
+  Future<void> addReceipt(
+    int sectionId,
+    Uint8List photo, [
+    ReceiptFields fields = (name: null, date: null, amount: null),
+  ]) => _call(
+    () => api.post('/api/compta/sections/$sectionId/receipts', {
+      'file': base64Encode(photo),
+      ..._receiptBody(fields),
+    }, Api.uploadTimeout),
+  );
+
+  Future<void> updateReceipt(int id, ReceiptFields fields) =>
+      _call(() => api.patch('/api/compta/receipts/$id', _receiptBody(fields)));
+
+  Future<void> deleteReceipt(int id) =>
+      _call(() => api.delete('/api/compta/receipts/$id'));
+
+  Future<Uint8List> receiptPhoto(int id) async =>
+      await _call(() => api.getBytes('/api/compta/receipts/$id/file'))
+          as Uint8List;
 
   DriveLink? _driveLink(dynamic data) {
     final drive = (data as Map)['drive'] as Map<String, dynamic>?;

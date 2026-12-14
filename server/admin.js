@@ -287,6 +287,7 @@ export function addAdminRoutes(r, db) {
       if (db.prepare('SELECT 1 FROM entries WHERE section_id = ? UNION ALL SELECT 1 FROM transfers WHERE section_id = ?').get(id, id)) {
         throw new HttpError(409, 'section_has_entries');
       }
+      if (db.prepare('SELECT 1 FROM receipts WHERE section_id = ?').get(id)) throw new HttpError(409, 'section_has_receipts');
       tx(db, () => {
         if (!db.prepare('DELETE FROM sections WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
         deleteLoneActivities(db);

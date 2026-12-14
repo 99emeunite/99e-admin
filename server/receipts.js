@@ -1,0 +1,97 @@
+import { HttpError, int, str } from './http.js';
+import { comptaRights, isAmount, isDate } from './compta.js';
+
+// A photo as the app sends it, shrunk, is a few hundred kB; the body carries it in base64.
+const MAX_FILE = 2 * 1024 * 1024;
+const BODY_LIMIT = 3 * 1024 * 1024;
+const JPEG = Buffer.from([0xff, 0xd8, 0xff]);
+
+const receiptJson = (r) => ({ id: r.id, sectionId: r.section_id, name: r.name, date: r.date, amount: r.amount });
+
+/** « 2026-11-03 Colruyt 42,50.jpg », as the Drive lists it: by date. */
+function fileName({ name, date, amount }) {
+  const euros = amount === null ? null : `${Math.floor(amount / 100)},${String(amount % 100).padStart(2, '0')}`;
+  // A slash would read as a folder in what is downloaded from the Drive.
+  const place = (name ?? 'ticket').replace(/[/\\\u0000-\u001f]/g, ' ');
+  return `${[date ?? 'sans date', place, euros].filter((part) => part !== null).join(' ')}.jpg`;
+}
+
+export function addReceiptRoutes(r, db, drive) {
+  const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
+  const receipts = (where, ...args) =>
+    db
+      .prepare(`SELECT id, section_id, name, date, amount, drive_file_id FROM receipts WHERE ${where} ORDER BY date IS NOT NULL, date DESC, id DESC`)
+      .all(...args);
+  const readFields = (body) => {
+    const { name, date, amount } = body;
+    if (date !== null && !isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
+    if (amount !== null && !isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
+    return { name: name === null ? null : str(name, { min: 1, max: 80, field: 'name' }), date, amount };
+  };
+  const receiptOf = (ctx, may) => {
+    const [receipt] = receipts('id = ?', readId(ctx));
+    if (!receipt) throw new HttpError(404, 'not_found');
+    if (!comptaRights(db, ctx.user.id)[may](receipt.section_id)) throw new HttpError(403, 'forbidden');
+    return receipt;
+  };
+
+  // A receipt without a date is of no year yet: every year lists it, first.
+  r.add('GET', '/api/compta/sections/:id/years/:yearId/receipts', (ctx) => {
+    const sectionId = readId(ctx);
+    const year = db.prepare('SELECT start_year FROM scout_years WHERE id = ?').get(readId(ctx, 'yearId'));
+    if (!year || !db.prepare('SELECT 1 FROM sections WHERE id = ?').get(sectionId)) throw new HttpError(404, 'not_found');
+    const rights = comptaRights(db, ctx.user.id);
+    if (!rights.reads(sectionId)) throw new HttpError(403, 'forbidden');
+    return {
+      canWrite: rights.writes(sectionId),
+      driveLinked: !!drive.linked(),
+      receipts: receipts(
+        'section_id = ? AND (date IS NULL OR (date >= ? AND date < ?))',
+        sectionId,
+        `${year.start_year}-09-01`,
+        `${year.start_year + 1}-09-01`,
+      ).map(receiptJson),
+    };
+  });
+
+  r.add(
+    'POST',
+    '/api/compta/sections/:id/receipts',
+    async (ctx) => {
+      const section = db.prepare('SELECT id, name FROM sections WHERE id = ?').get(readId(ctx));
+      if (!section) throw new HttpError(404, 'not_found');
+      if (!comptaRights(db, ctx.user.id).writes(section.id)) throw new HttpError(403, 'forbidden');
+      const fields = readFields(ctx.body);
+      const bytes = typeof ctx.body.file === 'string' ? Buffer.from(ctx.body.file, 'base64') : Buffer.alloc(0);
+      if (bytes.length > MAX_FILE) throw new HttpError(413, 'too_large');
+      if (!bytes.subarray(0, JPEG.length).equals(JPEG)) throw new HttpError(400, 'invalid', { field: 'file' });
+      const fileId = await drive.put(section, { name: fileName(fields), type: 'image/jpeg', bytes });
+      const { id } = db
+        .prepare('INSERT INTO receipts (section_id, name, date, amount, drive_file_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
+        .get(section.id, fields.name, fields.date, fields.amount, fileId, Date.now());
+      return { status: 201, body: receiptJson(receipts('id = ?', id)[0]) };
+    },
+    { bodyLimit: BODY_LIMIT },
+  );
+
+  r.add('PATCH', '/api/compta/receipts/:id', async (ctx) => {
+    const receipt = receiptOf(ctx, 'writes');
+    const fields = readFields(ctx.body);
+    if (fileName(fields) !== fileName(receipt)) await drive.rename(receipt.drive_file_id, fileName(fields));
+    db.prepare('UPDATE receipts SET name = ?, date = ?, amount = ? WHERE id = ?').run(fields.name, fields.date, fields.amount, receipt.id);
+    return receiptJson(receipts('id = ?', receipt.id)[0]);
+  });
+
+  r.add('DELETE', '/api/compta/receipts/:id', async (ctx) => {
+    const receipt = receiptOf(ctx, 'writes');
+    await drive.trash(receipt.drive_file_id);
+    db.prepare('DELETE FROM receipts WHERE id = ?').run(receipt.id);
+    return { ok: true };
+  });
+
+  r.add('GET', '/api/compta/receipts/:id/file', async (ctx) => {
+    const bytes = await drive.read(receiptOf(ctx, 'reads').drive_file_id);
+    if (!bytes) throw new HttpError(404, 'receipt_file_gone');
+    return { bytes, type: 'image/jpeg' };
+  });
+}

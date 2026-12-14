@@ -9,11 +9,12 @@ import 'entries.dart';
 import 'section_activities.dart';
 import 'section_bank_accounts.dart';
 import 'section_counterparties.dart';
+import 'section_receipts.dart';
 import 'transfers.dart';
 
 /// A section's page for a scout year, under tabs: its activities that year, each with its balance;
-/// its expenses and income and its transfers, the latest first, which its treasurers enter; its bank
-/// accounts; its debtors and creditors.
+/// its expenses and income and its transfers, the latest first, which its treasurers enter; its
+/// receipts; its bank accounts; its debtors and creditors.
 class BooksScreen extends StatefulWidget {
   const BooksScreen({super.key, required this.sectionId, required this.yearId});
 
@@ -105,8 +106,9 @@ class _BooksScreenState extends State<BooksScreen> {
   @override
   Widget build(BuildContext context) {
     final books = _books;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
@@ -114,10 +116,17 @@ class _BooksScreenState extends State<BooksScreen> {
                 ? 'Dépenses et recettes'
                 : '${books.section.name} · ${books.year.label}',
           ),
-          bottom: const TabBar(
-            tabs: [
+          // Five names do not fit across a phone at the width a fifth of it leaves each.
+          bottom: TabBar(
+            isScrollable: narrow,
+            tabAlignment: narrow ? TabAlignment.start : null,
+            labelPadding: narrow
+                ? const EdgeInsets.symmetric(horizontal: 12)
+                : null,
+            tabs: const [
               Tab(text: 'Activités'),
               Tab(text: 'Opérations'),
+              Tab(text: 'Tickets'),
               Tab(text: 'Banque'),
               Tab(text: 'Tiers'),
             ],
@@ -170,6 +179,7 @@ class _BooksScreenState extends State<BooksScreen> {
                       Text('Aucune opération en ${books.year.label}.'),
                     ..._operations(books),
                   ]),
+                  SectionReceipts(section: books.section, year: books.year),
                   _tab([
                     SectionBankAccounts(
                       section: books.section,

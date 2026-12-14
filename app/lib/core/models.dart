@@ -307,6 +307,34 @@ class DriveLink {
   String get folderUrl => 'https://drive.google.com/drive/folders/$folderId';
 }
 
+/// What is known of a receipt, each null until entered: the name of the place, the date, the
+/// amount in cents.
+typedef ReceiptFields = ({String? name, DateTime? date, int? amount});
+
+/// A section's receipt, its photo in the linked Drive.
+class Receipt {
+  const Receipt({required this.id, required this.fields});
+
+  factory Receipt.fromJson(Map<String, dynamic> j) => Receipt(
+    id: j['id'] as int,
+    fields: (
+      name: j['name'] as String?,
+      date: j['date'] == null ? null : DateTime.parse(j['date'] as String),
+      amount: j['amount'] as int?,
+    ),
+  );
+
+  final int id;
+  final ReceiptFields fields;
+
+  /// Its date and its amount are known.
+  bool get complete => fields.date != null && fields.amount != null;
+}
+
+/// A section's receipts of a scout year, those without a date first; [canWrite] for its treasurers;
+/// [driveLinked] false while no Drive is linked to put a receipt in.
+typedef Receipts = ({bool canWrite, bool driveLinked, List<Receipt> receipts});
+
 /// Global to every section: the Compta is kept by scout year.
 class ScoutYear {
   const ScoutYear({required this.id, required this.startYear, this.activities});

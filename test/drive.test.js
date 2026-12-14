@@ -1,60 +1,9 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import crypto from 'node:crypto';
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
-
-// Google's ID tokens, signed as in test/google.test.js.
-const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
-const pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-const jwk = { ...pair.publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256' };
-function idToken(email) {
-  const payload = { iss: 'https://accounts.google.com', aud: 'client-1', sub: `sub-${email}`, email, email_verified: true, exp: Math.floor(Date.now() / 1000) + 3600 };
-  const head = `${b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' })}.${b64(payload)}`;
-  return `${head}.${crypto.sign('RSA-SHA256', Buffer.from(head), pair.privateKey).toString('base64url')}`;
-}
-
-const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
-const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
-
-/**
- * Google as the server reaches it. [codes]: what the popup's code stands for, by code:
- * { email, scope, refreshToken }. The Drive of each account holds the folders made in it.
- */
-function fakeGoogle(codes) {
-  const google = { folders: new Map(), revoked: [], made: [], enabled: true };
-  google.token = async (url, init) => {
-    const form = new URLSearchParams(init.body);
-    if (url.endsWith('/revoke')) {
-      google.revoked.push(form.get('token'));
-      return json({});
-    }
-    const grant = codes[form.get('code')];
-    if (!grant) return json({ error: 'invalid_grant' }, 400);
-    return json({
-      id_token: idToken(grant.email),
-      access_token: `access-${grant.email}`,
-      scope: grant.scope ?? `openid email ${DRIVE_FILE}`,
-      ...(grant.refreshToken ? { refresh_token: grant.refreshToken } : {}),
-    });
-  };
-  google.drive = async (url, init = {}) => {
-    if (!google.enabled) return json({ error: { status: 'PERMISSION_DENIED' } }, 403);
-    const email = init.headers.Authorization.replace('Bearer access-', '');
-    const { pathname } = new URL(url);
-    if (init.method === 'POST') {
-      const body = JSON.parse(init.body);
-      const id = `folder-${google.made.length + 1}`;
-      google.made.push({ email, ...body });
-      google.folders.set(id, { email, trashed: false });
-      return json({ id });
-    }
-    const folder = google.folders.get(pathname.split('/').at(-1));
-    return folder?.email === email ? json({ id: pathname.split('/').at(-1), trashed: folder.trashed }) : json({}, 404);
-  };
-  return google;
-}
+import { fakeGoogle, googleConfig } from './fake-google.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -62,15 +11,7 @@ after(() => servers.forEach((s) => s.close()));
 async function start(google, config = {}) {
   const app = createApp({
     db: openDb(':memory:'),
-    config: {
-      webDir: '/nonexistent',
-      googleClientId: 'client-1',
-      googleClientSecret: 'shh',
-      googleKeys: async () => ({ keys: [jwk], maxAgeMs: 3_600_000 }),
-      googleToken: google.token,
-      googleDrive: google.drive,
-      ...config,
-    },
+    config: { webDir: '/nonexistent', ...googleConfig(google), ...config },
   });
   const server = http.createServer(app);
   servers.push(server);
@@ -102,9 +43,9 @@ describe('The Google Drive of the receipts', () => {
 
     const linked = await link('code-1');
     assert.equal(linked.status, 200);
-    assert.deepEqual(google.made, [{ email: 'unite@gmail.com', name: '99e Admin', mimeType: 'application/vnd.google-apps.folder' }]);
+    assert.deepEqual([...google.files.values()], [{ email: 'unite@gmail.com', name: '99e Admin', mimeType: 'application/vnd.google-apps.folder', trashed: false }]);
     const { linkedAt, ...shown } = await drive();
-    assert.deepEqual(shown, { email: 'unite@gmail.com', folderId: 'folder-1' });
+    assert.deepEqual(shown, { email: 'unite@gmail.com', folderId: 'file-1' });
     assert.ok(Date.now() - linkedAt < 60_000);
     assert.deepEqual(linked.data.drive, { ...shown, linkedAt });
   });
@@ -117,7 +58,7 @@ describe('The Google Drive of the receipts', () => {
     const unticked = await link('code-1');
     assert.deepEqual([unticked.status, unticked.data.error], [400, 'drive_not_granted']);
     assert.equal(await drive(), null);
-    assert.deepEqual(google.made, []);
+    assert.equal(google.files.size, 0);
   });
 
   test('the same account linked again keeps its folder and its grant; a folder gone from its Drive is made again', async () => {
@@ -129,12 +70,12 @@ describe('The Google Drive of the receipts', () => {
     const { link, drive } = await start(google);
     await link('code-1');
     assert.equal((await link('code-2')).status, 200);
-    assert.equal((await drive()).folderId, 'folder-1');
+    assert.equal((await drive()).folderId, 'file-1');
     assert.deepEqual(google.revoked, []);
 
-    google.folders.get('folder-1').trashed = true;
+    google.files.get('file-1').trashed = true;
     assert.equal((await link('code-3')).status, 200);
-    assert.equal((await drive()).folderId, 'folder-2');
+    assert.equal((await drive()).folderId, 'file-2');
   });
 
   test('another account takes the place of the one linked, whose grant is given back to Google', async () => {
@@ -146,7 +87,7 @@ describe('The Google Drive of the receipts', () => {
     await link('code-1');
     assert.equal((await link('code-2')).status, 200);
     const { email, folderId } = await drive();
-    assert.deepEqual({ email, folderId }, { email: 'tresorier@gmail.com', folderId: 'folder-2' });
+    assert.deepEqual({ email, folderId }, { email: 'tresorier@gmail.com', folderId: 'file-2' });
     assert.deepEqual(google.revoked, ['lasting-1']);
   });
 
@@ -156,7 +97,7 @@ describe('The Google Drive of the receipts', () => {
     const refused = await link('code-1');
     assert.deepEqual([refused.status, refused.data.error], [409, 'drive_grant_missing']);
     assert.equal(await drive(), null);
-    assert.deepEqual(google.made, []);
+    assert.equal(google.files.size, 0);
   });
 
   test('a Drive that refuses the folder (its API not enabled) links nothing', async () => {

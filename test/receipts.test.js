@@ -1,0 +1,185 @@
+import { test, describe, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startUnit } from './unit.js';
+import { fakeGoogle, googleConfig } from './fake-google.js';
+
+const servers = [];
+after(() => servers.forEach((s) => s.close()));
+
+// A photo as the app sends it: a JPEG, shrunk. Its content is the test's to tell apart.
+const photo = (content = 'ticket') => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(content)]);
+
+// The unit's Drive is linked, 2026-2027 is a scout year, and Baloo keeps the meute's books.
+async function start({ linked = true } = {}) {
+  const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' } });
+  const unit = await startUnit(servers, googleConfig(google));
+  const { call, admin, sections, designate, tokens, base } = unit;
+  if (linked) await call('/api/admin/drive', { method: 'POST', token: admin, body: { code: 'code-1' } });
+  const yearId = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2026 } })).data.id;
+  await designate('louveteaux', 'Baloo');
+  const meute = sections.louveteaux;
+  const add = (who, file, fields = {}, sectionId = meute) =>
+    call(`/api/compta/sections/${sectionId}/receipts`, {
+      method: 'POST',
+      token: tokens[who],
+      body: { file: file.toString('base64'), name: null, date: null, amount: null, ...fields },
+    });
+  const list = (who, sectionId = meute, year = yearId) => call(`/api/compta/sections/${sectionId}/years/${year}/receipts`, { token: tokens[who] });
+  const file = async (who, id) => {
+    const res = await fetch(`${base}/api/compta/receipts/${id}/file`, { headers: { Authorization: `Bearer ${tokens[who]}` } });
+    return { status: res.status, type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) };
+  };
+  const root = (await call('/api/admin/drive', { token: admin })).data.drive?.folderId;
+  return { ...unit, google, meute, yearId, add, list, file, root };
+}
+
+describe('Receipts', () => {
+  test('a treasurer adds a receipt’s photo: it goes to the section’s folder of the linked Drive, and the section’s animateurs and the unit staff see it', async () => {
+    const { google, add, list, file, root, meute } = await start();
+    const added = await add('Baloo', photo('colruyt'), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
+    assert.equal(added.status, 201);
+    assert.deepEqual(added.data, { id: 1, sectionId: meute, name: 'Colruyt', date: '2026-11-03', amount: 4250 });
+
+    assert.deepEqual(google.listed('unite@gmail.com', root), ['MEUTE FLEUR ROUGE/']);
+    const folder = google.idOf('MEUTE FLEUR ROUGE');
+    assert.deepEqual(google.listed('unite@gmail.com', folder), ['2026-11-03 Colruyt 42,50.jpg']);
+    const kept = google.files.get(google.idOf('2026-11-03 Colruyt 42,50.jpg'));
+    assert.equal(kept.mimeType, 'image/jpeg');
+    assert.deepEqual(kept.bytes, photo('colruyt'));
+
+    for (const who of ['Baloo', 'Raksha', 'Hathi']) {
+      const seen = await list(who);
+      assert.deepEqual(seen.data.receipts, [added.data], who);
+      assert.equal(seen.data.canWrite, who === 'Baloo', who);
+      assert.equal(seen.data.driveLinked, true);
+      const shown = await file(who, 1);
+      assert.deepEqual([shown.status, shown.type], [200, 'image/jpeg'], who);
+      assert.deepEqual(shown.bytes, photo('colruyt'), who);
+    }
+  });
+
+  test('a second receipt goes to the same folder, even once the section is renamed; the access to the Drive is asked from Google once', async () => {
+    const { google, add, call, admin, meute, root } = await start();
+    await add('Baloo', photo('a'));
+    await call(`/api/admin/sections/${meute}`, { method: 'PATCH', token: admin, body: { name: 'Seeonee', branch: 'louveteaux' } });
+    assert.equal((await add('Baloo', photo('b'), { name: 'Brico' })).status, 201);
+    assert.deepEqual(google.listed('unite@gmail.com', root), ['MEUTE FLEUR ROUGE/']);
+    assert.deepEqual(google.listed('unite@gmail.com', google.idOf('MEUTE FLEUR ROUGE')), ['sans date ticket.jpg', 'sans date Brico.jpg']);
+    assert.equal(google.refreshed, 1);
+  });
+
+  test('only the section’s treasurers add receipts; a cub and another section’s animateur read none', async () => {
+    const { google, add, list, file } = await start();
+    assert.equal((await add('Baloo', photo())).status, 201);
+    for (const who of ['Raksha', 'Hathi', 'Kaa', 'Mowgli']) assert.equal((await add(who, photo())).status, 403, who);
+    for (const who of ['Kaa', 'Mowgli']) {
+      assert.equal((await list(who)).status, 403, who);
+      assert.equal((await file(who, 1)).status, 403, who);
+    }
+    assert.equal(google.listed('unite@gmail.com', google.idOf('MEUTE FLEUR ROUGE')).length, 1);
+  });
+
+  test('a year lists its receipts, the latest first, after those without a date, which every year lists', async () => {
+    const { add, list, call, admin } = await start();
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data.id;
+    await add('Baloo', photo(), { name: 'Septembre', date: '2026-09-01' });
+    await add('Baloo', photo(), { name: 'Août', date: '2027-08-31' });
+    await add('Baloo', photo(), { name: 'Sans date' });
+    await add('Baloo', photo(), { name: 'Année suivante', date: '2027-09-01' });
+    const names = async (year) => (await list('Baloo', undefined, year)).data.receipts.map((r) => r.name);
+    assert.deepEqual(await names(undefined), ['Sans date', 'Août', 'Septembre']);
+    assert.deepEqual(await names(next), ['Sans date', 'Année suivante']);
+  });
+
+  test('a treasurer completes a receipt: its file takes its date, its name and its amount in the Drive', async () => {
+    const { google, add, list, call, tokens } = await start();
+    await add('Baloo', photo());
+    const patch = (who, body) => call('/api/compta/receipts/1', { method: 'PATCH', token: tokens[who], body });
+    const changed = await patch('Baloo', { name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205 });
+    assert.equal(changed.status, 200);
+    assert.deepEqual((await list('Raksha')).data.receipts, [{ id: 1, sectionId: changed.data.sectionId, name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205 }]);
+    assert.deepEqual(google.listed('unite@gmail.com', google.idOf('MEUTE FLEUR ROUGE')), ['2026-10-12 Brico   Plan-it 12,05.jpg']);
+
+    assert.equal((await patch('Raksha', { name: null, date: null, amount: null })).status, 403);
+    for (const [field, body] of [
+      ['date', { name: null, date: '2026-02-30', amount: null }],
+      ['amount', { name: null, date: null, amount: 0 }],
+      ['name', { name: '', date: null, amount: null }],
+    ]) {
+      const refused = await patch('Baloo', body);
+      assert.deepEqual([refused.status, refused.data.field], [400, field]);
+    }
+  });
+
+  test('a treasurer deletes a receipt: its file goes to the Drive’s bin', async () => {
+    const { google, add, list, call, tokens } = await start();
+    await add('Baloo', photo());
+    assert.equal((await call('/api/compta/receipts/1', { method: 'DELETE', token: tokens.Raksha })).status, 403);
+    assert.equal((await call('/api/compta/receipts/1', { method: 'DELETE', token: tokens.Baloo })).status, 200);
+    assert.deepEqual((await list('Baloo')).data.receipts, []);
+    assert.equal(google.files.get(google.idOf('sans date ticket.jpg')).trashed, true);
+  });
+
+  test('what is not a JPEG, or is too large, is refused and nothing goes to the Drive', async () => {
+    const { google, add, root } = await start();
+    const text = await add('Baloo', Buffer.from('%PDF-1.7'));
+    assert.deepEqual([text.status, text.data.field], [400, 'file']);
+    const large = await add('Baloo', Buffer.concat([photo(), Buffer.alloc(2 * 1024 * 1024)]));
+    assert.deepEqual([large.status, large.data.error], [413, 'too_large']);
+    assert.deepEqual(google.listed('unite@gmail.com', root), []);
+  });
+
+  test('without a Drive linked, the list says so and no receipt is added', async () => {
+    const { add, list } = await start({ linked: false });
+    assert.equal((await list('Baloo')).data.driveLinked, false);
+    const refused = await add('Baloo', photo());
+    assert.deepEqual([refused.status, refused.data.error], [409, 'drive_not_linked']);
+    assert.deepEqual((await list('Baloo')).data.receipts, []);
+  });
+
+  test('once the account took its grant back, or the app’s folder is gone from the Drive, adding says so', async () => {
+    const { google, add, root } = await start();
+    google.files.delete(root);
+    const gone = await add('Baloo', photo());
+    assert.deepEqual([gone.status, gone.data.error], [409, 'drive_folder_gone']);
+
+    const other = await start();
+    other.google.revoked.push('lasting-1');
+    const lost = await other.add('Baloo', photo());
+    assert.deepEqual([lost.status, lost.data.error], [409, 'drive_access_lost']);
+  });
+
+  test('a photo someone removed from the Drive is told gone; its receipt can still be completed and deleted', async () => {
+    const { google, add, file, call, tokens } = await start();
+    await add('Baloo', photo());
+    google.files.delete(google.idOf('sans date ticket.jpg'));
+    const shown = await file('Baloo', 1);
+    assert.equal(shown.status, 404);
+    assert.equal(JSON.parse(shown.bytes).error, 'receipt_file_gone');
+    assert.equal((await call('/api/compta/receipts/1', { method: 'PATCH', token: tokens.Baloo, body: { name: 'Colruyt', date: null, amount: null } })).status, 200);
+    assert.equal((await call('/api/compta/receipts/1', { method: 'DELETE', token: tokens.Baloo })).status, 200);
+  });
+
+  test('while there are receipts, no other account’s Drive is linked, and their section is not deleted', async () => {
+    const google = fakeGoogle({
+      'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' },
+      'code-2': { email: 'autre@gmail.com', refreshToken: 'lasting-2' },
+      'code-3': { email: 'unite@gmail.com' },
+    });
+    const { call, admin, sections, designate, tokens } = await startUnit(servers, googleConfig(google));
+    const link = (code) => call('/api/admin/drive', { method: 'POST', token: admin, body: { code } });
+    await link('code-1');
+    await designate('louveteaux', 'Baloo');
+    await call(`/api/compta/sections/${sections.louveteaux}/receipts`, {
+      method: 'POST',
+      token: tokens.Baloo,
+      body: { file: photo().toString('base64'), name: null, date: null, amount: null },
+    });
+    const other = await link('code-2');
+    assert.deepEqual([other.status, other.data.error], [409, 'drive_in_use']);
+    assert.equal((await link('code-3')).status, 200);
+    assert.deepEqual(google.revoked, []);
+    const removed = await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin });
+    assert.deepEqual([removed.status, removed.data.error], [409, 'section_has_receipts']);
+  });
+});

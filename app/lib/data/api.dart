@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -34,9 +35,15 @@ class Api {
     if (token != null) 'Authorization': 'Bearer $token',
   };
 
-  Future<http.Response> _send(Future<http.Response> Function() call) async {
+  /// A file sent leaves a phone slowly, and the server passes it on.
+  static const uploadTimeout = Duration(seconds: 90);
+
+  Future<http.Response> _send(
+    Future<http.Response> Function() call, [
+    Duration within = timeout,
+  ]) async {
     try {
-      return await call().timeout(timeout);
+      return await call().timeout(within);
     } catch (_) {
       throw ApiException(0, 'network');
     }
@@ -65,13 +72,25 @@ class Api {
   Future<dynamic> get(String path) async =>
       _decode(await _send(() => _client.get(_uri(path), headers: _headers())));
 
-  Future<dynamic> post(String path, [Object? body]) async => _decode(
+  /// The bytes of the file at [path].
+  Future<Uint8List> getBytes(String path) async {
+    final res = await _send(() => _client.get(_uri(path), headers: _headers()));
+    if (res.statusCode >= 400) _decode(res);
+    return res.bodyBytes;
+  }
+
+  Future<dynamic> post(
+    String path, [
+    Object? body,
+    Duration within = timeout,
+  ]) async => _decode(
     await _send(
       () => _client.post(
         _uri(path),
         headers: _headers(json: body != null),
         body: body == null ? null : jsonEncode(body),
       ),
+      within,
     ),
   );
 

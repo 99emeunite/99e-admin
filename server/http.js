@@ -14,12 +14,13 @@ export class Router {
   constructor() {
     this.routes = [];
   }
-  add(method, pattern, handler, { auth = 'user' } = {}) {
+  /** [bodyLimit]: for a route whose body is larger than the others', in bytes. */
+  add(method, pattern, handler, { auth = 'user', bodyLimit } = {}) {
     const keys = [];
     const re = new RegExp(
       '^' + pattern.replace(/:(\w+)/g, (_, k) => (keys.push(k), '([^/]+)')) + '/?$',
     );
-    this.routes.push({ method, pattern, re, keys, handler, auth });
+    this.routes.push({ method, pattern, re, keys, handler, auth, bodyLimit });
     return this;
   }
   match(method, pathname) {

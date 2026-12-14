@@ -1,0 +1,105 @@
+// Google as the server reaches it: its token endpoint and its Drive, for the tests.
+import crypto from 'node:crypto';
+
+// ID tokens signed as in test/google.test.js.
+const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
+const pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const jwk = { ...pair.publicKey.export({ format: 'jwk' }), kid: 'k1', alg: 'RS256' };
+function idToken(email) {
+  const payload = { iss: 'https://accounts.google.com', aud: 'client-1', sub: `sub-${email}`, email, email_verified: true, exp: Math.floor(Date.now() / 1000) + 3600 };
+  const head = `${b64({ alg: 'RS256', kid: 'k1', typ: 'JWT' })}.${b64(payload)}`;
+  return `${head}.${crypto.sign('RSA-SHA256', Buffer.from(head), pair.privateKey).toString('base64url')}`;
+}
+
+const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
+const FOLDER_TYPE = 'application/vnd.google-apps.folder';
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+
+/**
+ * [codes]: what the popup's code stands for, by code: { email, scope, refreshToken }.
+ * [files] is what the accounts' Drives hold, by id: { email, name, mimeType, parents, appProperties,
+ * trashed, bytes }; an account reads its own only. [enabled] false: the Drive API refuses every call.
+ */
+export function fakeGoogle(codes) {
+  const google = { files: new Map(), revoked: [], refreshed: 0, enabled: true };
+  const grants = new Map(Object.values(codes).filter((c) => c.refreshToken).map((c) => [c.refreshToken, c.email]));
+
+  google.token = async (url, init) => {
+    const form = new URLSearchParams(init.body);
+    if (url.endsWith('/revoke')) {
+      google.revoked.push(form.get('token'));
+      return json({});
+    }
+    if (form.get('grant_type') === 'refresh_token') {
+      const email = grants.get(form.get('refresh_token'));
+      if (!email || google.revoked.includes(form.get('refresh_token'))) return json({ error: 'invalid_grant' }, 400);
+      google.refreshed++;
+      return json({ access_token: `access-${email}`, expires_in: 3600 });
+    }
+    const grant = codes[form.get('code')];
+    if (!grant) return json({ error: 'invalid_grant' }, 400);
+    return json({
+      id_token: idToken(grant.email),
+      access_token: `access-${grant.email}`,
+      scope: grant.scope ?? `openid email ${DRIVE_FILE}`,
+      ...(grant.refreshToken ? { refresh_token: grant.refreshToken } : {}),
+    });
+  };
+
+  const add = (file) => {
+    const id = `file-${google.files.size + 1}`;
+    google.files.set(id, { trashed: false, ...file });
+    return json({ id });
+  };
+  google.drive = async (url, init = {}) => {
+    if (!google.enabled) return json({ error: { status: 'PERMISSION_DENIED' } }, 403);
+    const email = init.headers.Authorization.replace('Bearer access-', '');
+    const { pathname, searchParams } = new URL(url);
+    const own = (id) => (google.files.get(id)?.email === email ? google.files.get(id) : null);
+    if (pathname === '/upload/drive/v3/files') {
+      const boundary = /boundary=(.+)$/.exec(init.headers['Content-Type'])[1];
+      const [, meta, media] = init.body.toString('latin1').split(`--${boundary}`);
+      const { name, parents } = JSON.parse(Buffer.from(meta.split('\r\n\r\n')[1], 'latin1').toString('utf8'));
+      if (!own(parents[0])) return json({}, 404);
+      const [headers, ...content] = media.split('\r\n\r\n');
+      return add({ email, name, parents, mimeType: /Content-Type: (.+)/.exec(headers)[1], bytes: Buffer.from(content.join('\r\n\r\n').slice(0, -2), 'latin1') });
+    }
+    if (pathname === '/drive/v3/files' && init.method === 'POST') {
+      const folder = JSON.parse(init.body);
+      if (folder.parents && !own(folder.parents[0])) return json({}, 404);
+      return add({ email, ...folder });
+    }
+    if (pathname === '/drive/v3/files') {
+      const [, parent, section] = /^'(.+)' in parents and appProperties has \{ key='section' and value='(.+)' \} and trashed = false$/.exec(searchParams.get('q'));
+      if (!own(parent)) return json({}, 404);
+      const found = [...google.files].filter(([, f]) => f.email === email && f.parents?.[0] === parent && f.appProperties?.section === section && !f.trashed);
+      return json({ files: found.map(([id]) => ({ id })) });
+    }
+    const id = pathname.split('/').at(-1);
+    const file = own(id);
+    if (!file) return json({}, 404);
+    if (init.method === 'PATCH') {
+      Object.assign(file, JSON.parse(init.body));
+      return json({ id });
+    }
+    return searchParams.get('alt') === 'media' ? new Response(file.bytes) : json({ id, trashed: file.trashed });
+  };
+
+  /** The Drive of [email] as its owner browses it: the names under [parent], folders with a slash. */
+  google.listed = (email, parent) =>
+    [...google.files]
+      .filter(([, f]) => f.email === email && f.parents?.[0] === parent && !f.trashed)
+      .map(([, f]) => (f.mimeType === FOLDER_TYPE ? `${f.name}/` : f.name));
+  google.idOf = (name) => [...google.files].find(([, f]) => f.name === name)?.[0];
+
+  return google;
+}
+
+/** What createApp needs to reach [google] instead of Google. */
+export const googleConfig = (google) => ({
+  googleClientId: 'client-1',
+  googleClientSecret: 'shh',
+  googleKeys: async () => ({ keys: [jwk], maxAgeMs: 3_600_000 }),
+  googleToken: google.token,
+  googleDrive: google.drive,
+});

@@ -309,6 +309,21 @@ const MIGRATIONS = [
     linked_at INTEGER NOT NULL
   );
   `,
+  // v20. A section's receipts: the photo is a file of the linked Drive; the name of the place, the
+  // date and the amount (in cents) are null until entered. A section with receipts is not deleted
+  // (admin.js), nor another account's Drive linked while there are some (drive.js).
+  `
+  CREATE TABLE receipts (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id),
+    name TEXT,
+    date TEXT,
+    amount INTEGER CHECK (amount > 0),
+    drive_file_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX receipts_section ON receipts(section_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

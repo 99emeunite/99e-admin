@@ -63,6 +63,18 @@ String errorText(Object error) {
       'Google n’a pas redonné d’accès durable à ce compte. Retirez-y l’accès de 99e Admin (myaccount.google.com/connections), puis reliez-le à nouveau.',
     'drive_unavailable' =>
       'Google Drive ne répond pas, ou son API n’est pas activée pour ce serveur.',
+    'drive_not_linked' =>
+      'Aucun Google Drive n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
+    'drive_access_lost' =>
+      'L’accès au Google Drive a été retiré : un administrateur doit le relier à nouveau.',
+    'drive_folder_gone' =>
+      'Le dossier de 99e Admin n’est plus dans le Google Drive : un administrateur doit le relier à nouveau.',
+    'drive_in_use' =>
+      'Des tickets sont dans le Drive relié : reliez ce même compte Google.',
+    'receipt_file_gone' =>
+      'La photo de ce ticket n’est plus dans le Google Drive.',
+    'section_has_receipts' =>
+      'Cette section a des tickets : elle ne peut pas être supprimée.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
@@ -71,6 +83,8 @@ String errorText(Object error) {
       'Choisissez au moins une section.',
     'invalid' when error.data['field'] == 'categories' =>
       'Les montants des catégories doivent faire, ensemble, celui de l’opération.',
+    'invalid' when error.data['field'] == 'file' =>
+      'Ce fichier n’est pas une photo lisible.',
     'invalid' when error.data['field'] == 'iban' =>
       'Cet IBAN n’est pas valable : vérifiez-le.',
     _ => 'Une erreur est survenue (${error.code}).',

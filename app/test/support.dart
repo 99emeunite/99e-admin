@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:admin_scouts/core/shrink.dart';
 import 'package:admin_scouts/data/app_state.dart';
 import 'package:admin_scouts/data/file_pick.dart';
 import 'package:admin_scouts/data/google_auth.dart';
@@ -13,7 +14,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 typedef Route = (int, Object) Function(Map<String, dynamic> body);
 
-/// The server as the app sees it: an answer per "METHOD /path", and every request it received.
+/// The server as the app sees it: an answer per "METHOD /path" (JSON, or a file's bytes), and every
+/// request it received.
 class FakeServer {
   FakeServer(this.routes, {this.offline = false});
 
@@ -35,6 +37,7 @@ class FakeServer {
       return http.Response(jsonEncode({'error': 'not_found'}), 404);
     }
     final (status, answer) = handler(body);
+    if (answer is Uint8List) return http.Response.bytes(answer, status);
     return http.Response.bytes(
       utf8.encode(jsonEncode(answer)),
       status,
@@ -104,15 +107,21 @@ class FakeGoogleAuth implements GoogleAuth {
   Future<String?> driveCode() async => driveCodes[driveWindowsOpened++];
 }
 
-/// The device's file picker, answering with the next of [files].
+/// The device's file picker, answering with the next of [files], and of [photoPicks] when asked for
+/// photos.
 class FakeFilePick implements FilePick {
-  FakeFilePick(this.files);
+  FakeFilePick(this.files, {this.photoPicks = const []});
 
   final List<Uint8List?> files;
+  final List<List<Uint8List>> photoPicks;
   var opened = 0;
+  var photosOpened = 0;
 
   @override
   Future<Uint8List?> csv() async => files[opened++];
+
+  @override
+  Future<List<Uint8List>> photos() async => photoPicks[photosOpened++];
 }
 
 /// The app on [location], signed in as [user] when given.
@@ -131,6 +140,7 @@ Future<AppState> pumpApp(
     serverUrl: 'http://server.test',
     googleAuth: google,
     filePick: files ?? FakeFilePick([]),
+    shrink: (photo) async => shrinkPhoto(photo),
     httpClient: server.client,
   );
   await tester.runAsync(state.init);

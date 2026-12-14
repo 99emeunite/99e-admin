@@ -116,11 +116,14 @@ export function createGoogleVerifier({
     return tokens({ code, redirect_uri: 'postmessage', grant_type: 'authorization_code' });
   }
 
+  // A new access token from an account's lasting grant; null once the account took the grant back.
+  const refresh = (refreshToken) => tokens({ refresh_token: refreshToken, grant_type: 'refresh_token' });
+
   // Takes back what an account granted, whichever of its tokens is given. Google may have forgotten
   // it already, or not answer: the account's owner can still remove the access from their side.
   async function revoke(token) {
     await fetchToken(REVOKE_URL, { method: 'POST', body: new URLSearchParams({ token }), signal: AbortSignal.timeout(5000) }).catch(() => {});
   }
 
-  return { verify, exchangeCode, revoke };
+  return { verify, exchangeCode, refresh, revoke };
 }

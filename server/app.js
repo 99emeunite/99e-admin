@@ -9,6 +9,7 @@ import { addAdminRoutes } from './admin.js';
 import { addDeskRoutes } from './desk.js';
 import { addComptaRoutes } from './compta.js';
 import { createDrive, addDriveRoutes } from './drive.js';
+import { addReceiptRoutes } from './receipts.js';
 import { createGoogleVerifier, fetchGoogleKeys } from './google.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -337,6 +338,7 @@ export function createApp({ db, config = {} }) {
   addComptaRoutes(r, db);
   const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive });
   addDriveRoutes(r, drive);
+  addReceiptRoutes(r, db, drive);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).
   const PUBLIC_BODY_LIMIT = 16 * 1024;
@@ -377,11 +379,22 @@ export function createApp({ db, config = {} }) {
         const hasBody = Number(req.headers['content-length'] ?? 0) > 0 || !!req.headers['transfer-encoding'];
         if (hasBody) {
           if (!String(req.headers['content-type'] ?? '').startsWith('application/json')) throw new HttpError(415, 'json_required');
-          ctx.body = await readJson(req, m.route.auth === 'none' ? PUBLIC_BODY_LIMIT : BODY_LIMIT);
+          ctx.body = await readJson(req, m.route.bodyLimit ?? (m.route.auth === 'none' ? PUBLIC_BODY_LIMIT : BODY_LIMIT));
         }
       }
 
       const out = await m.route.handler(ctx);
+      // A file, to its reader alone: the browser may keep it, a proxy may not.
+      if (out?.bytes) {
+        res.writeHead(200, {
+          ...security,
+          ...CORS_HEADERS,
+          'Content-Type': out.type,
+          'Content-Length': out.bytes.length,
+          'Cache-Control': 'private, max-age=3600',
+        });
+        return res.end(out.bytes);
+      }
       if (out && out.status) return send(out.status, out.body);
       return send(200, out ?? { ok: true });
     } catch (err) {
