@@ -1,16 +1,10 @@
 import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { LED, listFamilies, listPeople } from './desk.js';
+import { LED, listFamilies, listPeople, sectionsLed } from './desk.js';
 
 export function comptaRights(db, userId) {
-  const led = db
-    .prepare(
-      `SELECT m.section_id, s.branch, EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
-       FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id
-       WHERE p.user_id = ? AND m.function <> ?`,
-    )
-    .all(userId, LED);
+  const led = sectionsLed(db, userId);
   const unitStaff = led.some((l) => l.branch === 'staff');
   const leads = (sectionId) => led.some((l) => l.section_id === sectionId);
   return {

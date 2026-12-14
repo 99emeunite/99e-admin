@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
+import '../core/search.dart';
 import 'dialogs.dart';
 
 sealed class PersonChoice {}
@@ -40,25 +41,16 @@ class PersonPicker extends StatefulWidget {
 class _PersonPickerState extends State<PersonPicker> {
   var _query = '';
 
-  String _plain(String s) => s
-      .toLowerCase()
-      .replaceAll(RegExp('[àâä]'), 'a')
-      .replaceAll(RegExp('[éèêë]'), 'e')
-      .replaceAll(RegExp('[îï]'), 'i')
-      .replaceAll(RegExp('[ôö]'), 'o')
-      .replaceAll(RegExp('[ùûü]'), 'u')
-      .replaceAll('ç', 'c');
-
   bool _sameEmail(PersonSummary p) =>
       widget.email != null &&
       p.email?.toLowerCase() == widget.email!.toLowerCase();
 
   @override
   Widget build(BuildContext context) {
-    final query = _plain(_query.trim());
+    final query = plain(_query.trim());
     final shown = [
       for (final p in widget.people)
-        if (_plain('${p.name} ${p.totem ?? ''}').contains(query)) p,
+        if (plain('${p.name} ${p.totem ?? ''}').contains(query)) p,
     ]..sort((a, b) => (_sameEmail(a) ? 0 : 1) - (_sameEmail(b) ? 0 : 1));
     return ScreenDialog(
       title: widget.title,

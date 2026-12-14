@@ -3,14 +3,14 @@ import 'package:go_router/go_router.dart';
 
 import '../data/app_state.dart';
 import 'account_screen.dart';
-import 'admin/delegates_screen.dart';
 import 'admin/drive_screen.dart';
 import 'admin/invites_screen.dart';
 import 'admin/users_screen.dart';
-import 'admin/section_screen.dart';
-import 'admin/sections_screen.dart';
 import 'admin/years_screen.dart';
 import 'home_screen.dart';
+import 'members/delegates_screen.dart';
+import 'members/section_screen.dart';
+import 'members/sections_screen.dart';
 import 'modules.dart';
 import 'shell.dart';
 import 'sign_in_screen.dart';

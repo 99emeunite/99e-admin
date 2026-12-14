@@ -3,12 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../admin/invites_screen.dart';
 import '../branch_logo.dart';
 import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'invites_screen.dart';
 import 'sections_screen.dart';
 
 /// A section and its members, as Desk lists them, grouped by function.
