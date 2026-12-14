@@ -6,7 +6,7 @@ const MAX_FILE = 2 * 1024 * 1024;
 const BODY_LIMIT = 3 * 1024 * 1024;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff]);
 
-const receiptJson = (r) => ({ id: r.id, sectionId: r.section_id, name: r.name, date: r.date, amount: r.amount });
+const receiptJson = (r) => ({ id: r.id, sectionId: r.section_id, name: r.name, date: r.date, amount: r.amount, entries: JSON.parse(r.entries) });
 
 /** « 2026-11-03 Colruyt 42,50.jpg », as the Drive lists it: by date. */
 function fileName({ name, date, amount }) {
@@ -20,7 +20,12 @@ export function addReceiptRoutes(r, db, drive) {
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
   const receipts = (where, ...args) =>
     db
-      .prepare(`SELECT id, section_id, name, date, amount, drive_file_id FROM receipts WHERE ${where} ORDER BY date IS NOT NULL, date DESC, id DESC`)
+      .prepare(
+        `SELECT id, section_id, name, date, amount, drive_file_id,
+                (SELECT json_group_array(json_object('id', e.id, 'date', e.date, 'amount', e.amount, 'description', e.description) ORDER BY e.date, e.id)
+                 FROM entry_receipts l JOIN entries e ON e.id = l.entry_id WHERE l.receipt_id = receipts.id) AS entries
+         FROM receipts WHERE ${where} ORDER BY date IS NOT NULL, date DESC, id DESC`,
+      )
       .all(...args);
   const readFields = (body) => {
     const { name, date, amount } = body;
@@ -87,6 +92,20 @@ export function addReceiptRoutes(r, db, drive) {
     await drive.trash(receipt.drive_file_id);
     db.prepare('DELETE FROM receipts WHERE id = ?').run(receipt.id);
     return { ok: true };
+  });
+
+  r.add('POST', '/api/compta/receipts/:id/entries', (ctx) => {
+    const receipt = receiptOf(ctx, 'writes');
+    const { entryId } = ctx.body;
+    const expense = Number.isInteger(entryId) && db.prepare(`SELECT 1 FROM entries WHERE id = ? AND section_id = ? AND kind = 'expense'`).get(entryId, receipt.section_id);
+    if (!expense) throw new HttpError(400, 'invalid', { field: 'entryId' });
+    db.prepare('INSERT OR IGNORE INTO entry_receipts (entry_id, receipt_id) VALUES (?, ?)').run(entryId, receipt.id);
+    return receiptJson(receipts('id = ?', receipt.id)[0]);
+  });
+  r.add('DELETE', '/api/compta/receipts/:id/entries/:entryId', (ctx) => {
+    const receipt = receiptOf(ctx, 'writes');
+    db.prepare('DELETE FROM entry_receipts WHERE receipt_id = ? AND entry_id = ?').run(receipt.id, readId(ctx, 'entryId'));
+    return receiptJson(receipts('id = ?', receipt.id)[0]);
   });
 
   r.add('GET', '/api/compta/receipts/:id/file', async (ctx) => {

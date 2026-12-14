@@ -488,13 +488,19 @@ class AppState extends ChangeNotifier {
     'bankAccountId': f.bankAccountId,
   };
 
-  Future<void> addEntry(int sectionId, CategoryKind kind, EntryFields f) =>
-      _call(
-        () => api.post('/api/compta/sections/$sectionId/entries', {
-          'kind': kind.name,
-          ..._entryBody(f),
-        }),
-      );
+  /// A new entry of the section; an expense entered from the receipt [receiptId] is linked to it.
+  Future<void> addEntry(
+    int sectionId,
+    CategoryKind kind,
+    EntryFields f, {
+    int? receiptId,
+  }) => _call(
+    () => api.post('/api/compta/sections/$sectionId/entries', {
+      'kind': kind.name,
+      ..._entryBody(f),
+      'receiptId': ?receiptId,
+    }),
+  );
 
   /// The income [f] for each of [personIds], due by them.
   Future<void> addMemberIncomes(
@@ -610,6 +616,21 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateReceipt(int id, ReceiptFields fields) =>
       _call(() => api.patch('/api/compta/receipts/$id', _receiptBody(fields)));
+
+  /// The receipt once linked to the expense [entryId] of its section.
+  Future<Receipt> linkReceipt(int id, int entryId) async => Receipt.fromJson(
+    await _call(
+          () => api.post('/api/compta/receipts/$id/entries', {
+            'entryId': entryId,
+          }),
+        )
+        as Map<String, dynamic>,
+  );
+
+  Future<Receipt> unlinkReceipt(int id, int entryId) async => Receipt.fromJson(
+    await _call(() => api.delete('/api/compta/receipts/$id/entries/$entryId'))
+        as Map<String, dynamic>,
+  );
 
   Future<void> deleteReceipt(int id) =>
       _call(() => api.delete('/api/compta/receipts/$id'));

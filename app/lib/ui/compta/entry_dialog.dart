@@ -23,6 +23,7 @@ class _Line {
 }
 
 /// Enters an expense or an income of [kind], or edits [entry]; pops true once saved or deleted.
+/// A new one starts from what the receipt [from] says: its date, its amount, its name.
 /// [categories] are the unit's, of every kind; [bankAccounts] the section's. With
 /// [saveForMembers], a new income may be due by several of the section's [members], one each.
 class EntryDialog extends StatefulWidget {
@@ -35,6 +36,7 @@ class EntryDialog extends StatefulWidget {
     required this.bankAccounts,
     required this.counterparties,
     required this.members,
+    this.from,
     required this.save,
     this.saveForMembers,
     this.delete,
@@ -47,6 +49,7 @@ class EntryDialog extends StatefulWidget {
   final List<BankAccount> bankAccounts;
   final List<Counterparty> counterparties;
   final List<SectionMember> members;
+  final ReceiptFields? from;
   final Future<void> Function(EntryFields fields) save;
   final Future<void> Function(EntryFields fields, List<int> personIds)?
   saveForMembers;
@@ -58,9 +61,13 @@ class EntryDialog extends StatefulWidget {
 
 class _EntryDialogState extends State<EntryDialog> {
   late final _fields = widget.entry?.fields;
-  late var _date = _fields?.date ?? DateUtils.dateOnly(DateTime.now());
+  late var _date =
+      _fields?.date ?? widget.from?.date ?? DateUtils.dateOnly(DateTime.now());
   late final _amount = TextEditingController(
-    text: _fields == null ? '' : typedEuros(_fields.amount),
+    text: switch (_fields?.amount ?? widget.from?.amount) {
+      null => '',
+      final amount => typedEuros(amount),
+    },
   );
   late int? _activityId =
       _fields?.activityId ??
@@ -71,7 +78,9 @@ class _EntryDialogState extends State<EntryDialog> {
           for (final c in _fields.categories)
             _Line(c.categoryId ?? _other, c.amount),
         ];
-  late final _description = TextEditingController(text: _fields?.description);
+  late final _description = TextEditingController(
+    text: _fields?.description ?? widget.from?.name,
+  );
   late final _counterparties = [
     for (final c in widget.counterparties)
       if (c.kind == widget.kind) c,

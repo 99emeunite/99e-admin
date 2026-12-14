@@ -1,26 +1,19 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../messages.dart';
+import '../scope.dart';
+import 'entries.dart';
 
-/// A receipt: its photo, and the name of the place, the date and the amount, which a treasurer
-/// enters with [save]; without it, to read only. Pops true once saved or deleted.
+/// A receipt of [books]: its photo, the name of the place, the date and the amount, and the expenses
+/// it proves. A treasurer ([SectionBooks.canWrite]) enters the former, links it to expenses of the
+/// year or enters a new one from it, and deletes it; the others read.
 class ReceiptDialog extends StatefulWidget {
-  const ReceiptDialog({
-    super.key,
-    required this.receipt,
-    required this.photo,
-    this.save,
-    this.delete,
-  });
+  const ReceiptDialog({super.key, required this.books, required this.receipt});
 
+  final SectionBooks books;
   final Receipt receipt;
-  final Future<Uint8List> Function() photo;
-  final Future<void> Function(ReceiptFields fields)? save;
-  final Future<void> Function()? delete;
 
   @override
   State<ReceiptDialog> createState() => _ReceiptDialogState();
@@ -28,12 +21,13 @@ class ReceiptDialog extends StatefulWidget {
 
 class _ReceiptDialogState extends State<ReceiptDialog> {
   late final _fields = widget.receipt.fields;
-  late final _photo = widget.photo();
+  late final _photo = context.readApp.receiptPhoto(widget.receipt.id);
   late final _name = TextEditingController(text: _fields.name);
   late final _amount = TextEditingController(
     text: _fields.amount == null ? '' : typedEuros(_fields.amount!),
   );
   late var _date = _fields.date;
+  late var _expenses = widget.receipt.expenses;
   var _busy = false;
   String? _error;
 
@@ -44,22 +38,32 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     super.dispose();
   }
 
-  Future<void> _save(ReceiptFields fields) async {
+  /// What the form says now, saved or not.
+  ReceiptFields get _typed {
+    final name = _name.text.trim();
+    return (
+      name: name.isEmpty ? null : name,
+      date: _date,
+      amount: parseCents(_amount.text.trim()),
+    );
+  }
+
+  /// Runs [change] on the server; with [close], the dialog closes once done.
+  Future<void> _run(
+    Future<void> Function() change, {
+    bool close = false,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await widget.save!(fields);
-      if (mounted) Navigator.pop(context, true);
+      await change();
+      if (mounted && close) return Navigator.pop(context);
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = errorText(e);
-        });
-      }
+      if (mounted) setState(() => _error = errorText(e));
     }
+    if (mounted) setState(() => _busy = false);
   }
 
   Future<void> _delete() async {
@@ -72,12 +76,76 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       return;
     }
     if (!mounted) return;
-    try {
-      await widget.delete!();
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) setState(() => _error = errorText(e));
-    }
+    final app = context.readApp;
+    await _run(() => app.deleteReceipt(widget.receipt.id), close: true);
+  }
+
+  /// What of the amount typed the expenses linked do not cover yet; null without an amount.
+  int? get _remaining {
+    final amount = _typed.amount;
+    return amount == null
+        ? null
+        : amount - _expenses.fold(0, (sum, e) => sum + e.amount);
+  }
+
+  Future<void> _createExpense() async {
+    final app = context.readApp;
+    final remaining = _remaining;
+    final typed = _typed;
+    final made = await editEntry(
+      context,
+      widget.books,
+      CategoryKind.expense,
+      receipt: (
+        id: widget.receipt.id,
+        fields: (
+          name: typed.name,
+          date: typed.date,
+          amount: remaining != null && remaining > 0 ? remaining : typed.amount,
+        ),
+      ),
+    );
+    if (!made || !mounted) return;
+    await _run(() async {
+      final receipts = await app.receipts(
+        widget.books.section.id,
+        widget.books.year.id,
+      );
+      final now = receipts.receipts.firstWhere(
+        (r) => r.id == widget.receipt.id,
+      );
+      if (mounted) setState(() => _expenses = now.expenses);
+    });
+  }
+
+  Future<void> _linkExpense() async {
+    final app = context.readApp;
+    final linked = {for (final e in _expenses) e.id};
+    final picked = await showDialog<Entry>(
+      context: context,
+      builder: (_) => _ExpensePicker(
+        year: widget.books.year,
+        expenses: [
+          for (final e in widget.books.entries)
+            if (e.kind == CategoryKind.expense && !linked.contains(e.id)) e,
+        ],
+        amount: _remaining,
+        date: _date,
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await _run(() async {
+      final now = await app.linkReceipt(widget.receipt.id, picked.id);
+      if (mounted) setState(() => _expenses = now.expenses);
+    });
+  }
+
+  Future<void> _unlink(ReceiptExpense expense) async {
+    final app = context.readApp;
+    await _run(() async {
+      final now = await app.unlinkReceipt(widget.receipt.id, expense.id);
+      if (mounted) setState(() => _expenses = now.expenses);
+    });
   }
 
   Widget _photoBox() => SizedBox(
@@ -102,10 +170,31 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     ),
   );
 
+  List<Widget> _expenseTiles({required bool canWrite}) => [
+    for (final e in _expenses)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        leading: const Icon(Icons.remove_circle_outline),
+        title: Text(e.description),
+        subtitle: Text('${frDate(e.date)} · ${euros(e.amount)}'),
+        trailing: canWrite
+            ? IconButton(
+                tooltip: 'Délier « ${e.description} »',
+                icon: const Icon(Icons.link_off),
+                onPressed: _busy ? null : () => _unlink(e),
+              )
+            : null,
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if (widget.save == null) {
+    final heading = theme.textTheme.titleSmall?.copyWith(
+      color: theme.colorScheme.primary,
+    );
+    if (!widget.books.canWrite) {
       return ScreenDialog(
         title: _fields.name ?? 'Ticket',
         body: ListView(
@@ -122,24 +211,28 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               ].join(' · '),
               style: theme.textTheme.titleMedium,
             ),
+            const SizedBox(height: 16),
+            Text('Dépenses', style: heading),
+            if (_expenses.isEmpty) const Text('Aucune dépense liée.'),
+            ..._expenseTiles(canWrite: false),
           ],
         ),
       );
     }
-    final typed = _amount.text.trim();
-    final amount = parseCents(typed);
+    final mistyped = _amount.text.trim().isNotEmpty && _typed.amount == null;
     final date = _date;
+    final remaining = _remaining;
+    final app = context.readApp;
     return FormDialog(
       title: 'Ticket',
-      save: _busy || (typed.isNotEmpty && amount == null)
+      save: _busy || mistyped
           ? null
           : () {
-              final name = _name.text.trim();
-              _save((
-                name: name.isEmpty ? null : name,
-                date: date,
-                amount: amount,
-              ));
+              final typed = _typed;
+              _run(
+                () => app.updateReceipt(widget.receipt.id, typed),
+                close: true,
+              );
             },
       children: [
         _photoBox(),
@@ -184,21 +277,118 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           ),
           onChanged: (_) => setState(() {}),
         ),
+        const SizedBox(height: 16),
+        Text('Dépenses', style: heading),
+        if (_expenses.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Ce ticket n’est lié à aucune dépense.'),
+          ),
+        ..._expenseTiles(canWrite: true),
+        if (_expenses.isNotEmpty && remaining != null && remaining != 0)
+          Text(
+            remaining > 0
+                ? 'Reste à lier : ${euros(remaining)}'
+                : 'Les dépenses liées dépassent le ticket de ${euros(-remaining)}',
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        Wrap(
+          spacing: 8,
+          children: [
+            TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Créer une dépense'),
+              onPressed: _busy || mistyped || widget.books.activities.isEmpty
+                  ? null
+                  : _createExpense,
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.link),
+              label: const Text('Lier à une dépense'),
+              onPressed: _busy ? null : _linkExpense,
+            ),
+          ],
+        ),
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
         ],
-        if (widget.delete != null) ...[
-          const SizedBox(height: 24),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              icon: const Icon(Icons.delete_outline),
-              label: const Text('Supprimer le ticket'),
-              onPressed: _busy ? null : _delete,
-            ),
+        const SizedBox(height: 24),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.delete_outline),
+            label: const Text('Supprimer le ticket'),
+            onPressed: _busy ? null : _delete,
           ),
-        ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The year's [expenses] a receipt may be linked to: those of [amount] first, then the closest to
+/// [date]. Pops the one chosen.
+class _ExpensePicker extends StatelessWidget {
+  const _ExpensePicker({
+    required this.year,
+    required this.expenses,
+    required this.amount,
+    required this.date,
+  });
+
+  final ScoutYear year;
+  final List<Entry> expenses;
+  final int? amount;
+  final DateTime? date;
+
+  @override
+  Widget build(BuildContext context) {
+    int away(Entry e) =>
+        date == null ? 0 : e.fields.date.difference(date!).inDays.abs();
+    final sorted = expenses.indexed.toList()
+      ..sort((a, b) {
+        final byAmount =
+            (a.$2.fields.amount == amount ? 0 : 1) -
+            (b.$2.fields.amount == amount ? 0 : 1);
+        if (byAmount != 0) return byAmount;
+        final byDate = away(a.$2).compareTo(away(b.$2));
+        return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+      });
+    return AlertDialog(
+      title: const Text('Lier à une dépense'),
+      contentPadding: const EdgeInsets.symmetric(vertical: 16),
+      content: SizedBox(
+        width: 420,
+        child: expenses.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text('Aucune dépense de ${year.label} à lier.'),
+              )
+            : ListView(
+                shrinkWrap: true,
+                children: [
+                  for (final (_, e) in sorted)
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 24,
+                      ),
+                      title: Text(e.fields.description),
+                      subtitle: Text(frDate(e.fields.date)),
+                      trailing: Text(
+                        euros(e.fields.amount),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      onTap: () => Navigator.pop(context, e),
+                    ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Annuler'),
+        ),
       ],
     );
   }

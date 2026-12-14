@@ -38,7 +38,7 @@ describe('Receipts', () => {
     const { google, add, list, file, root, meute } = await start();
     const added = await add('Baloo', photo('colruyt'), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
     assert.equal(added.status, 201);
-    assert.deepEqual(added.data, { id: 1, sectionId: meute, name: 'Colruyt', date: '2026-11-03', amount: 4250 });
+    assert.deepEqual(added.data, { id: 1, sectionId: meute, name: 'Colruyt', date: '2026-11-03', amount: 4250, entries: [] });
 
     assert.deepEqual(google.listed('unite@gmail.com', root), ['MEUTE FLEUR ROUGE/']);
     const folder = google.idOf('MEUTE FLEUR ROUGE');
@@ -97,7 +97,7 @@ describe('Receipts', () => {
     const patch = (who, body) => call('/api/compta/receipts/1', { method: 'PATCH', token: tokens[who], body });
     const changed = await patch('Baloo', { name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205 });
     assert.equal(changed.status, 200);
-    assert.deepEqual((await list('Raksha')).data.receipts, [{ id: 1, sectionId: changed.data.sectionId, name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205 }]);
+    assert.deepEqual((await list('Raksha')).data.receipts, [{ id: 1, sectionId: changed.data.sectionId, name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205, entries: [] }]);
     assert.deepEqual(google.listed('unite@gmail.com', google.idOf('MEUTE FLEUR ROUGE')), ['2026-10-12 Brico   Plan-it 12,05.jpg']);
 
     assert.equal((await patch('Raksha', { name: null, date: null, amount: null })).status, 403);
@@ -158,6 +158,105 @@ describe('Receipts', () => {
     assert.equal(JSON.parse(shown.bytes).error, 'receipt_file_gone');
     assert.equal((await call('/api/compta/receipts/1', { method: 'PATCH', token: tokens.Baloo, body: { name: 'Colruyt', date: null, amount: null } })).status, 200);
     assert.equal((await call('/api/compta/receipts/1', { method: 'DELETE', token: tokens.Baloo })).status, 200);
+  });
+
+  test('a treasurer links a receipt to expenses of its section, several for one shared between activities, and unlinks one; an expense deleted leaves it', async () => {
+    const { add, list, call, tokens, meute, yearId, sections, designate } = await start();
+    await designate('eclaireurs', 'Kaa');
+    const activity = async (who, sectionId, name) =>
+      (await call(`/api/compta/sections/${sectionId}/activities`, { method: 'POST', token: tokens[who], body: { yearId, name } })).data.id;
+    const enter = async (who, sectionId, activityId, kind, amount, description) =>
+      (
+        await call(`/api/compta/sections/${sectionId}/entries`, {
+          method: 'POST',
+          token: tokens[who],
+          body: { kind, date: '2026-11-03', amount, activityId, categories: [{ categoryId: null, amount }], description, counterpartyId: null, repaidOn: null, bankAccountId: null },
+        })
+      ).data.id;
+    const camp = await activity('Baloo', meute, 'Camp');
+    const hike = await activity('Baloo', meute, 'Hike');
+    const food = await enter('Baloo', meute, camp, 'expense', 3000, 'Courses du camp');
+    const snacks = await enter('Baloo', meute, hike, 'expense', 1250, 'Collations du hike');
+    const fees = await enter('Baloo', meute, camp, 'income', 4250, 'Participation');
+    const troupe = await enter('Kaa', sections.eclaireurs, await activity('Kaa', sections.eclaireurs, 'Camp'), 'expense', 4250, 'Courses de la troupe');
+    await add('Baloo', photo(), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
+
+    const link = (who, entryId) => call('/api/compta/receipts/1/entries', { method: 'POST', token: tokens[who], body: { entryId } });
+    const linked = async () => (await list('Raksha')).data.receipts[0].entries;
+    const books = async () => (await call(`/api/compta/sections/${meute}/years/${yearId}/entries`, { token: tokens.Raksha })).data.entries;
+    assert.equal((await link('Baloo', snacks)).status, 200);
+    assert.equal((await link('Baloo', food)).status, 200);
+    assert.equal((await link('Baloo', food)).status, 200);
+    assert.deepEqual(await linked(), [
+      { id: food, date: '2026-11-03', amount: 3000, description: 'Courses du camp' },
+      { id: snacks, date: '2026-11-03', amount: 1250, description: 'Collations du hike' },
+    ]);
+    assert.deepEqual((await books()).map((e) => [e.description, e.receipts]), [
+      ['Participation', 0],
+      ['Collations du hike', 1],
+      ['Courses du camp', 1],
+    ]);
+
+    assert.equal((await link('Raksha', food)).status, 403);
+    for (const other of [fees, troupe, 999]) {
+      const refused = await link('Baloo', other);
+      assert.deepEqual([refused.status, refused.data.field], [400, 'entryId'], String(other));
+    }
+
+    const unlink = (who, entryId) => call(`/api/compta/receipts/1/entries/${entryId}`, { method: 'DELETE', token: tokens[who] });
+    assert.equal((await unlink('Raksha', snacks)).status, 403);
+    assert.equal((await unlink('Baloo', snacks)).status, 200);
+    assert.deepEqual((await linked()).map((e) => e.id), [food]);
+
+    assert.equal((await call(`/api/compta/entries/${food}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
+    assert.deepEqual(await linked(), []);
+    await link('Baloo', snacks);
+    assert.equal((await call('/api/compta/receipts/1', { method: 'DELETE', token: tokens.Baloo })).status, 200);
+    assert.deepEqual((await books()).map((e) => [e.description, e.receipts]), [['Participation', 0], ['Collations du hike', 0]]);
+  });
+
+  test('an expense entered from a receipt is linked to it at once; an income, or an expense of another section, is not entered from it', async () => {
+    const { add, list, call, tokens, meute, yearId, sections, designate } = await start();
+    await designate('eclaireurs', 'Kaa');
+    const activity = async (who, sectionId) =>
+      (await call(`/api/compta/sections/${sectionId}/activities`, { method: 'POST', token: tokens[who], body: { yearId, name: 'Camp' } })).data.id;
+    const enter = (who, sectionId, activityId, kind, receiptId) =>
+      call(`/api/compta/sections/${sectionId}/entries`, {
+        method: 'POST',
+        token: tokens[who],
+        body: {
+          kind,
+          date: '2026-11-03',
+          amount: 4250,
+          activityId,
+          categories: [{ categoryId: null, amount: 4250 }],
+          description: 'Colruyt',
+          counterpartyId: null,
+          repaidOn: null,
+          bankAccountId: null,
+          receiptId,
+        },
+      });
+    const camp = await activity('Baloo', meute);
+    const troupeCamp = await activity('Kaa', sections.eclaireurs);
+    await add('Baloo', photo(), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
+
+    const entered = await enter('Baloo', meute, camp, 'expense', 1);
+    assert.equal(entered.status, 201);
+    assert.equal(entered.data.receipts, 1);
+    assert.deepEqual((await list('Baloo')).data.receipts[0].entries, [{ id: entered.data.id, date: '2026-11-03', amount: 4250, description: 'Colruyt' }]);
+
+    for (const [who, sectionId, activityId, kind, receiptId] of [
+      ['Baloo', meute, camp, 'income', 1],
+      ['Kaa', sections.eclaireurs, troupeCamp, 'expense', 1],
+      ['Baloo', meute, camp, 'expense', 999],
+      ['Baloo', meute, camp, 'expense', '1'],
+    ]) {
+      const refused = await enter(who, sectionId, activityId, kind, receiptId);
+      assert.deepEqual([refused.status, refused.data.field], [400, 'receiptId'], `${kind} ${receiptId}`);
+      const books = await call(`/api/compta/sections/${sectionId}/years/${yearId}/entries`, { token: tokens[who] });
+      assert.equal(books.data.entries.length, sectionId === meute ? 1 : 0);
+    }
   });
 
   test('while there are receipts, no other account’s Drive is linked, and their section is not deleted', async () => {

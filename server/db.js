@@ -324,6 +324,16 @@ const MIGRATIONS = [
   );
   CREATE INDEX receipts_section ON receipts(section_id);
   `,
+  // v21. A receipt proves expenses of its section, one or several (shared between activities), and
+  // an expense may have several receipts.
+  `
+  CREATE TABLE entry_receipts (
+    entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+    receipt_id INTEGER NOT NULL REFERENCES receipts(id) ON DELETE CASCADE,
+    PRIMARY KEY (entry_id, receipt_id)
+  );
+  CREATE INDEX entry_receipts_receipt ON entry_receipts(receipt_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

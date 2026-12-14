@@ -311,9 +311,21 @@ class DriveLink {
 /// amount in cents.
 typedef ReceiptFields = ({String? name, DateTime? date, int? amount});
 
+/// An expense a receipt proves.
+typedef ReceiptExpense = ({
+  int id,
+  DateTime date,
+  int amount,
+  String description,
+});
+
 /// A section's receipt, its photo in the linked Drive.
 class Receipt {
-  const Receipt({required this.id, required this.fields});
+  const Receipt({
+    required this.id,
+    required this.fields,
+    required this.expenses,
+  });
 
   factory Receipt.fromJson(Map<String, dynamic> j) => Receipt(
     id: j['id'] as int,
@@ -322,10 +334,22 @@ class Receipt {
       date: j['date'] == null ? null : DateTime.parse(j['date'] as String),
       amount: j['amount'] as int?,
     ),
+    expenses: [
+      for (final e in (j['entries'] as List).cast<Map<String, dynamic>>())
+        (
+          id: e['id'] as int,
+          date: DateTime.parse(e['date'] as String),
+          amount: e['amount'] as int,
+          description: e['description'] as String,
+        ),
+    ],
   );
 
   final int id;
   final ReceiptFields fields;
+
+  /// The expenses of its section it is linked to, the earliest first.
+  final List<ReceiptExpense> expenses;
 
   /// Its date and its amount are known.
   bool get complete => fields.date != null && fields.amount != null;
@@ -441,6 +465,7 @@ class Entry {
     required this.fields,
     this.counterpartyName,
     this.batchId,
+    required this.receipts,
   });
 
   factory Entry.fromJson(Map<String, dynamic> j) => Entry(
@@ -463,6 +488,7 @@ class Entry {
     ),
     counterpartyName: j['counterpartyName'] as String?,
     batchId: j['batchId'] as int?,
+    receipts: j['receipts'] as int,
   );
 
   final int id;
@@ -472,6 +498,9 @@ class Entry {
 
   /// Shared by the incomes charged at once to members of the section.
   final int? batchId;
+
+  /// How many receipts prove it.
+  final int receipts;
 }
 
 /// Who advanced an expense in a section's stead, to be repaid (its creditor), or owes the section an

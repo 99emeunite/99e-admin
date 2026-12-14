@@ -6,13 +6,18 @@ import '../scope.dart';
 import '../shell.dart';
 import 'receipt_dialog.dart';
 
-/// A section's receipts of a scout year, those to complete told apart; its treasurers add their
-/// photos, which go to the linked Drive, and enter what each says.
+/// The receipts of [books]' section and scout year, those to complete or to link told apart; its
+/// treasurers add their photos, which go to the linked Drive, enter what each says and link each to
+/// its expenses, [onChanged] then reading the books again.
 class SectionReceipts extends StatefulWidget {
-  const SectionReceipts({super.key, required this.section, required this.year});
+  const SectionReceipts({
+    super.key,
+    required this.books,
+    required this.onChanged,
+  });
 
-  final Section section;
-  final ScoutYear year;
+  final SectionBooks books;
+  final Future<void> Function() onChanged;
 
   @override
   State<SectionReceipts> createState() => _SectionReceiptsState();
@@ -34,8 +39,8 @@ class _SectionReceiptsState extends State<SectionReceipts> {
   Future<void> _load() async {
     try {
       final got = await context.readApp.receipts(
-        widget.section.id,
-        widget.year.id,
+        widget.books.section.id,
+        widget.books.year.id,
       );
       if (!mounted) return;
       setState(() {
@@ -64,7 +69,7 @@ class _SectionReceiptsState extends State<SectionReceipts> {
         if (small == null) {
           unreadable++;
         } else {
-          await app.addReceipt(widget.section.id, small);
+          await app.addReceipt(widget.books.section.id, small);
         }
       }
     } catch (e) {
@@ -85,24 +90,21 @@ class _SectionReceiptsState extends State<SectionReceipts> {
     await _load();
   }
 
-  Future<void> _open(Receipt receipt, {required bool canWrite}) async {
-    final app = context.readApp;
-    final changed = await showDialog<bool>(
+  /// A treasurer may have changed the receipt, and the expenses it is linked to, however the
+  /// dialog was closed.
+  Future<void> _open(Receipt receipt) async {
+    await showDialog<void>(
       context: context,
-      builder: (_) => ReceiptDialog(
-        receipt: receipt,
-        photo: () => app.receiptPhoto(receipt.id),
-        save: canWrite
-            ? (fields) => app.updateReceipt(receipt.id, fields)
-            : null,
-        delete: canWrite ? () => app.deleteReceipt(receipt.id) : null,
-      ),
+      builder: (_) => ReceiptDialog(books: widget.books, receipt: receipt),
     );
-    if (changed == true) await _load();
+    if (!widget.books.canWrite) return;
+    await _load();
+    await widget.onChanged();
   }
 
-  Widget _tile(Receipt receipt, {required bool canWrite}) {
+  Widget _tile(Receipt receipt) {
     final f = receipt.fields;
+    final expenses = receipt.expenses.length;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: const Icon(Icons.receipt_long_outlined),
@@ -110,14 +112,21 @@ class _SectionReceiptsState extends State<SectionReceipts> {
       subtitle: Text(
         [
           f.date == null ? 'Sans date' : frDate(f.date!),
-          if (!receipt.complete) 'À compléter',
+          if (!receipt.complete)
+            'À compléter'
+          else
+            switch (expenses) {
+              0 => 'À lier',
+              1 => '1 dépense',
+              _ => '$expenses dépenses',
+            },
         ].join(' · '),
       ),
       trailing: Text(
         f.amount == null ? '—' : euros(f.amount!),
         style: Theme.of(context).textTheme.titleSmall,
       ),
-      onTap: () => _open(receipt, canWrite: canWrite),
+      onTap: () => _open(receipt),
     );
   }
 
@@ -162,8 +171,8 @@ class _SectionReceiptsState extends State<SectionReceipts> {
           ],
           const SizedBox(height: 16),
           if (got.receipts.isEmpty)
-            Text('Aucun ticket en ${widget.year.label}.'),
-          for (final r in got.receipts) _tile(r, canWrite: got.canWrite),
+            Text('Aucun ticket en ${widget.books.year.label}.'),
+          for (final r in got.receipts) _tile(r),
         ],
       ),
     );

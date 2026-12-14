@@ -394,7 +394,7 @@ export function addComptaRoutes(r, db) {
     db
       .prepare(
         `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.counterparty_id, cr.name AS counterparty_name,
-                e.repaid_on, e.bank_account_id, e.batch_id,
+                e.repaid_on, e.bank_account_id, e.batch_id, (SELECT COUNT(*) FROM entry_receipts r WHERE r.entry_id = e.id) AS receipts,
                 json_group_array(json_object('categoryId', c.category_id, 'amount', c.amount) ORDER BY c.rowid) AS categories
          FROM entries e JOIN entry_categories c ON c.entry_id = e.id JOIN activities a ON a.id = e.activity_id
          LEFT JOIN counterparties cr ON cr.id = e.counterparty_id
@@ -415,6 +415,7 @@ export function addComptaRoutes(r, db) {
         repaidOn: e.repaid_on,
         bankAccountId: e.bank_account_id,
         batchId: e.batch_id,
+        receipts: e.receipts,
       }));
   const splitInto = (entryId, categories) => {
     const line = db.prepare('INSERT INTO entry_categories (entry_id, category_id, amount) VALUES (?, ?, ?)');
@@ -514,7 +515,16 @@ export function addComptaRoutes(r, db) {
     const kind = ctx.body?.kind;
     if (!CATEGORY_KINDS.includes(kind)) throw new HttpError(400, 'invalid', { field: 'kind' });
     const e = readEntry(ctx.body, sectionId, kind);
-    const id = tx(db, () => insertEntry(sectionId, kind, e));
+    const { receiptId } = ctx.body;
+    const proved =
+      receiptId === undefined ||
+      (kind === 'expense' && Number.isInteger(receiptId) && db.prepare('SELECT 1 FROM receipts WHERE id = ? AND section_id = ?').get(receiptId, sectionId));
+    if (!proved) throw new HttpError(400, 'invalid', { field: 'receiptId' });
+    const id = tx(db, () => {
+      const id = insertEntry(sectionId, kind, e);
+      if (receiptId !== undefined) db.prepare('INSERT INTO entry_receipts (entry_id, receipt_id) VALUES (?, ?)').run(id, receiptId);
+      return id;
+    });
     return { status: 201, body: entries('e.id = ?', id)[0] };
   });
   // An income for each member chosen, due by them until they pay it: one not yet among the debtors

@@ -406,7 +406,7 @@ describe('Compta: a section’s expenses and income', () => {
     const made = await enter('Baloo', expense);
     assert.equal(made.status, 201);
     const { kind, ...fields } = expense;
-    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null, batchId: null };
+    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null, batchId: null, receipts: 0 };
     assert.deepEqual(made.data, entry);
 
     for (const who of ['Baloo', 'Raksha', 'Hathi']) {

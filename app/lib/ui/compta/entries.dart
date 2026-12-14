@@ -6,13 +6,15 @@ import '../scope.dart';
 import 'entry_dialog.dart';
 
 /// Lets a treasurer enter an expense or an income in [books], [activity]'s if given, or change or
-/// delete [entry]; true once done.
+/// delete [entry]; true once done. A new expense entered from [receipt] starts from what it says
+/// and is linked to it.
 Future<bool> editEntry(
   BuildContext context,
   SectionBooks books,
   CategoryKind kind, {
   Entry? entry,
   Activity? activity,
+  ({int id, ReceiptFields fields})? receipt,
 }) async {
   final app = context.readApp;
   final saved = await showDialog<bool>(
@@ -25,9 +27,15 @@ Future<bool> editEntry(
       bankAccounts: books.bankAccounts,
       counterparties: books.counterparties,
       members: books.members,
-      save: (fields) => entry == null
-          ? app.addEntry(books.section.id, kind, fields)
-          : app.updateEntry(entry.id, fields),
+      from: receipt?.fields,
+      save: entry == null
+          ? (fields) => app.addEntry(
+              books.section.id,
+              kind,
+              fields,
+              receiptId: receipt?.id,
+            )
+          : (fields) => app.updateEntry(entry.id, fields),
       saveForMembers: entry == null && kind == CategoryKind.income
           ? (fields, personIds) =>
                 app.addMemberIncomes(books.section.id, fields, personIds)
@@ -142,9 +150,20 @@ class EntryTile extends StatelessWidget {
         ].join('\n'),
       ),
       isThreeLine: true,
-      trailing: Text(
-        expense ? euros(-f.amount) : '+${euros(f.amount)}',
-        style: Theme.of(context).textTheme.titleSmall,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (entry.receipts > 0)
+            const Icon(
+              Icons.attach_file,
+              size: 18,
+              semanticLabel: 'Avec ticket',
+            ),
+          Text(
+            expense ? euros(-f.amount) : '+${euros(f.amount)}',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ],
       ),
       onTap: onTap,
     );

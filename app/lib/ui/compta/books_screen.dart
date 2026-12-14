@@ -179,7 +179,7 @@ class _BooksScreenState extends State<BooksScreen> {
                       Text('Aucune opération en ${books.year.label}.'),
                     ..._operations(books),
                   ]),
-                  SectionReceipts(section: books.section, year: books.year),
+                  SectionReceipts(books: books, onChanged: _load),
                   _tab([
                     SectionBankAccounts(
                       section: books.section,

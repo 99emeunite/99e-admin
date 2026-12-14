@@ -27,6 +27,7 @@ Map<String, dynamic> entry(
   String? repaidOn,
   int? bankAccountId,
   int activityId = 5,
+  int receipts = 0,
 }) => {
   'id': id,
   'sectionId': 1,
@@ -44,6 +45,7 @@ Map<String, dynamic> entry(
   'counterpartyName': creditor?['name'],
   'repaidOn': repaidOn,
   'bankAccountId': bankAccountId,
+  'receipts': receipts,
 };
 
 final raksha = {
@@ -180,7 +182,7 @@ void main() {
         more: {
           'POST /api/compta/sections/1/entries': (body) {
             entries = [
-              {'id': 9, 'sectionId': 1, ...body},
+              {'id': 9, 'sectionId': 1, 'receipts': 0, ...body},
             ];
             return (201, entries.first);
           },
@@ -235,7 +237,7 @@ void main() {
         entries: () => [],
         more: {
           'POST /api/compta/sections/1/entries': (body) =>
-              (201, {'id': 9, 'sectionId': 1, ...body}),
+              (201, {'id': 9, 'sectionId': 1, 'receipts': 0, ...body}),
         },
       );
       await openTab(tester, server, baloo, 'Opérations');
@@ -301,6 +303,7 @@ void main() {
                 'id': 9,
                 'sectionId': 1,
                 'kind': 'expense',
+                'receipts': 0,
                 ...body,
                 'counterpartyName': 'Raksha',
               },
@@ -368,7 +371,12 @@ void main() {
           'POST /api/compta/sections/1/entries': (body) {
             entries = [
               ...entries,
-              {'id': 9 + entries.length, 'sectionId': 1, ...body},
+              {
+                'id': 9 + entries.length,
+                'sectionId': 1,
+                'receipts': 0,
+                ...body,
+              },
             ];
             return (201, entries.last);
           },
@@ -438,7 +446,7 @@ void main() {
           'POST /api/compta/counterparties': (body) =>
               (201, {'id': 4, ...body, 'iban': 'BE71096123456769'}),
           'POST /api/compta/sections/1/entries': (body) =>
-              (201, {'id': 9, 'sectionId': 1, ...body}),
+              (201, {'id': 9, 'sectionId': 1, 'receipts': 0, ...body}),
         },
       );
       await openTab(tester, server, baloo, 'Opérations');
@@ -671,6 +679,7 @@ void main() {
                   'id': 9 + i,
                   'sectionId': 1,
                   'kind': 'income',
+                  'receipts': 0,
                   ...body,
                   'counterpartyName': name,
                   'batchId': 9,
@@ -777,7 +786,13 @@ void main() {
         more: {
           'POST /api/compta/sections/1/entries': (body) {
             entries = [
-              {'id': 9, 'sectionId': 1, ...body, 'counterpartyName': 'Mowgli'},
+              {
+                'id': 9,
+                'sectionId': 1,
+                'receipts': 0,
+                ...body,
+                'counterpartyName': 'Mowgli',
+              },
             ];
             return (201, entries.first);
           },
@@ -1345,7 +1360,7 @@ void main() {
         more: {
           'POST /api/compta/sections/1/entries': (body) {
             entries = [
-              {'id': 9, 'sectionId': 1, ...body},
+              {'id': 9, 'sectionId': 1, 'receipts': 0, ...body},
             ];
             return (201, entries.first);
           },

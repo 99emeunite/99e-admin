@@ -307,7 +307,7 @@ void main() {
         ),
         'POST /api/compta/sections/1/entries': (body) {
           expenses = body['amount'] as int;
-          return (201, {'id': 9, 'sectionId': 1, ...body});
+          return (201, {'id': 9, 'sectionId': 1, 'receipts': 0, ...body});
         },
       });
       await pumpApp(tester, server, user: raksha, location: '/compta');
