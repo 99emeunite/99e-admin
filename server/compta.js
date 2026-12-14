@@ -3,7 +3,7 @@ import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
 import { LED, listPeople } from './desk.js';
 
-function comptaRights(db, userId) {
+export function comptaRights(db, userId) {
   const led = db
     .prepare(
       `SELECT m.section_id, s.branch, EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
@@ -34,6 +34,13 @@ function iban(v) {
 
 // In cents, a billion euros: far beyond any section's books, well within a safe integer.
 const MAX_AMOUNT = 100_000_000_000;
+
+export const isDate = (v) => {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const day = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
+};
+export const isAmount = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_AMOUNT;
 
 const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban, isDefault: !!a.is_default, openingBalance: a.opening_balance });
 const counterpartyJson = (c) => ({ id: c.id, kind: c.kind, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
@@ -345,12 +352,6 @@ export function addComptaRoutes(r, db) {
     return counterpartyJson(row);
   });
 
-  const isDate = (v) => {
-    if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
-    const day = new Date(`${v}T00:00:00Z`);
-    return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
-  };
-  const isAmount = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_AMOUNT;
   const readEntry = (body, sectionId, kind) => {
     const { date, amount, activityId, categories, description, counterpartyId, repaidOn, bankAccountId } = body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
