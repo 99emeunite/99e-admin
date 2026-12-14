@@ -67,12 +67,13 @@ class _SectionReceiptsState extends State<SectionReceipts> {
   }) async {
     final app = context.readApp;
     final messenger = ScaffoldMessenger.of(context);
-    final files = await pick();
-    if (files.isEmpty || !mounted) return;
     var unreadable = 0;
     // Once the reading has failed (its files did not come), the files left are not tried.
     var readText = app.readText;
     try {
+      // A phone without Google Play services has no scanner to open.
+      final files = await pick();
+      if (files.isEmpty || !mounted) return;
       for (final (i, file) in files.indexed) {
         final which = files.length == 1
             ? 'du ticket'

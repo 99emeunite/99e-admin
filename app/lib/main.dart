@@ -30,7 +30,7 @@ Future<void> main() async {
     googleAuth: kIsWeb || defaultTargetPlatform == TargetPlatform.android
         ? PluginGoogleAuth()
         : null,
-    filePick: PluginFilePick(),
+    filePick: PluginFilePick(scanPhotos: deviceScanPhotos),
     readText: deviceReadText,
     pdfPages: devicePdfPages,
   );

@@ -1,5 +1,6 @@
 // ticket-scanner's tests of its extract.dart (its app/test/extract_test.dart).
 import 'package:admin_scouts/core/extract.dart';
+import 'package:admin_scouts/core/ocr_lines.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final today = DateTime.utc(2026, 11, 13);
@@ -124,5 +125,39 @@ void main() {
       isFalse,
     ); // a "merchant"
     expect(readTicket('12 34', today: today).isEmpty, isTrue);
+  });
+
+  group('rows from the OCR boxes', () {
+    OcrLine l(String t, double left, double top, [double h = 20]) =>
+        OcrLine(t, left: left, top: top, right: left + 100, bottom: top + h);
+
+    test('labels and amounts of separate blocks meet on their row', () {
+      final text = receiptText([
+        // Block 1: the labels, block 2: the amounts (as ML Kit often returns them).
+        l('CHEZ LEON', 100, 10),
+        l('Moules', 10, 100),
+        l('TOTAL TVAC', 10, 140),
+        l('Bancontact', 10, 180),
+        l('26,50', 300, 102),
+        l('33,80', 300, 138),
+        l('33,80', 300, 183),
+      ]);
+      expect(
+        text,
+        'CHEZ LEON\nMoules  26,50\nTOTAL TVAC  33,80\nBancontact  33,80',
+      );
+      final a = extractAmount(text);
+      expect((a.cents, a.sure), (3380, true));
+      expect(a.others, [2650]);
+    });
+
+    test('close rows stay apart', () {
+      expect(
+        receiptText([l('a', 0, 0), l('b', 0, 21), l('c', 50, 4)]),
+        'a  c\nb',
+      );
+      expect(receiptText([l('a', 0, 0), l('  ', 0, 30)]), 'a');
+      expect(receiptText([]), '');
+    });
   });
 }
