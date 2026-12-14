@@ -138,8 +138,17 @@ describe('Compta: who reads and who keeps which books', () => {
 describe('Compta: bank accounts', () => {
   const meuteAccount = { name: 'Compte de la meute', iban: 'be68 5390 0754 7034' };
 
+  // A section's page lists its bank accounts, whatever the scout year.
+  async function withAccounts() {
+    const s = await start();
+    const year = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2026 } })).data;
+    const page = async (who, branch) =>
+      (await s.call(`/api/compta/sections/${s.sections[branch]}/years/${year.id}/entries`, { token: s.tokens[who] })).data;
+    return { ...s, page };
+  }
+
   test('a unit staff treasurer records a section’s bank account, which all its readers see', async () => {
-    const { call, sections, designate, compta, tokens } = await start();
+    const { call, sections, designate, compta, page, tokens } = await withAccounts();
     await designate('staff', 'Hathi');
     assert.equal((await compta('Hathi')).unitTreasurer, true);
     const made = await call(`/api/compta/sections/${sections.louveteaux}/bank-accounts`, {
@@ -151,10 +160,11 @@ describe('Compta: bank accounts', () => {
     assert.deepEqual(made.data, { id: made.data.id, name: 'Compte de la meute', iban: 'BE68539007547034', isDefault: true });
 
     for (const who of ['Raksha', 'Bagheera', 'Hathi']) {
-      const meute = (await compta(who)).sections.find((s) => s.branch === 'louveteaux');
+      const meute = await page(who, 'louveteaux');
       assert.deepEqual(meute.bankAccounts, [made.data], who);
+      assert.equal(meute.unitTreasurer, who === 'Hathi', who);
     }
-    assert.deepEqual((await compta('Kaa')).sections[0].bankAccounts, []);
+    assert.deepEqual((await page('Kaa', 'eclaireurs')).bankAccounts, []);
 
     const edited = await call(`/api/compta/bank-accounts/${made.data.id}`, {
       method: 'PATCH',
@@ -163,7 +173,7 @@ describe('Compta: bank accounts', () => {
     });
     assert.deepEqual(edited.data, { id: made.data.id, name: 'Meute', iban: 'BE71096123456769', isDefault: true });
     assert.equal((await call(`/api/compta/bank-accounts/${made.data.id}`, { method: 'DELETE', token: tokens.Hathi })).status, 200);
-    assert.deepEqual((await compta('Raksha')).sections[0].bankAccounts, []);
+    assert.deepEqual((await page('Raksha', 'louveteaux')).bankAccounts, []);
   });
 
   test('a section’s treasurer and the rest of the unit staff cannot record bank accounts', async () => {
@@ -530,7 +540,7 @@ describe('Compta: a section’s expenses and income', () => {
   });
 
   test('an entry is paid or received in cash or through one of its section’s bank accounts; its first account is its default until another is chosen', async () => {
-    const { call, enter, books, expense, sections, tokens, compta } = await withBooks();
+    const { call, enter, books, expense, sections, tokens } = await withBooks();
     const account = async (branch, name, iban) =>
       (await call(`/api/compta/sections/${sections[branch]}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, iban } })).data;
     const current = await account('louveteaux', 'Compte courant', 'BE68539007547034');
@@ -540,9 +550,7 @@ describe('Compta: a section’s expenses and income', () => {
 
     assert.equal((await call(`/api/compta/bank-accounts/${savings.id}/default`, { method: 'POST', token: tokens.Baloo })).status, 403);
     assert.equal((await call(`/api/compta/bank-accounts/${savings.id}/default`, { method: 'POST', token: tokens.Hathi })).status, 200);
-    const meute = (await compta('Baloo')).sections[0];
-    assert.deepEqual(meute.bankAccounts.map((a) => [a.name, a.isDefault]), [['Compte courant', false], ['Épargne', true]]);
-    assert.deepEqual((await books('Baloo')).data.bankAccounts.map((a) => a.id), [current.id, savings.id]);
+    assert.deepEqual((await books('Baloo')).data.bankAccounts.map((a) => [a.id, a.isDefault]), [[current.id, false], [savings.id, true]]);
 
     const paid = await enter('Baloo', { ...expense, bankAccountId: savings.id });
     assert.equal(paid.data.bankAccountId, savings.id);
@@ -552,7 +560,7 @@ describe('Compta: a section’s expenses and income', () => {
 
     await call(`/api/compta/entries/${paid.data.id}`, { method: 'DELETE', token: tokens.Baloo });
     assert.equal((await call(`/api/compta/bank-accounts/${savings.id}`, { method: 'DELETE', token: tokens.Hathi })).status, 200);
-    assert.deepEqual((await compta('Baloo')).sections[0].bankAccounts.map((a) => [a.name, a.isDefault]), [['Compte courant', true]]);
+    assert.deepEqual((await books('Baloo')).data.bankAccounts.map((a) => [a.name, a.isDefault]), [['Compte courant', true]]);
   });
 
   test('an income goes in the income categories, may have a debtor but no creditor, and the section’s books of the year list both, the latest first', async () => {

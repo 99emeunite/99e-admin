@@ -454,28 +454,19 @@ class Counterparty {
 String isoDate(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-/// A section's books as the member reads them.
+/// A section whose books the member reads.
 class ComptaSection {
-  const ComptaSection({
-    required this.section,
-    required this.canWrite,
-    required this.bankAccounts,
-  });
+  const ComptaSection({required this.section, required this.canWrite});
 
   factory ComptaSection.fromJson(Map<String, dynamic> j) => ComptaSection(
     section: Section.fromJson(j),
     canWrite: j['canWrite'] == true,
-    bankAccounts: [
-      for (final a in j['bankAccounts'] as List)
-        BankAccount.fromJson(a as Map<String, dynamic>),
-    ],
   );
 
   final Section section;
 
   /// The member is one of its treasurers.
   final bool canWrite;
-  final List<BankAccount> bankAccounts;
 }
 
 class BankAccount {

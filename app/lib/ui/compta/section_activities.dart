@@ -7,7 +7,8 @@ import '../scope.dart';
 import 'activity_dialog.dart';
 import 'edit_buttons.dart';
 
-/// A section's activities of a scout year, which its treasurers define.
+/// A section's activities of a scout year: its treasurers define its own, the unit staff's the
+/// common ones.
 class SectionActivities extends StatelessWidget {
   const SectionActivities({
     super.key,
@@ -15,7 +16,6 @@ class SectionActivities extends StatelessWidget {
     required this.year,
     required this.activities,
     required this.canWrite,
-    required this.editCommon,
     required this.onChanged,
   });
 
@@ -25,9 +25,6 @@ class SectionActivities extends StatelessWidget {
   /// Those of [section] in [year].
   final List<Activity> activities;
   final bool canWrite;
-
-  /// A common activity lists other sections too.
-  final void Function(Activity activity) editCommon;
   final Future<void> Function() onChanged;
 
   Future<void> _edit(BuildContext context, [Activity? activity]) async {
@@ -52,9 +49,8 @@ class SectionActivities extends StatelessWidget {
     if (!await confirm(
       context,
       title: 'Supprimer l’activité ${activity.name} ?',
-      message: activity.common
-          ? 'Elle disparaîtra de la comptabilité de toutes ses sections.'
-          : 'Elle disparaîtra de la comptabilité de la section ${section.name}.',
+      message:
+          'Elle disparaîtra de la comptabilité de la section ${section.name}.',
       action: 'Supprimer',
     )) {
       return;
@@ -72,10 +68,6 @@ class SectionActivities extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        'Activités ${year.label}',
-        style: Theme.of(context).textTheme.titleSmall,
-      ),
       if (activities.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),
@@ -87,10 +79,10 @@ class SectionActivities extends StatelessWidget {
           leading: Icon(a.common ? Icons.diversity_3_outlined : Icons.event),
           title: Text(a.name),
           subtitle: a.common ? const Text('Activité commune') : null,
-          trailing: a.canEdit
+          trailing: a.canEdit && !a.common
               ? editButtons(
                   a.name,
-                  () => a.common ? editCommon(a) : _edit(context, a),
+                  () => _edit(context, a),
                   () => _delete(context, a),
                 )
               : null,

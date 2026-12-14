@@ -50,7 +50,7 @@ export function addComptaRoutes(r, db) {
         .all()
         .filter((s) => rights.reads(s.id))
         .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
-        .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id), bankAccounts: bankAccountsOf(s.id) })),
+        .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id) })),
       unitTreasurer: rights.unitTreasurer,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
@@ -402,6 +402,7 @@ export function addComptaRoutes(r, db) {
       section: sectionJson(section),
       year: scoutYearJson(year),
       canWrite,
+      unitTreasurer: rights.unitTreasurer,
       activities: activities()
         .filter((a) => a.yearId === yearId && a.sectionIds.includes(sectionId))
         .map((a) => ({ ...a, canEdit: mayEdit(rights, a) })),

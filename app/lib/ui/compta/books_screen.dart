@@ -5,8 +5,11 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'entry_dialog.dart';
+import 'section_activities.dart';
+import 'section_bank_accounts.dart';
 
-/// A section's expenses and income in a scout year, the latest first, which its treasurers enter.
+/// A section's page for a scout year, under tabs: its expenses and income, the latest first, which
+/// its treasurers enter; its activities that year; its bank accounts.
 class BooksScreen extends StatefulWidget {
   const BooksScreen({super.key, required this.sectionId, required this.yearId});
 
@@ -21,6 +24,7 @@ class _BooksScreenState extends State<BooksScreen> {
   Section? _section;
   ScoutYear? _year;
   var _canWrite = false;
+  var _unitTreasurer = false;
   List<Activity> _activities = [];
   List<ComptaCategory> _categories = [];
   List<BankAccount> _bankAccounts = [];
@@ -42,6 +46,7 @@ class _BooksScreenState extends State<BooksScreen> {
         _section = got.section;
         _year = got.year;
         _canWrite = got.canWrite;
+        _unitTreasurer = got.unitTreasurer;
         _activities = got.activities;
         _categories = got.categories;
         _bankAccounts = got.bankAccounts;
@@ -132,66 +137,97 @@ class _BooksScreenState extends State<BooksScreen> {
     );
   }
 
+  Widget _tab(List<Widget> children) => RefreshIndicator(
+    onRefresh: _load,
+    child: PageBody(children: children),
+  );
+
   @override
   Widget build(BuildContext context) {
     final section = _section;
     final year = _year;
     final expenses = _total(CategoryKind.expense);
     final income = _total(CategoryKind.income);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          section == null || year == null
-              ? 'Dépenses et recettes'
-              : '${section.name} · ${year.label}',
+    return DefaultTabController(
+      length: 3,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            section == null || year == null
+                ? 'Dépenses et recettes'
+                : '${section.name} · ${year.label}',
+          ),
+          bottom: const TabBar(
+            tabs: [
+              Tab(text: 'Opérations'),
+              Tab(text: 'Activités'),
+              Tab(text: 'Banque'),
+            ],
+          ),
         ),
-      ),
-      body: section == null || year == null
-          ? _error == null
-                ? const Center(child: CircularProgressIndicator())
-                : PageBody(children: [Text(errorText(_error!))])
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: PageBody(
+        body: section == null || year == null
+            ? _error == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : PageBody(children: [Text(errorText(_error!))])
+            : TabBarView(
                 children: [
-                  Row(
-                    children: [
-                      _figure('Dépenses', expenses),
-                      _figure('Recettes', income),
-                      _figure('Solde', income - expenses),
+                  _tab([
+                    Row(
+                      children: [
+                        _figure('Dépenses', expenses),
+                        _figure('Recettes', income),
+                        _figure('Solde', income - expenses),
+                      ],
+                    ),
+                    if (_canWrite) ...[
+                      const SizedBox(height: 16),
+                      if (_activities.isEmpty)
+                        Text(
+                          'Ajoutez d’abord une activité à ${section.name} pour ${year.label}, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.tonalIcon(
+                              icon: const Icon(Icons.remove),
+                              label: const Text('Nouvelle dépense'),
+                              onPressed: () => _edit(CategoryKind.expense),
+                            ),
+                            FilledButton.tonalIcon(
+                              icon: const Icon(Icons.add),
+                              label: const Text('Nouvelle recette'),
+                              onPressed: () => _edit(CategoryKind.income),
+                            ),
+                          ],
+                        ),
                     ],
-                  ),
-                  if (_canWrite) ...[
                     const SizedBox(height: 16),
-                    if (_activities.isEmpty)
-                      Text(
-                        'Ajoutez d’abord une activité à ${section.name} pour ${year.label}, dans la Compta : chaque dépense ou recette est celle d’une activité.',
-                      )
-                    else
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          FilledButton.tonalIcon(
-                            icon: const Icon(Icons.remove),
-                            label: const Text('Nouvelle dépense'),
-                            onPressed: () => _edit(CategoryKind.expense),
-                          ),
-                          FilledButton.tonalIcon(
-                            icon: const Icon(Icons.add),
-                            label: const Text('Nouvelle recette'),
-                            onPressed: () => _edit(CategoryKind.income),
-                          ),
-                        ],
-                      ),
-                  ],
-                  const SizedBox(height: 16),
-                  if (_entries.isEmpty)
-                    Text('Aucune dépense ni recette en ${year.label}.'),
-                  for (final e in _entries) _entryTile(e),
+                    if (_entries.isEmpty)
+                      Text('Aucune dépense ni recette en ${year.label}.'),
+                    for (final e in _entries) _entryTile(e),
+                  ]),
+                  _tab([
+                    SectionActivities(
+                      section: section,
+                      year: year,
+                      activities: _activities,
+                      canWrite: _canWrite,
+                      onChanged: _load,
+                    ),
+                  ]),
+                  _tab([
+                    SectionBankAccounts(
+                      section: section,
+                      accounts: _bankAccounts,
+                      unitTreasurer: _unitTreasurer,
+                      onChanged: _load,
+                    ),
+                  ]),
                 ],
               ),
-            ),
+      ),
     );
   }
 }

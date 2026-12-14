@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import 'compta/books_screen.dart';
 import 'compta/categories_screen.dart';
+import 'compta/common_activities_screen.dart';
 import 'compta/compta_screen.dart';
 
 /// [pages]: by their path under the module's, each opened over the module with a back button.
@@ -23,6 +24,9 @@ final modules = <Module>[
     page: const ComptaScreen(),
     pages: {
       'categories': (_) => const CategoriesScreen(),
+      'years/:yearId/activities': (route) => CommonActivitiesScreen(
+        yearId: int.parse(route.pathParameters['yearId']!),
+      ),
       'sections/:id/years/:yearId': (route) => BooksScreen(
         sectionId: int.parse(route.pathParameters['id']!),
         yearId: int.parse(route.pathParameters['yearId']!),

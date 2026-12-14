@@ -396,13 +396,14 @@ class AppState extends ChangeNotifier {
   Future<void> deleteCategory(int id) =>
       _call(() => api.delete('/api/compta/categories/$id'));
 
-  /// A section's expenses and income in a scout year, the latest first, with what entering one
-  /// needs: the section's activities that year and the unit's categories.
+  /// A section's page for a scout year: its expenses and income, the latest first, its activities
+  /// that year and its bank accounts, with the unit's categories that entering one needs.
   Future<
     ({
       Section section,
       ScoutYear year,
       bool canWrite,
+      bool unitTreasurer,
       List<Activity> activities,
       List<ComptaCategory> categories,
       List<BankAccount> bankAccounts,
@@ -422,6 +423,7 @@ class AppState extends ChangeNotifier {
       section: Section.fromJson(data['section'] as Map<String, dynamic>),
       year: ScoutYear.fromJson(data['year'] as Map<String, dynamic>),
       canWrite: data['canWrite'] == true,
+      unitTreasurer: data['unitTreasurer'] == true,
       activities: [
         for (final a in data['activities'] as List)
           Activity.fromJson(a as Map<String, dynamic>),

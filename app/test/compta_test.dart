@@ -9,7 +9,6 @@ Map<String, dynamic> comptaSection(
   String name,
   String branch, {
   bool canWrite = false,
-  List<Map<String, dynamic>> bankAccounts = const [],
 }) => {
   'id': id,
   'name': name,
@@ -17,10 +16,10 @@ Map<String, dynamic> comptaSection(
   'deskCode': null,
   'deskName': null,
   'canWrite': canWrite,
-  'bankAccounts': bankAccounts,
 };
 
 final raksha = userJson(id: 3, name: 'Raksha', isAdmin: false);
+final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
 
 /// The scout year under way, whatever day the tests run, and the next one.
 final current = scoutYearOf(DateTime.now());
@@ -46,45 +45,29 @@ Map<String, dynamic> activity(
   'canEdit': canEdit,
 };
 
+const menu = 'Catégories et activités communes';
+
 void main() {
-  testWidgets(
-    'an animateur reads their section’s bank accounts, its IBAN spaced, without changing them',
-    (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': raksha}),
-        'GET /api/compta': (_) => (
-          200,
-          {
-            'years': [],
-            'activities': [],
-            'sections': [
-              comptaSection(
-                1,
-                'Meute Fleur Rouge',
-                'louveteaux',
-                bankAccounts: [
-                  {
-                    'id': 7,
-                    'name': 'Compte courant',
-                    'iban': 'BE68539007547034',
-                  },
-                ],
-              ),
-            ],
-            'unitTreasurer': false,
-            'linked': true,
-          },
-        ),
-      });
-      await pumpApp(tester, server, user: raksha, location: '/compta');
-      expect(find.text('Meute Fleur Rouge'), findsOneWidget);
-      expect(find.text('Louveteaux · Lecture seule'), findsOneWidget);
-      expect(find.text('Compte courant'), findsOneWidget);
-      expect(find.text('BE68 5390 0754 7034'), findsOneWidget);
-      expect(find.textContaining('Ajouter un compte'), findsNothing);
-      expect(find.byTooltip('Modifier Compte courant'), findsNothing);
-    },
-  );
+  testWidgets('an animateur reads « Lecture seule » beside their section', (
+    tester,
+  ) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': raksha}),
+      'GET /api/compta': (_) => (
+        200,
+        {
+          'years': years,
+          'activities': [],
+          'sections': [comptaSection(1, 'Meute Fleur Rouge', 'louveteaux')],
+          'unitTreasurer': false,
+          'linked': true,
+        },
+      ),
+    });
+    await pumpApp(tester, server, user: raksha, location: '/compta');
+    expect(find.text('Meute Fleur Rouge'), findsOneWidget);
+    expect(find.text('Louveteaux · Lecture seule'), findsOneWidget);
+  });
 
   testWidgets('a section’s treasurer reads « Comptable » beside it', (
     tester,
@@ -94,7 +77,7 @@ void main() {
       'GET /api/compta': (_) => (
         200,
         {
-          'years': [],
+          'years': years,
           'activities': [],
           'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
           'unitTreasurer': false,
@@ -104,7 +87,6 @@ void main() {
     });
     await pumpApp(tester, server, user: raksha, location: '/compta');
     expect(find.text('Louveteaux · Comptable'), findsOneWidget);
-    expect(find.text('Aucun compte bancaire enregistré.'), findsOneWidget);
   });
 
   testWidgets(
@@ -134,118 +116,63 @@ void main() {
   );
 
   testWidgets(
-    'a unit staff treasurer adds a section’s bank account, is told when its IBAN is wrong, then edits and deletes it',
+    'the Compta opens on the scout year under way: a section opens on its page of that year, or of another year once chosen',
     (tester) async {
-      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
-      var accounts = <Map<String, dynamic>>[];
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': hathi}),
-        'GET /api/compta': (_) => (
-          200,
-          {
-            'years': [],
-            'activities': [],
-            'sections': [
-              comptaSection(1, 'Meute', 'louveteaux', bankAccounts: accounts),
-              comptaSection(2, 'Staff', 'staff', canWrite: true),
-            ],
-            'unitTreasurer': true,
-            'linked': true,
-          },
-        ),
-        'POST /api/compta/sections/1/bank-accounts': (body) {
-          if (body['iban'] == 'BE00 1234') {
-            return (400, {'error': 'invalid', 'field': 'iban'});
-          }
-          accounts = [
-            {'id': 7, 'name': body['name'], 'iban': 'BE68539007547034'},
-          ];
-          return (201, accounts.first);
+      (int, Object) page(int yearId, int startYear) => (
+        200,
+        {
+          'section': comptaSection(1, 'Meute', 'louveteaux'),
+          'year': {'id': yearId, 'startYear': startYear},
+          'canWrite': false,
+          'unitTreasurer': false,
+          'activities': [],
+          'categories': [],
+          'bankAccounts': [],
+          'counterparties': [],
+          'entries': [],
         },
-        'PATCH /api/compta/bank-accounts/7': (body) {
-          accounts = [
-            {'id': 7, 'name': body['name'], 'iban': 'BE68539007547034'},
-          ];
-          return (200, accounts.first);
-        },
-        'DELETE /api/compta/bank-accounts/7': (_) {
-          accounts = [];
-          return (200, {'ok': true});
-        },
-      });
-      await pumpApp(tester, server, user: hathi, location: '/compta');
-
-      await tester.tap(find.text('Ajouter un compte à Meute'));
-      await tester.pumpAndSettle();
-      expect(find.text('Nouveau compte de Meute'), findsOneWidget);
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Intitulé'),
-        ' Compte courant ',
       );
-      await tester.enterText(
-        find.widgetWithText(TextField, 'IBAN'),
-        'BE00 1234',
-      );
-      await tester.pump();
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Cet IBAN n’est pas valable : vérifiez-le.'),
-        findsOneWidget,
-      );
-
-      await tester.enterText(
-        find.widgetWithText(TextField, 'IBAN'),
-        'be68 5390 0754 7034',
-      );
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(
-        server.bodiesOf('POST /api/compta/sections/1/bank-accounts').last,
-        {'name': 'Compte courant', 'iban': 'be68 5390 0754 7034'},
-      );
-      expect(find.byType(AlertDialog), findsNothing);
-      expect(find.text('BE68 5390 0754 7034'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Modifier Compte courant'));
-      await tester.pumpAndSettle();
-      expect(find.text('BE68 5390 0754 7034'), findsNWidgets(2));
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Intitulé'),
-        'Compte de la meute',
-      );
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(server.bodiesOf('PATCH /api/compta/bank-accounts/7'), [
-        {'name': 'Compte de la meute', 'iban': 'BE68 5390 0754 7034'},
-      ]);
-      expect(find.text('Compte de la meute'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Supprimer Compte de la meute'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
-      await tester.pumpAndSettle();
-      expect(
-        server.bodiesOf('DELETE /api/compta/bank-accounts/7'),
-        hasLength(1),
-      );
-      expect(find.text('Aucun compte bancaire enregistré.'), findsNWidgets(2));
-    },
-  );
-
-  testWidgets(
-    'the Compta opens on the scout year under way; another year shows its own activities',
-    (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': raksha}),
         'GET /api/compta': (_) => (
           200,
           {
             'years': years,
-            'activities': [
-              activity(1, 1, 'Week-end de meute', [1]),
-              activity(2, 2, 'Camp', [1]),
-            ],
+            'activities': [],
+            'sections': [comptaSection(1, 'Meute', 'louveteaux')],
+            'unitTreasurer': false,
+            'linked': true,
+          },
+        ),
+        'GET /api/compta/sections/1/years/1/entries': (_) => page(1, current),
+        'GET /api/compta/sections/1/years/2/entries': (_) =>
+            page(2, current + 1),
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      await tester.tap(find.text('Meute'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meute · ${label(current)}'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label(current + 1)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Meute'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meute · ${label(current + 1)}'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'without any scout year, the Compta says who adds them and no section opens',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': [],
+            'activities': [],
             'sections': [comptaSection(1, 'Meute', 'louveteaux')],
             'unitTreasurer': false,
             'linked': true,
@@ -253,219 +180,20 @@ void main() {
         ),
       });
       await pumpApp(tester, server, user: raksha, location: '/compta');
-      expect(find.text('Activités ${label(current)}'), findsOneWidget);
-      expect(find.text('Week-end de meute'), findsOneWidget);
-      expect(find.text('Camp'), findsNothing);
-      expect(find.textContaining('Ajouter une activité'), findsNothing);
-
-      await tester.tap(find.text(label(current + 1)));
-      await tester.pumpAndSettle();
-      expect(find.text('Activités ${label(current + 1)}'), findsOneWidget);
-      expect(find.text('Camp'), findsOneWidget);
-      expect(find.text('Week-end de meute'), findsNothing);
-    },
-  );
-
-  testWidgets('without any scout year, the Compta says who adds them', (
-    tester,
-  ) async {
-    final server = FakeServer({
-      'GET /api/me': (_) => (200, {'user': raksha}),
-      'GET /api/compta': (_) => (
-        200,
-        {
-          'years': [],
-          'activities': [],
-          'sections': [comptaSection(1, 'Meute', 'louveteaux')],
-          'unitTreasurer': false,
-          'linked': true,
-        },
-      ),
-    });
-    await pumpApp(tester, server, user: raksha, location: '/compta');
-    expect(
-      find.text(
-        'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('Comptes bancaires'), findsOneWidget);
-  });
-
-  testWidgets(
-    'a section’s treasurer defines an activity of the year shown, then renames it',
-    (tester) async {
-      var activities = <Map<String, dynamic>>[];
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': raksha}),
-        'GET /api/compta': (_) => (
-          200,
-          {
-            'years': years,
-            'activities': activities,
-            'sections': [
-              comptaSection(1, 'Meute', 'louveteaux', canWrite: true),
-            ],
-            'unitTreasurer': false,
-            'linked': true,
-          },
+      expect(
+        find.text(
+          'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
         ),
-        'POST /api/compta/sections/1/activities': (body) {
-          activities = [
-            activity(5, body['yearId'] as int, body['name'] as String, [
-              1,
-            ], canEdit: true),
-          ];
-          return (201, activities.first);
-        },
-        'PATCH /api/compta/activities/5': (body) {
-          activities = [
-            activity(5, 2, body['name'] as String, [1], canEdit: true),
-          ];
-          return (200, activities.first);
-        },
-      });
-      await pumpApp(tester, server, user: raksha, location: '/compta');
-      await tester.tap(find.text(label(current + 1)));
-      await tester.pumpAndSettle();
-      expect(find.text('Aucune activité.'), findsOneWidget);
-
-      await tester.tap(find.text('Ajouter une activité à Meute'));
-      await tester.pumpAndSettle();
-      expect(find.text('Nouvelle activité de Meute'), findsOneWidget);
-      expect(find.text('Année scoute ${label(current + 1)}'), findsOneWidget);
-      expect(find.text('Sections'), findsNothing);
-      await tester.enterText(find.widgetWithText(TextField, 'Nom'), ' Camp ');
-      await tester.pump();
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(server.bodiesOf('POST /api/compta/sections/1/activities'), [
-        {'yearId': 2, 'name': 'Camp'},
-      ]);
-      expect(find.text('Camp'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Modifier Camp'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Nom'),
-        'Grand camp',
+        findsOneWidget,
       );
-      await tester.pump();
-      await tester.tap(find.text('Enregistrer'));
+      await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
-      expect(server.bodiesOf('PATCH /api/compta/activities/5'), [
-        {'name': 'Grand camp'},
-      ]);
-      expect(find.text('Grand camp'), findsOneWidget);
+      expect(find.byTooltip('Retour'), findsNothing);
     },
   );
 
   testWidgets(
-    'a unit staff treasurer enters a common activity for the sections they check; it shows in each, and they change its sections',
-    (tester) async {
-      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
-      var activities = <Map<String, dynamic>>[];
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': hathi}),
-        'GET /api/compta': (_) => (
-          200,
-          {
-            'years': years,
-            'activities': activities,
-            'sections': [
-              comptaSection(1, 'Meute', 'louveteaux'),
-              comptaSection(2, 'Troupe', 'eclaireurs'),
-              comptaSection(3, 'Staff', 'staff', canWrite: true),
-            ],
-            'unitTreasurer': true,
-            'linked': true,
-          },
-        ),
-        'POST /api/compta/activities': (body) {
-          activities = [
-            activity(
-              7,
-              body['yearId'] as int,
-              body['name'] as String,
-              (body['sectionIds'] as List).cast<int>(),
-              common: true,
-              canEdit: true,
-            ),
-          ];
-          return (201, activities.first);
-        },
-        'PATCH /api/compta/activities/7': (body) {
-          activities = [
-            activity(
-              7,
-              1,
-              body['name'] as String,
-              (body['sectionIds'] as List).cast<int>(),
-              common: true,
-              canEdit: true,
-            ),
-          ];
-          return (200, activities.first);
-        },
-      });
-      await pumpApp(tester, server, user: hathi, location: '/compta');
-
-      await tester.tap(find.text('Nouvelle activité commune'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Nom'),
-        'Souper d’unité',
-      );
-      await tester.pump();
-      expect(
-        tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Enregistrer'),
-            )
-            .onPressed,
-        isNull,
-        reason: 'no section checked yet',
-      );
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'Meute'));
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'Troupe'));
-      await tester.pump();
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(server.bodiesOf('POST /api/compta/activities'), [
-        {
-          'yearId': 1,
-          'name': 'Souper d’unité',
-          'sectionIds': [1, 2],
-        },
-      ]);
-      expect(
-        find.text('Souper d’unité', skipOffstage: false),
-        findsNWidgets(2),
-      );
-      expect(
-        find.text('Activité commune', skipOffstage: false),
-        findsNWidgets(2),
-      );
-
-      await tester.tap(find.byTooltip('Modifier Souper d’unité').first);
-      await tester.pumpAndSettle();
-      expect(find.text('Modifier l’activité'), findsOneWidget);
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'Troupe'));
-      await tester.tap(find.widgetWithText(CheckboxListTile, 'Staff'));
-      await tester.pump();
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(server.bodiesOf('PATCH /api/compta/activities/7'), [
-        {
-          'name': 'Souper d’unité',
-          'sectionIds': [1, 3],
-        },
-      ]);
-    },
-  );
-
-  testWidgets(
-    'an animateur reads a common activity of their section without changing it',
+    'the Compta’s menu offers the categories to a section’s treasurer, not the common activities',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': raksha}),
@@ -473,9 +201,7 @@ void main() {
           200,
           {
             'years': years,
-            'activities': [
-              activity(7, 1, 'Souper d’unité', [1, 3], common: true),
-            ],
+            'activities': [],
             'sections': [
               comptaSection(1, 'Meute', 'louveteaux', canWrite: true),
             ],
@@ -485,125 +211,10 @@ void main() {
         ),
       });
       await pumpApp(tester, server, user: raksha, location: '/compta');
-      expect(find.text('Souper d’unité'), findsOneWidget);
-      expect(find.text('Activité commune'), findsOneWidget);
-      expect(find.byTooltip('Modifier Souper d’unité'), findsNothing);
-      expect(find.text('Nouvelle activité commune'), findsNothing);
-      expect(find.text('Ajouter une activité à Meute'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'a unit staff treasurer copies the previous year’s common activities: they are named before, and those already there are said',
-    (tester) async {
-      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
-      var activities = [
-        activity(3, 1, 'Souper d’unité', [1, 3], common: true, canEdit: true),
-        activity(4, 1, 'Week-end d’unité', [1, 3], common: true, canEdit: true),
-        activity(5, 1, 'Camp', [1]),
-      ];
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': hathi}),
-        'GET /api/compta': (_) => (
-          200,
-          {
-            'years': years,
-            'activities': activities,
-            'sections': [
-              comptaSection(1, 'Meute', 'louveteaux'),
-              comptaSection(3, 'Staff', 'staff', canWrite: true),
-            ],
-            'unitTreasurer': true,
-            'linked': true,
-          },
-        ),
-        'POST /api/compta/activities/copy': (body) {
-          activities = [
-            ...activities,
-            activity(
-              6,
-              2,
-              'Week-end d’unité',
-              [1, 3],
-              common: true,
-              canEdit: true,
-            ),
-          ];
-          return (
-            200,
-            {
-              'copied': ['Week-end d’unité'],
-              'kept': ['Souper d’unité'],
-            },
-          );
-        },
-      });
-      await pumpApp(tester, server, user: hathi, location: '/compta');
-      expect(
-        find.textContaining('Recopier les activités communes'),
-        findsNothing,
-        reason: 'the year before ${label(current)} is not in the Compta',
-      );
-
-      await tester.tap(find.text(label(current + 1)));
+      await tester.tap(find.byTooltip(menu));
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.text('Recopier les activités communes de ${label(current)}'),
-      );
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          '« Souper d’unité », « Week-end d’unité » seront ajoutées à ${label(current + 1)}, avec les mêmes sections. Une activité dont le nom existe déjà dans l’une de ses sections en ${label(current + 1)} n’est pas recopiée.',
-        ),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('Recopier'));
-      await tester.pumpAndSettle();
-      expect(server.bodiesOf('POST /api/compta/activities/copy'), [
-        {'fromYearId': 1, 'toYearId': 2},
-      ]);
-      expect(
-        find.text(
-          '1 activité commune recopiée dans ${label(current + 1)}. Déjà là : « Souper d’unité ».',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.text('Week-end d’unité', skipOffstage: false),
-        findsNWidgets(2),
-      );
-    },
-  );
-
-  testWidgets(
-    'the copy is offered neither to a section’s treasurer nor when the year before has no common activity',
-    (tester) async {
-      Map<String, dynamic> compta(bool unit, List<Map<String, dynamic>> a) => {
-        'years': years,
-        'activities': a,
-        'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
-        'unitTreasurer': unit,
-        'linked': true,
-      };
-      var answer = compta(false, [
-        activity(3, 1, 'Souper d’unité', [1], common: true),
-      ]);
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': raksha}),
-        'GET /api/compta': (_) => (200, answer),
-      });
-      await pumpApp(tester, server, user: raksha, location: '/compta');
-      await tester.tap(find.text(label(current + 1)));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('Recopier'), findsNothing);
-
-      answer = compta(true, [
-        activity(5, 1, 'Camp', [1], canEdit: true),
-      ]);
-      await tester.fling(find.text('Meute'), const Offset(0, 400), 1000);
-      await tester.pumpAndSettle();
-      expect(find.text('Nouvelle activité commune'), findsOneWidget);
-      expect(find.textContaining('Recopier'), findsNothing);
+      expect(find.text('Catégories'), findsOneWidget);
+      expect(find.text('Activités communes'), findsNothing);
     },
   );
 
@@ -659,7 +270,6 @@ void main() {
   testWidgets(
     'a unit staff treasurer opens the unit’s categories from the Compta, adds one, is told when its list already has the name, renames and deletes it, then comes back',
     (tester) async {
-      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
       var categories = <Map<String, dynamic>>[
         {'id': 1, 'kind': 'income', 'name': 'Cotisations'},
       ];
@@ -700,7 +310,9 @@ void main() {
         },
       });
       await pumpApp(tester, server, user: hathi, location: '/compta');
-      await tester.tap(find.text('Catégories de dépenses et de recettes'));
+      await tester.tap(find.byTooltip(menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Catégories'));
       await tester.pumpAndSettle();
       expect(find.text('Catégories'), findsOneWidget);
       expect(find.text('Cotisations'), findsOneWidget);
@@ -789,59 +401,6 @@ void main() {
       );
       expect(find.textContaining('Ajouter une catégorie'), findsNothing);
       expect(find.byTooltip('Modifier Assurance'), findsNothing);
-    },
-  );
-
-  testWidgets(
-    'a unit staff treasurer chooses a section’s default bank account, which every reader sees',
-    (tester) async {
-      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
-      var defaultId = 7;
-      Map<String, dynamic> account(int id, String name, String iban) => {
-        'id': id,
-        'name': name,
-        'iban': iban,
-        'isDefault': id == defaultId,
-      };
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': hathi}),
-        'GET /api/compta': (_) => (
-          200,
-          {
-            'years': [],
-            'activities': [],
-            'sections': [
-              comptaSection(
-                1,
-                'Meute',
-                'louveteaux',
-                bankAccounts: [
-                  account(8, 'Compte camp', 'BE62510007547061'),
-                  account(7, 'Compte courant', 'BE68539007547034'),
-                ],
-              ),
-            ],
-            'unitTreasurer': true,
-            'linked': true,
-          },
-        ),
-        'POST /api/compta/bank-accounts/8/default': (_) {
-          defaultId = 8;
-          return (200, {'ok': true});
-        },
-      });
-      await pumpApp(tester, server, user: hathi, location: '/compta');
-      expect(find.text('Compte courant (par défaut)'), findsOneWidget);
-      expect(find.byTooltip('Choisir Compte courant par défaut'), findsNothing);
-
-      await tester.tap(find.byTooltip('Choisir Compte camp par défaut'));
-      await tester.pumpAndSettle();
-      expect(
-        server.bodiesOf('POST /api/compta/bank-accounts/8/default'),
-        hasLength(1),
-      );
-      expect(find.text('Compte camp (par défaut)'), findsOneWidget);
-      expect(find.text('Compte courant'), findsOneWidget);
     },
   );
 }

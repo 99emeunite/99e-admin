@@ -3,7 +3,7 @@ import 'package:admin_scouts/ui/dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'compta_test.dart' show activity, comptaSection;
+import 'compta_test.dart' show activity, comptaSection, hathi;
 import 'support.dart';
 
 final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
@@ -69,7 +69,31 @@ final accounts = [
   },
 ];
 
-/// The meute's books of 2026-2027, with its one activity, « Camp ».
+/// What the server answers for the meute's page of 2026-2027, with its one activity, « Camp ».
+Map<String, dynamic> page({
+  bool canWrite = false,
+  bool unitTreasurer = false,
+  List<Map<String, dynamic>>? activities,
+  List<Map<String, dynamic>> bankAccounts = const [],
+  List<Map<String, dynamic>> counterparties = const [],
+  List<Map<String, dynamic>> entries = const [],
+}) => {
+  'section': comptaSection(1, 'Meute', 'louveteaux'),
+  'year': {'id': 1, 'startYear': 2026},
+  'canWrite': canWrite,
+  'unitTreasurer': unitTreasurer,
+  'activities':
+      activities ??
+      [
+        activity(5, 1, 'Camp', [1]),
+      ],
+  'categories': categories,
+  'bankAccounts': bankAccounts,
+  'counterparties': counterparties,
+  'entries': entries,
+};
+
+/// The meute's books of 2026-2027.
 FakeServer books({
   required bool canWrite,
   required List<Map<String, dynamic>> Function() entries,
@@ -95,23 +119,33 @@ FakeServer books({
   ),
   'GET /api/compta/sections/1/years/1/entries': (_) => (
     200,
-    {
-      'section': comptaSection(1, 'Meute', 'louveteaux'),
-      'year': {'id': 1, 'startYear': 2026},
-      'canWrite': canWrite,
-      'activities':
-          activities ??
-          [
-            activity(5, 1, 'Camp', [1]),
-          ],
-      'categories': categories,
-      'bankAccounts': bankAccounts,
-      'counterparties': counterparties,
-      'entries': entries(),
-    },
+    page(
+      canWrite: canWrite,
+      activities: activities,
+      bankAccounts: bankAccounts,
+      counterparties: counterparties,
+      entries: entries(),
+    ),
   ),
   ...more,
 });
+
+/// The meute's page of 2026-2027 as [user] opens it, on the tab named.
+Future<void> openTab(
+  WidgetTester tester,
+  FakeServer server,
+  Map<String, dynamic> user,
+  String tab,
+) async {
+  await pumpApp(
+    tester,
+    server,
+    user: user,
+    location: '/compta/sections/1/years/1',
+  );
+  await tester.tap(find.text(tab));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets(
@@ -131,7 +165,7 @@ void main() {
         },
       );
       await pumpApp(tester, server, user: baloo, location: '/compta');
-      await tester.tap(find.text('Dépenses et recettes 2026-2027'));
+      await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
       expect(find.text('Meute · 2026-2027'), findsOneWidget);
       expect(
@@ -595,8 +629,8 @@ void main() {
         location: '/compta/sections/1/years/1',
       );
       expect(
-        find.textContaining(
-          'Ajoutez d’abord une activité à Meute pour 2026-2027',
+        find.text(
+          'Ajoutez d’abord une activité à Meute pour 2026-2027, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
         ),
         findsOneWidget,
       );
@@ -710,6 +744,259 @@ void main() {
         find.textContaining('Due par Mowgli · à rembourser'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'an animateur reads their section’s bank accounts under « Banque », its IBAN spaced, without changing them',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(bankAccounts: accounts)),
+      });
+      await openTab(tester, server, baloo, 'Banque');
+      expect(find.text('Compte courant'), findsOneWidget);
+      expect(find.text('BE68 5390 0754 7034'), findsOneWidget);
+      expect(find.text('Compte camp (par défaut)'), findsOneWidget);
+      expect(find.textContaining('Ajouter un compte'), findsNothing);
+      expect(find.byTooltip('Modifier Compte courant'), findsNothing);
+      expect(find.byTooltip('Choisir Compte courant par défaut'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a unit staff treasurer adds a section’s bank account under « Banque », is told when its IBAN is wrong, then edits and deletes it',
+    (tester) async {
+      var accounts = <Map<String, dynamic>>[];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(unitTreasurer: true, bankAccounts: accounts)),
+        'POST /api/compta/sections/1/bank-accounts': (body) {
+          if (body['iban'] == 'BE00 1234') {
+            return (400, {'error': 'invalid', 'field': 'iban'});
+          }
+          accounts = [
+            {'id': 7, 'name': body['name'], 'iban': 'BE68539007547034'},
+          ];
+          return (201, accounts.first);
+        },
+        'PATCH /api/compta/bank-accounts/7': (body) {
+          accounts = [
+            {'id': 7, 'name': body['name'], 'iban': 'BE68539007547034'},
+          ];
+          return (200, accounts.first);
+        },
+        'DELETE /api/compta/bank-accounts/7': (_) {
+          accounts = [];
+          return (200, {'ok': true});
+        },
+      });
+      await openTab(tester, server, hathi, 'Banque');
+      expect(find.text('Aucun compte bancaire enregistré.'), findsOneWidget);
+
+      await tester.tap(find.text('Ajouter un compte à Meute'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouveau compte de Meute'), findsOneWidget);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Intitulé'),
+        ' Compte courant ',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'IBAN'),
+        'BE00 1234',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Cet IBAN n’est pas valable : vérifiez-le.'),
+        findsOneWidget,
+      );
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'IBAN'),
+        'be68 5390 0754 7034',
+      );
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        server.bodiesOf('POST /api/compta/sections/1/bank-accounts').last,
+        {'name': 'Compte courant', 'iban': 'be68 5390 0754 7034'},
+      );
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('BE68 5390 0754 7034'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Modifier Compte courant'));
+      await tester.pumpAndSettle();
+      expect(find.text('BE68 5390 0754 7034'), findsNWidgets(2));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Intitulé'),
+        'Compte de la meute',
+      );
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/bank-accounts/7'), [
+        {'name': 'Compte de la meute', 'iban': 'BE68 5390 0754 7034'},
+      ]);
+      expect(find.text('Compte de la meute'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Supprimer Compte de la meute'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      await tester.pumpAndSettle();
+      expect(
+        server.bodiesOf('DELETE /api/compta/bank-accounts/7'),
+        hasLength(1),
+      );
+      expect(find.text('Aucun compte bancaire enregistré.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a unit staff treasurer chooses a section’s default bank account, which every reader sees',
+    (tester) async {
+      var defaultId = 7;
+      Map<String, dynamic> account(int id, String name, String iban) => {
+        'id': id,
+        'name': name,
+        'iban': iban,
+        'isDefault': id == defaultId,
+      };
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta/sections/1/years/1/entries': (_) => (
+          200,
+          page(
+            unitTreasurer: true,
+            bankAccounts: [
+              account(8, 'Compte camp', 'BE62510007547061'),
+              account(7, 'Compte courant', 'BE68539007547034'),
+            ],
+          ),
+        ),
+        'POST /api/compta/bank-accounts/8/default': (_) {
+          defaultId = 8;
+          return (200, {'ok': true});
+        },
+      });
+      await openTab(tester, server, hathi, 'Banque');
+      expect(find.text('Compte courant (par défaut)'), findsOneWidget);
+      expect(find.byTooltip('Choisir Compte courant par défaut'), findsNothing);
+
+      await tester.tap(find.byTooltip('Choisir Compte camp par défaut'));
+      await tester.pumpAndSettle();
+      expect(
+        server.bodiesOf('POST /api/compta/bank-accounts/8/default'),
+        hasLength(1),
+      );
+      expect(find.text('Compte camp (par défaut)'), findsOneWidget);
+      expect(find.text('Compte courant'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a section’s treasurer defines an activity of the year under « Activités », renames it and deletes it',
+    (tester) async {
+      var activities = <Map<String, dynamic>>[];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(canWrite: true, activities: activities)),
+        'POST /api/compta/sections/1/activities': (body) {
+          activities = [
+            activity(5, body['yearId'] as int, body['name'] as String, [
+              1,
+            ], canEdit: true),
+          ];
+          return (201, activities.first);
+        },
+        'DELETE /api/compta/activities/5': (_) {
+          activities = [];
+          return (200, {'ok': true});
+        },
+        'PATCH /api/compta/activities/5': (body) {
+          activities = [
+            activity(5, 1, body['name'] as String, [1], canEdit: true),
+          ];
+          return (200, activities.first);
+        },
+      });
+      await openTab(tester, server, baloo, 'Activités');
+      expect(find.text('Aucune activité.'), findsOneWidget);
+
+      await tester.tap(find.text('Ajouter une activité à Meute'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle activité de Meute'), findsOneWidget);
+      expect(find.text('Année scoute 2026-2027'), findsOneWidget);
+      expect(find.text('Sections'), findsNothing);
+      await tester.enterText(find.widgetWithText(TextField, 'Nom'), ' Camp ');
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/sections/1/activities'), [
+        {'yearId': 1, 'name': 'Camp'},
+      ]);
+      expect(find.text('Camp'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Modifier Camp'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nom'),
+        'Grand camp',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/activities/5'), [
+        {'name': 'Grand camp'},
+      ]);
+      expect(find.text('Grand camp'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Supprimer Grand camp'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Elle disparaîtra de la comptabilité de la section Meute.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('DELETE /api/compta/activities/5'), hasLength(1));
+      expect(find.text('Aucune activité.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'under « Activités », a common activity is read beside the section’s own, and changed by no one there, a unit staff treasurer included',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta/sections/1/years/1/entries': (_) => (
+          200,
+          page(
+            unitTreasurer: true,
+            activities: [
+              activity(5, 1, 'Camp', [1]),
+              activity(
+                7,
+                1,
+                'Souper d’unité',
+                [1, 3],
+                common: true,
+                canEdit: true,
+              ),
+            ],
+          ),
+        ),
+      });
+      await openTab(tester, server, hathi, 'Activités');
+      expect(find.text('Camp'), findsOneWidget);
+      expect(find.text('Souper d’unité'), findsOneWidget);
+      expect(find.text('Activité commune'), findsOneWidget);
+      expect(find.byTooltip('Modifier Souper d’unité'), findsNothing);
+      expect(find.byTooltip('Modifier Camp'), findsNothing);
+      expect(find.textContaining('Ajouter une activité'), findsNothing);
     },
   );
 }

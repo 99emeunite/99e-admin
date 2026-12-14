@@ -1,0 +1,296 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'compta_test.dart'
+    show activity, comptaSection, current, hathi, label, menu, years;
+import 'support.dart';
+
+void main() {
+  testWidgets(
+    'a unit staff treasurer opens the common activities of the year shown from the Compta, enters one for the sections they check, changes its sections and deletes it',
+    (tester) async {
+      var activities = <Map<String, dynamic>>[];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': activities,
+            'sections': [
+              comptaSection(1, 'Meute', 'louveteaux'),
+              comptaSection(2, 'Troupe', 'eclaireurs'),
+              comptaSection(3, 'Staff', 'staff', canWrite: true),
+            ],
+            'unitTreasurer': true,
+            'linked': true,
+          },
+        ),
+        'POST /api/compta/activities': (body) {
+          activities = [
+            activity(
+              7,
+              body['yearId'] as int,
+              body['name'] as String,
+              (body['sectionIds'] as List).cast<int>(),
+              common: true,
+              canEdit: true,
+            ),
+          ];
+          return (201, activities.first);
+        },
+        'DELETE /api/compta/activities/7': (_) {
+          activities = [];
+          return (200, {'ok': true});
+        },
+        'PATCH /api/compta/activities/7': (body) {
+          activities = [
+            activity(
+              7,
+              1,
+              body['name'] as String,
+              (body['sectionIds'] as List).cast<int>(),
+              common: true,
+              canEdit: true,
+            ),
+          ];
+          return (200, activities.first);
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/compta');
+      await tester.tap(find.byTooltip(menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Activités communes'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Activités communes · ${label(current)}'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Aucune activité commune en ${label(current)}.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Nouvelle activité commune'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nom'),
+        'Souper d’unité',
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Enregistrer'),
+            )
+            .onPressed,
+        isNull,
+        reason: 'no section checked yet',
+      );
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Meute'));
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Troupe'));
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/activities'), [
+        {
+          'yearId': 1,
+          'name': 'Souper d’unité',
+          'sectionIds': [1, 2],
+        },
+      ]);
+      expect(find.text('Souper d’unité'), findsOneWidget);
+      expect(find.text('Meute, Troupe'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Modifier Souper d’unité'));
+      await tester.pumpAndSettle();
+      expect(find.text('Modifier l’activité'), findsOneWidget);
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Troupe'));
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Staff'));
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/activities/7'), [
+        {
+          'name': 'Souper d’unité',
+          'sectionIds': [1, 3],
+        },
+      ]);
+      expect(find.text('Meute, Staff'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Supprimer Souper d’unité'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Elle disparaîtra de la comptabilité de toutes ses sections.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('DELETE /api/compta/activities/7'), hasLength(1));
+      expect(find.text('Souper d’unité'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a unit staff treasurer copies the previous year’s common activities: they are named before, and those already there are said',
+    (tester) async {
+      var activities = [
+        activity(3, 1, 'Souper d’unité', [1, 3], common: true, canEdit: true),
+        activity(4, 1, 'Week-end d’unité', [1, 3], common: true, canEdit: true),
+        activity(5, 1, 'Camp', [1]),
+      ];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': activities,
+            'sections': [
+              comptaSection(1, 'Meute', 'louveteaux'),
+              comptaSection(3, 'Staff', 'staff', canWrite: true),
+            ],
+            'unitTreasurer': true,
+            'linked': true,
+          },
+        ),
+        'POST /api/compta/activities/copy': (body) {
+          activities = [
+            ...activities,
+            activity(
+              6,
+              2,
+              'Week-end d’unité',
+              [1, 3],
+              common: true,
+              canEdit: true,
+            ),
+          ];
+          return (
+            200,
+            {
+              'copied': ['Week-end d’unité'],
+              'kept': ['Souper d’unité'],
+            },
+          );
+        },
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: hathi,
+        location: '/compta/years/2/activities',
+      );
+      await tester.tap(
+        find.text('Recopier les activités communes de ${label(current)}'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          '« Souper d’unité », « Week-end d’unité » seront ajoutées à ${label(current + 1)}, avec les mêmes sections. Une activité dont le nom existe déjà dans l’une de ses sections en ${label(current + 1)} n’est pas recopiée.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Recopier'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/activities/copy'), [
+        {'fromYearId': 1, 'toYearId': 2},
+      ]);
+      expect(
+        find.text(
+          '1 activité commune recopiée dans ${label(current + 1)}. Déjà là : « Souper d’unité ».',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Week-end d’unité'), findsOneWidget);
+      expect(find.text('Meute, Staff'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the copy is not offered when the year before has no common activity or is not in the Compta; a section’s treasurer reads the common activities without changing them',
+    (tester) async {
+      Map<String, dynamic> compta(bool unit) => {
+        'years': years,
+        'activities': [
+          activity(3, 2, 'Souper d’unité', [1], common: true, canEdit: unit),
+          activity(5, 1, 'Camp', [1]),
+        ],
+        'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
+        'unitTreasurer': unit,
+        'linked': true,
+      };
+      var answer = compta(true);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (200, answer),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: hathi,
+        location: '/compta/years/2/activities',
+      );
+      expect(find.text('Nouvelle activité commune'), findsOneWidget);
+      expect(find.byTooltip('Modifier Souper d’unité'), findsOneWidget);
+      expect(
+        find.textContaining('Recopier'),
+        findsNothing,
+        reason: '${label(current)} has no common activity',
+      );
+
+      answer = compta(false);
+      await tester.fling(
+        find.text('Souper d’unité'),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Souper d’unité'), findsOneWidget);
+      expect(
+        find.textContaining('Les comptables du staff d’unité les définissent.'),
+        findsOneWidget,
+      );
+      expect(find.text('Nouvelle activité commune'), findsNothing);
+      expect(find.byTooltip('Modifier Souper d’unité'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the common activities of the earliest scout year have none to copy',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': [
+              activity(
+                3,
+                1,
+                'Souper d’unité',
+                [1],
+                common: true,
+                canEdit: true,
+              ),
+            ],
+            'sections': [comptaSection(1, 'Meute', 'louveteaux')],
+            'unitTreasurer': true,
+            'linked': true,
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: hathi,
+        location: '/compta/years/1/activities',
+      );
+      expect(find.text('Souper d’unité'), findsOneWidget);
+      expect(find.textContaining('Recopier'), findsNothing);
+    },
+  );
+}

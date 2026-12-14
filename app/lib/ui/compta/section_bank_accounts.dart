@@ -69,7 +69,6 @@ class SectionBankAccounts extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Comptes bancaires', style: Theme.of(context).textTheme.titleSmall),
       if (accounts.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),
