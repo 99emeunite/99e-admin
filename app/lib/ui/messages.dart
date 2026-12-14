@@ -27,6 +27,15 @@ String errorText(Object error) {
     'last_login_method' =>
       'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
     'section_name_taken' => 'Une section porte déjà ce nom.',
+    'user_already_linked' => 'Ce compte est déjà relié à un autre membre.',
+    'too_large' => 'Ce fichier est trop volumineux.',
+    'desk_empty' => 'Ce fichier est vide.',
+    'desk_columns_missing' =>
+      'Ce fichier n’est pas un export des membres de Desk : il y manque ${(error.data['columns'] as List).join(', ')}.',
+    'desk_unknown_branch' =>
+      'Branche inconnue dans le fichier : ${(error.data['values'] as List).map((v) => '« $v »').join(', ')}.',
+    'desk_invalid_rows' =>
+      'Lignes sans numéro Desk (colonne Tiers) ou sans nom : ${(error.data['lines'] as List).join(', ')}.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
     'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',

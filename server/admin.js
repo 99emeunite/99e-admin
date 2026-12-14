@@ -5,7 +5,7 @@ import { tx } from './db.js';
 const DAY = 86_400_000;
 const INVITE_DAYS = 14;
 // By age, youngest first: the order the sections are listed in.
-const BRANCHES = ['baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'route', 'staff'];
+export const BRANCHES = ['baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'route', 'iama', 'staff'];
 
 export function addAdminRoutes(r, db) {
   const admin = { auth: 'admin' };
@@ -18,8 +18,9 @@ export function addAdminRoutes(r, db) {
       users: db
         .prepare(
           `SELECT u.id, u.email, u.name, u.is_admin, u.created_at, u.password_hash <> '' AS has_password,
-                  g.email AS google_email
+                  g.email AS google_email, p.id AS person_id
            FROM users u LEFT JOIN google_identities g ON g.user_id = u.id
+           LEFT JOIN people p ON p.user_id = u.id
            ORDER BY u.name COLLATE NOCASE, u.id`,
         )
         .all()
@@ -31,6 +32,7 @@ export function addAdminRoutes(r, db) {
           hasPassword: !!u.has_password,
           googleEmail: u.google_email,
           createdAt: u.created_at,
+          personId: u.person_id,
         })),
     }),
     admin,
@@ -142,12 +144,25 @@ export function addAdminRoutes(r, db) {
   r.add(
     'GET',
     '/api/admin/sections',
-    () => ({
-      sections: db
-        .prepare('SELECT id, name, branch FROM sections ORDER BY name COLLATE NOCASE')
-        .all()
-        .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch)),
-    }),
+    () => {
+      const last = db
+        .prepare(
+          `SELECT d.imported_at, d.people, u.name AS by_name FROM desk_imports d
+           LEFT JOIN users u ON u.id = d.imported_by ORDER BY d.id DESC LIMIT 1`,
+        )
+        .get();
+      return {
+        sections: db
+          .prepare(
+            `SELECT s.id, s.name, s.branch, COUNT(DISTINCT m.person_id) AS members
+             FROM sections s LEFT JOIN memberships m ON m.section_id = s.id
+             GROUP BY s.id ORDER BY s.name COLLATE NOCASE`,
+          )
+          .all()
+          .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch)),
+        lastDeskImport: last ? { at: last.imported_at, people: last.people, by: last.by_name } : null,
+      };
+    },
     admin,
   );
   r.add(

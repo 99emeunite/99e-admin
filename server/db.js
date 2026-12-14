@@ -45,6 +45,52 @@ const MIGRATIONS = [
     created_at INTEGER NOT NULL
   );
   `,
+  // v3. The members from Desk, and the Iama branch that Desk has. sections is rebuilt for its CHECK;
+  // desk_code is Desk's own code for the section (its « Section » column), or the unit's code for
+  // the unit staff, whom Desk lists without a section.
+  `
+  CREATE TABLE sections_v3 (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    branch TEXT NOT NULL CHECK (branch IN ('baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'route', 'iama', 'staff')),
+    desk_code TEXT UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO sections_v3 (id, name, branch, created_at) SELECT id, name, branch, created_at FROM sections;
+  DROP TABLE sections;
+  ALTER TABLE sections_v3 RENAME TO sections;
+  CREATE TABLE people (
+    id INTEGER PRIMARY KEY,
+    desk_id TEXT NOT NULL UNIQUE,
+    last_name TEXT NOT NULL,
+    first_name TEXT NOT NULL,
+    gender TEXT,
+    birth_date TEXT,
+    email TEXT,
+    phone TEXT,
+    mobile TEXT,
+    street TEXT,
+    number TEXT,
+    box TEXT,
+    postal_code TEXT,
+    city TEXT,
+    totem TEXT,
+    user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL
+  );
+  CREATE TABLE memberships (
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    function TEXT NOT NULL,
+    PRIMARY KEY (person_id, section_id, function)
+  );
+  CREATE INDEX memberships_section ON memberships(section_id);
+  CREATE TABLE desk_imports (
+    id INTEGER PRIMARY KEY,
+    imported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    imported_at INTEGER NOT NULL,
+    people INTEGER NOT NULL
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

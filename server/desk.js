@@ -1,0 +1,287 @@
+import { HttpError, int } from './http.js';
+import { tx } from './db.js';
+import { BRANCHES } from './admin.js';
+
+// Desk's branch names, as its export writes them (with or without accents), to ours. Desk lists the
+// unit staff with no branch.
+const BRANCH_OF = {
+  baladins: 'baladins',
+  louveteaux: 'louveteaux',
+  eclaireurs: 'eclaireurs',
+  pionniers: 'pionniers',
+  route: 'route',
+  'iama locaux': 'iama',
+  '': 'staff',
+};
+const UNIT_STAFF_NAME = 'Staff d’unité';
+const REQUIRED = ['Tiers', 'Nom', 'Prenom', 'FONCTION', 'Branche', 'Section', 'SECTION', "Fonction au sein de l'unité"];
+
+const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
+/** UTF-8, or else Windows-1252, as a spreadsheet saving the file again may leave it. */
+function decode(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/^﻿/, '');
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+/** Rows of cells. Desk writes commas; a file saved again from a spreadsheet may have semicolons. */
+export function parseCsv(text) {
+  const firstLine = text.slice(0, text.search(/\r?\n|$/));
+  const sep = (firstLine.match(/;/g) ?? []).length > (firstLine.match(/,/g) ?? []).length ? ';' : ',';
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"' && cell === '') quoted = true;
+    else if (c === sep) {
+      row.push(cell);
+      cell = '';
+    } else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((c) => c.trim() !== ''));
+}
+
+/** 2026-12-14, or 14/12/2026 as Desk wrote it in other years: an ISO date, null otherwise. */
+function isoDate(s) {
+  let m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (m) return s;
+  m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(s);
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
+}
+
+/** The people and their sections in a Desk export, or an HttpError naming what is wrong with it. */
+function read(bytes) {
+  const [header, ...lines] = parseCsv(decode(bytes));
+  if (!header || !lines.length) throw new HttpError(400, 'desk_empty');
+  const names = header.map((h) => h.trim());
+  const missing = REQUIRED.filter((c) => !names.includes(c));
+  if (missing.length) throw new HttpError(400, 'desk_columns_missing', { columns: missing });
+  const rows = lines.map((cells) => Object.fromEntries(names.map((n, i) => [n, (cells[i] ?? '').trim()])));
+
+  const invalid = [];
+  const unknownBranches = new Set();
+  const people = new Map();
+  const sections = new Map();
+  rows.forEach((r, i) => {
+    if (!r.Tiers || !(r.Nom || r.Prenom)) {
+      // As a spreadsheet numbers it: the header is line 1.
+      invalid.push(i + 2);
+      return;
+    }
+    const branch = BRANCH_OF[plain(r.Branche)];
+    if (!branch) unknownBranches.add(r.Branche);
+    const unit = r["Fonction au sein de l'unité"].split('-')[0].trim();
+    const code = r.Section || unit;
+    if (!sections.has(code)) {
+      sections.set(code, { code, name: r.SECTION || (r.Section ? code : UNIT_STAFF_NAME), branch, people: new Set() });
+    }
+    sections.get(code).people.add(r.Tiers);
+
+    let person = people.get(r.Tiers);
+    if (!person) {
+      person = { deskId: r.Tiers, rows: [], functions: new Set() };
+      people.set(r.Tiers, person);
+    }
+    person.rows.push(r);
+    person.functions.add(`${code}\u0000${r.FONCTION}`);
+  });
+  if (invalid.length) throw new HttpError(400, 'desk_invalid_rows', { lines: invalid });
+  if (unknownBranches.size) throw new HttpError(400, 'desk_unknown_branch', { values: [...unknownBranches] });
+
+  for (const p of people.values()) {
+    const first = p.rows[0];
+    // One line per address: the home one, when there are several.
+    const home = p.rows.find((r) => r["Type d'adresse"] === 'Domicile') ?? first;
+    const field = (r, name) => r[name] || null;
+    Object.assign(p, {
+      lastName: first.Nom,
+      firstName: first.Prenom,
+      gender: field(first, 'Genre'),
+      birthDate: isoDate(first['Date de naissance'] ?? ''),
+      email: field(first, 'Email Tiers'),
+      phone: field(first, 'Tél'),
+      mobile: field(first, 'GSM'),
+      street: field(home, 'Rue'),
+      number: field(home, 'No'),
+      box: field(home, 'Bte'),
+      postalCode: field(home, 'Code Postal'),
+      city: field(home, 'Ville'),
+      totem: field(first, 'Totem'),
+    });
+  }
+  return { people, sections };
+}
+
+const PREVIEW = Symbol('preview');
+// SQLite's NOCASE knows only ASCII: it would put « Éléphant » after « Zèbre ».
+const byName = new Intl.Collator('fr', { sensitivity: 'base' });
+
+/**
+ * The registry becomes the file's: its people are added or updated, those it no longer lists are
+ * removed, and every membership is the file's. A section is found by its Desk code, or else by its
+ * name (one an administrator made before the first import), or else created.
+ */
+function importDesk(db, file, userId, apply) {
+  let summary;
+  try {
+    tx(db, () => {
+      const known = new Set(db.prepare('SELECT desk_id FROM people').all().map((p) => p.desk_id));
+      const sections = [];
+      const sectionId = new Map();
+      for (const s of file.sections.values()) {
+        let row = db.prepare('SELECT id, name, branch FROM sections WHERE desk_code = ?').get(s.code);
+        let state = 'kept';
+        if (!row) {
+          row = db.prepare('SELECT id, name, branch FROM sections WHERE name = ? AND desk_code IS NULL').get(s.name);
+          if (row) {
+            db.prepare('UPDATE sections SET desk_code = ? WHERE id = ?').run(s.code, row.id);
+            state = 'linked';
+          } else {
+            const taken = db.prepare('SELECT 1 FROM sections WHERE name = ?').get(s.name);
+            const name = taken ? `${s.name} (${s.code})` : s.name;
+            row = db
+              .prepare('INSERT INTO sections (name, branch, desk_code, created_at) VALUES (?, ?, ?, ?) RETURNING id, name, branch')
+              .get(name, s.branch, s.code, Date.now());
+            state = 'created';
+          }
+        }
+        sectionId.set(s.code, row.id);
+        sections.push({ name: row.name, branch: row.branch, members: s.people.size, state });
+      }
+
+      const upsert = db.prepare(
+        `INSERT INTO people (desk_id, last_name, first_name, gender, birth_date, email, phone, mobile,
+                             street, number, box, postal_code, city, totem)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (desk_id) DO UPDATE SET
+           last_name = excluded.last_name, first_name = excluded.first_name, gender = excluded.gender,
+           birth_date = excluded.birth_date, email = excluded.email, phone = excluded.phone,
+           mobile = excluded.mobile, street = excluded.street, number = excluded.number, box = excluded.box,
+           postal_code = excluded.postal_code, city = excluded.city, totem = excluded.totem
+         RETURNING id`,
+      );
+      const member = db.prepare('INSERT INTO memberships (person_id, section_id, function) VALUES (?, ?, ?)');
+      db.exec('DELETE FROM memberships');
+      for (const p of file.people.values()) {
+        const { id } = upsert.get(
+          p.deskId, p.lastName, p.firstName, p.gender, p.birthDate, p.email, p.phone, p.mobile,
+          p.street, p.number, p.box, p.postalCode, p.city, p.totem,
+        );
+        for (const f of p.functions) {
+          const [code, fn] = f.split('\u0000');
+          member.run(id, sectionId.get(code), fn);
+        }
+      }
+      const gone = [...known].filter((d) => !file.people.has(d));
+      const remove = db.prepare('DELETE FROM people WHERE desk_id = ?');
+      for (const d of gone) remove.run(d);
+
+      const now = Date.now();
+      db.prepare('INSERT INTO desk_imports (imported_by, imported_at, people) VALUES (?, ?, ?)').run(userId, now, file.people.size);
+      summary = {
+        people: file.people.size,
+        added: [...file.people.keys()].filter((d) => !known.has(d)).length,
+        removed: gone.length,
+        sections: sections.sort(
+          (a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch) || byName.compare(a.name, b.name),
+        ),
+      };
+      if (!apply) throw PREVIEW;
+    });
+  } catch (err) {
+    if (err !== PREVIEW) throw err;
+  }
+  return summary;
+}
+
+const personJson = (p) => ({
+  id: p.id,
+  lastName: p.last_name,
+  firstName: p.first_name,
+  gender: p.gender,
+  birthDate: p.birth_date,
+  email: p.email,
+  phone: p.phone,
+  mobile: p.mobile,
+  address: p.street || p.city
+    ? { street: p.street, number: p.number, box: p.box, postalCode: p.postal_code, city: p.city }
+    : null,
+  totem: p.totem,
+  user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
+});
+
+export function addDeskRoutes(r, db) {
+  const admin = { auth: 'admin' };
+  const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
+
+  r.add(
+    'POST',
+    '/api/admin/desk-import',
+    (ctx) => {
+      const { file, apply } = ctx.body ?? {};
+      if (typeof file !== 'string') throw new HttpError(400, 'invalid', { field: 'file' });
+      if (typeof apply !== 'boolean') throw new HttpError(400, 'invalid', { field: 'apply' });
+      return importDesk(db, read(Buffer.from(file, 'base64')), ctx.user.id, apply);
+    },
+    admin,
+  );
+  r.add(
+    'GET',
+    '/api/admin/sections/:id/people',
+    (ctx) => {
+      const id = readId(ctx);
+      const section = db.prepare('SELECT id, name, branch FROM sections WHERE id = ?').get(id);
+      if (!section) throw new HttpError(404, 'not_found');
+      const people = db
+        .prepare(
+          `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions
+           FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id
+           WHERE m.section_id = ? GROUP BY p.id`,
+        )
+        .all(id)
+        .map((p) => ({ ...personJson(p), functions: JSON.parse(p.functions) }))
+        .sort((a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName));
+      return { section, people };
+    },
+    admin,
+  );
+  r.add(
+    'PATCH',
+    '/api/admin/people/:id',
+    (ctx) => {
+      const id = readId(ctx);
+      const { userId } = ctx.body ?? {};
+      if (userId !== null && !Number.isInteger(userId)) throw new HttpError(400, 'invalid', { field: 'userId' });
+      if (userId !== null) {
+        if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) throw new HttpError(404, 'not_found');
+        if (db.prepare('SELECT 1 FROM people WHERE user_id = ? AND id <> ?').get(userId, id)) {
+          throw new HttpError(409, 'user_already_linked');
+        }
+      }
+      if (!db.prepare('UPDATE people SET user_id = ? WHERE id = ?').run(userId, id).changes) throw new HttpError(404, 'not_found');
+      return { ok: true };
+    },
+    admin,
+  );
+}

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
-import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -15,7 +15,9 @@ class SectionsScreen extends StatefulWidget {
 
 class _SectionsScreenState extends State<SectionsScreen> {
   List<Section>? _sections;
+  DeskImportDone? _lastDeskImport;
   Object? _error;
+  var _busy = false;
 
   @override
   void initState() {
@@ -25,10 +27,11 @@ class _SectionsScreenState extends State<SectionsScreen> {
 
   Future<void> _load() async {
     try {
-      final sections = await context.readApp.sections();
+      final got = await context.readApp.sections();
       if (!mounted) return;
       setState(() {
-        _sections = sections;
+        _sections = got.sections;
+        _lastDeskImport = got.lastDeskImport;
         _error = null;
       });
     } catch (e) {
@@ -36,36 +39,42 @@ class _SectionsScreenState extends State<SectionsScreen> {
     }
   }
 
-  /// [section] to edit, none to create one; the dialog stays open while the server refuses.
-  Future<void> _edit([Section? section]) async {
-    final app = context.readApp;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => _SectionDialog(
-        section: section,
-        save: (name, branch) => section == null
-            ? app.createSection(name, branch)
-            : app.updateSection(section.id, name, branch),
-      ),
-    );
-    if (saved == true) await _load();
+  Future<void> _create() async {
+    if (await editSection(context) == true) await _load();
   }
 
-  Future<void> _delete(Section section) async {
-    if (!await confirm(
-      context,
-      title: 'Supprimer la section ${section.name} ?',
-      message: 'Elle disparaîtra de la liste des sections.',
-      action: 'Supprimer',
-    )) {
-      return;
-    }
-    if (!mounted) return;
+  Future<void> _open(Section section) async {
+    await context.push('/admin/sections/${section.id}');
+    await _load();
+  }
+
+  /// The file is read twice by the server: first to show what the import would do, then, once
+  /// confirmed, to do it.
+  Future<void> _importDesk() async {
+    final app = context.readApp;
+    final file = await app.filePick.csv();
+    if (file == null || !mounted) return;
+    setState(() => _busy = true);
     try {
-      await context.readApp.deleteSection(section.id);
+      final preview = await app.deskImport(file, apply: false);
+      if (!mounted) return;
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (_) => _DeskPreview(preview),
+      );
+      if (go != true) return;
+      final done = await app.deskImport(file, apply: true);
       await _load();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Import Desk terminé : ${membersText(done.people)}.'),
+        ),
+      );
     } catch (e) {
       if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -77,17 +86,33 @@ class _SectionsScreenState extends State<SectionsScreen> {
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
+    final last = _lastDeskImport;
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: _edit,
-              icon: const Icon(Icons.add),
-              label: const Text('Nouvelle section'),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _create,
+                icon: const Icon(Icons.add),
+                label: const Text('Nouvelle section'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _importDesk,
+                icon: const Icon(Icons.upload_file),
+                label: const Text('Importer de Desk'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            last == null
+                ? 'Exportez de Desk la liste de tous les membres (CSV), puis importez-la ici.'
+                : 'Dernier import Desk le ${frDate(last.at)}${last.by == null ? '' : ' par ${last.by}'} : ${membersText(last.people)}.',
+            style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
           if (sections.isEmpty) const Text('Aucune section pour l’instant.'),
@@ -96,18 +121,89 @@ class _SectionsScreenState extends State<SectionsScreen> {
               contentPadding: EdgeInsets.zero,
               leading: BranchLogo(s.branch),
               title: Text(s.name),
-              subtitle: Text(s.branch.label),
-              onTap: () => _edit(s),
-              trailing: IconButton(
-                tooltip: 'Supprimer',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _delete(s),
-              ),
+              subtitle: Text('${s.branch.label} · ${membersText(s.members!)}'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _open(s),
             ),
         ],
       ),
     );
   }
+}
+
+/// « 1 membre », « 41 membres ».
+String membersText(int n) => '$n membre${n > 1 ? 's' : ''}';
+
+class _DeskPreview extends StatelessWidget {
+  const _DeskPreview(this.preview);
+
+  final DeskImport preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = preview;
+    final muted = Theme.of(context).textTheme.bodySmall;
+    return AlertDialog(
+      title: const Text('Importer de Desk ?'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${membersText(p.people)} dans le fichier, dont ${p.added} nouveau${p.added > 1 ? 'x' : ''}.',
+          ),
+          if (p.removed > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              p.removed == 1
+                  ? '1 membre n’est plus dans Desk : il sera retiré du registre.'
+                  : '${p.removed} membres ne sont plus dans Desk : ils seront retirés du registre.',
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+          const SizedBox(height: 8),
+          for (final s in p.sections)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: BranchLogo(s.branch, size: 40),
+              title: Text(s.name),
+              subtitle: Text(switch (s.state) {
+                DeskSectionState.kept => membersText(s.members),
+                DeskSectionState.linked =>
+                  '${membersText(s.members)} · rejoint la section du même nom',
+                DeskSectionState.created =>
+                  '${membersText(s.members)} · nouvelle section',
+              }, style: muted),
+            ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Importer'),
+        ),
+      ],
+    );
+  }
+}
+
+/// Creates a section, or edits [section]; true once saved.
+Future<bool?> editSection(BuildContext context, {Section? section}) {
+  final app = context.readApp;
+  return showDialog<bool>(
+    context: context,
+    builder: (_) => _SectionDialog(
+      section: section,
+      save: (name, branch) => section == null
+          ? app.createSection(name, branch)
+          : app.updateSection(section.id, name, branch),
+    ),
+  );
 }
 
 class BranchLogo extends StatelessWidget {

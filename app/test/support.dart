@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:admin_scouts/data/app_state.dart';
+import 'package:admin_scouts/data/file_pick.dart';
 import 'package:admin_scouts/data/google_auth.dart';
 import 'package:admin_scouts/main.dart';
 import 'package:flutter/material.dart';
@@ -92,12 +94,24 @@ class FakeGoogleAuth implements GoogleAuth {
   bool get givesServerCode => false;
 }
 
+/// The device's file picker, answering with the next of [files].
+class FakeFilePick implements FilePick {
+  FakeFilePick(this.files);
+
+  final List<Uint8List?> files;
+  var opened = 0;
+
+  @override
+  Future<Uint8List?> csv() async => files[opened++];
+}
+
 /// The app on [location], signed in as [user] when given.
 Future<AppState> pumpApp(
   WidgetTester tester,
   FakeServer server, {
   Map<String, dynamic>? user,
   GoogleAuth? google,
+  FilePick? files,
   String location = '/',
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -106,6 +120,7 @@ Future<AppState> pumpApp(
   final state = AppState(
     serverUrl: 'http://server.test',
     googleAuth: google,
+    filePick: files ?? FakeFilePick([]),
     httpClient: server.client,
   );
   await tester.runAsync(state.init);

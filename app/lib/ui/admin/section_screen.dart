@@ -1,0 +1,291 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/models.dart';
+import '../dialogs.dart';
+import '../messages.dart';
+import '../scope.dart';
+import '../shell.dart';
+import 'sections_screen.dart';
+
+/// A section and its members, as Desk lists them, grouped by function.
+class SectionScreen extends StatefulWidget {
+  const SectionScreen({super.key, required this.sectionId});
+
+  final int sectionId;
+
+  @override
+  State<SectionScreen> createState() => _SectionScreenState();
+}
+
+class _SectionScreenState extends State<SectionScreen> {
+  Section? _section;
+  List<Person>? _people;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final got = await context.readApp.sectionPeople(widget.sectionId);
+      if (!mounted) return;
+      setState(() {
+        _section = got.section;
+        _people = got.people;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _edit() async {
+    if (await editSection(context, section: _section) == true) await _load();
+  }
+
+  Future<void> _delete() async {
+    final section = _section!;
+    if (!await confirm(
+      context,
+      title: 'Supprimer la section ${section.name} ?',
+      message: section.branch == Branch.staff || _people!.isEmpty
+          ? 'Elle disparaîtra de la liste des sections.'
+          : 'Elle disparaîtra de la liste des sections. Si elle est encore dans Desk, le prochain import la recréera.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    try {
+      await context.readApp.deleteSection(section.id);
+      if (mounted) context.pop();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _show(Person person) async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => _PersonDialog(person),
+    );
+    if (changed == true) await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final section = _section;
+    final people = _people;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(section?.name ?? ''),
+        actions: [
+          if (section != null) ...[
+            IconButton(
+              tooltip: 'Modifier',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _edit,
+            ),
+            IconButton(
+              tooltip: 'Supprimer',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _delete,
+            ),
+          ],
+        ],
+      ),
+      body: section == null || people == null
+          ? _error == null
+                ? const Center(child: CircularProgressIndicator())
+                : PageBody(children: [Text(errorText(_error!))])
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: PageBody(
+                children: [
+                  Row(
+                    children: [
+                      BranchLogo(section.branch),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Text(
+                          '${section.branch.label} · ${membersText(people.length)}',
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (people.isEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Desk ne compte encore personne dans cette section.',
+                    ),
+                  ],
+                  for (final (function, members) in _byFunction(people)) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      '$function (${members.length})',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    for (final p in members)
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(p.name),
+                        subtitle: p.birthDate == null
+                            ? null
+                            : Text(_born(p.birthDate!)),
+                        trailing: p.userName == null
+                            ? null
+                            : Tooltip(
+                                message: 'Compte : ${p.userName}',
+                                child: const Icon(Icons.account_circle),
+                              ),
+                        onTap: () => _show(p),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+    );
+  }
+}
+
+/// The functions in alphabetical order, the members (Desk's « Scout ») last: the staff first.
+List<(String, List<Person>)> _byFunction(List<Person> people) {
+  final groups = <String, List<Person>>{};
+  for (final p in people) {
+    for (final f in p.functions) {
+      (groups[f.isEmpty ? 'Sans fonction' : f] ??= []).add(p);
+    }
+  }
+  final names = groups.keys.toList()
+    ..sort((a, b) {
+      if ((a == 'Scout') != (b == 'Scout')) return a == 'Scout' ? 1 : -1;
+      return a.compareTo(b);
+    });
+  return [for (final n in names) (n, groups[n]!)];
+}
+
+/// « 04/03/2016 · 10 ans ».
+String _born(DateTime birth) {
+  final now = DateTime.now();
+  var age = now.year - birth.year;
+  if (now.month < birth.month ||
+      (now.month == birth.month && now.day < birth.day)) {
+    age--;
+  }
+  return '${frDate(birth)} · $age an${age > 1 ? 's' : ''}';
+}
+
+/// A member's details, and the account linked to them. Pops true once the link changed.
+class _PersonDialog extends StatelessWidget {
+  const _PersonDialog(this.person);
+
+  final Person person;
+
+  Future<void> _link(BuildContext context) async {
+    final app = context.readApp;
+    try {
+      final users = await app.members();
+      if (!context.mounted) return;
+      final free = [
+        for (final m in users)
+          if (m.personId == null) m.user,
+      ];
+      final chosen = await showDialog<User>(
+        context: context,
+        builder: (context) => SimpleDialog(
+          title: Text('Relier ${person.firstName} à un compte'),
+          children: [
+            if (free.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 24),
+                child: Text('Tous les comptes sont déjà reliés à un membre.'),
+              ),
+            for (final u in free)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, u),
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(u.name),
+                  subtitle: Text(u.email),
+                ),
+              ),
+          ],
+        ),
+      );
+      if (chosen == null) return;
+      await app.linkPerson(person.id, chosen.id);
+      if (context.mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _unlink(BuildContext context) async {
+    try {
+      await context.readApp.linkPerson(person.id, null);
+      if (context.mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = person;
+    Widget row(IconData icon, String text, {bool copy = false}) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: SelectableText(text),
+      trailing: copy
+          ? IconButton(
+              tooltip: 'Copier',
+              icon: const Icon(Icons.copy),
+              onPressed: () => Clipboard.setData(ClipboardData(text: text)),
+            )
+          : null,
+    );
+    return AlertDialog(
+      title: Text(p.name),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (p.totem != null) row(Icons.pets, p.totem!),
+          if (p.birthDate != null)
+            row(Icons.cake_outlined, _born(p.birthDate!)),
+          if (p.email != null) row(Icons.mail_outline, p.email!, copy: true),
+          if (p.mobile != null) row(Icons.smartphone, p.mobile!, copy: true),
+          if (p.phone != null) row(Icons.phone_outlined, p.phone!, copy: true),
+          if (p.address != null) row(Icons.home_outlined, p.address!),
+          const Divider(),
+          if (p.userName == null)
+            const Text('Pas de compte dans 99e Admin.')
+          else
+            Text('Compte : ${p.userName}'),
+        ],
+      ),
+      actions: [
+        if (p.userName == null)
+          TextButton(
+            onPressed: () => _link(context),
+            child: const Text('Relier à un compte'),
+          )
+        else
+          TextButton(
+            onPressed: () => _unlink(context),
+            child: const Text('Délier le compte'),
+          ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Fermer'),
+        ),
+      ],
+    );
+  }
+}

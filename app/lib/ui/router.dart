@@ -1,9 +1,11 @@
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../data/app_state.dart';
 import 'account_screen.dart';
 import 'admin/invites_screen.dart';
 import 'admin/users_screen.dart';
+import 'admin/section_screen.dart';
 import 'admin/sections_screen.dart';
 import 'home_screen.dart';
 import 'modules.dart';
@@ -16,7 +18,9 @@ const signInPath = '/sign-in';
 /// asks to sign in, then opens the page asked for.
 GoRouter buildRouter(AppState state, {String? initialLocation}) {
   final memory = ModeMemory();
+  final root = GlobalKey<NavigatorState>();
   return GoRouter(
+    navigatorKey: root,
     initialLocation: initialLocation ?? '/',
     refreshListenable: state,
     redirect: (context, route) {
@@ -72,6 +76,16 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           GoRoute(
             path: '/admin/sections',
             builder: (_, _) => const SectionsScreen(),
+            routes: [
+              // Over the admin mode's tabs, with a back button.
+              GoRoute(
+                path: ':id',
+                parentNavigatorKey: root,
+                builder: (_, route) => SectionScreen(
+                  sectionId: int.parse(route.pathParameters['id']!),
+                ),
+              ),
+            ],
           ),
         ],
       ),

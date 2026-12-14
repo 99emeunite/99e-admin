@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/models.dart';
 import 'api.dart';
+import 'file_pick.dart';
 import 'google_auth.dart';
 
 typedef AuthStatus = ({
@@ -15,13 +16,18 @@ typedef AuthStatus = ({
 });
 
 class AppState extends ChangeNotifier {
-  AppState({required this.serverUrl, this.googleAuth, http.Client? httpClient})
-    : api = Api(baseUrl: serverUrl, client: httpClient);
+  AppState({
+    required this.serverUrl,
+    this.googleAuth,
+    required this.filePick,
+    http.Client? httpClient,
+  }) : api = Api(baseUrl: serverUrl, client: httpClient);
 
   final String serverUrl;
 
   /// Null where Google sign-in is not configured (iOS, for now).
   final GoogleAuth? googleAuth;
+  final FilePick filePick;
   final Api api;
   late final SharedPreferences _prefs;
 
@@ -177,13 +183,49 @@ class AppState extends ChangeNotifier {
   Future<void> deleteInvite(String code) =>
       _call(() => api.delete('/api/admin/invites/$code'));
 
-  Future<List<Section>> sections() async {
+  Future<({List<Section> sections, DeskImportDone? lastDeskImport})>
+  sections() async {
     final data = await _call(() => api.get('/api/admin/sections')) as Map;
-    return [
-      for (final s in data['sections'] as List)
-        Section.fromJson(s as Map<String, dynamic>),
-    ];
+    final last = data['lastDeskImport'] as Map<String, dynamic>?;
+    return (
+      sections: [
+        for (final s in data['sections'] as List)
+          Section.fromJson(s as Map<String, dynamic>),
+      ],
+      lastDeskImport: last == null ? null : DeskImportDone.fromJson(last),
+    );
   }
+
+  Future<({Section section, List<Person> people})> sectionPeople(
+    int sectionId,
+  ) async {
+    final data =
+        await _call(() => api.get('/api/admin/sections/$sectionId/people'))
+            as Map;
+    return (
+      section: Section.fromJson(data['section'] as Map<String, dynamic>),
+      people: [
+        for (final p in data['people'] as List)
+          Person.fromJson(p as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  /// What importing [file] would do; with [apply], done.
+  Future<DeskImport> deskImport(Uint8List file, {required bool apply}) async =>
+      DeskImport.fromJson(
+        await _call(
+              () => api.post('/api/admin/desk-import', {
+                'file': base64Encode(file),
+                'apply': apply,
+              }),
+            )
+            as Map<String, dynamic>,
+      );
+
+  /// [userId] null unlinks.
+  Future<void> linkPerson(int personId, int? userId) =>
+      _call(() => api.patch('/api/admin/people/$personId', {'userId': userId}));
 
   Future<void> createSection(String name, Branch branch) => _call(
     () =>

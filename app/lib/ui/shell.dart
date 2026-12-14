@@ -85,7 +85,9 @@ class AdminShell extends StatelessWidget {
   Widget build(BuildContext context) {
     memory.admin = location;
     final scheme = Theme.of(context).colorScheme;
-    final selected = _destinations.indexWhere((d) => d.path == location);
+    final selected = _destinations.indexWhere(
+      (d) => location == d.path || location.startsWith('${d.path}/'),
+    );
     void go(int i) => context.go(_destinations[i].path);
     final wide = MediaQuery.sizeOf(context).width >= 720;
     return Scaffold(

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'core/app_info.dart';
 import 'data/app_state.dart';
+import 'data/file_pick.dart';
 import 'data/google_auth.dart';
 import 'ui/router.dart';
 import 'ui/scope.dart';
@@ -28,6 +29,7 @@ Future<void> main() async {
     googleAuth: kIsWeb || defaultTargetPlatform == TargetPlatform.android
         ? PluginGoogleAuth()
         : null,
+    filePick: PluginFilePick(),
   );
   await state.init();
   runApp(AdminApp(state: state));
