@@ -5,13 +5,13 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
-const FOLDER_NAME = '99e Admin';
 
 /**
  * The Google Drive an administrator linked. [google] is null on a server that cannot exchange a
- * code (no client secret): no Drive is linked there.
+ * code (no client secret): no Drive is linked there. [folderName] names the app's folder in it: qa
+ * and prod may be linked to the same account.
  */
-export function createDrive(db, { google, fetchDrive }) {
+export function createDrive(db, { google, fetchDrive, folderName }) {
   const linked = () => db.prepare('SELECT email, refresh_token, folder_id, linked_at FROM drive').get();
 
   // Null for what the Drive does not hold (any more). Drive refuses (403) every call of a Google
@@ -34,18 +34,20 @@ export function createDrive(db, { google, fetchDrive }) {
     }
     return res;
   }
-  const folderStands = async (accessToken, id) => {
-    const folder = await (await call(accessToken, `${FILES}/${encodeURIComponent(id)}?fields=id,trashed`))?.json();
-    return !!folder && !folder.trashed;
-  };
   const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const fileUrl = (id, params = {}) => `${FILES}/${encodeURIComponent(id)}?${new URLSearchParams(params)}`;
+  // Null once it is gone from the Drive, or in its bin.
+  const standing = async (accessToken, id, fields) => {
+    const file = await (await call(accessToken, fileUrl(id, { fields: `trashed,${fields}` })))?.json();
+    return file && !file.trashed ? file : null;
+  };
   // Null in a parent the Drive no longer holds.
   const createFolder = async (accessToken, folder) =>
     (await (await call(accessToken, `${FILES}?fields=id`, json('POST', { ...folder, mimeType: FOLDER_TYPE })))?.json())?.id ?? null;
 
-  // The same account linked again keeps its folder, unless it is gone from its Drive. Google gives
-  // a lasting grant with the account's first consent only: without one, the grant kept from then
-  // still stands.
+  // The same account linked again keeps its folder, unless it is gone from its Drive, and gives it
+  // this server's name. Google gives a lasting grant with the account's first consent only: without
+  // one, the grant kept from then still stands.
   async function link(code) {
     if (!google) throw new HttpError(404, 'not_found');
     const granted = await google.exchangeCode(code);
@@ -61,8 +63,9 @@ export function createDrive(db, { google, fetchDrive }) {
     if (!refreshToken) throw new HttpError(409, 'drive_grant_missing');
     // Their files are in the Drive linked: another account's would not show them.
     if (before && !same && db.prepare('SELECT 1 FROM receipts').get()) throw new HttpError(409, 'drive_in_use');
-    const folderId =
-      same && (await folderStands(granted.access_token, before.folder_id)) ? before.folder_id : await createFolder(granted.access_token, { name: FOLDER_NAME });
+    const kept = same ? await standing(granted.access_token, before.folder_id, 'name') : null;
+    if (kept && kept.name !== folderName) await call(granted.access_token, fileUrl(before.folder_id), json('PATCH', { name: folderName }));
+    const folderId = kept ? before.folder_id : await createFolder(granted.access_token, { name: folderName });
     if (before && !same) await google.revoke(before.refresh_token);
     db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, linked_at) VALUES (1, ?, ?, ?, ?)').run(
       account.email,
@@ -92,24 +95,38 @@ export function createDrive(db, { google, fetchDrive }) {
   }
 
   const gone = () => new HttpError(409, 'drive_folder_gone');
-  // A section's folder is found by a property the app gives it: the section, or the folder in the
-  // Drive, may be renamed.
-  async function sectionFolder(token, section) {
-    const root = linked().folder_id;
-    const q = `'${root}' in parents and appProperties has { key='section' and value='${section.id}' } and trashed = false`;
+  // Found in [parent] by a property the app gives it, [key] = [value]: the folder in the Drive, or
+  // what it stands for, may be renamed.
+  async function folderIn(token, parent, key, value, name) {
+    const q = `'${parent}' in parents and appProperties has { key='${key}' and value='${value}' } and trashed = false`;
     const found = await call(token, `${FILES}?${new URLSearchParams({ q, fields: 'files(id)' })}`);
     if (!found) throw gone();
     const [folder] = (await found.json()).files;
     if (folder) return folder.id;
-    const made = await createFolder(token, { name: section.name, parents: [root], appProperties: { section: String(section.id) } });
+    const made = await createFolder(token, { name, parents: [parent], appProperties: { [key]: value } });
     if (!made) throw gone();
     return made;
   }
+  // The scout year's folder (« 2026-2027 », or « Sans date » for [startYear] null), then the
+  // section's in it.
+  async function receiptFolder(token, section, startYear) {
+    const year = await folderIn(
+      token,
+      linked().folder_id,
+      'year',
+      String(startYear ?? 'none'),
+      startYear === null ? 'Sans date' : `${startYear}-${startYear + 1}`,
+    );
+    return folderIn(token, year, 'section', String(section.id), section.name);
+  }
 
-  /** Puts [file] ({ name, type, bytes }) in the folder of [section] ({ id, name }); its id in the Drive. */
-  async function put(section, file) {
+  /**
+   * Puts [file] ({ name, type, bytes }) in the folder of [section] ({ id, name }) for the scout year
+   * starting in [startYear] (null: no date); its id in the Drive.
+   */
+  async function put(section, startYear, file) {
     const token = await accessToken();
-    const parent = await sectionFolder(token, section);
+    const parent = await receiptFolder(token, section, startYear);
     const boundary = `file-${crypto.randomUUID()}`;
     const made = await call(token, `${UPLOAD}?uploadType=multipart&fields=id`, {
       method: 'POST',
@@ -127,20 +144,30 @@ export function createDrive(db, { google, fetchDrive }) {
     return (await made.json()).id;
   }
 
-  // A file someone removed from the Drive has no name to change, and is in no need of the bin.
-  const patch = async (id, changes) => {
-    await call(await accessToken(), `${FILES}/${encodeURIComponent(id)}`, json('PATCH', changes));
+  /**
+   * Names the file [name] and moves it where put() would put it now, from wherever it is; a file
+   * someone removed from the Drive has neither name nor folder to change.
+   */
+  async function place(id, section, startYear, name) {
+    const token = await accessToken();
+    const file = await standing(token, id, 'parents');
+    if (!file) return;
+    const parent = await receiptFolder(token, section, startYear);
+    const moves = file.parents.length === 1 && file.parents[0] === parent ? {} : { addParents: parent, removeParents: file.parents.join(',') };
+    await call(token, fileUrl(id, moves), json('PATCH', { name }));
+  }
+  // One someone removed is in no need of the bin.
+  const trash = async (id) => {
+    await call(await accessToken(), fileUrl(id), json('PATCH', { trashed: true }));
   };
-  const rename = (id, name) => patch(id, { name });
-  const trash = (id) => patch(id, { trashed: true });
 
   /** The file's bytes, null when the Drive no longer holds it. */
   async function read(id) {
-    const file = await call(await accessToken(), `${FILES}/${encodeURIComponent(id)}?alt=media`);
+    const file = await call(await accessToken(), fileUrl(id, { alt: 'media' }));
     return file && Buffer.from(await file.arrayBuffer());
   }
 
-  return { linked, link, unlink, put, rename, trash, read };
+  return { linked, link, unlink, put, place, trash, read };
 }
 
 export function addDriveRoutes(r, drive) {

@@ -70,9 +70,9 @@ export function fakeGoogle(codes) {
       return add({ email, ...folder });
     }
     if (pathname === '/drive/v3/files') {
-      const [, parent, section] = /^'(.+)' in parents and appProperties has \{ key='section' and value='(.+)' \} and trashed = false$/.exec(searchParams.get('q'));
+      const [, parent, key, value] = /^'(.+)' in parents and appProperties has \{ key='(.+)' and value='(.+)' \} and trashed = false$/.exec(searchParams.get('q'));
       if (!own(parent)) return json({}, 404);
-      const found = [...google.files].filter(([, f]) => f.email === email && f.parents?.[0] === parent && f.appProperties?.section === section && !f.trashed);
+      const found = [...google.files].filter(([, f]) => f.email === email && f.parents?.[0] === parent && f.appProperties?.[key] === value && !f.trashed);
       return json({ files: found.map(([id]) => ({ id })) });
     }
     const id = pathname.split('/').at(-1);
@@ -80,9 +80,14 @@ export function fakeGoogle(codes) {
     if (!file) return json({}, 404);
     if (init.method === 'PATCH') {
       Object.assign(file, JSON.parse(init.body));
+      if (searchParams.has('addParents')) {
+        const leaving = searchParams.get('removeParents').split(',');
+        file.parents = [...file.parents.filter((p) => !leaving.includes(p)), searchParams.get('addParents')];
+      }
       return json({ id });
     }
-    return searchParams.get('alt') === 'media' ? new Response(file.bytes) : json({ id, trashed: file.trashed });
+    if (searchParams.get('alt') === 'media') return new Response(file.bytes);
+    return json(Object.fromEntries(searchParams.get('fields').split(',').map((field) => [field, file[field]])));
   };
 
   /** The Drive of [email] as its owner browses it: the names under [parent], folders with a slash. */
@@ -90,6 +95,9 @@ export function fakeGoogle(codes) {
     [...google.files]
       .filter(([, f]) => f.email === email && f.parents?.[0] === parent && !f.trashed)
       .map(([, f]) => (f.mimeType === FOLDER_TYPE ? `${f.name}/` : f.name));
+  /** The id of the folder at the end of [path], folder names from [parent] down. */
+  google.folderAt = (email, parent, ...path) =>
+    path.reduce((id, name) => [...google.files].find(([, f]) => f.email === email && f.parents?.[0] === id && f.name === name && !f.trashed)?.[0], parent);
   google.idOf = (name) => [...google.files].find(([, f]) => f.name === name)?.[0];
 
   return google;

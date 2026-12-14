@@ -11,6 +11,8 @@ services:
       # GOOGLE_CLIENT_ID: "…apps.googleusercontent.com"
       # Its secret, for the web app's Google button:
       # GOOGLE_CLIENT_SECRET: "…"
+      # The app's folder in the Google Drive of the receipts (default « 99e Admin »):
+      # DRIVE_FOLDER: "99e Admin"
     volumes:
       - admin-scouts-data:/data
 

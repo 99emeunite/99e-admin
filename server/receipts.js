@@ -24,6 +24,9 @@ const receiptJson = (r) => ({
   entries: JSON.parse(r.entries),
 });
 
+/** The first year of the scout year [date] is in, which starts on 1 September; null for null. */
+const scoutYearOf = (date) => (date === null ? null : Number(date.slice(0, 4)) - (date.slice(5, 7) < '09' ? 1 : 0));
+
 /** « 2026-11-03 Colruyt 42,50.jpg », as the Drive lists it: by date. */
 function fileName({ name, date, amount }, mediaType) {
   const euros = amount === null ? null : `${Math.floor(amount / 100)},${String(amount % 100).padStart(2, '0')}`;
@@ -93,7 +96,7 @@ export function addReceiptRoutes(r, db, drive) {
       if (bytes.length > MAX_FILE) throw new HttpError(413, 'too_large');
       const kind = KINDS.find((k) => bytes.subarray(0, k.starts.length).equals(k.starts));
       if (!kind) throw new HttpError(400, 'invalid', { field: 'file' });
-      const fileId = await drive.put(section, { name: fileName(fields, kind.type), type: kind.type, bytes });
+      const fileId = await drive.put(section, scoutYearOf(fields.date), { name: fileName(fields, kind.type), type: kind.type, bytes });
       const { id } = db
         .prepare(
           'INSERT INTO receipts (section_id, name, date, amount, media_type, to_review, other_amounts, drive_file_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
@@ -107,8 +110,9 @@ export function addReceiptRoutes(r, db, drive) {
   r.add('PATCH', '/api/compta/receipts/:id', async (ctx) => {
     const receipt = receiptOf(ctx, 'writes');
     const fields = readFields(ctx.body);
-    const named = fileName(fields, receipt.media_type);
-    if (named !== fileName(receipt, receipt.media_type)) await drive.rename(receipt.drive_file_id, named);
+    const section = db.prepare('SELECT id, name FROM sections WHERE id = ?').get(receipt.section_id);
+    // Also brings a file into the folders of its year, should it be elsewhere.
+    await drive.place(receipt.drive_file_id, section, scoutYearOf(fields.date), fileName(fields, receipt.media_type));
     db.prepare(`UPDATE receipts SET name = ?, date = ?, amount = ?, to_review = 0, other_amounts = '[]' WHERE id = ?`).run(fields.name, fields.date, fields.amount, receipt.id);
     return receiptJson(receipts('id = ?', receipt.id)[0]);
   });

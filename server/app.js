@@ -60,6 +60,7 @@ export function createApp({ db, config = {} }) {
     googleKeys: fetchGoogleKeys,
     googleToken: globalThis.fetch,
     googleDrive: globalThis.fetch,
+    driveFolder: '99e Admin',
     webDir: path.join(ROOT, 'app', 'build', 'web'),
     ...config,
   };
@@ -336,7 +337,7 @@ export function createApp({ db, config = {} }) {
   addAdminRoutes(r, db);
   addDeskRoutes(r, db);
   addComptaRoutes(r, db);
-  const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive });
+  const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive, folderName: cfg.driveFolder });
   addDriveRoutes(r, drive);
   addReceiptRoutes(r, db, drive);
 

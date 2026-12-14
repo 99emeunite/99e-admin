@@ -50,6 +50,22 @@ describe('The Google Drive of the receipts', () => {
     assert.deepEqual(linked.data.drive, { ...shown, linkedAt });
   });
 
+  test('a server named for qa makes its folder under its own name, and gives it to the folder it keeps when the account is linked again', async () => {
+    const google = fakeGoogle({
+      'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' },
+      'code-2': { email: 'unite@gmail.com' },
+    });
+    const { link, drive } = await start(google, { driveFolder: '99e Admin QA' });
+    await link('code-1');
+    assert.deepEqual(google.listed('unite@gmail.com', undefined), ['99e Admin QA/']);
+
+    // Made before qa had a name of its own.
+    google.files.get('file-1').name = '99e Admin';
+    assert.equal((await link('code-2')).status, 200);
+    assert.equal((await drive()).folderId, 'file-1');
+    assert.deepEqual(google.listed('unite@gmail.com', undefined), ['99e Admin QA/']);
+  });
+
   test('a code Google refuses, or a consent without the Drive permission, links nothing and keeps the session', async () => {
     const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1', scope: 'openid email' } });
     const { link, drive } = await start(google);
