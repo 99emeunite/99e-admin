@@ -1,12 +1,12 @@
 # 99e Admin
 
-L'application d'administration de la 99e unité scoute : une application web, Android et iOS, avec un serveur et sa base de données sur [fly.io](https://fly.io). Elle reprend l'architecture et le pipeline de déploiement de Tabula et d'Outsmart.
+L'application d'administration de la 99e unité scoute : une application web, Android et iOS, avec un serveur et sa base de données sur [fly.io](https://fly.io).
 
 Cette première version pose la base : des comptes, et leur administration.
 
 - **Comptes sur invitation** : le premier compte créé devient administrateur (avec le code d'installation du serveur) ; les suivants se créent avec un code d'invitation qu'un administrateur génère dans **Invitations**. Un code sert une fois, pendant 14 jours, et peut être prolongé.
 - **Modules** : l'accueil présente les modules de l'application, comme Odoo ; chacun s'ouvre à sa propre adresse, et le bouton en haut à gauche ramène à l'accueil. Pour l'instant, un seul : **Compta**, encore vide.
-- **Mode admin** : un administrateur passe en mode admin, et en revient, par le bouton en haut à droite (comme dans Tabula) ; chaque mode rouvre la page où on l'a quitté. Le mode admin regroupe **Membres**, **Invitations** et **Sections**, sous une barre verte.
+- **Mode admin** : un administrateur passe en mode admin, et en revient, par le bouton en haut à droite ; chaque mode rouvre la page où on l'a quitté. Le mode admin regroupe **Membres**, **Invitations** et **Sections**, sous une barre verte.
 - **Mot de passe ou Google** : chacun se connecte avec son adresse e-mail et un mot de passe, ou avec son compte Google. **Mon compte** permet de lier ou délier Google, et de définir ou changer son mot de passe.
 - **Membres** (administrateurs) : la liste des comptes ; un administrateur peut en nommer d'autres, générer un mot de passe temporaire ou supprimer un compte.
 - **Sections** (administrateurs) : chaque section a un nom, qui lui est propre, et une branche : baladins, louveteaux, éclaireurs, pionniers, route ou staff d'unité. La liste les range par branche, des plus jeunes aux plus âgés. Chaque branche a son logo : ceux des quatre branches de jeunes viennent du [modèle de site d'unité des Scouts](https://github.com/lesscouts/template-unite/tree/main/images/logos) (licence MIT, `app/assets/logos/LICENSE.md`) ; la route et le staff d'unité prennent celui de l'application.
@@ -249,7 +249,7 @@ docker compose exec app node -e "new (require('node:sqlite').DatabaseSync)('/dat
 
 ## Mots de passe courants
 
-`server/common-passwords.txt` liste les mots de passe refusés à l'inscription et au changement, comparés sans majuscules : ceux de 8 caractères ou plus, en minuscules, de trois listes des plus courants (repris de Tabula).
+`server/common-passwords.txt` liste les mots de passe refusés à l'inscription et au changement, comparés sans majuscules : ceux de 8 caractères ou plus, en minuscules, de trois listes des plus courants.
 
 - `10k-most-common.txt` et les 10 000 premières lignes de `Dutch_common-pasword-list.txt`, de SecLists (https://github.com/danielmiessler/SecLists, `Passwords/Common-Credentials/`), licence MIT, Copyright (c) 2018 Daniel Miessler.
 - `french_passwords_top20000.txt`, de Richelieu (https://github.com/tarraschk/richelieu) par Maxime Alay-Eddine et Paul Barbaste, licence CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
