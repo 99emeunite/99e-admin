@@ -64,7 +64,10 @@ class _EntryDialogState extends State<EntryDialog> {
             _Line(c.categoryId ?? _other, c.amount),
         ];
   late final _description = TextEditingController(text: _fields?.description);
-  late final _counterparties = [...widget.counterparties];
+  late final _counterparties = [
+    for (final c in widget.counterparties)
+      if (c.kind == widget.kind) c,
+  ];
   late var _counterpartyId = _fields?.counterpartyId;
   late var _repaidOn = _fields?.repaidOn;
   late var _accountId = _fields == null

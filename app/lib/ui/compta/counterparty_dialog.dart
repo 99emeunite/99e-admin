@@ -18,9 +18,9 @@ String counterpartyRole(CategoryKind kind) =>
 
 String _capitalized(String s) => s[0].toUpperCase() + s.substring(1);
 
-/// The unit's counterparties with a search box, each to choose or edit, and a way to add one; pops the
-/// one chosen as the creditor of an expense or the debtor of an income. [changed] hears of each
-/// counterparty added or edited.
+/// The unit's creditors, or its debtors, with a search box, each to choose or edit, and a way to add
+/// one; pops the one chosen as the creditor of an expense or the debtor of an income. [changed] hears
+/// of each counterparty added or edited.
 class CounterpartyPicker extends StatefulWidget {
   const CounterpartyPicker({
     super.key,
@@ -47,7 +47,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
     final saved = await showDialog<Counterparty>(
       context: context,
       builder: (_) => CounterpartyDialog(
-        role: counterpartyRole(widget.kind),
+        kind: widget.kind,
         counterparty: counterparty,
         takenPersonIds: {for (final c in _counterparties) ?c.personId},
       ),
@@ -132,18 +132,17 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
   }
 }
 
-/// Adds a counterparty, one of the unit's members or someone from outside, or edits [counterparty]; pops
-/// the counterparty saved. [takenPersonIds]: the members already counterparties.
+/// Adds a creditor or a debtor, one of the unit's members or someone from outside, or edits
+/// [counterparty]; pops the counterparty saved. [takenPersonIds]: the members already in its list.
 class CounterpartyDialog extends StatefulWidget {
   const CounterpartyDialog({
     super.key,
-    required this.role,
+    required this.kind,
     this.counterparty,
     required this.takenPersonIds,
   });
 
-  /// « créditeur » or « débiteur ».
-  final String role;
+  final CategoryKind kind;
   final Counterparty? counterparty;
   final Set<int> takenPersonIds;
 
@@ -214,6 +213,7 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
     try {
       final saved = switch (widget.counterparty) {
         null => await app.addCounterparty(
+          kind: widget.kind,
           personId: _member ? _person!.id : null,
           name: name,
           email: email,
@@ -246,8 +246,8 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
         (counterparty != null || !_member || _person != null);
     return FormDialog(
       title: counterparty == null
-          ? 'Nouveau ${widget.role}'
-          : 'Modifier le ${widget.role}',
+          ? 'Nouveau ${counterpartyRole(widget.kind)}'
+          : 'Modifier le ${counterpartyRole(widget.kind)}',
       save: ready ? _save : null,
       children: [
         if (counterparty == null) ...[

@@ -472,6 +472,7 @@ class AppState extends ChangeNotifier {
 
   /// [personId] for one of the unit's members.
   Future<Counterparty> addCounterparty({
+    required CategoryKind kind,
     int? personId,
     required String name,
     String? email,
@@ -479,6 +480,7 @@ class AppState extends ChangeNotifier {
   }) async => Counterparty.fromJson(
     await _call(
           () => api.post('/api/compta/counterparties', {
+            'kind': kind.name,
             'personId': personId,
             'name': name,
             'email': email,

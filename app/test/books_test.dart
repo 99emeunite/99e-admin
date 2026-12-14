@@ -46,6 +46,7 @@ Map<String, dynamic> entry(
 
 final raksha = {
   'id': 4,
+  'kind': 'expense',
   'personId': 3,
   'name': 'Raksha',
   'email': 'raksha@example.be',
@@ -435,6 +436,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(server.bodiesOf('POST /api/compta/counterparties'), [
         {
+          'kind': 'expense',
           'personId': 3,
           'name': 'Raksha Louve',
           'email': 'raksha@example.be',
@@ -488,6 +490,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.bodiesOf('POST /api/compta/counterparties'), [
       {
+        'kind': 'expense',
         'personId': null,
         'name': 'Boulangerie Dupont',
         'email': null,
@@ -641,11 +644,12 @@ void main() {
   );
 
   testWidgets(
-    'an income may have a debtor, one of the unit’s creditors and debtors, who owes it the section and says when they repaid it',
+    'an income may have a debtor, chosen among the unit’s debtors and not its creditors, who owes it the section and says when they repaid it',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
       final mowgli = {
         'id': 6,
+        'kind': 'income',
         'personId': 1,
         'name': 'Mowgli',
         'email': null,
@@ -685,6 +689,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Débiteur'), findsOneWidget);
       expect(find.text('Nouveau débiteur'), findsOneWidget);
+      expect(find.text('Raksha'), findsNothing);
       await tester.tap(find.text('Mowgli'));
       await tester.pumpAndSettle();
       expect(find.text('Remboursement reçu sur'), findsOneWidget);

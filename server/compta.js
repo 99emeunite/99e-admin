@@ -31,7 +31,7 @@ function iban(v) {
 }
 
 const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban, isDefault: !!a.is_default });
-const counterpartyJson = (c) => ({ id: c.id, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
+const counterpartyJson = (c) => ({ id: c.id, kind: c.kind, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
 const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 
 export function addComptaRoutes(r, db) {
@@ -267,7 +267,7 @@ export function addComptaRoutes(r, db) {
     if (!comptaRights(db, ctx.user.id).treasurer) throw new HttpError(403, 'forbidden');
   };
   const counterparties = () =>
-    db.prepare('SELECT id, person_id, name, email, iban FROM counterparties ORDER BY name COLLATE NOCASE, id').all().map(counterpartyJson);
+    db.prepare('SELECT id, kind, person_id, name, email, iban FROM counterparties ORDER BY name COLLATE NOCASE, id').all().map(counterpartyJson);
   const readCounterparty = (body) => {
     const { name, email, iban: given } = body ?? {};
     const address = email === null ? '' : str(email, { max: 200, field: 'email' });
@@ -283,25 +283,27 @@ export function addComptaRoutes(r, db) {
     treasurer(ctx);
     return { people: listPeople(db) };
   });
-  // A member is one counterparty at most: the one already there is chosen rather than another made.
+  // A member is once at most among the creditors, and once among the debtors: the one already there
+  // is chosen rather than another made.
   r.add('POST', '/api/compta/counterparties', (ctx) => {
     treasurer(ctx);
-    const { personId } = ctx.body ?? {};
+    const { kind, personId } = ctx.body ?? {};
+    if (!CATEGORY_KINDS.includes(kind)) throw new HttpError(400, 'invalid', { field: 'kind' });
     if (personId !== null && !(Number.isInteger(personId) && db.prepare('SELECT 1 FROM people WHERE id = ?').get(personId))) {
       throw new HttpError(400, 'invalid', { field: 'personId' });
     }
     const c = readCounterparty(ctx.body);
-    if (personId !== null && db.prepare('SELECT 1 FROM counterparties WHERE person_id = ?').get(personId)) throw new HttpError(409, 'counterparty_taken');
+    if (personId !== null && db.prepare('SELECT 1 FROM counterparties WHERE kind = ? AND person_id = ?').get(kind, personId)) throw new HttpError(409, 'counterparty_taken');
     const row = db
-      .prepare('INSERT INTO counterparties (person_id, name, email, iban, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, person_id, name, email, iban')
-      .get(personId, c.name, c.email, c.iban, Date.now());
+      .prepare('INSERT INTO counterparties (kind, person_id, name, email, iban, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id, kind, person_id, name, email, iban')
+      .get(kind, personId, c.name, c.email, c.iban, Date.now());
     return { status: 201, body: counterpartyJson(row) };
   });
   r.add('PATCH', '/api/compta/counterparties/:id', (ctx) => {
     treasurer(ctx);
     const c = readCounterparty(ctx.body);
     const row = db
-      .prepare('UPDATE counterparties SET name = ?, email = ?, iban = ? WHERE id = ? RETURNING id, person_id, name, email, iban')
+      .prepare('UPDATE counterparties SET name = ?, email = ?, iban = ? WHERE id = ? RETURNING id, kind, person_id, name, email, iban')
       .get(c.name, c.email, c.iban, readId(ctx));
     if (!row) throw new HttpError(404, 'not_found');
     return counterpartyJson(row);
@@ -333,7 +335,7 @@ export function addComptaRoutes(r, db) {
       new Set(categories.map((c) => c.categoryId)).size === categories.length &&
       categories.reduce((sum, c) => sum + c.amount, 0) === amount;
     if (!split) throw new HttpError(400, 'invalid', { field: 'categories' });
-    const counterparty = counterpartyId === null || (Number.isInteger(counterpartyId) && db.prepare('SELECT 1 FROM counterparties WHERE id = ?').get(counterpartyId));
+    const counterparty = counterpartyId === null || (Number.isInteger(counterpartyId) && db.prepare('SELECT 1 FROM counterparties WHERE id = ? AND kind = ?').get(counterpartyId, kind));
     if (!counterparty) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
     if (repaidOn !== null && !(counterpartyId !== null && isDate(repaidOn))) throw new HttpError(400, 'invalid', { field: 'repaidOn' });
     const account =

@@ -238,6 +238,36 @@ const MIGRATIONS = [
   ALTER TABLE creditors RENAME TO counterparties;
   ALTER TABLE entries RENAME COLUMN creditor_id TO counterparty_id;
   `,
+  // v15. Creditors and debtors are two lists, a member once in each: a counterparty is of an expense
+  // or of an income. One that only incomes have is a debtor, any other a creditor; one that both
+  // have stays a creditor, and a copy of it after every other one becomes its incomes' debtor.
+  `
+  CREATE TABLE counterparties_v15 (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    email TEXT,
+    iban TEXT,
+    created_at INTEGER NOT NULL,
+    UNIQUE (kind, person_id)
+  );
+  INSERT INTO counterparties_v15 (id, kind, person_id, name, email, iban, created_at)
+    SELECT id,
+      CASE WHEN EXISTS (SELECT 1 FROM entries e WHERE e.counterparty_id = c.id AND e.kind = 'income')
+        AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.counterparty_id = c.id AND e.kind = 'expense')
+        THEN 'income' ELSE 'expense' END,
+      person_id, name, email, iban, created_at
+    FROM counterparties c;
+  INSERT INTO counterparties_v15 (id, kind, person_id, name, email, iban, created_at)
+    SELECT c.id + (SELECT MAX(id) FROM counterparties), 'income', person_id, name, email, iban, created_at
+    FROM counterparties_v15 c
+    WHERE c.kind = 'expense' AND EXISTS (SELECT 1 FROM entries e WHERE e.counterparty_id = c.id AND e.kind = 'income');
+  UPDATE entries SET counterparty_id = counterparty_id + (SELECT MAX(id) FROM counterparties)
+    WHERE kind = 'income' AND counterparty_id IN (SELECT id FROM counterparties_v15 WHERE kind = 'expense');
+  DROP TABLE counterparties;
+  ALTER TABLE counterparties_v15 RENAME TO counterparties;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

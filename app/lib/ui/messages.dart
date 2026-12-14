@@ -56,8 +56,7 @@ String errorText(Object error) {
     'iban_taken' => 'Ce compte bancaire est déjà enregistré.',
     'bank_account_in_use' =>
       'Des dépenses ou des recettes passent par ce compte : il ne peut pas être supprimé.',
-    'counterparty_taken' =>
-      'Ce membre est déjà parmi les créditeurs et débiteurs de l’unité.',
+    'counterparty_taken' => 'Ce membre est déjà dans cette liste.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',

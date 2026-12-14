@@ -422,6 +422,7 @@ class Entry {
 class Counterparty {
   const Counterparty({
     required this.id,
+    required this.kind,
     this.personId,
     required this.name,
     this.email,
@@ -430,6 +431,7 @@ class Counterparty {
 
   factory Counterparty.fromJson(Map<String, dynamic> j) => Counterparty(
     id: j['id'] as int,
+    kind: CategoryKind.values.byName(j['kind'] as String),
     personId: j['personId'] as int?,
     name: j['name'] as String,
     email: j['email'] as String?,
@@ -437,6 +439,9 @@ class Counterparty {
   );
 
   final int id;
+
+  /// A creditor of expenses or a debtor of incomes: two lists.
+  final CategoryKind kind;
   final int? personId;
   final String name;
   final String? email;
