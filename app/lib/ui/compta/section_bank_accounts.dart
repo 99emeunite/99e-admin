@@ -8,7 +8,7 @@ import 'bank_account_dialog.dart';
 import 'edit_buttons.dart';
 
 /// A section's cash and bank accounts, each with what it holds on [balancesOn]; the unit staff's
-/// treasurers record the accounts.
+/// treasurers record the accounts, and what each and the cash held at first.
 class SectionBankAccounts extends StatelessWidget {
   const SectionBankAccounts({
     super.key,
@@ -16,6 +16,7 @@ class SectionBankAccounts extends StatelessWidget {
     required this.accounts,
     required this.balances,
     required this.balancesOn,
+    required this.cashOpeningBalance,
     required this.unitTreasurer,
     required this.onChanged,
   });
@@ -26,6 +27,7 @@ class SectionBankAccounts extends StatelessWidget {
   /// The cash's under null.
   final Map<int?, int> balances;
   final DateTime balancesOn;
+  final int cashOpeningBalance;
   final bool unitTreasurer;
   final Future<void> Function() onChanged;
 
@@ -36,9 +38,22 @@ class SectionBankAccounts extends StatelessWidget {
       builder: (_) => BankAccountDialog(
         section: section,
         account: account,
-        save: (name, iban) => account == null
-            ? app.addBankAccount(section.id, name, iban)
-            : app.updateBankAccount(account.id, name, iban),
+        save: (name, iban, opening) => account == null
+            ? app.addBankAccount(section.id, name, iban, opening)
+            : app.updateBankAccount(account.id, name, iban, opening),
+      ),
+    );
+    if (saved == true) await onChanged();
+  }
+
+  Future<void> _editCash(BuildContext context) async {
+    final app = context.readApp;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => CashDialog(
+        section: section,
+        openingBalance: cashOpeningBalance,
+        save: (opening) => app.setCashOpeningBalance(section.id, opening),
       ),
     );
     if (saved == true) await onChanged();
@@ -93,14 +108,25 @@ class SectionBankAccounts extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        'Soldes au ${frDate(balancesOn)}, de toutes les opérations enregistrées jusque-là',
+        'Soldes au ${frDate(balancesOn)} : le solde initial, puis toutes les opérations enregistrées jusque-là',
         style: Theme.of(context).textTheme.bodySmall,
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.payments_outlined),
         title: _title(context, 'Caisse', null),
-        subtitle: const Text('Espèces'),
+        subtitle: Text(
+          cashOpeningBalance == 0
+              ? 'Espèces'
+              : 'Espèces · solde initial : ${euros(cashOpeningBalance)}',
+        ),
+        trailing: unitTreasurer
+            ? IconButton(
+                tooltip: 'Modifier le solde initial de la caisse',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () => _editCash(context),
+              )
+            : null,
       ),
       if (accounts.isEmpty)
         const Padding(
@@ -116,7 +142,14 @@ class SectionBankAccounts extends StatelessWidget {
             a.isDefault ? '${a.name} (par défaut)' : a.name,
             a.id,
           ),
-          subtitle: SelectableText(a.spacedIban),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SelectableText(a.spacedIban),
+              if (a.openingBalance != 0)
+                Text('Solde initial : ${euros(a.openingBalance)}'),
+            ],
+          ),
           trailing: unitTreasurer
               ? Row(
                   mainAxisSize: MainAxisSize.min,

@@ -150,6 +150,7 @@ void main() {
             {'bankAccountId': null, 'amount': 0},
           ],
           'balancesOn': '2026-12-14',
+          'cashOpeningBalance': 0,
         },
       );
       final server = FakeServer({
@@ -301,6 +302,7 @@ void main() {
               {'bankAccountId': null, 'amount': 0},
             ],
             'balancesOn': '2026-12-14',
+            'cashOpeningBalance': 0,
           },
         ),
         'POST /api/compta/sections/1/entries': (body) {

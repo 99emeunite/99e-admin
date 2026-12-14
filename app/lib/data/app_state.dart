@@ -305,19 +305,38 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> addBankAccount(int sectionId, String name, String iban) => _call(
+  Future<void> addBankAccount(
+    int sectionId,
+    String name,
+    String iban,
+    int openingBalance,
+  ) => _call(
     () => api.post('/api/compta/sections/$sectionId/bank-accounts', {
       'name': name,
       'iban': iban,
+      'openingBalance': openingBalance,
     }),
   );
 
-  Future<void> updateBankAccount(int id, String name, String iban) => _call(
+  Future<void> updateBankAccount(
+    int id,
+    String name,
+    String iban,
+    int openingBalance,
+  ) => _call(
     () => api.patch('/api/compta/bank-accounts/$id', {
       'name': name,
       'iban': iban,
+      'openingBalance': openingBalance,
     }),
   );
+
+  Future<void> setCashOpeningBalance(int sectionId, int openingBalance) =>
+      _call(
+        () => api.patch('/api/compta/sections/$sectionId/cash', {
+          'openingBalance': openingBalance,
+        }),
+      );
 
   Future<void> addActivity(int sectionId, int yearId, String name) => _call(
     () => api.post('/api/compta/sections/$sectionId/activities', {
@@ -442,6 +461,7 @@ class AppState extends ChangeNotifier {
           b['bankAccountId'] as int?: b['amount'] as int,
       },
       balancesOn: DateTime.parse(data['balancesOn'] as String),
+      cashOpeningBalance: data['cashOpeningBalance'] as int,
     );
   }
 

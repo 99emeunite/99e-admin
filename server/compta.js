@@ -32,7 +32,10 @@ function iban(v) {
   return s;
 }
 
-const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban, isDefault: !!a.is_default });
+// In cents, a billion euros: far beyond any section's books, well within a safe integer.
+const MAX_AMOUNT = 100_000_000_000;
+
+const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban, isDefault: !!a.is_default, openingBalance: a.opening_balance });
 const counterpartyJson = (c) => ({ id: c.id, kind: c.kind, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
 const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 
@@ -72,15 +75,20 @@ export function addComptaRoutes(r, db) {
 
   const bankAccountsOf = (sectionId) =>
     db
-      .prepare('SELECT id, name, iban, is_default FROM bank_accounts WHERE section_id = ? ORDER BY name COLLATE NOCASE, id')
+      .prepare('SELECT id, name, iban, is_default, opening_balance FROM bank_accounts WHERE section_id = ? ORDER BY name COLLATE NOCASE, id')
       .all(sectionId)
       .map(bankAccountJson);
   const unitTreasurer = (ctx) => {
     if (!comptaRights(db, ctx.user.id).unitTreasurer) throw new HttpError(403, 'forbidden');
   };
+  const readOpeningBalance = (body) => {
+    const { openingBalance } = body ?? {};
+    if (!Number.isInteger(openingBalance) || Math.abs(openingBalance) > MAX_AMOUNT) throw new HttpError(400, 'invalid', { field: 'openingBalance' });
+    return openingBalance;
+  };
   const readBankAccount = (body, id = 0) => {
     const { name, iban: given } = body ?? {};
-    const account = { name: str(name, { min: 1, max: 80, field: 'name' }), iban: iban(given) };
+    const account = { name: str(name, { min: 1, max: 80, field: 'name' }), iban: iban(given), openingBalance: readOpeningBalance(body) };
     if (db.prepare('SELECT 1 FROM bank_accounts WHERE iban = ? AND id <> ?').get(account.iban, id)) {
       throw new HttpError(409, 'iban_taken');
     }
@@ -90,20 +98,31 @@ export function addComptaRoutes(r, db) {
     unitTreasurer(ctx);
     const sectionId = readId(ctx);
     if (!db.prepare('SELECT 1 FROM sections WHERE id = ?').get(sectionId)) throw new HttpError(404, 'not_found');
-    const { name, iban } = readBankAccount(ctx.body);
+    const { name, iban, openingBalance } = readBankAccount(ctx.body);
     const first = !db.prepare('SELECT 1 FROM bank_accounts WHERE section_id = ?').get(sectionId);
     const row = db
-      .prepare('INSERT INTO bank_accounts (section_id, name, iban, is_default, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, name, iban, is_default')
-      .get(sectionId, name, iban, first ? 1 : 0, Date.now());
+      .prepare(
+        `INSERT INTO bank_accounts (section_id, name, iban, is_default, opening_balance, created_at) VALUES (?, ?, ?, ?, ?, ?)
+         RETURNING id, name, iban, is_default, opening_balance`,
+      )
+      .get(sectionId, name, iban, first ? 1 : 0, openingBalance, Date.now());
     return { status: 201, body: bankAccountJson(row) };
   });
   r.add('PATCH', '/api/compta/bank-accounts/:id', (ctx) => {
     unitTreasurer(ctx);
     const id = readId(ctx);
-    const { name, iban } = readBankAccount(ctx.body, id);
-    const row = db.prepare('UPDATE bank_accounts SET name = ?, iban = ? WHERE id = ? RETURNING id, name, iban, is_default').get(name, iban, id);
+    const { name, iban, openingBalance } = readBankAccount(ctx.body, id);
+    const row = db
+      .prepare('UPDATE bank_accounts SET name = ?, iban = ?, opening_balance = ? WHERE id = ? RETURNING id, name, iban, is_default, opening_balance')
+      .get(name, iban, openingBalance, id);
     if (!row) throw new HttpError(404, 'not_found');
     return bankAccountJson(row);
+  });
+  r.add('PATCH', '/api/compta/sections/:id/cash', (ctx) => {
+    unitTreasurer(ctx);
+    const openingBalance = readOpeningBalance(ctx.body);
+    if (!db.prepare('UPDATE sections SET opening_cash = ? WHERE id = ?').run(openingBalance, readId(ctx)).changes) throw new HttpError(404, 'not_found');
+    return { openingBalance };
   });
   r.add('POST', '/api/compta/bank-accounts/:id/default', (ctx) => {
     unitTreasurer(ctx);
@@ -331,8 +350,7 @@ export function addComptaRoutes(r, db) {
     const day = new Date(`${v}T00:00:00Z`);
     return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
   };
-  // In cents, up to a billion euros: far beyond any section's books, well within a safe integer.
-  const isAmount = (v) => Number.isInteger(v) && v >= 1 && v <= 100_000_000_000;
+  const isAmount = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_AMOUNT;
   const readEntry = (body, sectionId, kind) => {
     const { date, amount, activityId, categories, description, counterpartyId, repaidOn, bankAccountId } = body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
@@ -428,7 +446,7 @@ export function addComptaRoutes(r, db) {
   };
 
   // What the section's cash and each of its accounts hold on the day, today or the last of the
-  // year if it is over, from every operation of every year until then. An expense advanced by a
+  // year if it is over: what they held at first, and every operation of every year until then. An expense advanced by a
   // creditor, or an income due by a debtor, moves money once repaid, on that day.
   const balancesOf = (sectionId, year) => {
     const today = new Date().toISOString().slice(0, 10);
@@ -448,9 +466,12 @@ export function addComptaRoutes(r, db) {
         .all(sectionId, sectionId, sectionId, on)
         .map((b) => [b.account, b.amount]),
     );
+    const { opening_cash: openingCash } = db.prepare('SELECT opening_cash FROM sections WHERE id = ?').get(sectionId);
+    const opening = [{ id: null, openingBalance: openingCash }, ...bankAccountsOf(sectionId)];
     return {
       balancesOn: on,
-      balances: [null, ...bankAccountsOf(sectionId).map((a) => a.id)].map((id) => ({ bankAccountId: id, amount: held.get(id) ?? 0 })),
+      cashOpeningBalance: openingCash,
+      balances: opening.map((a) => ({ bankAccountId: a.id, amount: a.openingBalance + (held.get(a.id) ?? 0) })),
     };
   };
   r.add('GET', '/api/compta/sections/:id/years/:yearId/entries', (ctx) => {

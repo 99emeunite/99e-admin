@@ -176,6 +176,7 @@ class _BooksScreenState extends State<BooksScreen> {
                       accounts: books.bankAccounts,
                       balances: books.balances,
                       balancesOn: books.balancesOn,
+                      cashOpeningBalance: books.cashOpeningBalance,
                       unitTreasurer: books.unitTreasurer,
                       onChanged: _load,
                     ),

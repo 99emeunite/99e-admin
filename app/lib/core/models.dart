@@ -546,6 +546,9 @@ typedef SectionBooks = ({
   /// of the year once over.
   Map<int?, int> balances,
   DateTime balancesOn,
+
+  /// What the cash held before the section's first operation recorded.
+  int cashOpeningBalance,
 });
 
 /// Of some entries, in cents: the income their debtors still owe, and the expenses still to repay
@@ -657,6 +660,7 @@ class BankAccount {
     required this.name,
     required this.iban,
     required this.isDefault,
+    required this.openingBalance,
   });
 
   factory BankAccount.fromJson(Map<String, dynamic> j) => BankAccount(
@@ -664,6 +668,7 @@ class BankAccount {
     name: j['name'] as String,
     iban: j['iban'] as String,
     isDefault: j['isDefault'] == true,
+    openingBalance: j['openingBalance'] as int,
   );
 
   final int id;
@@ -674,6 +679,9 @@ class BankAccount {
 
   /// The one suggested for the section's expenses and income.
   final bool isDefault;
+
+  /// What it held before the section's first operation recorded, in cents.
+  final int openingBalance;
 
   String get spacedIban => spaced(iban);
 }

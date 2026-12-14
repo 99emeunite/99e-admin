@@ -105,7 +105,20 @@ int? parseCents(String text) {
 
 /// 42,50 for 4250 cents: an amount as the person types it again.
 String typedEuros(int cents) =>
-    '${cents ~/ 100},${(cents % 100).toString().padLeft(2, '0')}';
+    '${cents < 0 ? '-' : ''}${cents.abs() ~/ 100},${(cents.abs() % 100).toString().padLeft(2, '0')}';
+
+/// The cents of a balance as the person types it, below zero after a minus sign, 0 when left empty;
+/// null when it is no amount.
+int? parseBalance(String text) {
+  final typed = text.trim();
+  final negative = typed.startsWith('-') || typed.startsWith('−');
+  final amount = negative ? typed.substring(1) : typed;
+  final zero = RegExp(
+    r'^(0+(?:[.,]0{1,2})?)?$',
+  ).hasMatch(amount.replaceAll(RegExp(r'[\s€]'), ''));
+  final cents = zero ? 0 : parseCents(amount);
+  return cents == null ? null : (negative ? -cents : cents);
+}
 
 /// « 3 activités », « Aucune activité ».
 String activitiesText(int n) =>

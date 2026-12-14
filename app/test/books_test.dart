@@ -62,12 +62,14 @@ final accounts = [
     'name': 'Compte courant',
     'iban': 'BE68539007547034',
     'isDefault': false,
+    'openingBalance': 0,
   },
   {
     'id': 8,
     'name': 'Compte camp',
     'iban': 'BE62510007547061',
     'isDefault': true,
+    'openingBalance': 0,
   },
 ];
 
@@ -82,6 +84,7 @@ Map<String, dynamic> page({
   List<Map<String, dynamic>> entries = const [],
   List<Map<String, dynamic>> transfers = const [],
   List<Map<String, dynamic>>? balances,
+  int cashOpeningBalance = 0,
 }) => {
   'section': comptaSection(1, 'Meute', 'louveteaux'),
   'year': {'id': 1, 'startYear': 2026},
@@ -105,6 +108,7 @@ Map<String, dynamic> page({
         for (final a in bankAccounts) {'bankAccountId': a['id'], 'amount': 0},
       ],
   'balancesOn': '2026-12-14',
+  'cashOpeningBalance': cashOpeningBalance,
 };
 
 /// The meute's books of 2026-2027.
@@ -851,7 +855,7 @@ void main() {
   );
 
   testWidgets(
-    'a unit staff treasurer adds a section’s bank account under « Banque », is told when its IBAN is wrong, then edits and deletes it',
+    'a unit staff treasurer adds a section’s bank account under « Banque », is told when its IBAN is wrong, then edits it, what it held at first included, and deletes it',
     (tester) async {
       var accounts = <Map<String, dynamic>>[];
       final server = FakeServer({
@@ -863,13 +867,23 @@ void main() {
             return (400, {'error': 'invalid', 'field': 'iban'});
           }
           accounts = [
-            {'id': 7, 'name': body['name'], 'iban': 'BE68539007547034'},
+            {
+              'id': 7,
+              'name': body['name'],
+              'iban': 'BE68539007547034',
+              'openingBalance': body['openingBalance'],
+            },
           ];
           return (201, accounts.first);
         },
         'PATCH /api/compta/bank-accounts/7': (body) {
           accounts = [
-            {'id': 7, 'name': body['name'], 'iban': 'BE68539007547034'},
+            {
+              'id': 7,
+              'name': body['name'],
+              'iban': 'BE68539007547034',
+              'openingBalance': body['openingBalance'],
+            },
           ];
           return (200, accounts.first);
         },
@@ -908,7 +922,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         server.bodiesOf('POST /api/compta/sections/1/bank-accounts').last,
-        {'name': 'Compte courant', 'iban': 'be68 5390 0754 7034'},
+        {
+          'name': 'Compte courant',
+          'iban': 'be68 5390 0754 7034',
+          'openingBalance': 0,
+        },
       );
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('BE68 5390 0754 7034'), findsOneWidget);
@@ -920,12 +938,21 @@ void main() {
         find.widgetWithText(TextField, 'Intitulé'),
         'Compte de la meute',
       );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Solde initial'),
+        '1 250,5',
+      );
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('PATCH /api/compta/bank-accounts/7'), [
-        {'name': 'Compte de la meute', 'iban': 'BE68 5390 0754 7034'},
+        {
+          'name': 'Compte de la meute',
+          'iban': 'BE68 5390 0754 7034',
+          'openingBalance': 125050,
+        },
       ]);
       expect(find.text('Compte de la meute'), findsOneWidget);
+      expect(find.text('Solde initial : ${euros(125050)}'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Supprimer Compte de la meute'));
       await tester.pumpAndSettle();
@@ -940,6 +967,67 @@ void main() {
   );
 
   testWidgets(
+    'a unit staff treasurer sets what a section’s cash held at first, below zero too; the section’s treasurer cannot',
+    (tester) async {
+      var opening = 0;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(unitTreasurer: true, cashOpeningBalance: opening)),
+        'PATCH /api/compta/sections/1/cash': (body) {
+          opening = body['openingBalance'] as int;
+          return (200, body);
+        },
+      });
+      await openTab(tester, server, hathi, 'Banque');
+      await tester.tap(
+        find.byTooltip('Modifier le solde initial de la caisse'),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Solde initial'),
+        'douze',
+      );
+      await tester.pump();
+      expect(
+        find.text('Un montant, précédé de « - » s’il est négatif'),
+        findsOneWidget,
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Solde initial'),
+        '-12,5',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/sections/1/cash'), [
+        {'openingBalance': -1250},
+      ]);
+      expect(
+        find.text('Espèces · solde initial : ${euros(-1250)}'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'a section’s treasurer cannot change what its cash or accounts held at first',
+    (tester) async {
+      await openTab(
+        tester,
+        books(canWrite: true, entries: () => [], bankAccounts: accounts),
+        baloo,
+        'Banque',
+      );
+      expect(
+        find.byTooltip('Modifier le solde initial de la caisse'),
+        findsNothing,
+      );
+      expect(find.byTooltip('Modifier Compte courant'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'a unit staff treasurer chooses a section’s default bank account, which every reader sees',
     (tester) async {
       var defaultId = 7;
@@ -948,6 +1036,7 @@ void main() {
         'name': name,
         'iban': iban,
         'isDefault': id == defaultId,
+        'openingBalance': 0,
       };
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': hathi}),

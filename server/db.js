@@ -292,6 +292,12 @@ const MIGRATIONS = [
   `
   ALTER TABLE entries ADD COLUMN batch_id INTEGER;
   `,
+  // v18. What a section's cash and each of its accounts held before its first operation recorded, in
+  // cents, below zero for an overdraft; the unit staff's treasurers keep them (compta.js).
+  `
+  ALTER TABLE bank_accounts ADD COLUMN opening_balance INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE sections ADD COLUMN opening_cash INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
