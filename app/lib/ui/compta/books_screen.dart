@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'balance_figures.dart';
 import 'entry_dialog.dart';
 import 'section_activities.dart';
 import 'section_bank_accounts.dart';
@@ -93,16 +94,6 @@ class _BooksScreenState extends State<BooksScreen> {
               .join(' · ');
   }
 
-  Widget _figure(String label, int cents) => Expanded(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.bodySmall),
-        Text(euros(cents), style: Theme.of(context).textTheme.titleMedium),
-      ],
-    ),
-  );
-
   /// « en espèces », « sur Compte courant ».
   String _where(int? bankAccountId) => bankAccountId == null
       ? 'en espèces'
@@ -146,8 +137,6 @@ class _BooksScreenState extends State<BooksScreen> {
   Widget build(BuildContext context) {
     final section = _section;
     final year = _year;
-    final expenses = _total(CategoryKind.expense);
-    final income = _total(CategoryKind.income);
     return DefaultTabController(
       length: 3,
       child: Scaffold(
@@ -172,12 +161,9 @@ class _BooksScreenState extends State<BooksScreen> {
             : TabBarView(
                 children: [
                   _tab([
-                    Row(
-                      children: [
-                        _figure('Dépenses', expenses),
-                        _figure('Recettes', income),
-                        _figure('Solde', income - expenses),
-                      ],
+                    BalanceFigures(
+                      income: _total(CategoryKind.income),
+                      expenses: _total(CategoryKind.expense),
                     ),
                     if (_canWrite) ...[
                       const SizedBox(height: 16),
