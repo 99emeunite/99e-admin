@@ -134,7 +134,10 @@ class _SectionScreenState extends State<SectionScreen> {
                       'Desk ne compte encore personne dans cette section.',
                     ),
                   ],
-                  for (final (function, members) in _byFunction(people)) ...[
+                  for (final (function, members) in byFunction(
+                    people,
+                    (p) => p.functions,
+                  )) ...[
                     const SizedBox(height: 16),
                     Text(
                       '$function (${members.length})',
@@ -143,22 +146,7 @@ class _SectionScreenState extends State<SectionScreen> {
                     for (final p in members)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text.rich(
-                          TextSpan(
-                            text: p.name,
-                            children: [
-                              if (p.totem != null)
-                                TextSpan(
-                                  text: ' · ${p.totem}',
-                                  style: TextStyle(
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
+                        title: NameWithTotem(p.name, p.totem),
                         subtitle: p.birthDate == null
                             ? null
                             : Text(_born(p.birthDate!)),
@@ -186,11 +174,14 @@ const _led = 'Scout';
 
 /// The leads first, then the other functions in alphabetical order, the members led (« Animés »)
 /// last.
-List<(String, List<Person>)> _byFunction(List<Person> people) {
-  final groups = <String, List<Person>>{};
-  for (final p in people) {
-    for (final f in p.functions) {
-      (groups[f] ??= []).add(p);
+List<(String, List<T>)> byFunction<T>(
+  List<T> members,
+  List<String> Function(T) functionsOf,
+) {
+  final groups = <String, List<T>>{};
+  for (final m in members) {
+    for (final f in functionsOf(m)) {
+      (groups[f] ??= []).add(m);
     }
   }
   int rank(String f) => f == _led
@@ -205,6 +196,30 @@ List<(String, List<Person>)> _byFunction(List<Person> people) {
     for (final f in functions)
       (f == _led ? 'Animés' : (f.isEmpty ? 'Sans fonction' : f), groups[f]!),
   ];
+}
+
+/// « Baloo Peeters · Ours brun », the totem in the muted colour.
+class NameWithTotem extends StatelessWidget {
+  const NameWithTotem(this.name, this.totem, {super.key});
+
+  final String name;
+  final String? totem;
+
+  @override
+  Widget build(BuildContext context) => Text.rich(
+    TextSpan(
+      text: name,
+      children: [
+        if (totem != null)
+          TextSpan(
+            text: ' · $totem',
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// « 04/03/2016 · 10 ans ».
