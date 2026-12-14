@@ -120,7 +120,10 @@ export function addComptaRoutes(r, db) {
   r.add('DELETE', '/api/compta/bank-accounts/:id', (ctx) => {
     unitTreasurer(ctx);
     const id = readId(ctx);
-    if (db.prepare('SELECT 1 FROM entries WHERE bank_account_id = ?').get(id)) throw new HttpError(409, 'bank_account_in_use');
+    const used = db.prepare(
+      'SELECT 1 FROM entries WHERE bank_account_id = ? UNION ALL SELECT 1 FROM transfers WHERE ? IN (from_account_id, to_account_id)',
+    );
+    if (used.get(id, id)) throw new HttpError(409, 'bank_account_in_use');
     tx(db, () => {
       const gone = db.prepare('DELETE FROM bank_accounts WHERE id = ? RETURNING section_id, is_default').get(id);
       if (!gone) throw new HttpError(404, 'not_found');
@@ -328,11 +331,12 @@ export function addComptaRoutes(r, db) {
     const day = new Date(`${v}T00:00:00Z`);
     return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
   };
+  // In cents, up to a billion euros: far beyond any section's books, well within a safe integer.
+  const isAmount = (v) => Number.isInteger(v) && v >= 1 && v <= 100_000_000_000;
   const readEntry = (body, sectionId, kind) => {
     const { date, amount, activityId, categories, description, counterpartyId, repaidOn, bankAccountId } = body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
-    // Up to a billion euros: far beyond any section's books, well within a safe integer.
-    if (!Number.isInteger(amount) || amount < 1 || amount > 100_000_000_000) throw new HttpError(400, 'invalid', { field: 'amount' });
+    if (!isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
     if (!Number.isInteger(activityId) || !db.prepare('SELECT 1 FROM activity_sections WHERE activity_id = ? AND section_id = ?').get(activityId, sectionId)) {
       throw new HttpError(400, 'invalid', { field: 'activityId' });
     }
@@ -425,6 +429,12 @@ export function addComptaRoutes(r, db) {
       // Their e-mail addresses and accounts are the treasurers' to repay them by.
       counterparties: canWrite ? counterparties() : [],
       entries: entries('e.section_id = ? AND a.scout_year_id = ?', sectionId, yearId),
+      transfers: transfers(
+        'section_id = ? AND date >= ? AND date < ?',
+        sectionId,
+        `${year.start_year}-09-01`,
+        `${year.start_year + 1}-09-01`,
+      ),
     };
   });
   r.add('POST', '/api/compta/sections/:id/entries', (ctx) => {
@@ -459,6 +469,69 @@ export function addComptaRoutes(r, db) {
   });
   r.add('DELETE', '/api/compta/entries/:id', (ctx) => {
     db.prepare('DELETE FROM entries WHERE id = ?').run(writableEntry(ctx).id);
+    return { ok: true };
+  });
+
+  const readTransfer = (body, sectionId) => {
+    const { date, amount, fromAccountId, toAccountId, description } = body ?? {};
+    if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
+    if (!isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
+    const ofSection = db.prepare('SELECT 1 FROM bank_accounts WHERE id = ? AND section_id = ?');
+    const account = (id) => id === null || (Number.isInteger(id) && ofSection.get(id, sectionId));
+    if (!account(fromAccountId)) throw new HttpError(400, 'invalid', { field: 'fromAccountId' });
+    if (!account(toAccountId) || toAccountId === fromAccountId) throw new HttpError(400, 'invalid', { field: 'toAccountId' });
+    const text = description === null ? '' : str(description, { max: 200, field: 'description' });
+    return { date, amount, fromAccountId, toAccountId, description: text || null };
+  };
+  const transfers = (where, ...args) =>
+    db
+      .prepare(
+        `SELECT id, section_id, date, amount, from_account_id, to_account_id, description FROM transfers
+         WHERE ${where} ORDER BY date DESC, id DESC`,
+      )
+      .all(...args)
+      .map((t) => ({
+        id: t.id,
+        sectionId: t.section_id,
+        date: t.date,
+        amount: t.amount,
+        fromAccountId: t.from_account_id,
+        toAccountId: t.to_account_id,
+        description: t.description,
+      }));
+  const writableTransfer = (ctx) => {
+    const [transfer] = transfers('id = ?', readId(ctx));
+    if (!transfer) throw new HttpError(404, 'not_found');
+    if (!comptaRights(db, ctx.user.id).writes(transfer.sectionId)) throw new HttpError(403, 'forbidden');
+    return transfer;
+  };
+  r.add('POST', '/api/compta/sections/:id/transfers', (ctx) => {
+    const sectionId = readId(ctx);
+    if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
+    const t = readTransfer(ctx.body, sectionId);
+    const { id } = db
+      .prepare(
+        `INSERT INTO transfers (section_id, date, amount, from_account_id, to_account_id, description, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      )
+      .get(sectionId, t.date, t.amount, t.fromAccountId, t.toAccountId, t.description, Date.now());
+    return { status: 201, body: transfers('id = ?', id)[0] };
+  });
+  r.add('PATCH', '/api/compta/transfers/:id', (ctx) => {
+    const transfer = writableTransfer(ctx);
+    const t = readTransfer(ctx.body, transfer.sectionId);
+    db.prepare('UPDATE transfers SET date = ?, amount = ?, from_account_id = ?, to_account_id = ?, description = ? WHERE id = ?').run(
+      t.date,
+      t.amount,
+      t.fromAccountId,
+      t.toAccountId,
+      t.description,
+      transfer.id,
+    );
+    return transfers('id = ?', transfer.id)[0];
+  });
+  r.add('DELETE', '/api/compta/transfers/:id', (ctx) => {
+    db.prepare('DELETE FROM transfers WHERE id = ?').run(writableTransfer(ctx).id);
     return { ok: true };
   });
 

@@ -78,6 +78,7 @@ Map<String, dynamic> page({
   List<Map<String, dynamic>> bankAccounts = const [],
   List<Map<String, dynamic>> counterparties = const [],
   List<Map<String, dynamic>> entries = const [],
+  List<Map<String, dynamic>> transfers = const [],
 }) => {
   'section': comptaSection(1, 'Meute', 'louveteaux'),
   'year': {'id': 1, 'startYear': 2026},
@@ -92,6 +93,7 @@ Map<String, dynamic> page({
   'bankAccounts': bankAccounts,
   'counterparties': counterparties,
   'entries': entries,
+  'transfers': transfers,
 };
 
 /// The meute's books of 2026-2027.
@@ -101,6 +103,7 @@ FakeServer books({
   List<Map<String, dynamic>>? activities,
   List<Map<String, dynamic>> bankAccounts = const [],
   List<Map<String, dynamic>> counterparties = const [],
+  List<Map<String, dynamic>> Function()? transfers,
   Map<String, (int, Object) Function(Map<String, dynamic>)> more = const {},
 }) => FakeServer({
   'GET /api/me': (_) => (200, {'user': baloo}),
@@ -126,6 +129,7 @@ FakeServer books({
       bankAccounts: bankAccounts,
       counterparties: counterparties,
       entries: entries(),
+      transfers: transfers?.call() ?? const [],
     ),
   ),
   ...more,
@@ -171,10 +175,7 @@ void main() {
       expect(find.text('Meute · 2026-2027'), findsOneWidget);
       await tester.tap(find.text('Opérations'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Aucune dépense ni recette en 2026-2027.'),
-        findsOneWidget,
-      );
+      expect(find.text('Aucune opération en 2026-2027.'), findsOneWidget);
 
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
@@ -536,10 +537,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.bodiesOf('DELETE /api/compta/entries/9'), hasLength(1));
     expect(find.byType(FormDialog), findsNothing);
-    expect(
-      find.text('Aucune dépense ni recette en 2026-2027.'),
-      findsOneWidget,
-    );
+    expect(find.text('Aucune opération en 2026-2027.'), findsOneWidget);
   });
 
   testWidgets(
@@ -1076,4 +1074,219 @@ void main() {
       expect(find.byTooltip('Modifier Camp'), findsNothing);
     },
   );
+
+  group('deposits, withdrawals and transfers', () {
+    Map<String, dynamic> transfer(
+      int id,
+      String date,
+      int amount,
+      int? from,
+      int? to, [
+      String? description,
+    ]) => {
+      'id': id,
+      'sectionId': 1,
+      'date': date,
+      'amount': amount,
+      'fromAccountId': from,
+      'toAccountId': to,
+      'description': description,
+    };
+
+    testWidgets(
+      'a section’s treasurer deposits its cash on its default account, the deposit listed among its operations by date',
+      (tester) async {
+        var transfers = [transfer(3, '2026-09-20', 5000, 7, null)];
+        final server = books(
+          canWrite: true,
+          entries: () => [entry(9, 'expense', '2026-10-03', 1250, 'Bricolage')],
+          bankAccounts: accounts,
+          transfers: () => transfers,
+          more: {
+            'POST /api/compta/sections/1/transfers': (body) {
+              transfers = [
+                {'id': 4, 'sectionId': 1, ...body, 'date': '2026-11-02'},
+                ...transfers,
+              ];
+              return (201, transfers.first);
+            },
+          },
+        );
+        await openTab(tester, server, baloo, 'Opérations');
+        expect(find.text('Retrait'), findsOneWidget);
+        expect(find.textContaining('Compte courant → Caisse'), findsOneWidget);
+
+        await tester.tap(find.text('Dépôt ou retrait'));
+        await tester.pumpAndSettle();
+        expect(find.text('Nouveau dépôt'), findsOneWidget);
+        expect(find.text('Compte camp'), findsOneWidget, reason: 'its default');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Montant'),
+          '120',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Description (facultative)'),
+          'Cotisations en espèces',
+        );
+        await tester.pump();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        final sent = server.bodiesOf('POST /api/compta/sections/1/transfers');
+        final date = sent.single['date'] as String;
+        expect(
+          date.compareTo('2026-09-01') >= 0 && date.compareTo('2027-09-01') < 0,
+          isTrue,
+          reason: 'a date in the scout year: $date',
+        );
+        expect({...sent.single}..remove('date'), {
+          'amount': 12000,
+          'fromAccountId': null,
+          'toAccountId': 8,
+          'description': 'Cotisations en espèces',
+        });
+
+        final deposit = find.text('Cotisations en espèces');
+        expect(
+          find.textContaining('Dépôt · Caisse → Compte camp'),
+          findsOneWidget,
+        );
+        final expense = find.text('Bricolage');
+        final withdrawal = find.text('Retrait');
+        expect(
+          tester.getTopLeft(deposit).dy < tester.getTopLeft(expense).dy &&
+              tester.getTopLeft(expense).dy < tester.getTopLeft(withdrawal).dy,
+          isTrue,
+          reason: 'the latest first',
+        );
+      },
+    );
+
+    testWidgets(
+      'a treasurer turns a deposit into a withdrawal, moves money between two different accounts, and deletes one once confirmed',
+      (tester) async {
+        final server = books(
+          canWrite: true,
+          entries: () => [],
+          bankAccounts: accounts,
+          transfers: () => [transfer(3, '2026-09-20', 5000, null, 7)],
+          more: {
+            'PATCH /api/compta/transfers/3': (body) =>
+                (200, {'id': 3, 'sectionId': 1, ...body}),
+            'POST /api/compta/sections/1/transfers': (body) =>
+                (201, {'id': 4, 'sectionId': 1, ...body}),
+            'DELETE /api/compta/transfers/3': (_) => (200, {'ok': true}),
+          },
+        );
+        await openTab(tester, server, baloo, 'Opérations');
+        await tester.tap(find.text('Dépôt'));
+        await tester.pumpAndSettle();
+        expect(find.text('Modifier le dépôt'), findsOneWidget);
+        await tester.tap(find.text('Retrait'));
+        await tester.pumpAndSettle();
+        expect(find.text('Modifier le retrait'), findsOneWidget);
+        expect(find.text('Compte courant'), findsOneWidget);
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('PATCH /api/compta/transfers/3'), [
+          {
+            'date': '2026-09-20',
+            'amount': 5000,
+            'fromAccountId': 7,
+            'toAccountId': null,
+            'description': null,
+          },
+        ]);
+
+        await tester.tap(find.text('Dépôt ou retrait'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Transfert'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextField, 'Montant'), '30');
+        await tester.tap(find.text('Compte courant').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Compte camp').last);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Choisissez deux comptes différents.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(
+          server.bodiesOf('POST /api/compta/sections/1/transfers'),
+          isEmpty,
+        );
+
+        await tester.tap(find.text('Compte camp').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Compte courant').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(
+          [
+            for (final b in server.bodiesOf(
+              'POST /api/compta/sections/1/transfers',
+            ))
+              [b['amount'], b['fromAccountId'], b['toAccountId']],
+          ],
+          [
+            [3000, 8, 7],
+          ],
+        );
+
+        await tester.tap(find.text('Dépôt'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Supprimer le dépôt'));
+        await tester.pumpAndSettle();
+        expect(find.text('Supprimer ce dépôt ?'), findsOneWidget);
+        await tester.tap(find.text('Supprimer'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('DELETE /api/compta/transfers/3'), hasLength(1));
+      },
+    );
+
+    testWidgets('without a bank account a section has nothing to deposit to', (
+      tester,
+    ) async {
+      await openTab(
+        tester,
+        books(canWrite: true, entries: () => []),
+        baloo,
+        'Opérations',
+      );
+      expect(find.text('Nouvelle dépense'), findsOneWidget);
+      expect(find.text('Dépôt ou retrait'), findsNothing);
+    });
+
+    testWidgets(
+      'a section with one bank account and no activity yet deposits or withdraws, but has no transfer between accounts',
+      (tester) async {
+        await openTab(
+          tester,
+          books(
+            canWrite: true,
+            entries: () => [],
+            activities: [],
+            bankAccounts: [accounts.first],
+          ),
+          baloo,
+          'Opérations',
+        );
+        expect(find.text('Nouvelle dépense'), findsNothing);
+        await tester.tap(find.text('Dépôt ou retrait'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<SegmentedButton<TransferKind>>(
+                find.byType(SegmentedButton<TransferKind>),
+              )
+              .segments
+              .last
+              .enabled,
+          isFalse,
+        );
+      },
+    );
+  });
 }

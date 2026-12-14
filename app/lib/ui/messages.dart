@@ -40,7 +40,7 @@ String errorText(Object error) {
     'activity_section_in_use' =>
       'Une section que vous retirez a des dépenses ou des recettes pour cette activité.',
     'section_has_entries' =>
-      'Cette section a des dépenses ou des recettes : elle ne peut pas être supprimée.',
+      'Cette section a des opérations : elle ne peut pas être supprimée.',
     'user_already_linked' => 'Ce compte est déjà relié à un autre membre.',
     'too_large' => 'Ce fichier est trop volumineux.',
     'desk_empty' => 'Ce fichier est vide.',
@@ -55,7 +55,7 @@ String errorText(Object error) {
     'person_has_account' => 'Ce membre a déjà un compte.',
     'iban_taken' => 'Ce compte bancaire est déjà enregistré.',
     'bank_account_in_use' =>
-      'Des dépenses ou des recettes passent par ce compte : il ne peut pas être supprimé.',
+      'Des opérations passent par ce compte : il ne peut pas être supprimé.',
     'counterparty_taken' => 'Ce membre est déjà dans cette liste.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',

@@ -144,6 +144,7 @@ void main() {
           'bankAccounts': [],
           'counterparties': [],
           'entries': [],
+          'transfers': [],
         },
       );
       final server = FakeServer({
@@ -289,6 +290,7 @@ void main() {
             'bankAccounts': [],
             'counterparties': [],
             'entries': [],
+            'transfers': [],
           },
         ),
         'POST /api/compta/sections/1/entries': (body) {

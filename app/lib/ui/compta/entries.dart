@@ -33,27 +33,37 @@ Future<bool> editEntry(
   return saved == true;
 }
 
-/// A treasurer's buttons to enter an expense or an income.
+/// A treasurer's buttons to enter an expense or an income, unless [enter] is null, and a deposit,
+/// a withdrawal or a transfer, if [transfer] is given.
 class EntryButtons extends StatelessWidget {
-  const EntryButtons({super.key, required this.enter});
+  const EntryButtons({super.key, required this.enter, this.transfer});
 
-  final void Function(CategoryKind kind) enter;
+  final void Function(CategoryKind kind)? enter;
+  final VoidCallback? transfer;
 
   @override
   Widget build(BuildContext context) => Wrap(
     spacing: 8,
     runSpacing: 8,
     children: [
-      FilledButton.tonalIcon(
-        icon: const Icon(Icons.remove),
-        label: const Text('Nouvelle dépense'),
-        onPressed: () => enter(CategoryKind.expense),
-      ),
-      FilledButton.tonalIcon(
-        icon: const Icon(Icons.add),
-        label: const Text('Nouvelle recette'),
-        onPressed: () => enter(CategoryKind.income),
-      ),
+      if (enter case final enter?) ...[
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.remove),
+          label: const Text('Nouvelle dépense'),
+          onPressed: () => enter(CategoryKind.expense),
+        ),
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.add),
+          label: const Text('Nouvelle recette'),
+          onPressed: () => enter(CategoryKind.income),
+        ),
+      ],
+      if (transfer case final transfer?)
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.swap_horiz),
+          label: const Text('Dépôt ou retrait'),
+          onPressed: transfer,
+        ),
     ],
   );
 }

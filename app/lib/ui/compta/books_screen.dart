@@ -8,9 +8,11 @@ import 'balance_figures.dart';
 import 'entries.dart';
 import 'section_activities.dart';
 import 'section_bank_accounts.dart';
+import 'transfers.dart';
 
 /// A section's page for a scout year, under tabs: its activities that year, each with its balance;
-/// its expenses and income, the latest first, which its treasurers enter; its bank accounts.
+/// its expenses and income and its transfers, the latest first, which its treasurers enter; its bank
+/// accounts.
 class BooksScreen extends StatefulWidget {
   const BooksScreen({super.key, required this.sectionId, required this.yearId});
 
@@ -63,6 +65,41 @@ class _BooksScreenState extends State<BooksScreen> {
     if (await editEntry(context, books, kind, entry: entry)) await _load();
   }
 
+  Future<void> _transfer(SectionBooks books, [Transfer? transfer]) async {
+    if (await editTransfer(context, books, transfer: transfer)) await _load();
+  }
+
+  /// The latest first; on one day, the expenses and income before the transfers.
+  List<Widget> _operations(SectionBooks books) {
+    final tiles = [
+      for (final e in books.entries)
+        (
+          date: e.fields.date,
+          tile: EntryTile(
+            books: books,
+            entry: e,
+            withActivity: true,
+            onTap: books.canWrite ? () => _edit(books, e.kind, e) : null,
+          ),
+        ),
+      for (final t in books.transfers)
+        (
+          date: t.fields.date,
+          tile: TransferTile(
+            books: books,
+            transfer: t,
+            onTap: books.canWrite ? () => _transfer(books, t) : null,
+          ),
+        ),
+    ];
+    final order = tiles.indexed.toList()
+      ..sort((a, b) {
+        final byDate = b.$2.date.compareTo(a.$2.date);
+        return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, t) in order) t.tile];
+  }
+
   Widget _tab(List<Widget> children) => RefreshIndicator(
     onRefresh: _load,
     child: PageBody(children: children),
@@ -109,22 +146,25 @@ class _BooksScreenState extends State<BooksScreen> {
                       if (books.activities.isEmpty)
                         Text(
                           'Ajoutez d’abord une activité à ${books.section.name} pour ${books.year.label}, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
-                        )
-                      else
-                        EntryButtons(enter: (kind) => _edit(books, kind)),
+                        ),
+                      if (books.activities.isNotEmpty ||
+                          books.bankAccounts.isNotEmpty) ...[
+                        if (books.activities.isEmpty) const SizedBox(height: 8),
+                        EntryButtons(
+                          enter: books.activities.isEmpty
+                              ? null
+                              : (kind) => _edit(books, kind),
+                          // From or to one of its accounts at least.
+                          transfer: books.bankAccounts.isEmpty
+                              ? null
+                              : () => _transfer(books),
+                        ),
+                      ],
                     ],
                     const SizedBox(height: 16),
-                    if (books.entries.isEmpty)
-                      Text('Aucune dépense ni recette en ${books.year.label}.'),
-                    for (final e in books.entries)
-                      EntryTile(
-                        books: books,
-                        entry: e,
-                        withActivity: true,
-                        onTap: books.canWrite
-                            ? () => _edit(books, e.kind, e)
-                            : null,
-                      ),
+                    if (books.entries.isEmpty && books.transfers.isEmpty)
+                      Text('Aucune opération en ${books.year.label}.'),
+                    ..._operations(books),
                   ]),
                   _tab([
                     SectionBankAccounts(

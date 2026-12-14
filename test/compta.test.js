@@ -598,6 +598,54 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual((await books('Baloo')).data.bankAccounts.map((a) => [a.name, a.isDefault]), [['Compte courant', true]]);
   });
 
+  test('a section’s treasurer deposits its cash, withdraws it or moves it between its bank accounts; the books of the scout year its date falls in list it', async () => {
+    const { call, books, sections, tokens, admin } = await withBooks();
+    const account = async (branch, name, iban) =>
+      (await call(`/api/compta/sections/${sections[branch]}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, iban } })).data;
+    const current = await account('louveteaux', 'Compte courant', 'BE68539007547034');
+    const camp = await account('louveteaux', 'Compte camp', 'BE71096123456769');
+    const troupe = await account('eclaireurs', 'Troupe', 'BE62510007547061');
+    const move = (body, who = 'Baloo') =>
+      call(`/api/compta/sections/${sections.louveteaux}/transfers`, { method: 'POST', token: tokens[who], body });
+    // As the app sends it.
+    const deposit = { date: '2026-10-05', amount: 12000, fromAccountId: null, toAccountId: current.id, description: 'Cotisations en espèces' };
+
+    const made = await move(deposit);
+    assert.equal(made.status, 201);
+    assert.deepEqual(made.data, { id: made.data.id, sectionId: sections.louveteaux, ...deposit });
+    const withdrawal = (await move({ ...deposit, date: '2027-08-31', fromAccountId: camp.id, toAccountId: null, description: ' ' })).data;
+    assert.equal(withdrawal.description, null, 'its description may be left out');
+    const between = (await move({ ...deposit, date: '2026-09-01', fromAccountId: current.id, toAccountId: camp.id, description: null })).data;
+    await move({ ...deposit, date: '2027-09-01' });
+    for (const who of ['Baloo', 'Raksha', 'Hathi']) {
+      assert.deepEqual((await books(who)).data.transfers.map((t) => t.id), [withdrawal.id, made.data.id, between.id], who);
+    }
+
+    for (const who of ['Raksha', 'Hathi']) assert.equal((await move(deposit, who)).status, 403, who);
+    for (const [field, value] of [
+      ['date', '2026-02-30'],
+      ['amount', 0],
+      ['fromAccountId', troupe.id],
+      ['toAccountId', troupe.id],
+      ['toAccountId', null],
+      ['description', 'x'.repeat(201)],
+    ]) {
+      assert.deepEqual((await move({ ...deposit, [field]: value })).data, { error: 'invalid', field }, `${field} ${value}`);
+    }
+    assert.deepEqual((await move({ ...deposit, fromAccountId: current.id })).data, { error: 'invalid', field: 'toAccountId' }, 'from an account to itself');
+
+    const changed = await call(`/api/compta/transfers/${made.data.id}`, { method: 'PATCH', token: tokens.Baloo, body: { ...deposit, amount: 15000, toAccountId: camp.id } });
+    assert.deepEqual([changed.data.amount, changed.data.toAccountId], [15000, camp.id]);
+    assert.equal((await call(`/api/compta/transfers/${made.data.id}`, { method: 'PATCH', token: tokens.Raksha, body: deposit })).status, 403);
+    const used = await call(`/api/compta/bank-accounts/${camp.id}`, { method: 'DELETE', token: tokens.Hathi });
+    assert.deepEqual([used.status, used.data.error], [409, 'bank_account_in_use']);
+    const section = await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin });
+    assert.deepEqual([section.status, section.data.error], [409, 'section_has_entries']);
+    assert.equal((await call(`/api/compta/transfers/${made.data.id}`, { method: 'DELETE', token: tokens.Raksha })).status, 403);
+    assert.equal((await call(`/api/compta/transfers/${made.data.id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
+    assert.equal((await call(`/api/compta/transfers/${made.data.id}`, { method: 'DELETE', token: tokens.Baloo })).status, 404);
+  });
+
   test('an income goes in the income categories, may have a debtor but no creditor, and the section’s books of the year list both, the latest first', async () => {
     const { call, tokens, enter, books, expense, dues, food } = await withBooks();
     await enter('Baloo', expense);

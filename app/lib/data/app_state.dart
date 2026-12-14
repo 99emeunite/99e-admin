@@ -429,6 +429,10 @@ class AppState extends ChangeNotifier {
         for (final e in data['entries'] as List)
           Entry.fromJson(e as Map<String, dynamic>),
       ],
+      transfers: [
+        for (final t in data['transfers'] as List)
+          Transfer.fromJson(t as Map<String, dynamic>),
+      ],
     );
   }
 
@@ -498,6 +502,25 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteEntry(int id) =>
       _call(() => api.delete('/api/compta/entries/$id'));
+
+  Map<String, dynamic> _transferBody(TransferFields f) => {
+    'date': isoDate(f.date),
+    'amount': f.amount,
+    'fromAccountId': f.fromAccountId,
+    'toAccountId': f.toAccountId,
+    'description': f.description,
+  };
+
+  Future<void> addTransfer(int sectionId, TransferFields f) => _call(
+    () =>
+        api.post('/api/compta/sections/$sectionId/transfers', _transferBody(f)),
+  );
+
+  Future<void> updateTransfer(int id, TransferFields f) =>
+      _call(() => api.patch('/api/compta/transfers/$id', _transferBody(f)));
+
+  Future<void> deleteTransfer(int id) =>
+      _call(() => api.delete('/api/compta/transfers/$id'));
 
   Future<List<ScoutYear>> scoutYears() async {
     final data = await _call(() => api.get('/api/admin/years')) as Map;

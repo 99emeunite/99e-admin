@@ -268,6 +268,25 @@ const MIGRATIONS = [
   DROP TABLE counterparties;
   ALTER TABLE counterparties_v15 RENAME TO counterparties;
   `,
+  // v16. A section moves money between its cash (account null) and its bank accounts: a deposit, a
+  // withdrawal or a transfer from one account to another. It is in the scout year its date falls in.
+  // An account or a section with transfers is not deleted (compta.js, admin.js).
+  `
+  CREATE TABLE transfers (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id),
+    date TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    from_account_id INTEGER REFERENCES bank_accounts(id),
+    to_account_id INTEGER REFERENCES bank_accounts(id),
+    description TEXT,
+    created_at INTEGER NOT NULL,
+    CHECK (from_account_id IS NOT to_account_id)
+  );
+  CREATE INDEX transfers_section_date ON transfers(section_id, date);
+  CREATE INDEX transfers_from_account ON transfers(from_account_id);
+  CREATE INDEX transfers_to_account ON transfers(to_account_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

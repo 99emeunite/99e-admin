@@ -450,6 +450,50 @@ class Counterparty {
   final String? iban;
 }
 
+/// Money a section moves between its cash (account null) and its bank accounts, in cents.
+typedef TransferFields = ({
+  DateTime date,
+  int amount,
+  int? fromAccountId,
+  int? toAccountId,
+  String? description,
+});
+
+enum TransferKind {
+  /// From the cash to an account.
+  deposit,
+
+  /// From an account to the cash.
+  withdrawal,
+
+  /// From one account to another.
+  betweenAccounts,
+}
+
+class Transfer {
+  const Transfer({required this.id, required this.fields});
+
+  factory Transfer.fromJson(Map<String, dynamic> j) => Transfer(
+    id: j['id'] as int,
+    fields: (
+      date: DateTime.parse(j['date'] as String),
+      amount: j['amount'] as int,
+      fromAccountId: j['fromAccountId'] as int?,
+      toAccountId: j['toAccountId'] as int?,
+      description: j['description'] as String?,
+    ),
+  );
+
+  final int id;
+  final TransferFields fields;
+
+  TransferKind get kind => switch ((fields.fromAccountId, fields.toAccountId)) {
+    (null, _) => TransferKind.deposit,
+    (_, null) => TransferKind.withdrawal,
+    _ => TransferKind.betweenAccounts,
+  };
+}
+
 /// 2026-09-14, as the server keeps a day.
 String isoDate(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -457,8 +501,9 @@ String isoDate(DateTime d) =>
 /// A section's income and expenses of a scout year, in cents.
 typedef Balance = ({int income, int expenses});
 
-/// A section's page for a scout year: its expenses and income, the latest first, its activities
-/// that year and its bank accounts, with the unit's categories that entering one needs.
+/// A section's page for a scout year: its expenses and income and its transfers, the latest first,
+/// its activities that year and its bank accounts, with the unit's categories that entering one
+/// needs.
 typedef SectionBooks = ({
   Section section,
   ScoutYear year,
@@ -469,6 +514,7 @@ typedef SectionBooks = ({
   List<BankAccount> bankAccounts,
   List<Counterparty> counterparties,
   List<Entry> entries,
+  List<Transfer> transfers,
 });
 
 /// The income and expenses of [entries].
