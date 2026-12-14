@@ -73,7 +73,7 @@ class _SectionScreenState extends State<SectionScreen> {
   Future<void> _show(Person person) async {
     final changed = await showDialog<bool>(
       context: context,
-      builder: (_) => _PersonDialog(person, sectionId: widget.sectionId),
+      builder: (_) => PersonDialog(person, sectionId: widget.sectionId),
     );
     if (changed == true) await _load();
   }
@@ -245,13 +245,16 @@ String _born(DateTime birth) {
   return '${frDate(birth)} · $age an${age > 1 ? 's' : ''}';
 }
 
-/// A member's details, the account linked to them and, for an animateur, whether they keep the
-/// section's books. Pops true once one of them, or the louveteau totem, changed.
-class _PersonDialog extends StatelessWidget {
-  const _PersonDialog(this.person, {required this.sectionId});
+/// A member's details, the account linked to them and, for an animateur of the section
+/// [sectionId], whether they keep its books. Pops true once one of them, or the louveteau totem,
+/// changed.
+class PersonDialog extends StatelessWidget {
+  const PersonDialog(this.person, {super.key, this.sectionId});
 
   final Person person;
-  final int sectionId;
+
+  /// Null outside a section: the books are kept by section.
+  final int? sectionId;
 
   Future<void> _link(BuildContext context) async {
     final app = context.readApp;
@@ -300,7 +303,11 @@ class _PersonDialog extends StatelessWidget {
     if (saved == true && context.mounted) Navigator.pop(context, true);
   }
 
-  Future<void> _setTreasurer(BuildContext context, bool treasurer) async {
+  Future<void> _setTreasurer(
+    BuildContext context,
+    int sectionId,
+    bool treasurer,
+  ) async {
     try {
       await context.readApp.setTreasurer(sectionId, person.id, treasurer);
       if (context.mounted) Navigator.pop(context, true);
@@ -361,7 +368,8 @@ class _PersonDialog extends StatelessWidget {
           if (p.phone != null) row(Icons.phone_outlined, p.phone!, copy: true),
           if (p.address != null) row(Icons.home_outlined, p.address!),
           const Divider(),
-          if (p.functions.any((f) => f != _led))
+          if (sectionId case final sectionId?
+              when p.functions.any((f) => f != _led))
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.account_balance_wallet_outlined),
@@ -370,7 +378,7 @@ class _PersonDialog extends StatelessWidget {
                   ? const Text('Sans compte relié, la Compta lui reste fermée.')
                   : null,
               value: p.treasurer,
-              onChanged: (v) => _setTreasurer(context, v),
+              onChanged: (v) => _setTreasurer(context, sectionId, v),
             ),
           if (p.userName == null)
             const Text('Pas de compte dans 99e Admin.')
