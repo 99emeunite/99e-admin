@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Router, HttpError, readJson, sendJson, serveStatic, securityHeaders, str } from './http.js';
+import { Router, HttpError, readJson, sendJson, serveStatic, securityHeaders, str, EMAIL_RE } from './http.js';
 import { hashPassword, verifyPassword, dummyVerify, newToken, hashToken, RateLimiter, AccountThrottle } from './auth.js';
 import { tx } from './db.js';
 import { addAdminRoutes } from './admin.js';
@@ -13,7 +13,6 @@ import { createGoogleVerifier, fetchGoogleKeys } from './google.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DAY = 86_400_000;
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 // Lower-cased, from 8 characters, the shorter ones being refused anyway: see README.md, « Mots de passe courants ».
 const COMMON_PASSWORDS = new Set(fs.readFileSync(path.join(ROOT, 'server', 'common-passwords.txt'), 'utf8').split('\n'));
 

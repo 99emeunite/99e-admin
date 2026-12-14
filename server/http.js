@@ -66,6 +66,8 @@ export function readJson(req, limit = 2 * 1024 * 1024) {
   });
 }
 
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 export function str(v, { min = 0, max = 200, field }) {
   if (typeof v !== 'string') throw new HttpError(400, 'invalid', { field });
   const s = v.trim();
