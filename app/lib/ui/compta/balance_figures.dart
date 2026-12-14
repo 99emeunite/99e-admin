@@ -37,19 +37,45 @@ class Figures extends StatelessWidget {
   }
 }
 
-/// A section's or an activity's income, expenses and balance of a scout year, in cents.
+/// A section's or an activity's income, expenses and balance of a scout year, in cents. With
+/// [outstanding] income or expenses, that balance is the one expected once every debtor has paid and
+/// every creditor been repaid, beside the actual one.
 class BalanceFigures extends StatelessWidget {
-  const BalanceFigures(this.balance, {super.key});
+  const BalanceFigures(this.balance, {super.key, this.outstanding});
 
   final Balance balance;
+  final Outstanding? outstanding;
 
   @override
   Widget build(BuildContext context) {
     final (:income, :expenses) = balance;
-    return Figures([
-      (label: 'Recettes', cents: income, negativeShown: false),
-      (label: 'Dépenses', cents: expenses, negativeShown: false),
-      (label: 'Solde', cents: income - expenses, negativeShown: true),
-    ]);
+    final expected = income - expenses;
+    final (:due, :toRepay) = outstanding ?? (due: 0, toRepay: 0);
+    if (due == 0 && toRepay == 0) {
+      return Figures([
+        (label: 'Recettes', cents: income, negativeShown: false),
+        (label: 'Dépenses', cents: expenses, negativeShown: false),
+        (label: 'Solde', cents: expected, negativeShown: true),
+      ]);
+    }
+    return Column(
+      children: [
+        Figures([
+          (label: 'Recettes', cents: income, negativeShown: false),
+          (label: 'Dépenses', cents: expenses, negativeShown: false),
+          (label: 'Bilan espéré', cents: expected, negativeShown: true),
+        ]),
+        const SizedBox(height: 8),
+        Figures([
+          (label: 'À recevoir', cents: due, negativeShown: false),
+          (label: 'À rembourser', cents: toRepay, negativeShown: false),
+          (
+            label: 'Bilan actuel',
+            cents: expected - due + toRepay,
+            negativeShown: true,
+          ),
+        ]),
+      ],
+    );
   }
 }

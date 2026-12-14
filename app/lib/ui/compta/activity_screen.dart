@@ -148,7 +148,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
         onRefresh: _load,
         child: PageBody(
           children: [
-            BalanceFigures(balanceOf(entries)),
+            BalanceFigures(
+              balanceOf(entries),
+              outstanding: outstandingOf(entries),
+            ),
             if (books.canWrite) ...[
               const SizedBox(height: 16),
               EntryButtons(

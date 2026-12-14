@@ -6,8 +6,9 @@ import '../messages.dart';
 import '../scope.dart';
 import 'activity_dialog.dart';
 
-/// A section's activities of a scout year, each with its income, expenses and balance, which open
-/// on their page; its treasurers add its own, the unit staff the common ones.
+/// A section's activities of a scout year, each with its income, expenses and balance (and its actual
+/// one while some is due or to repay), which open on their page; its treasurers add its own, the unit
+/// staff the common ones.
 class SectionActivities extends StatelessWidget {
   const SectionActivities({
     super.key,
@@ -34,15 +35,23 @@ class SectionActivities extends StatelessWidget {
 
   Widget _tile(BuildContext context, Activity activity) {
     final theme = Theme.of(context);
-    final (:income, :expenses) = balanceOf(
-      books.entries.where((e) => e.fields.activityId == activity.id),
+    final entries = books.entries.where(
+      (e) => e.fields.activityId == activity.id,
     );
+    final (:income, :expenses) = balanceOf(entries);
+    final (:due, :toRepay) = outstandingOf(entries);
     final solde = income - expenses;
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(activity.common ? Icons.diversity_3_outlined : Icons.event),
       title: Text(activity.name),
-      subtitle: Text('+${euros(income)} · −${euros(expenses)}'),
+      subtitle: Text(
+        [
+          '+${euros(income)} · −${euros(expenses)}',
+          if (due != 0 || toRepay != 0)
+            'Bilan actuel : ${euros(solde - due + toRepay)}, espéré : ${euros(solde)}',
+        ].join('\n'),
+      ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [

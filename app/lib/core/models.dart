@@ -543,6 +543,23 @@ typedef SectionBooks = ({
   DateTime balancesOn,
 });
 
+/// Of some entries, in cents: the income their debtors still owe, and the expenses still to repay
+/// their creditors.
+typedef Outstanding = ({int due, int toRepay});
+
+Outstanding outstandingOf(Iterable<Entry> entries) {
+  var due = 0, toRepay = 0;
+  for (final e in entries) {
+    if (e.fields.counterpartyId == null || e.fields.repaidOn != null) continue;
+    if (e.kind == CategoryKind.income) {
+      due += e.fields.amount;
+    } else {
+      toRepay += e.fields.amount;
+    }
+  }
+  return (due: due, toRepay: toRepay);
+}
+
 /// The income and expenses of [entries].
 Balance balanceOf(Iterable<Entry> entries) {
   var income = 0, expenses = 0;

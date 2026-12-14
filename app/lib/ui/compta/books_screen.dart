@@ -132,7 +132,10 @@ class _BooksScreenState extends State<BooksScreen> {
             : TabBarView(
                 children: [
                   _tab([
-                    BalanceFigures(balanceOf(books.entries)),
+                    BalanceFigures(
+                      balanceOf(books.entries),
+                      outstanding: outstandingOf(books.entries),
+                    ),
                     if (books.canWrite && books.activities.isNotEmpty) ...[
                       const SizedBox(height: 16),
                       EntryButtons(enter: (kind) => _edit(books, kind)),
@@ -140,7 +143,10 @@ class _BooksScreenState extends State<BooksScreen> {
                     SectionActivities(books: books, onChanged: _load),
                   ]),
                   _tab([
-                    BalanceFigures(balanceOf(books.entries)),
+                    BalanceFigures(
+                      balanceOf(books.entries),
+                      outstanding: outstandingOf(books.entries),
+                    ),
                     if (books.canWrite) ...[
                       const SizedBox(height: 16),
                       if (books.activities.isEmpty)

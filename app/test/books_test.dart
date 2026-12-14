@@ -1032,6 +1032,76 @@ void main() {
   );
 
   testWidgets(
+    'an activity with income its debtors still owe or expenses still to repay its creditors gives its actual balance beside the one expected once all are settled',
+    (tester) async {
+      final mowgli = {'id': 6, 'name': 'Mowgli'};
+      final server = books(
+        canWrite: false,
+        entries: () => [
+          entry(
+            14,
+            'income',
+            '2026-12-05',
+            77000,
+            'Camp de Mowgli',
+            creditor: mowgli,
+          ),
+          entry(13, 'income', '2026-12-04', 10000, 'Cotisation'),
+          entry(
+            12,
+            'expense',
+            '2026-12-03',
+            40000,
+            'Acompte terrain',
+            creditor: raksha,
+          ),
+          entry(
+            11,
+            'expense',
+            '2026-12-02',
+            5000,
+            'Bricolage',
+            creditor: raksha,
+            repaidOn: '2026-12-10',
+          ),
+        ],
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta/sections/1/years/1',
+      );
+      expect(
+        find.text(
+          '+${euros(87000)} · −${euros(45000)}\nBilan actuel : ${euros(5000)}, espéré : ${euros(42000)}',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
+      for (final (label, amount) in [
+        ('Bilan espéré', euros(42000)),
+        ('À recevoir', euros(77000)),
+        ('À rembourser', euros(40000)),
+        ('Bilan actuel', euros(5000)),
+      ]) {
+        expect(
+          find.descendant(
+            of: find
+                .ancestor(of: find.text(label), matching: find.byType(Column))
+                .first,
+            matching: find.text(amount),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+    },
+  );
+
+  testWidgets(
     'a treasurer enters an expense from an activity’s page, the activity’s from the start',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
