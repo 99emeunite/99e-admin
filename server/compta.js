@@ -1,5 +1,6 @@
 import { HttpError, int, str } from './http.js';
-import { BRANCHES, sectionJson } from './admin.js';
+import { tx } from './db.js';
+import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
 import { LED } from './desk.js';
 
 function comptaRights(db, userId) {
@@ -38,6 +39,10 @@ export function addComptaRoutes(r, db) {
     const rights = comptaRights(db, ctx.user.id);
     const accounts = db.prepare('SELECT id, name, iban FROM bank_accounts WHERE section_id = ? ORDER BY name COLLATE NOCASE, id');
     return {
+      years: db.prepare('SELECT id, start_year FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
+      activities: activities()
+        .filter((a) => a.sectionIds.some(rights.reads))
+        .map((a) => ({ ...a, canEdit: mayEdit(rights, a) })),
       sections: db
         .prepare('SELECT id, name, branch, desk_code, desk_name FROM sections ORDER BY name COLLATE NOCASE')
         .all()
@@ -80,6 +85,90 @@ export function addComptaRoutes(r, db) {
   r.add('DELETE', '/api/compta/bank-accounts/:id', (ctx) => {
     unitTreasurer(ctx);
     if (!db.prepare('DELETE FROM bank_accounts WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
+    return { ok: true };
+  });
+
+  const activities = () =>
+    db
+      .prepare(
+        `SELECT a.id, a.scout_year_id, a.name, a.common, json_group_array(s.section_id) AS sections
+         FROM activities a JOIN activity_sections s ON s.activity_id = a.id
+         GROUP BY a.id ORDER BY a.name COLLATE NOCASE, a.id`,
+      )
+      .all()
+      .map((a) => ({ id: a.id, yearId: a.scout_year_id, name: a.name, common: !!a.common, sectionIds: JSON.parse(a.sections) }));
+  const mayEdit = (rights, a) => (a.common ? rights.unitTreasurer : rights.writes(a.sectionIds[0]));
+  const readYear = (body) => {
+    const yearId = body?.yearId;
+    if (!Number.isInteger(yearId) || !db.prepare('SELECT 1 FROM scout_years WHERE id = ?').get(yearId)) {
+      throw new HttpError(400, 'invalid', { field: 'yearId' });
+    }
+    return yearId;
+  };
+  const readSectionIds = (body) => {
+    const ids = body?.sectionIds;
+    const known = db.prepare('SELECT 1 FROM sections WHERE id = ?');
+    if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length || !ids.every((id) => Number.isInteger(id) && known.get(id))) {
+      throw new HttpError(400, 'invalid', { field: 'sectionIds' });
+    }
+    return ids;
+  };
+  // Within a scout year, two activities a section lists do not share a name.
+  const readActivityName = (body, yearId, sectionIds, id = 0) => {
+    const name = str(body?.name, { min: 1, max: 80, field: 'name' });
+    const taken = db
+      .prepare(
+        `SELECT 1 FROM activities a JOIN activity_sections s ON s.activity_id = a.id
+         WHERE a.scout_year_id = ? AND a.name = ? COLLATE NOCASE AND a.id <> ? AND s.section_id IN (SELECT value FROM json_each(?))`,
+      )
+      .get(yearId, name, id, JSON.stringify(sectionIds));
+    if (taken) throw new HttpError(409, 'activity_name_taken');
+    return name;
+  };
+  const listIn = (activityId, sectionIds) => {
+    const listed = db.prepare('INSERT INTO activity_sections (activity_id, section_id) VALUES (?, ?)');
+    for (const s of sectionIds) listed.run(activityId, s);
+  };
+  const createActivity = (yearId, name, sectionIds, common) =>
+    tx(db, () => {
+      const { id } = db
+        .prepare('INSERT INTO activities (scout_year_id, name, common, created_at) VALUES (?, ?, ?, ?) RETURNING id')
+        .get(yearId, name, common ? 1 : 0, Date.now());
+      listIn(id, sectionIds);
+      return { status: 201, body: { id, yearId, name, common, sectionIds } };
+    });
+  const editableActivity = (ctx) => {
+    const activity = activities().find((a) => a.id === readId(ctx));
+    if (!activity) throw new HttpError(404, 'not_found');
+    if (!mayEdit(comptaRights(db, ctx.user.id), activity)) throw new HttpError(403, 'forbidden');
+    return activity;
+  };
+
+  r.add('POST', '/api/compta/sections/:id/activities', (ctx) => {
+    const sectionId = readId(ctx);
+    if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
+    const yearId = readYear(ctx.body);
+    return createActivity(yearId, readActivityName(ctx.body, yearId, [sectionId]), [sectionId], false);
+  });
+  r.add('POST', '/api/compta/activities', (ctx) => {
+    unitTreasurer(ctx);
+    const yearId = readYear(ctx.body);
+    const sectionIds = readSectionIds(ctx.body);
+    return createActivity(yearId, readActivityName(ctx.body, yearId, sectionIds), sectionIds, true);
+  });
+  r.add('PATCH', '/api/compta/activities/:id', (ctx) => {
+    const activity = editableActivity(ctx);
+    const sectionIds = activity.common ? readSectionIds(ctx.body) : activity.sectionIds;
+    const name = readActivityName(ctx.body, activity.yearId, sectionIds, activity.id);
+    tx(db, () => {
+      db.prepare('UPDATE activities SET name = ? WHERE id = ?').run(name, activity.id);
+      db.prepare('DELETE FROM activity_sections WHERE activity_id = ?').run(activity.id);
+      listIn(activity.id, sectionIds);
+    });
+    return { ...activity, name, sectionIds };
+  });
+  r.add('DELETE', '/api/compta/activities/:id', (ctx) => {
+    db.prepare('DELETE FROM activities WHERE id = ?').run(editableActivity(ctx).id);
     return { ok: true };
   });
 

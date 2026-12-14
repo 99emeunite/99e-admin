@@ -6,10 +6,11 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'activity_dialog.dart';
 import 'bank_account_dialog.dart';
 
-/// The books of the sections the member may read: their own section's for an animateur, every
-/// section's for the unit staff.
+/// The books of the sections the member may read, by scout year and activity: their own section's
+/// for an animateur, every section's for the unit staff.
 class ComptaScreen extends StatefulWidget {
   const ComptaScreen({super.key});
 
@@ -18,8 +19,11 @@ class ComptaScreen extends StatefulWidget {
 }
 
 class _ComptaScreenState extends State<ComptaScreen> {
-  List<ComptaSection>? _sections;
+  List<ScoutYear>? _years;
+  List<Activity> _activities = [];
+  List<ComptaSection> _sections = [];
   var _unitTreasurer = false;
+  int? _yearId;
   Object? _error;
 
   @override
@@ -32,9 +36,18 @@ class _ComptaScreenState extends State<ComptaScreen> {
     try {
       final got = await context.readApp.compta();
       if (!mounted) return;
+      final current = scoutYearOf(DateTime.now());
       setState(() {
+        _years = got.years;
+        _activities = got.activities;
         _sections = got.sections;
         _unitTreasurer = got.unitTreasurer;
+        if (!got.years.any((y) => y.id == _yearId)) {
+          _yearId =
+              (got.years.where((y) => y.startYear == current).firstOrNull ??
+                      got.years.firstOrNull)
+                  ?.id;
+        }
         _error = null;
       });
     } catch (e) {
@@ -42,7 +55,60 @@ class _ComptaScreenState extends State<ComptaScreen> {
     }
   }
 
-  Future<void> _edit(Section section, [BankAccount? account]) async {
+  Future<void> _editActivity(
+    ScoutYear year, {
+    Section? section,
+    Activity? activity,
+  }) async {
+    final app = context.readApp;
+    final common = section == null;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => ActivityDialog(
+        title: activity != null
+            ? 'Modifier l’activité'
+            : common
+            ? 'Nouvelle activité commune'
+            : 'Nouvelle activité de ${section.name}',
+        year: year,
+        activity: activity,
+        sections: common ? [for (final c in _sections) c.section] : null,
+        save: (name, sectionIds) => switch ((activity, common)) {
+          (null, true) => app.addCommonActivity(year.id, name, sectionIds),
+          (null, false) => app.addActivity(section!.id, year.id, name),
+          (final a?, true) => app.updateActivity(
+            a.id,
+            name,
+            sectionIds: sectionIds,
+          ),
+          (final a?, false) => app.updateActivity(a.id, name),
+        },
+      ),
+    );
+    if (saved == true) await _load();
+  }
+
+  Future<void> _deleteActivity(Section section, Activity activity) async {
+    if (!await confirm(
+      context,
+      title: 'Supprimer l’activité ${activity.name} ?',
+      message: activity.common
+          ? 'Elle disparaîtra de la comptabilité de toutes ses sections.'
+          : 'Elle disparaîtra de la comptabilité de la section ${section.name}.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    try {
+      await context.readApp.deleteActivity(activity.id);
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _editBankAccount(Section section, [BankAccount? account]) async {
     final app = context.readApp;
     final saved = await showDialog<bool>(
       context: context,
@@ -57,7 +123,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
     if (saved == true) await _load();
   }
 
-  Future<void> _delete(Section section, BankAccount account) async {
+  Future<void> _deleteBankAccount(Section section, BankAccount account) async {
     if (!await confirm(
       context,
       title: 'Supprimer le compte ${account.name} ?',
@@ -76,24 +142,149 @@ class _ComptaScreenState extends State<ComptaScreen> {
     }
   }
 
+  Widget _editButtons(String name, VoidCallback edit, VoidCallback delete) =>
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            tooltip: 'Modifier $name',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: edit,
+          ),
+          IconButton(
+            tooltip: 'Supprimer $name',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: delete,
+          ),
+        ],
+      );
+
+  List<Widget> _activitiesOf(ComptaSection c, ScoutYear year) {
+    final activities = [
+      for (final a in _activities)
+        if (a.yearId == year.id && a.sectionIds.contains(c.section.id)) a,
+    ];
+    return [
+      Text(
+        'Activités ${year.label}',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      if (activities.isEmpty)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 8),
+          child: Text('Aucune activité.'),
+        ),
+      for (final a in activities)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: Icon(a.common ? Icons.diversity_3_outlined : Icons.event),
+          title: Text(a.name),
+          subtitle: a.common ? const Text('Activité commune') : null,
+          trailing: a.canEdit
+              ? _editButtons(
+                  a.name,
+                  () => _editActivity(
+                    year,
+                    section: a.common ? null : c.section,
+                    activity: a,
+                  ),
+                  () => _deleteActivity(c.section, a),
+                )
+              : null,
+        ),
+      if (c.canWrite)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+            icon: const Icon(Icons.add),
+            label: Text('Ajouter une activité à ${c.section.name}'),
+            onPressed: () => _editActivity(year, section: c.section),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _bankAccountsOf(ComptaSection c) => [
+    Text('Comptes bancaires', style: Theme.of(context).textTheme.titleSmall),
+    if (c.bankAccounts.isEmpty)
+      const Padding(
+        padding: EdgeInsets.symmetric(vertical: 8),
+        child: Text('Aucun compte bancaire enregistré.'),
+      ),
+    for (final a in c.bankAccounts)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.account_balance_outlined),
+        title: Text(a.name),
+        subtitle: SelectableText(a.spacedIban),
+        trailing: _unitTreasurer
+            ? _editButtons(
+                a.name,
+                () => _editBankAccount(c.section, a),
+                () => _deleteBankAccount(c.section, a),
+              )
+            : null,
+      ),
+    if (_unitTreasurer)
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          icon: const Icon(Icons.add),
+          label: Text('Ajouter un compte à ${c.section.name}'),
+          onPressed: () => _editBankAccount(c.section),
+        ),
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final sections = _sections;
-    if (sections == null) {
+    final years = _years;
+    if (years == null) {
       return _error == null
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
     final theme = Theme.of(context);
+    final year = years.where((y) => y.id == _yearId).firstOrNull;
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
         children: [
-          if (sections.isEmpty)
+          if (_sections.isEmpty)
             const Text(
               'Vous n’avez accès à la comptabilité d’aucune section. Les animateurs voient celle de leur section, le staff d’unité celle de toutes, une fois leur compte relié à leur fiche de membre par un administrateur.',
+            )
+          else if (year == null)
+            const Text(
+              'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
+            )
+          else ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final y in years)
+                  ChoiceChip(
+                    label: Text(y.label),
+                    selected: y.id == year.id,
+                    onSelected: (_) => setState(() => _yearId = y.id),
+                  ),
+              ],
             ),
-          for (final c in sections) ...[
+            if (_unitTreasurer) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.tonalIcon(
+                  icon: const Icon(Icons.add),
+                  label: const Text('Nouvelle activité commune'),
+                  onPressed: () => _editActivity(year),
+                ),
+              ),
+            ],
+          ],
+          for (final c in _sections) ...[
+            const SizedBox(height: 16),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: BranchLogo(c.section.branch),
@@ -102,46 +293,8 @@ class _ComptaScreenState extends State<ComptaScreen> {
                 '${c.section.branch.label} · ${c.canWrite ? 'Comptable' : 'Lecture seule'}',
               ),
             ),
-            Text('Comptes bancaires', style: theme.textTheme.titleSmall),
-            if (c.bankAccounts.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('Aucun compte bancaire enregistré.'),
-              ),
-            for (final a in c.bankAccounts)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.account_balance_outlined),
-                title: Text(a.name),
-                subtitle: SelectableText(a.spacedIban),
-                trailing: _unitTreasurer
-                    ? Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Modifier ${a.name}',
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () => _edit(c.section, a),
-                          ),
-                          IconButton(
-                            tooltip: 'Supprimer ${a.name}',
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: () => _delete(c.section, a),
-                          ),
-                        ],
-                      )
-                    : null,
-              ),
-            if (_unitTreasurer)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  icon: const Icon(Icons.add),
-                  label: Text('Ajouter un compte à ${c.section.name}'),
-                  onPressed: () => _edit(c.section),
-                ),
-              ),
-            const SizedBox(height: 16),
+            if (year != null) ..._activitiesOf(c, year),
+            ..._bankAccountsOf(c),
           ],
         ],
       ),

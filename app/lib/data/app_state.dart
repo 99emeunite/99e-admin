@@ -238,11 +238,27 @@ class AppState extends ChangeNotifier {
         }),
       );
 
-  /// The sections whose books the member may read, and whether they are a treasurer of the unit
-  /// staff.
-  Future<({List<ComptaSection> sections, bool unitTreasurer})> compta() async {
+  /// The scout years, the sections whose books the member may read with their activities, and
+  /// whether they are a treasurer of the unit staff.
+  Future<
+    ({
+      List<ScoutYear> years,
+      List<Activity> activities,
+      List<ComptaSection> sections,
+      bool unitTreasurer,
+    })
+  >
+  compta() async {
     final data = await _call(() => api.get('/api/compta')) as Map;
     return (
+      years: [
+        for (final y in data['years'] as List)
+          ScoutYear.fromJson(y as Map<String, dynamic>),
+      ],
+      activities: [
+        for (final a in data['activities'] as List)
+          Activity.fromJson(a as Map<String, dynamic>),
+      ],
       sections: [
         for (final s in data['sections'] as List)
           ComptaSection.fromJson(s as Map<String, dynamic>),
@@ -264,6 +280,37 @@ class AppState extends ChangeNotifier {
       'iban': iban,
     }),
   );
+
+  Future<void> addActivity(int sectionId, int yearId, String name) => _call(
+    () => api.post('/api/compta/sections/$sectionId/activities', {
+      'yearId': yearId,
+      'name': name,
+    }),
+  );
+
+  Future<void> addCommonActivity(
+    int yearId,
+    String name,
+    List<int> sectionIds,
+  ) => _call(
+    () => api.post('/api/compta/activities', {
+      'yearId': yearId,
+      'name': name,
+      'sectionIds': sectionIds,
+    }),
+  );
+
+  /// [sectionIds] for a common activity only.
+  Future<void> updateActivity(int id, String name, {List<int>? sectionIds}) =>
+      _call(
+        () => api.patch('/api/compta/activities/$id', {
+          'name': name,
+          'sectionIds': ?sectionIds,
+        }),
+      );
+
+  Future<void> deleteActivity(int id) =>
+      _call(() => api.delete('/api/compta/activities/$id'));
 
   Future<void> deleteBankAccount(int id) =>
       _call(() => api.delete('/api/compta/bank-accounts/$id'));

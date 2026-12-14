@@ -28,8 +28,15 @@ void main() {
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/admin/users': (_) => (200, {'users': []}),
         'GET /api/admin/invites': (_) => (200, {'invites': []}),
-        'GET /api/compta': (_) =>
-            (200, {'sections': [], 'unitTreasurer': false}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': [],
+            'activities': [],
+            'sections': [],
+            'unitTreasurer': false,
+          },
+        ),
       });
       await pumpApp(tester, server, user: userJson(), location: '/compta');
       expect(find.text('Utilisateurs'), findsNothing);

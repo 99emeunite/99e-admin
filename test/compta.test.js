@@ -83,12 +83,12 @@ describe('Compta: who reads and who keeps which books', () => {
     assert.deepEqual(shown(await compta('Baloo')), [['louveteaux', true]]);
     assert.deepEqual(shown(await compta('Raksha')), [['louveteaux', false]]);
     assert.deepEqual(shown(await compta('Kaa')), [['eclaireurs', false]]);
-    assert.deepEqual(await compta('Mowgli'), { sections: [], unitTreasurer: false });
+    assert.deepEqual(await compta('Mowgli'), { years: [], activities: [], sections: [], unitTreasurer: false });
   });
 
   test('an account linked to no member sees no section, an administrator’s too', async () => {
     const { call, admin } = await start();
-    assert.deepEqual((await call('/api/compta', { token: admin })).data, { sections: [], unitTreasurer: false });
+    assert.deepEqual((await call('/api/compta', { token: admin })).data, { years: [], activities: [], sections: [], unitTreasurer: false });
   });
 
   test('the unit staff reads every section’s books, by age, and keeps only its own as treasurer', async () => {
@@ -192,5 +192,120 @@ describe('Compta: bank accounts', () => {
     await add('louveteaux', meuteAccount);
     const again = await add('eclaireurs', { name: 'Troupe', iban: 'BE68539007547034' });
     assert.deepEqual([again.status, again.data.error], [409, 'iban_taken']);
+  });
+});
+
+describe('Compta: activities by scout year and section', () => {
+  async function withYear() {
+    const s = await start();
+    const year = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2026 } })).data;
+    const forSection = (who, branch, name, yearId = year.id) =>
+      s.call(`/api/compta/sections/${s.sections[branch]}/activities`, { method: 'POST', token: s.tokens[who], body: { yearId, name } });
+    const common = (who, name, branches) =>
+      s.call('/api/compta/activities', {
+        method: 'POST',
+        token: s.tokens[who],
+        body: { yearId: year.id, name, sectionIds: branches.map((b) => s.sections[b]) },
+      });
+    const listed = async (who) => (await s.compta(who)).activities.map((a) => [a.name, a.common, a.canEdit]);
+    return { ...s, year, forSection, common, listed };
+  }
+
+  test('the scout years are listed in the Compta, from the latest', async () => {
+    const { call, admin, compta, year } = await withYear();
+    await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } });
+    assert.deepEqual((await compta('Raksha')).years.map((y) => y.startYear), [2027, 2026]);
+    assert.deepEqual((await compta('Raksha')).years[1], { id: year.id, startYear: 2026 });
+  });
+
+  test('a section’s treasurer defines its activities for a scout year, which its animateurs read; another section’s do not see them', async () => {
+    const { designate, forSection, listed, year, sections, compta } = await withYear();
+    await designate('louveteaux', 'Baloo');
+    const made = await forSection('Baloo', 'louveteaux', '  Week-end de meute ');
+    assert.equal(made.status, 201);
+    assert.deepEqual(made.data, { id: made.data.id, yearId: year.id, name: 'Week-end de meute', common: false, sectionIds: [sections.louveteaux] });
+
+    assert.deepEqual(await listed('Baloo'), [['Week-end de meute', false, true]]);
+    assert.deepEqual(await listed('Raksha'), [['Week-end de meute', false, false]]);
+    assert.deepEqual(await listed('Kaa'), []);
+    assert.deepEqual(await listed('Bagheera'), [['Week-end de meute', false, false]]);
+    assert.deepEqual((await compta('Mowgli')).activities, []);
+  });
+
+  test('only a section’s treasurer defines, renames or deletes its activities', async () => {
+    const { call, designate, forSection, tokens } = await withYear();
+    await designate('louveteaux', 'Baloo');
+    await designate('staff', 'Hathi');
+    for (const who of ['Raksha', 'Kaa', 'Hathi']) {
+      assert.deepEqual((await forSection(who, 'louveteaux', 'Camp')).data, { error: 'forbidden' }, who);
+    }
+    const { id } = (await forSection('Baloo', 'louveteaux', 'Camp')).data;
+    const renamed = await call(`/api/compta/activities/${id}`, { method: 'PATCH', token: tokens.Baloo, body: { name: 'Grand camp' } });
+    assert.equal(renamed.data.name, 'Grand camp');
+    const byOther = await call(`/api/compta/activities/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Camp' } });
+    assert.deepEqual([byOther.status, byOther.data.error], [403, 'forbidden']);
+    assert.equal((await call(`/api/compta/activities/${id}`, { method: 'DELETE', token: tokens.Raksha })).status, 403);
+    assert.equal((await call(`/api/compta/activities/${id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
+  });
+
+  test('a unit staff treasurer enters a common activity for the sections they choose, which only they change', async () => {
+    const { call, designate, common, listed, tokens, sections } = await withYear();
+    await designate('louveteaux', 'Baloo');
+    await designate('staff', 'Hathi');
+    assert.equal((await common('Baloo', 'Souper d’unité', ['louveteaux'])).status, 403);
+    assert.equal((await common('Bagheera', 'Souper d’unité', ['louveteaux'])).status, 403);
+    const made = await common('Hathi', 'Souper d’unité', ['louveteaux', 'staff']);
+    assert.equal(made.status, 201);
+    assert.equal(made.data.common, true);
+
+    assert.deepEqual(await listed('Baloo'), [['Souper d’unité', true, false]]);
+    assert.deepEqual(await listed('Kaa'), []);
+    assert.deepEqual(await listed('Hathi'), [['Souper d’unité', true, true]]);
+    const byBaloo = await call(`/api/compta/activities/${made.data.id}`, { method: 'DELETE', token: tokens.Baloo });
+    assert.equal(byBaloo.status, 403);
+
+    const moved = await call(`/api/compta/activities/${made.data.id}`, {
+      method: 'PATCH',
+      token: tokens.Hathi,
+      body: { name: 'Souper d’unité', sectionIds: [sections.louveteaux, sections.eclaireurs] },
+    });
+    assert.deepEqual(moved.data.sectionIds, [sections.louveteaux, sections.eclaireurs]);
+    assert.deepEqual(await listed('Kaa'), [['Souper d’unité', true, false]]);
+    const none = await call(`/api/compta/activities/${made.data.id}`, {
+      method: 'PATCH',
+      token: tokens.Hathi,
+      body: { name: 'Souper d’unité', sectionIds: [] },
+    });
+    assert.deepEqual(none.data, { error: 'invalid', field: 'sectionIds' });
+  });
+
+  test('a section lists two activities of the same name only in different scout years', async () => {
+    const { call, admin, designate, forSection, common } = await withYear();
+    await designate('louveteaux', 'Baloo');
+    await designate('eclaireurs', 'Kaa');
+    await designate('staff', 'Hathi');
+    await forSection('Baloo', 'louveteaux', 'Camp');
+    assert.equal((await forSection('Kaa', 'eclaireurs', 'camp')).status, 201);
+    const again = await forSection('Baloo', 'louveteaux', 'CAMP');
+    assert.deepEqual([again.status, again.data.error], [409, 'activity_name_taken']);
+    assert.equal((await common('Hathi', 'Camp', ['staff', 'eclaireurs'])).status, 409);
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    assert.equal((await forSection('Baloo', 'louveteaux', 'Camp', next.id)).status, 201);
+    assert.deepEqual((await forSection('Baloo', 'louveteaux', 'Camp', 999)).data, { error: 'invalid', field: 'yearId' });
+  });
+
+  test('a scout year with activities is not deleted; a deleted section takes its own activities with it', async () => {
+    const { call, admin, designate, forSection, common, year, sections, listed } = await withYear();
+    await designate('louveteaux', 'Baloo');
+    await designate('staff', 'Hathi');
+    await forSection('Baloo', 'louveteaux', 'Camp');
+    await common('Hathi', 'Souper d’unité', ['louveteaux', 'staff']);
+    const years = (await call('/api/admin/years', { token: admin })).data.years;
+    assert.deepEqual(years, [{ id: year.id, startYear: 2026, activities: 2 }]);
+    const refused = await call(`/api/admin/years/${year.id}`, { method: 'DELETE', token: admin });
+    assert.deepEqual([refused.status, refused.data.error], [409, 'scout_year_in_use']);
+
+    await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin });
+    assert.deepEqual(await listed('Hathi'), [['Souper d’unité', true, true]]);
   });
 });

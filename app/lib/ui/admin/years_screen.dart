@@ -99,6 +99,7 @@ class _YearsScreenState extends State<YearsScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.date_range_outlined),
               title: Text('Année scoute ${y.label}'),
+              subtitle: Text(activitiesText(y.activities!)),
               trailing: IconButton(
                 tooltip: 'Supprimer ${y.label}',
                 icon: const Icon(Icons.delete_outline),

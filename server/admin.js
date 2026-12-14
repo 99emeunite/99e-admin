@@ -11,6 +11,10 @@ export const BRANCHES = ['baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'r
  * unit staff, which Desk lists without a section. */
 export const scoutYearJson = (y) => ({ id: y.id, startYear: y.start_year });
 
+/** Activities whose sections were all deleted. */
+const deleteLoneActivities = (db) =>
+  db.exec('DELETE FROM activities WHERE NOT EXISTS (SELECT 1 FROM activity_sections a WHERE a.activity_id = activities.id)');
+
 export const sectionJson = (s) => ({
   id: s.id,
   name: s.name,
@@ -146,7 +150,15 @@ export function addAdminRoutes(r, db) {
   r.add(
     'GET',
     '/api/admin/years',
-    () => ({ years: db.prepare('SELECT id, start_year FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson) }),
+    () => ({
+      years: db
+        .prepare(
+          `SELECT y.id, y.start_year, COUNT(a.id) AS activities FROM scout_years y
+           LEFT JOIN activities a ON a.scout_year_id = y.id GROUP BY y.id ORDER BY y.start_year DESC`,
+        )
+        .all()
+        .map((y) => ({ ...scoutYearJson(y), activities: y.activities })),
+    }),
     admin,
   );
   r.add(
@@ -166,7 +178,9 @@ export function addAdminRoutes(r, db) {
     'DELETE',
     '/api/admin/years/:id',
     (ctx) => {
-      if (!db.prepare('DELETE FROM scout_years WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
+      const id = readId(ctx);
+      if (db.prepare('SELECT 1 FROM activities WHERE scout_year_id = ?').get(id)) throw new HttpError(409, 'scout_year_in_use');
+      if (!db.prepare('DELETE FROM scout_years WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
       return { ok: true };
     },
     admin,
@@ -238,7 +252,10 @@ export function addAdminRoutes(r, db) {
     'DELETE',
     '/api/admin/sections/:id',
     (ctx) => {
-      if (!db.prepare('DELETE FROM sections WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
+      tx(db, () => {
+        if (!db.prepare('DELETE FROM sections WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
+        deleteLoneActivities(db);
+      });
       return { ok: true };
     },
     admin,

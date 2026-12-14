@@ -9,8 +9,15 @@ void main() {
       final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': member}),
-        'GET /api/compta': (_) =>
-            (200, {'sections': [], 'unitTreasurer': false}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': [],
+            'activities': [],
+            'sections': [],
+            'unitTreasurer': false,
+          },
+        ),
       });
       await pumpApp(tester, server, user: member);
       expect(find.byTooltip('Modules'), findsNothing);

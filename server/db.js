@@ -127,6 +127,25 @@ const MIGRATIONS = [
     created_at INTEGER NOT NULL
   );
   `,
+  // v8. An activity belongs to one scout year and to the sections it is listed in: a section's own
+  // has one, a common one (entered by the unit staff's treasurers) those they chose. A year with
+  // activities is not deleted (admin.js); a section's are deleted with it.
+  `
+  CREATE TABLE activities (
+    id INTEGER PRIMARY KEY,
+    scout_year_id INTEGER NOT NULL REFERENCES scout_years(id),
+    name TEXT NOT NULL,
+    common INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX activities_year ON activities(scout_year_id);
+  CREATE TABLE activity_sections (
+    activity_id INTEGER NOT NULL REFERENCES activities(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    PRIMARY KEY (activity_id, section_id)
+  );
+  CREATE INDEX activity_sections_section ON activity_sections(section_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

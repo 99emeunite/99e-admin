@@ -237,15 +237,21 @@ String? totemShown(String? totem, String? cubTotem) => cubTotem ?? totem;
 
 /// Global to every section: the Compta is kept by scout year.
 class ScoutYear {
-  const ScoutYear({required this.id, required this.startYear});
+  const ScoutYear({required this.id, required this.startYear, this.activities});
 
-  factory ScoutYear.fromJson(Map<String, dynamic> j) =>
-      ScoutYear(id: j['id'] as int, startYear: j['startYear'] as int);
+  factory ScoutYear.fromJson(Map<String, dynamic> j) => ScoutYear(
+    id: j['id'] as int,
+    startYear: j['startYear'] as int,
+    activities: j['activities'] as int?,
+  );
 
   final int id;
 
   /// 2026 for 2026-2027.
   final int startYear;
+
+  /// In every section; null where the server does not count them.
+  final int? activities;
 
   String get label => scoutYearLabel(startYear);
 }
@@ -255,6 +261,38 @@ String scoutYearLabel(int startYear) => '$startYear-${startYear + 1}';
 
 /// The start of the scout year [day] falls in.
 int scoutYearOf(DateTime day) => day.month >= 9 ? day.year : day.year - 1;
+
+/// Of one scout year, in one section, or in several for a common one.
+class Activity {
+  const Activity({
+    required this.id,
+    required this.yearId,
+    required this.name,
+    required this.common,
+    required this.sectionIds,
+    required this.canEdit,
+  });
+
+  factory Activity.fromJson(Map<String, dynamic> j) => Activity(
+    id: j['id'] as int,
+    yearId: j['yearId'] as int,
+    name: j['name'] as String,
+    common: j['common'] as bool,
+    sectionIds: [for (final s in j['sectionIds'] as List) s as int],
+    canEdit: j['canEdit'] as bool,
+  );
+
+  final int id;
+  final int yearId;
+  final String name;
+
+  /// Entered by the unit staff's treasurers for the sections they chose.
+  final bool common;
+  final List<int> sectionIds;
+
+  /// The member may rename or delete it.
+  final bool canEdit;
+}
 
 /// A section's books as the member reads them.
 class ComptaSection {

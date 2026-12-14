@@ -8,7 +8,7 @@ void main() {
     'an administrator adds the scout year after the latest, one already there being refused, and deletes one',
     (tester) async {
       var years = [
-        {'id': 1, 'startYear': 2026},
+        {'id': 1, 'startYear': 2026, 'activities': 0},
       ];
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -18,7 +18,7 @@ void main() {
             return (409, {'error': 'scout_year_taken'});
           }
           years = [
-            {'id': 2, 'startYear': body['startYear'] as int},
+            {'id': 2, 'startYear': body['startYear'] as int, 'activities': 0},
             ...years,
           ];
           return (201, years.first);

@@ -27,6 +27,10 @@ String errorText(Object error) {
     'last_login_method' =>
       'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
     'scout_year_taken' => 'Cette année scoute existe déjà.',
+    'scout_year_in_use' =>
+      'Cette année scoute a des activités : elle ne peut pas être supprimée.',
+    'activity_name_taken' =>
+      'Cette année, une activité de ce nom existe déjà dans la section.',
     'section_name_taken' => 'Une section porte déjà ce nom.',
     'user_already_linked' => 'Ce compte est déjà relié à un autre membre.',
     'too_large' => 'Ce fichier est trop volumineux.',
@@ -43,6 +47,8 @@ String errorText(Object error) {
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
     'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',
+    'invalid' when error.data['field'] == 'sectionIds' =>
+      'Choisissez au moins une section.',
     'invalid' when error.data['field'] == 'iban' =>
       'Cet IBAN n’est pas valable : vérifiez-le.',
     _ => 'Une erreur est survenue (${error.code}).',
@@ -58,3 +64,7 @@ void showError(BuildContext context, Object error) {
 /// 13/12/2026.
 String frDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+/// « 3 activités », « Aucune activité ».
+String activitiesText(int n) =>
+    n == 0 ? 'Aucune activité' : '$n activité${n > 1 ? 's' : ''}';

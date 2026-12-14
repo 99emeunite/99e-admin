@@ -1,3 +1,4 @@
+import 'package:admin_scouts/core/models.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,6 +22,30 @@ Map<String, dynamic> comptaSection(
 
 final raksha = userJson(id: 3, name: 'Raksha', isAdmin: false);
 
+/// The scout year under way, whatever day the tests run, and the next one.
+final current = scoutYearOf(DateTime.now());
+final years = [
+  {'id': 2, 'startYear': current + 1},
+  {'id': 1, 'startYear': current},
+];
+String label(int startYear) => scoutYearLabel(startYear);
+
+Map<String, dynamic> activity(
+  int id,
+  int yearId,
+  String name,
+  List<int> sectionIds, {
+  bool common = false,
+  bool canEdit = false,
+}) => {
+  'id': id,
+  'yearId': yearId,
+  'name': name,
+  'common': common,
+  'sectionIds': sectionIds,
+  'canEdit': canEdit,
+};
+
 void main() {
   testWidgets(
     'an animateur reads their section’s bank accounts, its IBAN spaced, without changing them',
@@ -30,6 +55,8 @@ void main() {
         'GET /api/compta': (_) => (
           200,
           {
+            'years': [],
+            'activities': [],
             'sections': [
               comptaSection(
                 1,
@@ -66,6 +93,8 @@ void main() {
       'GET /api/compta': (_) => (
         200,
         {
+          'years': [],
+          'activities': [],
           'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
           'unitTreasurer': false,
         },
@@ -81,8 +110,15 @@ void main() {
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': raksha}),
-        'GET /api/compta': (_) =>
-            (200, {'sections': [], 'unitTreasurer': false}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': [],
+            'activities': [],
+            'sections': [],
+            'unitTreasurer': false,
+          },
+        ),
       });
       await pumpApp(tester, server, user: raksha, location: '/compta');
       expect(
@@ -104,6 +140,8 @@ void main() {
         'GET /api/compta': (_) => (
           200,
           {
+            'years': [],
+            'activities': [],
             'sections': [
               comptaSection(1, 'Meute', 'louveteaux', bankAccounts: accounts),
               comptaSection(2, 'Staff', 'staff', canWrite: true),
@@ -188,6 +226,255 @@ void main() {
         hasLength(1),
       );
       expect(find.text('Aucun compte bancaire enregistré.'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'the Compta opens on the scout year under way; another year shows its own activities',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': [
+              activity(1, 1, 'Week-end de meute', [1]),
+              activity(2, 2, 'Camp', [1]),
+            ],
+            'sections': [comptaSection(1, 'Meute', 'louveteaux')],
+            'unitTreasurer': false,
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      expect(find.text('Activités ${label(current)}'), findsOneWidget);
+      expect(find.text('Week-end de meute'), findsOneWidget);
+      expect(find.text('Camp'), findsNothing);
+      expect(find.textContaining('Ajouter une activité'), findsNothing);
+
+      await tester.tap(find.text(label(current + 1)));
+      await tester.pumpAndSettle();
+      expect(find.text('Activités ${label(current + 1)}'), findsOneWidget);
+      expect(find.text('Camp'), findsOneWidget);
+      expect(find.text('Week-end de meute'), findsNothing);
+    },
+  );
+
+  testWidgets('without any scout year, the Compta says who adds them', (
+    tester,
+  ) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': raksha}),
+      'GET /api/compta': (_) => (
+        200,
+        {
+          'years': [],
+          'activities': [],
+          'sections': [comptaSection(1, 'Meute', 'louveteaux')],
+          'unitTreasurer': false,
+        },
+      ),
+    });
+    await pumpApp(tester, server, user: raksha, location: '/compta');
+    expect(
+      find.text(
+        'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Comptes bancaires'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a section’s treasurer defines an activity of the year shown, then renames it',
+    (tester) async {
+      var activities = <Map<String, dynamic>>[];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': activities,
+            'sections': [
+              comptaSection(1, 'Meute', 'louveteaux', canWrite: true),
+            ],
+            'unitTreasurer': false,
+          },
+        ),
+        'POST /api/compta/sections/1/activities': (body) {
+          activities = [
+            activity(5, body['yearId'] as int, body['name'] as String, [
+              1,
+            ], canEdit: true),
+          ];
+          return (201, activities.first);
+        },
+        'PATCH /api/compta/activities/5': (body) {
+          activities = [
+            activity(5, 2, body['name'] as String, [1], canEdit: true),
+          ];
+          return (200, activities.first);
+        },
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      await tester.tap(find.text(label(current + 1)));
+      await tester.pumpAndSettle();
+      expect(find.text('Aucune activité.'), findsOneWidget);
+
+      await tester.tap(find.text('Ajouter une activité à Meute'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle activité de Meute'), findsOneWidget);
+      expect(find.text('Année scoute ${label(current + 1)}'), findsOneWidget);
+      expect(find.text('Sections'), findsNothing);
+      await tester.enterText(find.widgetWithText(TextField, 'Nom'), ' Camp ');
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/sections/1/activities'), [
+        {'yearId': 2, 'name': 'Camp'},
+      ]);
+      expect(find.text('Camp'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Modifier Camp'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nom'),
+        'Grand camp',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/activities/5'), [
+        {'name': 'Grand camp'},
+      ]);
+      expect(find.text('Grand camp'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a unit staff treasurer enters a common activity for the sections they check; it shows in each, and they change its sections',
+    (tester) async {
+      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
+      var activities = <Map<String, dynamic>>[];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': activities,
+            'sections': [
+              comptaSection(1, 'Meute', 'louveteaux'),
+              comptaSection(2, 'Troupe', 'eclaireurs'),
+              comptaSection(3, 'Staff', 'staff', canWrite: true),
+            ],
+            'unitTreasurer': true,
+          },
+        ),
+        'POST /api/compta/activities': (body) {
+          activities = [
+            activity(
+              7,
+              body['yearId'] as int,
+              body['name'] as String,
+              (body['sectionIds'] as List).cast<int>(),
+              common: true,
+              canEdit: true,
+            ),
+          ];
+          return (201, activities.first);
+        },
+        'PATCH /api/compta/activities/7': (body) {
+          activities = [
+            activity(
+              7,
+              1,
+              body['name'] as String,
+              (body['sectionIds'] as List).cast<int>(),
+              common: true,
+              canEdit: true,
+            ),
+          ];
+          return (200, activities.first);
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/compta');
+
+      await tester.tap(find.text('Nouvelle activité commune'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nom'),
+        'Souper d’unité',
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Enregistrer'),
+            )
+            .onPressed,
+        isNull,
+        reason: 'no section checked yet',
+      );
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Meute'));
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Troupe'));
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/activities'), [
+        {
+          'yearId': 1,
+          'name': 'Souper d’unité',
+          'sectionIds': [1, 2],
+        },
+      ]);
+      expect(find.text('Souper d’unité'), findsNWidgets(2));
+      expect(find.text('Activité commune'), findsNWidgets(2));
+
+      await tester.tap(find.byTooltip('Modifier Souper d’unité').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Modifier l’activité'), findsOneWidget);
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Troupe'));
+      await tester.tap(find.widgetWithText(CheckboxListTile, 'Staff'));
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/activities/7'), [
+        {
+          'name': 'Souper d’unité',
+          'sectionIds': [1, 3],
+        },
+      ]);
+    },
+  );
+
+  testWidgets(
+    'an animateur reads a common activity of their section without changing it',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': [
+              activity(7, 1, 'Souper d’unité', [1, 3], common: true),
+            ],
+            'sections': [
+              comptaSection(1, 'Meute', 'louveteaux', canWrite: true),
+            ],
+            'unitTreasurer': false,
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      expect(find.text('Souper d’unité'), findsOneWidget);
+      expect(find.text('Activité commune'), findsOneWidget);
+      expect(find.byTooltip('Modifier Souper d’unité'), findsNothing);
+      expect(find.text('Nouvelle activité commune'), findsNothing);
+      expect(find.text('Ajouter une activité à Meute'), findsOneWidget);
     },
   );
 }
