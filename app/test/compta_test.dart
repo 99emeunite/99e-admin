@@ -438,8 +438,14 @@ void main() {
           'sectionIds': [1, 2],
         },
       ]);
-      expect(find.text('Souper d’unité'), findsNWidgets(2));
-      expect(find.text('Activité commune'), findsNWidgets(2));
+      expect(
+        find.text('Souper d’unité', skipOffstage: false),
+        findsNWidgets(2),
+      );
+      expect(
+        find.text('Activité commune', skipOffstage: false),
+        findsNWidgets(2),
+      );
 
       await tester.tap(find.byTooltip('Modifier Souper d’unité').first);
       await tester.pumpAndSettle();
@@ -562,7 +568,10 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Week-end d’unité'), findsNWidgets(2));
+      expect(
+        find.text('Week-end d’unité', skipOffstage: false),
+        findsNWidgets(2),
+      );
     },
   );
 

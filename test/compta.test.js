@@ -407,3 +407,149 @@ describe('Compta: categories of expenses and of income', () => {
     assert.deepEqual((await add(call, tokens.Hathi, 'income', '  ')).data, { error: 'invalid', field: 'name' });
   });
 });
+
+describe('Compta: a section’s expenses and income', () => {
+  async function withBooks() {
+    const s = await start();
+    await s.designate('louveteaux', 'Baloo');
+    await s.designate('staff', 'Hathi');
+    const year = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2026 } })).data;
+    const camp = (await s.call(`/api/compta/sections/${s.sections.louveteaux}/activities`, {
+      method: 'POST',
+      token: s.tokens.Baloo,
+      body: { yearId: year.id, name: 'Camp' },
+    })).data;
+    const category = async (kind, name) =>
+      (await s.call('/api/compta/categories', { method: 'POST', token: s.tokens.Hathi, body: { kind, name } })).data;
+    const food = await category('expense', 'Nourriture / boissons');
+    const tickets = await category('expense', 'Ticket d’entrée');
+    const dues = await category('income', 'Cotisations');
+    // As the app sends it.
+    const expense = {
+      kind: 'expense',
+      date: '2026-10-03',
+      amount: 4250,
+      activityId: camp.id,
+      categories: [{ categoryId: null, amount: 4250 }],
+      description: 'Courses du samedi',
+      debtor: null,
+      repaidOn: null,
+    };
+    const enter = (who, body, branch = 'louveteaux') =>
+      s.call(`/api/compta/sections/${s.sections[branch]}/entries`, { method: 'POST', token: s.tokens[who], body });
+    const books = (who, branch = 'louveteaux', yearId = year.id) =>
+      s.call(`/api/compta/sections/${s.sections[branch]}/years/${yearId}/entries`, { token: s.tokens[who] });
+    return { ...s, year, camp, food, tickets, dues, expense, enter, books };
+  }
+
+  test('a section’s treasurer enters an expense, its category « Autre » being none of the unit’s, which the section’s readers see', async () => {
+    const { enter, books, expense, camp, sections, year } = await withBooks();
+    const made = await enter('Baloo', expense);
+    assert.equal(made.status, 201);
+    const entry = { id: made.data.id, sectionId: sections.louveteaux, ...expense };
+    assert.deepEqual(made.data, entry);
+
+    for (const who of ['Baloo', 'Raksha', 'Hathi']) {
+      const { data } = await books(who);
+      assert.deepEqual(data.entries, [entry], who);
+      assert.equal(data.canWrite, who === 'Baloo', who);
+      assert.deepEqual(data.activities.map((a) => a.id), [camp.id]);
+      assert.deepEqual([data.section.id, data.year], [sections.louveteaux, { id: year.id, startYear: 2026 }]);
+    }
+    assert.equal((await books('Kaa')).status, 403);
+  });
+
+  test('an expense split among several categories has their amounts add up to its own', async () => {
+    const { enter, books, expense, food, tickets, dues } = await withBooks();
+    const split = { ...expense, categories: [{ categoryId: food.id, amount: 3000 }, { categoryId: tickets.id, amount: 1250 }] };
+    assert.equal((await enter('Baloo', split)).status, 201);
+    assert.deepEqual((await books('Baloo')).data.entries[0].categories, split.categories);
+
+    for (const categories of [
+      [{ categoryId: food.id, amount: 3000 }, { categoryId: tickets.id, amount: 1000 }],
+      [{ categoryId: food.id, amount: 3000 }, { categoryId: food.id, amount: 1250 }],
+      [{ categoryId: dues.id, amount: 4250 }],
+      [{ categoryId: null, amount: 4250 }, { categoryId: food.id, amount: 0 }],
+      [],
+    ]) {
+      assert.deepEqual((await enter('Baloo', { ...expense, categories })).data, { error: 'invalid', field: 'categories' }, JSON.stringify(categories));
+    }
+  });
+
+  test('an expense advanced by someone names them, and may say when they were repaid; with no one, no repayment date', async () => {
+    const { call, enter, books, expense, tokens } = await withBooks();
+    const advanced = await enter('Baloo', { ...expense, debtor: '  Raksha ', repaidOn: null });
+    assert.equal(advanced.data.debtor, 'Raksha');
+    const repaid = await call(`/api/compta/entries/${advanced.data.id}`, {
+      method: 'PATCH',
+      token: tokens.Baloo,
+      body: { ...expense, debtor: 'Raksha', repaidOn: '2026-10-10' },
+    });
+    assert.deepEqual([repaid.data.debtor, repaid.data.repaidOn], ['Raksha', '2026-10-10']);
+    assert.equal((await books('Raksha')).data.entries[0].repaidOn, '2026-10-10');
+
+    assert.deepEqual((await enter('Baloo', { ...expense, repaidOn: '2026-10-10' })).data, { error: 'invalid', field: 'repaidOn' });
+    assert.deepEqual((await enter('Baloo', { ...expense, debtor: ' ', repaidOn: '2026-10-10' })).data, { error: 'invalid', field: 'repaidOn' });
+  });
+
+  test('an income goes in the income categories, and the section’s books of the year list both, the latest first', async () => {
+    const { enter, books, expense, dues, food } = await withBooks();
+    await enter('Baloo', expense);
+    const income = { ...expense, kind: 'income', date: '2026-11-02', description: 'Cotisations de novembre', categories: [{ categoryId: dues.id, amount: 4250 }] };
+    assert.equal((await enter('Baloo', income)).status, 201);
+    assert.deepEqual((await books('Baloo')).data.entries.map((e) => [e.kind, e.date]), [['income', '2026-11-02'], ['expense', '2026-10-03']]);
+    const wrongList = await enter('Baloo', { ...income, categories: [{ categoryId: food.id, amount: 4250 }] });
+    assert.deepEqual(wrongList.data, { error: 'invalid', field: 'categories' });
+    assert.deepEqual((await enter('Baloo', { ...income, kind: 'gift' })).data, { error: 'invalid', field: 'kind' });
+  });
+
+  test('an entry has a real date, an amount in cents, an activity of its section and a description', async () => {
+    const { call, enter, expense, sections, tokens, year } = await withBooks();
+    const troupeOnly = (await call('/api/compta/activities', {
+      method: 'POST',
+      token: tokens.Hathi,
+      body: { yearId: year.id, name: 'Souper d’unité', sectionIds: [sections.eclaireurs] },
+    })).data;
+    for (const [field, value] of [['date', '2026-02-30'], ['date', '03/10/2026'], ['amount', 0], ['amount', 12.5], ['activityId', troupeOnly.id], ['description', ' ']]) {
+      assert.deepEqual((await enter('Baloo', { ...expense, [field]: value })).data, { error: 'invalid', field }, `${field} ${value}`);
+    }
+  });
+
+  test('only the section’s treasurers enter, change or delete its entries', async () => {
+    const { call, enter, books, expense, tokens } = await withBooks();
+    for (const who of ['Raksha', 'Hathi', 'Kaa']) assert.deepEqual((await enter(who, expense)).data, { error: 'forbidden' }, who);
+    const { id } = (await enter('Baloo', expense)).data;
+    const byRaksha = await call(`/api/compta/entries/${id}`, { method: 'PATCH', token: tokens.Raksha, body: expense });
+    assert.equal(byRaksha.status, 403);
+    assert.equal((await call(`/api/compta/entries/${id}`, { method: 'DELETE', token: tokens.Hathi })).status, 403);
+
+    const changed = await call(`/api/compta/entries/${id}`, { method: 'PATCH', token: tokens.Baloo, body: { ...expense, kind: 'income', amount: 500, categories: [{ categoryId: null, amount: 500 }] } });
+    assert.deepEqual([changed.data.kind, changed.data.amount], ['expense', 500]);
+    assert.equal((await call(`/api/compta/entries/${id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
+    assert.deepEqual((await books('Baloo')).data.entries, []);
+  });
+
+  test('an activity, a category or a section with entries is not deleted, nor a section taken from a common activity it has entries in', async () => {
+    const { call, enter, expense, camp, food, sections, tokens, admin, year } = await withBooks();
+    const common = (await call('/api/compta/activities', {
+      method: 'POST',
+      token: tokens.Hathi,
+      body: { yearId: year.id, name: 'Souper d’unité', sectionIds: [sections.louveteaux, sections.staff] },
+    })).data;
+    await enter('Baloo', { ...expense, activityId: common.id, categories: [{ categoryId: food.id, amount: 4250 }] });
+    await enter('Baloo', expense);
+
+    const activity = await call(`/api/compta/activities/${camp.id}`, { method: 'DELETE', token: tokens.Baloo });
+    assert.deepEqual([activity.status, activity.data.error], [409, 'activity_in_use']);
+    const category = await call(`/api/compta/categories/${food.id}`, { method: 'DELETE', token: tokens.Hathi });
+    assert.deepEqual([category.status, category.data.error], [409, 'category_in_use']);
+    const moved = await call(`/api/compta/activities/${common.id}`, {
+      method: 'PATCH',
+      token: tokens.Hathi,
+      body: { name: 'Souper d’unité', sectionIds: [sections.staff] },
+    });
+    assert.deepEqual([moved.status, moved.data.error], [409, 'activity_section_in_use']);
+    const section = await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin });
+    assert.deepEqual([section.status, section.data.error], [409, 'section_has_entries']);
+  });
+});

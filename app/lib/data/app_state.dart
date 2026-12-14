@@ -391,6 +391,72 @@ class AppState extends ChangeNotifier {
   Future<void> deleteCategory(int id) =>
       _call(() => api.delete('/api/compta/categories/$id'));
 
+  /// A section's expenses and income in a scout year, the latest first, with what entering one
+  /// needs: the section's activities that year and the unit's categories.
+  Future<
+    ({
+      Section section,
+      ScoutYear year,
+      bool canWrite,
+      List<Activity> activities,
+      List<ComptaCategory> categories,
+      List<Entry> entries,
+    })
+  >
+  books(int sectionId, int yearId) async {
+    final data =
+        await _call(
+              () => api.get(
+                '/api/compta/sections/$sectionId/years/$yearId/entries',
+              ),
+            )
+            as Map;
+    return (
+      section: Section.fromJson(data['section'] as Map<String, dynamic>),
+      year: ScoutYear.fromJson(data['year'] as Map<String, dynamic>),
+      canWrite: data['canWrite'] == true,
+      activities: [
+        for (final a in data['activities'] as List)
+          Activity.fromJson(a as Map<String, dynamic>),
+      ],
+      categories: [
+        for (final c in data['categories'] as List)
+          ComptaCategory.fromJson(c as Map<String, dynamic>),
+      ],
+      entries: [
+        for (final e in data['entries'] as List)
+          Entry.fromJson(e as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  Map<String, dynamic> _entryBody(EntryFields f) => {
+    'date': isoDate(f.date),
+    'amount': f.amount,
+    'activityId': f.activityId,
+    'categories': [
+      for (final c in f.categories)
+        {'categoryId': c.categoryId, 'amount': c.amount},
+    ],
+    'description': f.description,
+    'debtor': f.debtor,
+    'repaidOn': f.repaidOn == null ? null : isoDate(f.repaidOn!),
+  };
+
+  Future<void> addEntry(int sectionId, CategoryKind kind, EntryFields f) =>
+      _call(
+        () => api.post('/api/compta/sections/$sectionId/entries', {
+          'kind': kind.name,
+          ..._entryBody(f),
+        }),
+      );
+
+  Future<void> updateEntry(int id, EntryFields f) =>
+      _call(() => api.patch('/api/compta/entries/$id', _entryBody(f)));
+
+  Future<void> deleteEntry(int id) =>
+      _call(() => api.delete('/api/compta/entries/$id'));
+
   Future<List<ScoutYear>> scoutYears() async {
     final data = await _call(() => api.get('/api/admin/years')) as Map;
     return [

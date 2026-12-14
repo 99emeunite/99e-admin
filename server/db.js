@@ -174,6 +174,33 @@ const MIGRATIONS = [
     UNIQUE (kind, name)
   );
   `,
+  // v12. A section's expenses and income, each for one of its activities. Amounts in cents; dates as
+  // 2026-09-14. An entry is split among its categories (category_id null: « Autre », none of them),
+  // their amounts adding up to its own. An activity or category an entry has is not deleted
+  // (compta.js), nor a section with entries (admin.js).
+  `
+  CREATE TABLE entries (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id),
+    activity_id INTEGER NOT NULL REFERENCES activities(id),
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    date TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    description TEXT NOT NULL,
+    debtor TEXT,
+    repaid_on TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX entries_section ON entries(section_id);
+  CREATE INDEX entries_activity ON entries(activity_id);
+  CREATE TABLE entry_categories (
+    entry_id INTEGER NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+    category_id INTEGER REFERENCES categories(id),
+    amount INTEGER NOT NULL CHECK (amount > 0)
+  );
+  CREATE INDEX entry_categories_entry ON entry_categories(entry_id);
+  CREATE INDEX entry_categories_category ON entry_categories(category_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

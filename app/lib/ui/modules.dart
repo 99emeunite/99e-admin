@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'compta/books_screen.dart';
 import 'compta/categories_screen.dart';
 import 'compta/compta_screen.dart';
 
@@ -20,6 +21,12 @@ final modules = <Module>[
     icon: Icons.account_balance_wallet_outlined,
     name: 'Compta',
     page: const ComptaScreen(),
-    pages: {'categories': (_) => const CategoriesScreen()},
+    pages: {
+      'categories': (_) => const CategoriesScreen(),
+      'sections/:id/years/:yearId': (route) => BooksScreen(
+        sectionId: int.parse(route.pathParameters['id']!),
+        yearId: int.parse(route.pathParameters['yearId']!),
+      ),
+    },
   ),
 ];

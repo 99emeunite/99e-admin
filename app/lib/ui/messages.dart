@@ -33,6 +33,14 @@ String errorText(Object error) {
       'Cette année, une activité de ce nom existe déjà dans la section.',
     'section_name_taken' => 'Une section porte déjà ce nom.',
     'category_name_taken' => 'Une catégorie de cette liste porte déjà ce nom.',
+    'category_in_use' =>
+      'Des dépenses ou des recettes sont dans cette catégorie : elle ne peut pas être supprimée.',
+    'activity_in_use' =>
+      'Cette activité a des dépenses ou des recettes : elle ne peut pas être supprimée.',
+    'activity_section_in_use' =>
+      'Une section que vous retirez a des dépenses ou des recettes pour cette activité.',
+    'section_has_entries' =>
+      'Cette section a des dépenses ou des recettes : elle ne peut pas être supprimée.',
     'user_already_linked' => 'Ce compte est déjà relié à un autre membre.',
     'too_large' => 'Ce fichier est trop volumineux.',
     'desk_empty' => 'Ce fichier est vide.',
@@ -52,6 +60,8 @@ String errorText(Object error) {
     'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',
     'invalid' when error.data['field'] == 'sectionIds' =>
       'Choisissez au moins une section.',
+    'invalid' when error.data['field'] == 'categories' =>
+      'Les montants des catégories doivent faire, ensemble, celui de l’opération.',
     'invalid' when error.data['field'] == 'iban' =>
       'Cet IBAN n’est pas valable : vérifiez-le.',
     _ => 'Une erreur est survenue (${error.code}).',
@@ -67,6 +77,32 @@ void showError(BuildContext context, Object error) {
 /// 13/12/2026.
 String frDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+/// 1 234,50 € for 123450 cents.
+String euros(int cents) {
+  final whole = (cents.abs() ~/ 100).toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+$)'),
+    (_) => '\u00a0',
+  );
+  final sign = cents < 0 ? '−' : '';
+  return '$sign$whole,${(cents.abs() % 100).toString().padLeft(2, '0')}\u00a0€';
+}
+
+/// The cents of an amount as the person types it (« 42 », « 42,5 », « 1 234,50 € »), null when it is
+/// no amount above zero.
+int? parseCents(String text) {
+  final m = RegExp(
+    r'^(\d+)(?:[.,](\d{1,2}))?$',
+  ).firstMatch(text.replaceAll(RegExp(r'[\s€]'), ''));
+  if (m == null) return null;
+  final cents =
+      int.parse(m[1]!) * 100 + int.parse((m[2] ?? '0').padRight(2, '0'));
+  return cents > 0 ? cents : null;
+}
+
+/// 42,50 for 4250 cents: an amount as the person types it again.
+String typedEuros(int cents) =>
+    '${cents ~/ 100},${(cents % 100).toString().padLeft(2, '0')}';
 
 /// « 3 activités », « Aucune activité ».
 String activitiesText(int n) =>

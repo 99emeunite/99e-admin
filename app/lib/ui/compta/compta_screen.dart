@@ -365,7 +365,19 @@ class _ComptaScreenState extends State<ComptaScreen> {
                 '${c.section.branch.label} · ${c.canWrite ? 'Comptable' : 'Lecture seule'}',
               ),
             ),
-            if (year != null) ..._activitiesOf(c, year),
+            if (year != null) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.receipt_long_outlined),
+                  label: Text('Dépenses et recettes ${year.label}'),
+                  onPressed: () => context.go(
+                    '/compta/sections/${c.section.id}/years/${year.id}',
+                  ),
+                ),
+              ),
+              ..._activitiesOf(c, year),
+            ],
             ..._bankAccountsOf(c),
           ],
         ],

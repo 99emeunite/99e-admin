@@ -365,6 +365,53 @@ class ComptaCategory {
   final String name;
 }
 
+/// Of one entry's amount, the part in one category; [categoryId] null for « Autre », none of the
+/// unit's.
+typedef EntryLine = ({int? categoryId, int amount});
+
+/// What the treasurer enters for an expense or an income; amounts in cents.
+typedef EntryFields = ({
+  DateTime date,
+  int amount,
+  int activityId,
+  List<EntryLine> categories,
+  String description,
+  String? debtor,
+  DateTime? repaidOn,
+});
+
+/// An expense or an income of a section, for one of its activities.
+class Entry {
+  const Entry({required this.id, required this.kind, required this.fields});
+
+  factory Entry.fromJson(Map<String, dynamic> j) => Entry(
+    id: j['id'] as int,
+    kind: CategoryKind.values.byName(j['kind'] as String),
+    fields: (
+      date: DateTime.parse(j['date'] as String),
+      amount: j['amount'] as int,
+      activityId: j['activityId'] as int,
+      categories: [
+        for (final c in (j['categories'] as List).cast<Map<String, dynamic>>())
+          (categoryId: c['categoryId'] as int?, amount: c['amount'] as int),
+      ],
+      description: j['description'] as String,
+      debtor: j['debtor'] as String?,
+      repaidOn: j['repaidOn'] == null
+          ? null
+          : DateTime.parse(j['repaidOn'] as String),
+    ),
+  );
+
+  final int id;
+  final CategoryKind kind;
+  final EntryFields fields;
+}
+
+/// 2026-09-14, as the server keeps a day.
+String isoDate(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 /// A section's books as the member reads them.
 class ComptaSection {
   const ComptaSection({
