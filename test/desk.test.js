@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDb, migrate } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { line, csv, contact, mowgli, baloo, kaa, raksha, hathi } from './desk-file.js';
+import { startUnit, UNIT } from './unit.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -30,9 +31,9 @@ async function start() {
   const admin = (await register({ email: 'akela@example.be', name: 'Akela' })).data.token;
   // As the app sends it: the file's bytes in base64.
   const importDesk = (csv, apply, encoding = 'utf8') =>
-    call('/api/admin/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(csv, encoding).toString('base64'), apply } });
-  const sections = async () => (await call('/api/admin/sections', { token: admin })).data.sections;
-  const people = async (sectionId) => (await call(`/api/admin/sections/${sectionId}/people`, { token: admin })).data.people;
+    call('/api/members/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(csv, encoding).toString('base64'), apply } });
+  const sections = async () => (await call('/api/members', { token: admin })).data.sections;
+  const people = async (sectionId) => (await call(`/api/members/sections/${sectionId}`, { token: admin })).data.people;
   return { db, call, register, admin, importDesk, sections, people };
 }
 
@@ -162,7 +163,7 @@ describe('Desk import', () => {
     ]);
     assert.deepEqual((await people(meute.id)).map((p) => `${p.firstName} ${p.lastName}`), ['Hathi Éléphant', 'Mowgli Jungle-Loup']);
 
-    const { lastDeskImport } = (await call('/api/admin/sections', { token: admin })).data;
+    const { lastDeskImport } = (await call('/api/members', { token: admin })).data;
     assert.deepEqual([lastDeskImport.people, lastDeskImport.by], [3, 'Akela']);
   });
 
@@ -243,7 +244,7 @@ describe('Desk import', () => {
     assert.deepEqual((await people(list[2].id)).map((p) => p.firstName), ['Hathi']);
     const baloos = (await people(list[0].id)).find((p) => p.firstName === 'Baloo');
 
-    const delegates = (await call('/api/admin/delegates', { token: admin })).data.delegates;
+    const delegates = (await call('/api/members/delegates', { token: admin })).data.delegates;
     assert.deepEqual(delegates.map((d) => [d.id, d.firstName, d.functions, d.sections]), [
       [baloos.id, 'Baloo', ['Délégué'], ['MEUTE FLEUR ROUGE']],
       [delegates[1].id, 'Kaa', ['Suppléant délégué'], ['LA TROUPE RANGERS']],
@@ -252,7 +253,7 @@ describe('Desk import', () => {
 
     // Once Desk no longer gives Kaa the role, Kaa is no longer listed.
     await importDesk(csv(line(baloo, 'meute', 'Animateur responsable'), line(baloo, 'unit', 'Délégué'), line(kaa, 'troupe', 'Animateur')), true);
-    assert.deepEqual((await call('/api/admin/delegates', { token: admin })).data.delegates.map((d) => d.firstName), ['Baloo']);
+    assert.deepEqual((await call('/api/members/delegates', { token: admin })).data.delegates.map((d) => d.firstName), ['Baloo']);
   });
 
   test('a member’s card lists the contacts Desk gives them beside themself, a father, a mother or another, each once whatever functions the member holds; a new import replaces them', async () => {
@@ -283,7 +284,7 @@ describe('Desk import', () => {
     ]);
     const baloos = [{ kind: 'Autre', lastName: 'Panthère', firstName: 'Bagheera', email: 'bagheera@example.be', phone: null, mobile: null }];
     assert.deepEqual(b.contacts, baloos);
-    assert.deepEqual((await call('/api/admin/delegates', { token: admin })).data.delegates[0].contacts, baloos);
+    assert.deepEqual((await call('/api/members/delegates', { token: admin })).data.delegates[0].contacts, baloos);
 
     await importDesk(csv(line(mowgli, 'meute'), line(mowgli, 'meute', 'Scout', { ...mother, 'Contact : Prénom': 'Raksha' })), true);
     assert.deepEqual((await people(meute.id))[0].contacts, [
@@ -334,7 +335,7 @@ describe('Desk import', () => {
     await importDesk(csv(line(mowgli, 'meute', 'Scout', { SECTION: 'MEUTE FLEUR ROUGE ET BLANCHE' })), true);
     const [again] = await sections();
     assert.deepEqual([again.id, again.name, again.deskName, again.members], [meute.id, 'Meute Fleur Rouge', 'MEUTE FLEUR ROUGE ET BLANCHE', 1]);
-    const page = (await call(`/api/admin/sections/${meute.id}/people`, { token: admin })).data.section;
+    const page = (await call(`/api/members/sections/${meute.id}`, { token: admin })).data.section;
     assert.deepEqual(page, { id: meute.id, name: 'Meute Fleur Rouge', branch: 'louveteaux', deskCode: 'BH099L1', deskName: 'MEUTE FLEUR ROUGE ET BLANCHE' });
   });
 
@@ -451,6 +452,73 @@ describe('Desk import', () => {
     await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur')), true);
     const late = await register({ email: 'kaa@example.be', name: 'Kaa', inviteCode: kaas });
     assert.deepEqual([late.status, late.data.error], [400, 'invalid_invite']);
+  });
+});
+
+describe('the members, a module', () => {
+  const meute = { name: 'MEUTE FLEUR ROUGE', branch: 'louveteaux', deskCode: 'BH099L1', deskName: 'MEUTE FLEUR ROUGE', members: 3 };
+
+  test('an animateur reads the members of the section they lead, each with their card, and of no other; a member led, or an account linked to no member, reads none', async () => {
+    const { call, admin, sections, tokens } = await startUnit(servers);
+    const baloos = (await call('/api/members', { token: tokens.Baloo })).data;
+    assert.deepEqual(baloos.sections, [{ id: sections.louveteaux, ...meute }]);
+    assert.deepEqual([baloos.delegates, baloos.canImport, baloos.linked], [null, false, true]);
+    assert.deepEqual([baloos.lastDeskImport.people, baloos.lastDeskImport.by], [6, 'Akela']);
+
+    const page = await call(`/api/members/sections/${sections.louveteaux}`, { token: tokens.Baloo });
+    assert.equal(page.status, 200);
+    assert.deepEqual(page.data.people.map((p) => [p.firstName, p.email, p.functions]), [
+      ['Mowgli', 'mowgli@example.be', ['Scout']],
+      ['Raksha', 'raksha@example.be', ['Animateur']],
+      ['Baloo', 'baloo@example.be', ['Animateur responsable']],
+    ]);
+    for (const path of [`/api/members/sections/${sections.eclaireurs}`, `/api/members/sections/${sections.staff}`, '/api/members/delegates']) {
+      assert.equal((await call(path, { token: tokens.Baloo })).status, 403, path);
+    }
+
+    const inviteCode = (await call('/api/admin/invites', { method: 'POST', token: admin })).data.code;
+    const stranger = (await call('/api/auth/register', {
+      method: 'POST',
+      body: { email: 'shere@example.be', name: 'Shere', password: 'correct horse', inviteCode },
+    })).data.token;
+    for (const [token, linked] of [[tokens.Mowgli, true], [stranger, false]]) {
+      const got = (await call('/api/members', { token })).data;
+      assert.deepEqual([got.sections, got.delegates, got.canImport, got.linked], [[], null, false, linked]);
+      assert.equal((await call(`/api/members/sections/${sections.louveteaux}`, { token })).status, 403);
+    }
+  });
+
+  test('the unit staff and an administrator, even one linked to no member, read every section and the délégués', async () => {
+    const { call, admin, sections, tokens, importDesk } = await startUnit(servers);
+    await importDesk(csv(...UNIT, line(baloo, 'unit', 'Délégué')));
+    for (const [token, linked] of [[tokens.Hathi, true], [admin, false]]) {
+      const got = (await call('/api/members', { token })).data;
+      assert.deepEqual(got.sections.map((s) => s.branch), ['louveteaux', 'eclaireurs', 'staff']);
+      assert.deepEqual([got.delegates, got.canImport, got.linked], [1, true, linked]);
+      for (const id of Object.values(sections)) assert.equal((await call(`/api/members/sections/${id}`, { token })).status, 200);
+      const delegates = await call('/api/members/delegates', { token });
+      assert.deepEqual(delegates.data.delegates.map((d) => d.firstName), ['Baloo']);
+    }
+  });
+
+  test('only the unit staff and the administrators import a Desk file, or see what importing it would do', async () => {
+    const { call, admin, tokens } = await startUnit(servers);
+    const withoutKaa = Buffer.from(csv(...UNIT.filter((l) => !l.includes('Python')))).toString('base64');
+    const importAs = (token, apply) => call('/api/members/desk-import', { method: 'POST', token, body: { file: withoutKaa, apply } });
+    for (const token of [tokens.Baloo, tokens.Mowgli]) {
+      for (const apply of [false, true]) {
+        const refused = await importAs(token, apply);
+        assert.deepEqual([refused.status, refused.data.error], [403, 'forbidden']);
+      }
+    }
+    assert.equal((await call('/api/members', { token: admin })).data.lastDeskImport.people, 6);
+
+    const preview = await importAs(tokens.Bagheera, false);
+    assert.deepEqual([preview.status, preview.data.leaving.map((p) => p.firstName)], [200, ['Kaa']]);
+    const done = await importAs(tokens.Bagheera, true);
+    assert.deepEqual([done.status, done.data.people], [200, 5]);
+    assert.deepEqual((await call('/api/members', { token: admin })).data.lastDeskImport.by, 'Bagheera');
+    assert.equal((await importAs(admin, true)).status, 200);
   });
 });
 

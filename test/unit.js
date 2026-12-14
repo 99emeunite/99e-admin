@@ -38,13 +38,13 @@ export async function startUnit(servers, config = {}) {
   const register = (body) => call('/api/auth/register', { method: 'POST', body: { password: 'correct horse', ...body } });
   const admin = (await register({ email: 'akela@example.be', name: 'Akela' })).data.token;
   const importDesk = (file) =>
-    call('/api/admin/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(file).toString('base64'), apply: true } });
+    call('/api/members/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(file).toString('base64'), apply: true } });
   await importDesk(csv(...UNIT));
 
   const sections = Object.fromEntries(
-    (await call('/api/admin/sections', { token: admin })).data.sections.map((s) => [s.branch, s.id]),
+    (await call('/api/members', { token: admin })).data.sections.map((s) => [s.branch, s.id]),
   );
-  const people = async (branch) => (await call(`/api/admin/sections/${sections[branch]}/people`, { token: admin })).data.people;
+  const people = async (branch) => (await call(`/api/members/sections/${sections[branch]}`, { token: admin })).data.people;
   const personId = async (branch, firstName) => (await people(branch)).find((p) => p.firstName === firstName).id;
 
   // Each member signs up with an invite, and an administrator links the account to them.

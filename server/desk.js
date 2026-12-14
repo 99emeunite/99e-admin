@@ -477,74 +477,93 @@ export function addDeskRoutes(r, db) {
       .sort(byPerson),
   });
 
-  r.add(
-    'POST',
-    '/api/admin/desk-import',
-    (ctx) => {
-      const { file, apply } = ctx.body ?? {};
-      if (typeof file !== 'string') throw new HttpError(400, 'invalid', { field: 'file' });
-      if (typeof apply !== 'boolean') throw new HttpError(400, 'invalid', { field: 'apply' });
-      return importDesk(db, read(Buffer.from(file, 'base64')), ctx.user.id, apply);
-    },
-    admin,
-  );
-  r.add(
-    'GET',
-    '/api/admin/sections/:id/people',
-    (ctx) => {
-      const id = readId(ctx);
-      const section = db.prepare('SELECT id, name, branch, desk_code, desk_name FROM sections WHERE id = ?').get(id);
-      if (!section) throw new HttpError(404, 'not_found');
-      const people = db
+  /** What an account reads of the registry: every section for an administrator and for the unit staff, else those its member leads. */
+  const rightsOf = (user) => {
+    const led = sectionsLed(db, user.id);
+    const all = !!user.is_admin || led.some((l) => l.branch === 'staff');
+    return { all, reads: (sectionId) => all || led.some((l) => l.section_id === sectionId) };
+  };
+
+  r.add('GET', '/api/members', (ctx) => {
+    const rights = rightsOf(ctx.user);
+    const last = db
+      .prepare(
+        `SELECT d.imported_at, d.people, u.name AS by_name FROM desk_imports d
+         LEFT JOIN users u ON u.id = d.imported_by ORDER BY d.id DESC LIMIT 1`,
+      )
+      .get();
+    return {
+      sections: db
         .prepare(
-          `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions,
-                  EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
-           FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id
-           WHERE m.section_id = ? GROUP BY p.id`,
-        )
-        .all(id)
-        .map((p) => {
-          const functions = JSON.parse(p.functions);
-          return {
-            ...card(p),
-            cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
-            functions,
-            treasurer: !!p.treasurer,
-          };
-        })
-        .sort(byPerson);
-      return { section: sectionJson(section), people };
-    },
-    admin,
-  );
-  r.add(
-    'GET',
-    '/api/admin/delegates',
-    () => {
-      const led = db.prepare(
-        `SELECT DISTINCT s.name, s.branch FROM memberships m JOIN sections s ON s.id = m.section_id
-         WHERE m.person_id = ? AND m.function <> ?`,
-      );
-      const delegates = db
-        .prepare(
-          `SELECT p.*, u.name AS user_name, json_group_array(d.function) AS functions
-           FROM delegates d JOIN people p ON p.id = d.person_id LEFT JOIN users u ON u.id = p.user_id
-           GROUP BY p.id`,
+          `SELECT s.id, s.name, s.branch, s.desk_code, s.desk_name, COUNT(DISTINCT m.person_id) AS members
+           FROM sections s LEFT JOIN memberships m ON m.section_id = s.id GROUP BY s.id`,
         )
         .all()
-        .map((p) => ({
+        .filter((s) => rights.reads(s.id))
+        .sort(bySection)
+        .map((s) => ({ ...sectionJson(s), members: s.members })),
+      delegates: rights.all ? db.prepare('SELECT COUNT(DISTINCT person_id) AS n FROM delegates').get().n : null,
+      canImport: rights.all,
+      linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
+      lastDeskImport: last ? { at: last.imported_at, people: last.people, by: last.by_name } : null,
+    };
+  });
+  r.add('POST', '/api/members/desk-import', (ctx) => {
+    if (!rightsOf(ctx.user).all) throw new HttpError(403, 'forbidden');
+    const { file, apply } = ctx.body ?? {};
+    if (typeof file !== 'string') throw new HttpError(400, 'invalid', { field: 'file' });
+    if (typeof apply !== 'boolean') throw new HttpError(400, 'invalid', { field: 'apply' });
+    return importDesk(db, read(Buffer.from(file, 'base64')), ctx.user.id, apply);
+  });
+  r.add('GET', '/api/members/sections/:id', (ctx) => {
+    const id = readId(ctx);
+    const section = db.prepare('SELECT id, name, branch, desk_code, desk_name FROM sections WHERE id = ?').get(id);
+    if (!section) throw new HttpError(404, 'not_found');
+    if (!rightsOf(ctx.user).reads(id)) throw new HttpError(403, 'forbidden');
+    const people = db
+      .prepare(
+        `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions,
+                EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
+         FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id
+         WHERE m.section_id = ? GROUP BY p.id`,
+      )
+      .all(id)
+      .map((p) => {
+        const functions = JSON.parse(p.functions);
+        return {
           ...card(p),
-          functions: JSON.parse(p.functions),
-          sections: led
-            .all(p.id, LED)
-            .sort(bySection)
-            .map((s) => s.name),
-        }))
-        .sort(byPerson);
-      return { delegates };
-    },
-    admin,
-  );
+          cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
+          functions,
+          treasurer: !!p.treasurer,
+        };
+      })
+      .sort(byPerson);
+    return { section: sectionJson(section), people };
+  });
+  r.add('GET', '/api/members/delegates', (ctx) => {
+    if (!rightsOf(ctx.user).all) throw new HttpError(403, 'forbidden');
+    const led = db.prepare(
+      `SELECT DISTINCT s.name, s.branch FROM memberships m JOIN sections s ON s.id = m.section_id
+       WHERE m.person_id = ? AND m.function <> ?`,
+    );
+    const delegates = db
+      .prepare(
+        `SELECT p.*, u.name AS user_name, json_group_array(d.function) AS functions
+         FROM delegates d JOIN people p ON p.id = d.person_id LEFT JOIN users u ON u.id = p.user_id
+         GROUP BY p.id`,
+      )
+      .all()
+      .map((p) => ({
+        ...card(p),
+        functions: JSON.parse(p.functions),
+        sections: led
+          .all(p.id, LED)
+          .sort(bySection)
+          .map((s) => s.name),
+      }))
+      .sort(byPerson);
+    return { delegates };
+  });
   r.add('GET', '/api/admin/people', () => ({ people: listPeople(db) }), admin);
   r.add(
     'PATCH',

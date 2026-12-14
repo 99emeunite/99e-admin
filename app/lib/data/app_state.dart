@@ -224,15 +224,17 @@ class AppState extends ChangeNotifier {
   Future<void> deleteInvite(String code) =>
       _call(() => api.delete('/api/admin/invites/$code'));
 
-  Future<({List<Section> sections, DeskImportDone? lastDeskImport})>
-  sections() async {
-    final data = await _call(() => api.get('/api/admin/sections')) as Map;
+  Future<Registry> registry() async {
+    final data = await _call(() => api.get('/api/members')) as Map;
     final last = data['lastDeskImport'] as Map<String, dynamic>?;
     return (
       sections: [
         for (final s in data['sections'] as List)
           Section.fromJson(s as Map<String, dynamic>),
       ],
+      delegates: data['delegates'] as int?,
+      canImport: data['canImport'] == true,
+      linked: data['linked'] == true,
       lastDeskImport: last == null ? null : DeskImportDone.fromJson(last),
     );
   }
@@ -241,8 +243,7 @@ class AppState extends ChangeNotifier {
     int sectionId,
   ) async {
     final data =
-        await _call(() => api.get('/api/admin/sections/$sectionId/people'))
-            as Map;
+        await _call(() => api.get('/api/members/sections/$sectionId')) as Map;
     return (
       section: Section.fromJson(data['section'] as Map<String, dynamic>),
       people: [
@@ -255,7 +256,7 @@ class AppState extends ChangeNotifier {
   /// The délégués and suppléants délégués, [Person.functions] their roles, with the sections they
   /// lead.
   Future<List<({Person person, List<String> sections})>> delegates() async {
-    final data = await _call(() => api.get('/api/admin/delegates')) as Map;
+    final data = await _call(() => api.get('/api/members/delegates')) as Map;
     return [
       for (final d in (data['delegates'] as List).cast<Map<String, dynamic>>())
         (
@@ -269,7 +270,7 @@ class AppState extends ChangeNotifier {
   Future<DeskImport> deskImport(Uint8List file, {required bool apply}) async =>
       DeskImport.fromJson(
         await _call(
-              () => api.post('/api/admin/desk-import', {
+              () => api.post('/api/members/desk-import', {
                 'file': base64Encode(file),
                 'apply': apply,
               }),

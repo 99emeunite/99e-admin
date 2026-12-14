@@ -9,17 +9,17 @@ import '../shell.dart';
 import 'delegates_screen.dart';
 import 'section_screen.dart';
 
-class SectionsScreen extends StatefulWidget {
-  const SectionsScreen({super.key});
+/// The sections whose members the member may read: their own for an animateur, every one for the
+/// unit staff and for an administrator, with the délégués.
+class MembersScreen extends StatefulWidget {
+  const MembersScreen({super.key});
 
   @override
-  State<SectionsScreen> createState() => _SectionsScreenState();
+  State<MembersScreen> createState() => _MembersScreenState();
 }
 
-class _SectionsScreenState extends State<SectionsScreen> {
-  List<Section>? _sections;
-  List<({Person person, List<String> sections})>? _delegates;
-  DeskImportDone? _lastDeskImport;
+class _MembersScreenState extends State<MembersScreen> {
+  Registry? _registry;
   Object? _error;
   var _busy = false;
 
@@ -30,15 +30,11 @@ class _SectionsScreenState extends State<SectionsScreen> {
   }
 
   Future<void> _load() async {
-    final app = context.readApp;
     try {
-      final got = await app.sections();
-      final delegates = await app.delegates();
+      final got = await context.readApp.registry();
       if (!mounted) return;
       setState(() {
-        _sections = got.sections;
-        _delegates = delegates;
-        _lastDeskImport = got.lastDeskImport;
+        _registry = got;
         _error = null;
       });
     } catch (e) {
@@ -47,7 +43,7 @@ class _SectionsScreenState extends State<SectionsScreen> {
   }
 
   Future<void> _openDelegates() async {
-    await context.push('/admin/sections/delegates');
+    await context.push('/members/delegates');
     await _load();
   }
 
@@ -56,7 +52,7 @@ class _SectionsScreenState extends State<SectionsScreen> {
   }
 
   Future<void> _open(Section section) async {
-    await context.push('/admin/sections/${section.id}');
+    await context.push('/members/sections/${section.id}');
     await _load();
   }
 
@@ -92,21 +88,21 @@ class _SectionsScreenState extends State<SectionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sections = _sections;
-    final delegates = _delegates;
-    if (sections == null || delegates == null) {
+    final registry = _registry;
+    if (registry == null) {
       return _error == null
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
     final theme = Theme.of(context);
-    final last = _lastDeskImport;
+    final admin = context.app.user?.isAdmin ?? false;
+    final last = registry.lastDeskImport;
     final youth = [
-      for (final s in sections)
+      for (final s in registry.sections)
         if (s.branch != Branch.staff) s,
     ];
     final staff = [
-      for (final s in sections)
+      for (final s in registry.sections)
         if (s.branch == Branch.staff) s,
     ];
     Widget heading(String text) => Padding(
@@ -125,43 +121,57 @@ class _SectionsScreenState extends State<SectionsScreen> {
       onRefresh: _load,
       child: PageBody(
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              FilledButton.icon(
-                onPressed: _create,
-                icon: const Icon(Icons.add),
-                label: const Text('Nouvelle section'),
+          if (registry.sections.isEmpty && !registry.canImport)
+            Text(
+              registry.linked
+                  ? 'Vous n’avez accès aux membres d’aucune section. Les animateurs voient ceux de leur section, et le staff d’unité ceux de toutes.'
+                  : 'Votre compte n’est relié à aucun membre de l’unité, l’application ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+            )
+          else ...[
+            if (registry.canImport)
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (admin)
+                    FilledButton.icon(
+                      onPressed: _create,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Nouvelle section'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : _importDesk,
+                    icon: const Icon(Icons.upload_file),
+                    label: const Text('Importer de Desk'),
+                  ),
+                ],
               ),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _importDesk,
-                icon: const Icon(Icons.upload_file),
-                label: const Text('Importer de Desk'),
+            if (last != null || registry.canImport) ...[
+              const SizedBox(height: 8),
+              Text(
+                last == null
+                    ? 'Exportez de Desk les membres avec contacts (CSV), puis importez-les ici.'
+                    : 'Dernier import Desk le ${frDate(last.at)}${last.by == null ? '' : ' par ${last.by}'} : ${membersText(last.people)}.',
+                style: theme.textTheme.bodySmall,
               ),
             ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            last == null
-                ? 'Exportez de Desk les membres avec contacts (CSV), puis importez-les ici.'
-                : 'Dernier import Desk le ${frDate(last.at)}${last.by == null ? '' : ' par ${last.by}'} : ${membersText(last.people)}.',
-            style: theme.textTheme.bodySmall,
-          ),
-          heading('Sections'),
-          if (youth.isEmpty) const Text('Aucune section pour l’instant.'),
-          for (final s in youth)
-            section(s, '${s.branch.label} · ${membersText(s.members!)}'),
-          heading('Unité'),
-          for (final s in staff) section(s, membersText(s.members!)),
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const DelegatesLogo(),
-            title: const Text('Délégués'),
-            subtitle: Text(membersText(delegates.length)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: _openDelegates,
-          ),
+            heading('Sections'),
+            if (youth.isEmpty) const Text('Aucune section pour l’instant.'),
+            for (final s in youth)
+              section(s, '${s.branch.label} · ${membersText(s.members!)}'),
+            if (staff.isNotEmpty || registry.delegates != null)
+              heading('Unité'),
+            for (final s in staff) section(s, membersText(s.members!)),
+            if (registry.delegates case final delegates?)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const DelegatesLogo(),
+                title: const Text('Délégués'),
+                subtitle: Text(membersText(delegates)),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: _openDelegates,
+              ),
+          ],
         ],
       ),
     );

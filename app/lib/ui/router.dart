@@ -8,9 +8,6 @@ import 'admin/invites_screen.dart';
 import 'admin/users_screen.dart';
 import 'admin/years_screen.dart';
 import 'home_screen.dart';
-import 'members/delegates_screen.dart';
-import 'members/section_screen.dart';
-import 'members/sections_screen.dart';
 import 'modules.dart';
 import 'shell.dart';
 import 'sign_in_screen.dart';
@@ -91,25 +88,6 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           ),
           GoRoute(path: '/admin/years', builder: (_, _) => const YearsScreen()),
           GoRoute(path: '/admin/drive', builder: (_, _) => const DriveScreen()),
-          GoRoute(
-            path: '/admin/sections',
-            builder: (_, _) => const SectionsScreen(),
-            routes: [
-              // Over the admin mode's tabs, with a back button. Before ':id', which it would match.
-              GoRoute(
-                path: 'delegates',
-                parentNavigatorKey: root,
-                builder: (_, _) => const DelegatesScreen(),
-              ),
-              GoRoute(
-                path: ':id',
-                parentNavigatorKey: root,
-                builder: (_, route) => SectionScreen(
-                  sectionId: int.parse(route.pathParameters['id']!),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
     ],

@@ -8,6 +8,9 @@ import 'compta/common_activities_screen.dart';
 import 'compta/compta_screen.dart';
 import 'compta/counterparty_screen.dart';
 import 'compta/families_screen.dart';
+import 'members/delegates_screen.dart';
+import 'members/members_screen.dart';
+import 'members/section_screen.dart';
 
 /// A page opened over its module with a back button, under the address of the page it opens from.
 class ModulePage {
@@ -77,6 +80,19 @@ final modules = <Module>[
             ),
           ),
         },
+      ),
+    },
+  ),
+  (
+    path: '/members',
+    icon: Icons.groups_outlined,
+    name: 'Membres',
+    page: const MembersScreen(),
+    pages: {
+      'delegates': ModulePage((_) => const DelegatesScreen()),
+      'sections/:id': ModulePage(
+        (route) =>
+            SectionScreen(sectionId: int.parse(route.pathParameters['id']!)),
       ),
     },
   ),

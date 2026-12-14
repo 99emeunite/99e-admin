@@ -14,8 +14,18 @@ Finder logo(String asset) => find.byWidgetPredicate(
       (w.image as AssetImage).assetName == asset,
 );
 
-Map<String, dynamic> sectionsJson(List<Map<String, dynamic>> sections) => {
+/// The registry as an administrator reads it; [delegates] null and [canImport] false for an
+/// animateur.
+Map<String, dynamic> registryJson(
+  List<Map<String, dynamic>> sections, {
+  int? delegates = 0,
+  bool canImport = true,
+  bool linked = true,
+}) => {
   'sections': sections,
+  'delegates': delegates,
+  'canImport': canImport,
+  'linked': linked,
   'lastDeskImport': null,
 };
 
@@ -60,9 +70,7 @@ void main() {
       var sections = <Map<String, dynamic>>[];
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (200, {'users': []}),
-        'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
-        'GET /api/admin/sections': (_) => (200, sectionsJson(sections)),
+        'GET /api/members': (_) => (200, registryJson(sections)),
         'POST /api/admin/sections': (body) {
           sections = [
             {'id': 1, ...body, 'members': 0},
@@ -71,8 +79,6 @@ void main() {
         },
       });
       await pumpApp(tester, server, user: userJson());
-      await tester.tap(find.byTooltip('Passer en mode admin'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Membres'));
       await tester.pumpAndSettle();
       expect(find.text('Aucune section pour l’instant.'), findsOneWidget);
@@ -96,19 +102,19 @@ void main() {
   );
 
   testWidgets(
-    'the Membres tab lists the sections, then under « Unité » the unit staff and the délégués, whose page lists the délégués and suppléants délégués, each with the sections they lead, their details opening as in their section',
+    'the Membres module lists the sections, then under « Unité » the unit staff and the délégués, whose page lists the délégués and suppléants délégués, each with the sections they lead, their details opening as in their section',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/sections': (_) => (
+        'GET /api/members': (_) => (
           200,
-          sectionsJson([
+          registryJson([
             {'id': 1, 'name': 'Meute', 'branch': 'louveteaux', 'members': 4},
             {'id': 2, 'name': 'Troupe', 'branch': 'eclaireurs', 'members': 3},
             {'id': 3, 'name': 'Équipe', 'branch': 'staff', 'members': 5},
-          ]),
+          ], delegates: 2),
         ),
-        'GET /api/admin/delegates': (_) => (
+        'GET /api/members/delegates': (_) => (
           200,
           {
             'delegates': [
@@ -125,8 +131,6 @@ void main() {
         ),
       });
       await pumpApp(tester, server, user: userJson());
-      await tester.tap(find.byTooltip('Passer en mode admin'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Membres'));
       await tester.pumpAndSettle();
 
@@ -185,7 +189,7 @@ void main() {
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/sections/3/people': (_) => (
+        'GET /api/members/sections/3': (_) => (
           200,
           {
             'section': {
@@ -236,7 +240,7 @@ void main() {
         tester,
         server,
         user: userJson(),
-        location: '/admin/sections/3',
+        location: '/members/sections/3',
       );
       await tester.tap(find.text('Mowgli Jungle'));
       await tester.pumpAndSettle();
@@ -270,7 +274,7 @@ void main() {
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/sections/3/people': (_) => (
+        'GET /api/members/sections/3': (_) => (
           200,
           {
             'section': {
@@ -308,7 +312,7 @@ void main() {
         tester,
         server,
         user: userJson(),
-        location: '/admin/sections/3',
+        location: '/members/sections/3',
       );
       await tester.tap(find.text('Hathi Éléphant'));
       await tester.pumpAndSettle();
@@ -343,22 +347,16 @@ void main() {
   ) async {
     final server = FakeServer({
       'GET /api/me': (_) => (200, {'user': userJson()}),
-      'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
-      'GET /api/admin/sections': (_) => (
+      'GET /api/members': (_) => (
         200,
-        sectionsJson([
+        registryJson([
           {'id': 1, 'name': 'Clan', 'branch': 'route', 'members': 1},
           {'id': 2, 'name': 'Clan Iama', 'branch': 'iama', 'members': 13},
           {'id': 3, 'name': 'Staff d’unité', 'branch': 'staff', 'members': 8},
         ]),
       ),
     });
-    await pumpApp(
-      tester,
-      server,
-      user: userJson(),
-      location: '/admin/sections',
-    );
+    await pumpApp(tester, server, user: userJson(), location: '/members');
     expect(find.text('Route · 1 membre'), findsOneWidget);
     expect(find.text('Iama · 13 membres'), findsOneWidget);
     expect(logo('assets/logos/unite.png'), findsNWidgets(3));
@@ -369,14 +367,13 @@ void main() {
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
-        'GET /api/admin/sections': (_) => (
+        'GET /api/members': (_) => (
           200,
-          sectionsJson([
+          registryJson([
             {'id': 3, 'name': 'Meute', 'branch': 'louveteaux', 'members': 4},
           ]),
         ),
-        'GET /api/admin/sections/3/people': (_) => (
+        'GET /api/members/sections/3': (_) => (
           200,
           {
             'section': {
@@ -409,12 +406,7 @@ void main() {
           },
         ),
       });
-      await pumpApp(
-        tester,
-        server,
-        user: userJson(),
-        location: '/admin/sections',
-      );
+      await pumpApp(tester, server, user: userJson(), location: '/members');
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
 
@@ -450,7 +442,7 @@ void main() {
     var baloo = person(2, 'Baloo', 'Ours', ['Animateur']);
     final server = FakeServer({
       'GET /api/me': (_) => (200, {'user': userJson()}),
-      'GET /api/admin/sections/3/people': (_) => (
+      'GET /api/members/sections/3': (_) => (
         200,
         {
           'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
@@ -482,7 +474,7 @@ void main() {
       tester,
       server,
       user: userJson(),
-      location: '/admin/sections/3',
+      location: '/members/sections/3',
     );
     await tester.tap(find.text('Baloo Ours'));
     await tester.pumpAndSettle();
@@ -518,7 +510,7 @@ void main() {
       );
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/sections/3/people': (_) => (
+        'GET /api/members/sections/3': (_) => (
           200,
           {
             'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
@@ -537,7 +529,7 @@ void main() {
         tester,
         server,
         user: userJson(),
-        location: '/admin/sections/3',
+        location: '/members/sections/3',
       );
       expect(find.byTooltip('Comptable de la section'), findsNothing);
 
@@ -573,7 +565,7 @@ void main() {
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/sections/3/people': (_) => (
+        'GET /api/members/sections/3': (_) => (
           200,
           {
             'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
@@ -602,7 +594,7 @@ void main() {
         tester,
         server,
         user: userJson(),
-        location: '/admin/sections/3',
+        location: '/members/sections/3',
       );
       for (final name in ['Mowgli Jungle', 'Raksha Louve']) {
         await tester.tap(find.text(name));
@@ -641,7 +633,7 @@ void main() {
       );
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/sections/3/people': (_) => (
+        'GET /api/members/sections/3': (_) => (
           200,
           {
             'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
@@ -670,7 +662,7 @@ void main() {
         tester,
         server,
         user: userJson(),
-        location: '/admin/sections/3',
+        location: '/members/sections/3',
       );
 
       await tester.tap(find.text('Baloo Ours · Akela'));
@@ -719,9 +711,8 @@ void main() {
       };
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
-        'GET /api/admin/sections': (_) => (200, sectionsJson(sections)),
-        'POST /api/admin/desk-import': (body) {
+        'GET /api/members': (_) => (200, registryJson(sections)),
+        'POST /api/members/desk-import': (body) {
           if (body['apply'] == true) {
             sections = [
               {
@@ -786,7 +777,7 @@ void main() {
         server,
         user: userJson(),
         files: FakeFilePick([file]),
-        location: '/admin/sections',
+        location: '/members',
       );
       await tester.tap(find.text('Importer de Desk'));
       await tester.pumpAndSettle();
@@ -834,7 +825,7 @@ void main() {
 
       await tester.tap(find.text('Importer'));
       await tester.pumpAndSettle();
-      expect(server.bodiesOf('POST /api/admin/desk-import'), [
+      expect(server.bodiesOf('POST /api/members/desk-import'), [
         {'file': base64Encode(file), 'apply': false},
         {'file': base64Encode(file), 'apply': true},
       ]);
@@ -848,9 +839,8 @@ void main() {
   ) async {
     final server = FakeServer({
       'GET /api/me': (_) => (200, {'user': userJson()}),
-      'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
-      'GET /api/admin/sections': (_) => (200, sectionsJson([])),
-      'POST /api/admin/desk-import': (_) => (
+      'GET /api/members': (_) => (200, registryJson([])),
+      'POST /api/members/desk-import': (_) => (
         400,
         {
           'error': 'desk_columns_missing',
@@ -863,7 +853,7 @@ void main() {
       server,
       user: userJson(),
       files: FakeFilePick([utf8.encode('Tiers,Nom\n1000001,Jungle\n')]),
-      location: '/admin/sections',
+      location: '/members',
     );
     await tester.tap(find.text('Importer de Desk'));
     await tester.pumpAndSettle();
@@ -873,7 +863,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(server.bodiesOf('POST /api/admin/desk-import'), hasLength(1));
+    expect(server.bodiesOf('POST /api/members/desk-import'), hasLength(1));
   });
 
   testWidgets(
@@ -882,7 +872,7 @@ void main() {
       var name = 'Troupe';
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/sections/3/people': (_) => (
+        'GET /api/members/sections/3': (_) => (
           200,
           {
             'section': {
@@ -907,7 +897,7 @@ void main() {
         tester,
         server,
         user: userJson(),
-        location: '/admin/sections/3',
+        location: '/members/sections/3',
       );
       expect(find.text('Éclaireurs · 0 membre'), findsOneWidget);
 
@@ -950,21 +940,15 @@ void main() {
       ];
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/delegates': (_) => (200, {'delegates': []}),
-        'GET /api/admin/sections': (_) => (200, sectionsJson(sections)),
-        'GET /api/admin/sections/4/people': (_) =>
+        'GET /api/members': (_) => (200, registryJson(sections)),
+        'GET /api/members/sections/4': (_) =>
             (200, {'section': sections.single, 'people': []}),
         'DELETE /api/admin/sections/4': (_) {
           sections = [];
           return (200, {'ok': true});
         },
       });
-      await pumpApp(
-        tester,
-        server,
-        user: userJson(),
-        location: '/admin/sections',
-      );
+      await pumpApp(tester, server, user: userJson(), location: '/members');
       await tester.tap(find.text('Ribambelle'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Supprimer'));
@@ -973,6 +957,132 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
       await tester.pumpAndSettle();
       expect(find.text('Aucune section pour l’instant.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an animateur opens Membres on the section they lead, with nothing of the unit, no import and no new section; its members’ cards show their details and who keeps the books, with nothing to change',
+    (tester) async {
+      final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson(
+            [
+              {'id': 3, 'name': 'Meute', 'branch': 'louveteaux', 'members': 3},
+            ],
+            delegates: null,
+            canImport: false,
+          ),
+        ),
+        'GET /api/members/sections/3': (_) => (
+          200,
+          {
+            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
+            'people': [
+              person(1, 'Mowgli', 'Jungle', ['Scout']),
+              {
+                ...person(
+                  2,
+                  'Raksha',
+                  'Louve',
+                  ['Animateur'],
+                  cubTotem: {'name': null, 'fixed': false},
+                ),
+                'treasurer': true,
+              },
+            ],
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: baloo);
+      await tester.tap(find.text('Membres'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Membres'), findsOneWidget);
+      expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
+      for (final hidden in [
+        'Unité',
+        'Délégués',
+        'Nouvelle section',
+        'Importer de Desk',
+      ]) {
+        expect(find.text(hidden), findsNothing, reason: hidden);
+      }
+
+      await tester.tap(find.text('Meute'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Modifier'), findsNothing);
+      expect(find.byTooltip('Supprimer'), findsNothing);
+
+      await tester.tap(find.text('Mowgli Jungle'));
+      await tester.pumpAndSettle();
+      expect(find.text('mowgli@example.be'), findsOneWidget);
+      expect(find.text('Pas de compte dans 99e Admin.'), findsOneWidget);
+      expect(find.text('Relier à un compte'), findsNothing);
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Raksha Louve'));
+      await tester.pumpAndSettle();
+      expect(find.text('Totem louveteau : à définir'), findsOneWidget);
+      expect(find.byTooltip('Modifier le totem louveteau'), findsNothing);
+      expect(find.text('Comptable de la section'), findsOneWidget);
+      expect(find.byType(Switch), findsNothing);
+      expect(find.text('Inviter'), findsNothing);
+      expect(find.text('Relier à un compte'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the unit staff reads every section and the délégués, and imports from Desk; only an administrator adds a section',
+    (tester) async {
+      final hathi = userJson(id: 2, name: 'Hathi', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson([
+            {'id': 3, 'name': 'Meute', 'branch': 'louveteaux', 'members': 3},
+            {'id': 4, 'name': 'Équipe', 'branch': 'staff', 'members': 2},
+          ], delegates: 1),
+        ),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/members');
+      for (final shown in ['Meute', 'Unité', 'Équipe', 'Délégués']) {
+        expect(find.text(shown), findsOneWidget, reason: shown);
+      }
+      expect(find.text('Importer de Desk'), findsOneWidget);
+      expect(find.text('Nouvelle section'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'an account that reads no section is told why: it is linked to no member, or to one who leads no section',
+    (tester) async {
+      var linked = false;
+      final mowgli = userJson(id: 2, name: 'Mowgli', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': mowgli}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson([], delegates: null, canImport: false, linked: linked),
+        ),
+      });
+      await pumpApp(tester, server, user: mowgli, location: '/members');
+      expect(
+        find.textContaining('Votre compte n’est relié à aucun membre'),
+        findsOneWidget,
+      );
+      expect(find.text('Sections'), findsNothing);
+
+      linked = true;
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Vous n’avez accès aux membres d’aucune section'),
+        findsOneWidget,
+      );
     },
   );
 }

@@ -228,31 +228,6 @@ export function addAdminRoutes(r, db) {
     }
   };
   r.add(
-    'GET',
-    '/api/admin/sections',
-    () => {
-      const last = db
-        .prepare(
-          `SELECT d.imported_at, d.people, u.name AS by_name FROM desk_imports d
-           LEFT JOIN users u ON u.id = d.imported_by ORDER BY d.id DESC LIMIT 1`,
-        )
-        .get();
-      return {
-        sections: db
-          .prepare(
-            `SELECT s.id, s.name, s.branch, s.desk_code, s.desk_name, COUNT(DISTINCT m.person_id) AS members
-             FROM sections s LEFT JOIN memberships m ON m.section_id = s.id
-             GROUP BY s.id ORDER BY s.name COLLATE NOCASE`,
-          )
-          .all()
-          .map((s) => ({ ...sectionJson(s), members: s.members }))
-          .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch)),
-        lastDeskImport: last ? { at: last.imported_at, people: last.people, by: last.by_name } : null,
-      };
-    },
-    admin,
-  );
-  r.add(
     'POST',
     '/api/admin/sections',
     (ctx) => {

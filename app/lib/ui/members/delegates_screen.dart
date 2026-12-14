@@ -5,7 +5,7 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'section_screen.dart';
-import 'sections_screen.dart';
+import 'members_screen.dart';
 
 /// The délégués and suppléants délégués, grouped by role, each with the sections they lead.
 class DelegatesScreen extends StatefulWidget {

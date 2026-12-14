@@ -9,7 +9,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'sections_screen.dart';
+import 'members_screen.dart';
 
 /// A section and its members, as Desk lists them, grouped by function.
 class SectionScreen extends StatefulWidget {
@@ -87,7 +87,7 @@ class _SectionScreenState extends State<SectionScreen> {
       appBar: AppBar(
         title: Text(section?.name ?? ''),
         actions: [
-          if (section != null) ...[
+          if (section != null && (context.app.user?.isAdmin ?? false)) ...[
             IconButton(
               tooltip: 'Modifier',
               icon: const Icon(Icons.edit_outlined),
@@ -247,8 +247,8 @@ String _born(DateTime birth) {
 }
 
 /// A member's details, their contacts, their family, the account linked to them and, for an animateur of the section
-/// [sectionId], whether they keep its books. Pops true once one of them, or the louveteau totem,
-/// changed.
+/// [sectionId], whether they keep its books. An administrator changes the account, the books' keeper
+/// and the louveteau totem from it: pops true once one of them changed.
 class PersonDialog extends StatelessWidget {
   const PersonDialog(this.person, {super.key, this.sectionId});
 
@@ -339,6 +339,7 @@ class PersonDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = person;
+    final admin = context.app.user?.isAdmin ?? false;
     Widget row(IconData icon, String text, {bool copy = false}) => ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon),
@@ -364,7 +365,7 @@ class PersonDialog extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.forest_outlined),
               title: Text('Totem louveteau : ${cub.name ?? 'à définir'}'),
-              trailing: cub.fixed
+              trailing: cub.fixed || !admin
                   ? null
                   : IconButton(
                       tooltip: 'Modifier le totem louveteau',
@@ -402,7 +403,7 @@ class PersonDialog extends StatelessWidget {
           ],
           const Divider(),
           if (sectionId case final sectionId?
-              when p.functions.any((f) => f != _led))
+              when admin && p.functions.any((f) => f != _led))
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               secondary: const Icon(Icons.account_balance_wallet_outlined),
@@ -412,6 +413,12 @@ class PersonDialog extends StatelessWidget {
                   : null,
               value: p.treasurer,
               onChanged: (v) => _setTreasurer(context, sectionId, v),
+            )
+          else if (p.treasurer)
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.account_balance_wallet_outlined),
+              title: Text('Comptable de la section'),
             ),
           if (p.userName == null)
             const Text('Pas de compte dans 99e Admin.')
@@ -420,17 +427,17 @@ class PersonDialog extends StatelessWidget {
         ],
       ),
       actions: [
-        if (p.userName == null && p.functions.any((f) => f != _led))
+        if (admin && p.userName == null && p.functions.any((f) => f != _led))
           TextButton(
             onPressed: () => _invite(context),
             child: const Text('Inviter'),
           ),
-        if (p.userName == null)
+        if (admin && p.userName == null)
           TextButton(
             onPressed: () => _link(context),
             child: const Text('Relier à un compte'),
           )
-        else
+        else if (admin)
           TextButton(
             onPressed: () => _unlink(context),
             child: const Text('Délier le compte'),

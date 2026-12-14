@@ -189,6 +189,17 @@ class Section {
   final int? members;
 }
 
+/// What a member reads of the unit's registry: their [sections], how many délégués it counts (null
+/// unless they read every section), whether they may import Desk's file, and whether their account
+/// is [linked] to a member.
+typedef Registry = ({
+  List<Section> sections,
+  int? delegates,
+  bool canImport,
+  bool linked,
+  DeskImportDone? lastDeskImport,
+});
+
 /// A member of the unit, as Desk lists them; some have an account ([user]).
 /// One of the contacts Desk lists for a member beside the member themself.
 class Contact {
