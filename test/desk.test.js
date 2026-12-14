@@ -4,7 +4,7 @@ import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb, migrate } from '../server/db.js';
 import { createApp } from '../server/app.js';
-import { line, csv, mowgli, baloo, kaa, raksha, hathi } from './desk-file.js';
+import { line, csv, contact, mowgli, baloo, kaa, raksha, hathi } from './desk-file.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -108,6 +108,7 @@ describe('Desk import', () => {
       address: { street: 'Rue des Loups', number: '7', box: null, postalCode: '1080', city: 'Molenbeek-Saint-Jean' },
       totem: 'Ours brun',
       user: null,
+      contacts: [{ kind: 'Autre', lastName: 'Ours', firstName: 'Baloo', email: 'camp@example.be', phone: null, mobile: null }],
       cubTotem: { name: 'Akela', fixed: true },
       functions: ['Animateur responsable'],
       treasurer: false,
@@ -251,6 +252,42 @@ describe('Desk import', () => {
     // Once Desk no longer gives Kaa the role, Kaa is no longer listed.
     await importDesk(csv(line(baloo, 'meute', 'Animateur responsable'), line(baloo, 'unit', 'Délégué'), line(kaa, 'troupe', 'Animateur')), true);
     assert.deepEqual((await call('/api/admin/delegates', { token: admin })).data.delegates.map((d) => d.firstName), ['Baloo']);
+  });
+
+  test('a member’s card lists the contacts Desk gives them beside themself, a father, a mother or another, each once whatever functions the member holds; a new import replaces them', async () => {
+    const { call, admin, importDesk, sections, people } = await start();
+    const father = contact('Père', 'Jungle', 'Shere', { EMail: 'shere@example.be', GSM: '+32470123456' });
+    // Desk has some contacts without a first name.
+    const mother = contact('Mère', 'Louve', '', { 'Téléphone 1': '024123456' });
+    const friend = contact('Autre', 'Panthère', 'Bagheera', { EMail: 'bagheera@example.be' });
+    await importDesk(
+      csv(
+        line(mowgli, 'meute'),
+        line(mowgli, 'meute', 'Scout', father),
+        line(mowgli, 'meute', 'Scout', mother),
+        // Each function has a line for each contact.
+        line(baloo, 'meute', 'Animateur responsable'),
+        line(baloo, 'meute', 'Animateur responsable', friend),
+        line(baloo, 'unit', 'Délégué', { 'Fonction principale': 'false' }),
+        line(baloo, 'unit', 'Délégué', { 'Fonction principale': 'false', ...friend }),
+      ),
+      true,
+    );
+    const [meute] = await sections();
+    const [m, b] = await people(meute.id);
+    assert.equal(m.email, 'mowgli@example.be');
+    assert.deepEqual(m.contacts, [
+      { kind: 'Père', lastName: 'Jungle', firstName: 'Shere', email: 'shere@example.be', phone: null, mobile: '+32470123456' },
+      { kind: 'Mère', lastName: 'Louve', firstName: null, email: null, phone: '024123456', mobile: null },
+    ]);
+    const baloos = [{ kind: 'Autre', lastName: 'Panthère', firstName: 'Bagheera', email: 'bagheera@example.be', phone: null, mobile: null }];
+    assert.deepEqual(b.contacts, baloos);
+    assert.deepEqual((await call('/api/admin/delegates', { token: admin })).data.delegates[0].contacts, baloos);
+
+    await importDesk(csv(line(mowgli, 'meute'), line(mowgli, 'meute', 'Scout', { ...mother, 'Contact : Prénom': 'Raksha' })), true);
+    assert.deepEqual((await people(meute.id))[0].contacts, [
+      { kind: 'Mère', lastName: 'Louve', firstName: 'Raksha', email: null, phone: '024123456', mobile: null },
+    ]);
   });
 
   test('a section renamed in Desk is still found by its code, and shows Desk’s new name beside the one given here', async () => {

@@ -27,6 +27,7 @@ Map<String, dynamic> person(
   Map<String, dynamic>? user,
   String? totem,
   Map<String, dynamic>? cubTotem,
+  List<Map<String, dynamic>> contacts = const [],
 }) => {
   'id': id,
   'firstName': first,
@@ -43,6 +44,7 @@ Map<String, dynamic> person(
     'postalCode': '1080',
     'city': 'Molenbeek-Saint-Jean',
   },
+  'contacts': contacts,
   'totem': totem,
   'cubTotem': cubTotem,
   'user': user,
@@ -173,6 +175,91 @@ void main() {
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
       expect(find.text('Unité'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a member’s card lists, under their own details, each contact Desk gives them: who they are, their e-mail address and their phones, each to copy',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/sections/3/people': (_) => (
+          200,
+          {
+            'section': {
+              'id': 3,
+              'name': 'Meute',
+              'branch': 'louveteaux',
+              'deskCode': 'BH099L1',
+              'deskName': 'MEUTE FLEUR ROUGE',
+            },
+            'people': [
+              person(
+                1,
+                'Mowgli',
+                'Jungle',
+                ['Scout'],
+                contacts: [
+                  {
+                    'kind': 'Père',
+                    'lastName': 'Jungle',
+                    'firstName': 'Shere',
+                    'email': 'shere@example.be',
+                    'phone': null,
+                    'mobile': '+32470123456',
+                  },
+                  {
+                    'kind': 'Mère',
+                    'lastName': 'Louve',
+                    'firstName': null,
+                    'email': null,
+                    'phone': '024123456',
+                    'mobile': null,
+                  },
+                  {
+                    'kind': 'Autre',
+                    'lastName': 'Panthère',
+                    'firstName': 'Bagheera',
+                    'email': 'bagheera@example.be',
+                    'phone': null,
+                    'mobile': null,
+                  },
+                ],
+              ),
+            ],
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/sections/3',
+      );
+      await tester.tap(find.text('Mowgli Jungle'));
+      await tester.pumpAndSettle();
+
+      final lines = [
+        'mowgli@example.be',
+        'Père : Shere Jungle',
+        'shere@example.be',
+        '+32470123456',
+        'Mère : Louve',
+        '024123456',
+        'Autre contact : Bagheera Panthère',
+        'bagheera@example.be',
+        'Pas de compte dans 99e Admin.',
+      ];
+      await tester.ensureVisible(find.text(lines.last));
+      final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'shere@example.be'),
+          matching: find.byTooltip('Copier'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 

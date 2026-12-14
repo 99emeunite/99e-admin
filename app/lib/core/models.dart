@@ -190,6 +190,39 @@ class Section {
 }
 
 /// A member of the unit, as Desk lists them; some have an account ([user]).
+/// One of the contacts Desk lists for a member beside the member themself.
+class Contact {
+  const Contact({
+    required this.kind,
+    this.name,
+    this.email,
+    this.phone,
+    this.mobile,
+  });
+
+  factory Contact.fromJson(Map<String, dynamic> j) {
+    final name = [j['firstName'], j['lastName']].whereType<String>().join(' ');
+    return Contact(
+      kind: j['kind'] as String,
+      name: name.isEmpty ? null : name,
+      email: j['email'] as String?,
+      phone: j['phone'] as String?,
+      mobile: j['mobile'] as String?,
+    );
+  }
+
+  /// Desk's word for them: « Père », « Mère », « Autre ».
+  final String kind;
+  final String? name;
+  final String? email;
+  final String? phone;
+  final String? mobile;
+
+  /// « Père : Shere Jungle », « Autre contact : Bagheera Panthère ».
+  String get title =>
+      [kind == 'Autre' ? 'Autre contact' : kind, ?name].join(' : ');
+}
+
 class Person {
   const Person({
     required this.id,
@@ -200,6 +233,7 @@ class Person {
     this.phone,
     this.mobile,
     this.address,
+    this.contacts = const [],
     this.totem,
     this.cubTotem,
     this.userId,
@@ -233,6 +267,10 @@ class Person {
                 address['city'],
               ].whereType<String>().join(' '),
             ].where((l) => l.isNotEmpty).join(', '),
+      contacts: [
+        for (final c in j['contacts'] as List)
+          Contact.fromJson(c as Map<String, dynamic>),
+      ],
       totem: j['totem'] as String?,
       cubTotem: switch (j['cubTotem']) {
         {'name': final String? name, 'fixed': final bool fixed} => (
@@ -258,6 +296,7 @@ class Person {
 
   /// On one line: « Rue des Loups 7, 1080 Molenbeek-Saint-Jean ».
   final String? address;
+  final List<Contact> contacts;
   final String? totem;
 
   /// In a meute's staff: Akela for the animateur responsable, fixed; the others' entered here,

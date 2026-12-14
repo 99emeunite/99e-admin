@@ -344,6 +344,21 @@ const MIGRATIONS = [
   `
   ALTER TABLE receipts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image/jpeg' CHECK (media_type IN ('image/jpeg', 'application/pdf'));
   `,
+  // v24. The contacts Desk lists for a member beside the member themself, each import's anew:
+  // kind is Desk's word for one (« Père », « Mère », « Autre »).
+  `
+  CREATE TABLE contacts (
+    id INTEGER PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    last_name TEXT,
+    first_name TEXT,
+    email TEXT,
+    phone TEXT,
+    mobile TEXT
+  );
+  CREATE INDEX contacts_person ON contacts(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

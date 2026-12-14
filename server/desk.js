@@ -154,6 +154,21 @@ function read(bytes) {
       city: field(own, 'Localité'),
       totem: field(first, 'Totem'),
     });
+    // Desk repeats each contact on the lines of each function.
+    const contacts = new Map();
+    for (const r of p.rows) {
+      if (r['Type de contact'] === OWN) continue;
+      const c = {
+        kind: r['Type de contact'],
+        lastName: field(r, 'Contact : Nom'),
+        firstName: field(r, 'Contact : Prénom'),
+        email: field(r, 'EMail'),
+        phone: field(r, 'Téléphone 1'),
+        mobile: field(r, 'GSM'),
+      };
+      contacts.set(JSON.stringify(c), c);
+    }
+    p.contacts = [...contacts.values()];
   }
   return { people, sections };
 }
@@ -183,7 +198,7 @@ const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.comp
 
 /**
  * The registry becomes the file's: its people are added or updated, those it no longer lists are
- * removed, and every membership is the file's. A section is found by its Desk code, or else by its
+ * removed, and every membership and every contact is the file's. A section is found by its Desk code, or else by its
  * name (one an administrator made before the first import), or else created.
  */
 function importDesk(db, file, userId, apply) {
@@ -260,7 +275,10 @@ function importDesk(db, file, userId, apply) {
       );
       const member = db.prepare('INSERT INTO memberships (person_id, section_id, function) VALUES (?, ?, ?)');
       const delegate = db.prepare('INSERT INTO delegates (person_id, function) VALUES (?, ?)');
-      db.exec('DELETE FROM memberships; DELETE FROM delegates;');
+      const contact = db.prepare(
+        'INSERT INTO contacts (person_id, kind, last_name, first_name, email, phone, mobile) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      );
+      db.exec('DELETE FROM memberships; DELETE FROM delegates; DELETE FROM contacts;');
       for (const p of file.people.values()) {
         const { id } = upsert.get(
           p.deskId, p.lastName, p.firstName, p.gender, p.birthDate, p.email, p.phone, p.mobile,
@@ -271,6 +289,7 @@ function importDesk(db, file, userId, apply) {
           member.run(id, sectionId.get(code), fn);
         }
         for (const fn of p.delegations) delegate.run(id, fn);
+        for (const c of p.contacts) contact.run(id, c.kind, c.lastName, c.firstName, c.email, c.phone, c.mobile);
       }
       // Coming back to lead the section later does not make them its treasurer again unasked.
       db.prepare(
@@ -334,6 +353,15 @@ const personJson = (p) => ({
   user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
 });
 
+const contactJson = (c) => ({
+  kind: c.kind,
+  lastName: c.last_name,
+  firstName: c.first_name,
+  email: c.email,
+  phone: c.phone,
+  mobile: c.mobile,
+});
+
 /** Every member of the unit, by name, with their sections. */
 export const listPeople = (db) =>
   db
@@ -363,6 +391,8 @@ export const listPeople = (db) =>
 export function addDeskRoutes(r, db) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
+  const contacts = db.prepare('SELECT kind, last_name, first_name, email, phone, mobile FROM contacts WHERE person_id = ? ORDER BY id');
+  const card = (p) => ({ ...personJson(p), contacts: contacts.all(p.id).map(contactJson) });
 
   r.add(
     'POST',
@@ -393,7 +423,7 @@ export function addDeskRoutes(r, db) {
         .map((p) => {
           const functions = JSON.parse(p.functions);
           return {
-            ...personJson(p),
+            ...card(p),
             cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
             functions,
             treasurer: !!p.treasurer,
@@ -420,7 +450,7 @@ export function addDeskRoutes(r, db) {
         )
         .all()
         .map((p) => ({
-          ...personJson(p),
+          ...card(p),
           functions: JSON.parse(p.functions),
           sections: led
             .all(p.id, LED)

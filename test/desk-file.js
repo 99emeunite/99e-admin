@@ -49,6 +49,22 @@ export function line(p, section, fn = 'Scout', extra = {}) {
   return COLUMNS.map((c) => row[c] ?? '').join(',');
 }
 
+/** The cells of a contact of a member other than themself, whom Desk mostly lists without an address. */
+export const contact = (kind, lastName, firstName, cells = {}) => ({
+  'Type de contact': kind,
+  'Contact : Nom': lastName,
+  'Contact : Prénom': firstName,
+  EMail: '',
+  "Type d'adresse": '',
+  Rue: '',
+  Numéro: '',
+  'Code Postal': '',
+  Localité: '',
+  'ISO Pays': '',
+  Pays: '',
+  ...cells,
+});
+
 export const mowgli = { 'ID Membre': '1000001', 'Membre : Nom': 'Jungle', 'Membre : Prénom': 'Mowgli' };
 export const baloo = { 'ID Membre': '1000002', 'Membre : Nom': 'Ours', 'Membre : Prénom': 'Baloo', 'Date de naissance': '1998-05-06', Totem: 'Ours brun' };
 export const kaa = { 'ID Membre': '1000003', 'Membre : Nom': 'Python', 'Membre : Prénom': 'Kaa' };
