@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
 import '../branch_logo.dart';
@@ -23,6 +24,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
   List<Activity> _activities = [];
   List<ComptaSection> _sections = [];
   var _unitTreasurer = false;
+  var _linked = false;
   int? _yearId;
   Object? _error;
 
@@ -42,6 +44,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
         _activities = got.activities;
         _sections = got.sections;
         _unitTreasurer = got.unitTreasurer;
+        _linked = got.linked;
         if (!got.years.any((y) => y.id == _yearId)) {
           _yearId =
               (got.years.where((y) => y.startYear == current).firstOrNull ??
@@ -295,9 +298,24 @@ class _ComptaScreenState extends State<ComptaScreen> {
       onRefresh: _load,
       child: PageBody(
         children: [
-          if (_sections.isEmpty)
+          if (_sections.isEmpty && !_linked) ...[
             const Text(
-              'Vous n’avez accès à la comptabilité d’aucune section. Les animateurs voient celle de leur section, le staff d’unité celle de toutes, une fois leur compte relié à leur fiche de membre par un administrateur.',
+              'Votre compte n’est relié à aucun membre de l’unité, la Compta ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+            ),
+            if (context.app.user!.isAdmin) ...[
+              const SizedBox(height: 16),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.link),
+                  label: const Text('Relier mon compte à un membre'),
+                  onPressed: () => context.go('/admin/users'),
+                ),
+              ),
+            ],
+          ] else if (_sections.isEmpty)
+            const Text(
+              'Vous n’avez accès à la comptabilité d’aucune section. Elle est ouverte aux animateurs de leur section et au staff d’unité.',
             )
           else if (year == null)
             const Text(

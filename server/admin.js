@@ -34,7 +34,7 @@ export function addAdminRoutes(r, db) {
       users: db
         .prepare(
           `SELECT u.id, u.email, u.name, u.is_admin, u.created_at, u.password_hash <> '' AS has_password,
-                  g.email AS google_email, p.id AS person_id
+                  g.email AS google_email, p.id AS person_id, p.first_name || ' ' || p.last_name AS person_name
            FROM users u LEFT JOIN google_identities g ON g.user_id = u.id
            LEFT JOIN people p ON p.user_id = u.id
            ORDER BY u.name COLLATE NOCASE, u.id`,
@@ -49,6 +49,7 @@ export function addAdminRoutes(r, db) {
           googleEmail: u.google_email,
           createdAt: u.created_at,
           personId: u.person_id,
+          personName: u.person_name,
         })),
     }),
     admin,

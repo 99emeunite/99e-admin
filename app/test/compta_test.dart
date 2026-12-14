@@ -72,6 +72,7 @@ void main() {
               ),
             ],
             'unitTreasurer': false,
+            'linked': true,
           },
         ),
       });
@@ -97,6 +98,7 @@ void main() {
           'activities': [],
           'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
           'unitTreasurer': false,
+          'linked': true,
         },
       ),
     });
@@ -106,7 +108,7 @@ void main() {
   });
 
   testWidgets(
-    'a member who leads no section is told who sees the Compta, and how',
+    'a member linked to no section’s leaders is told who sees the Compta',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': raksha}),
@@ -117,13 +119,14 @@ void main() {
             'activities': [],
             'sections': [],
             'unitTreasurer': false,
+            'linked': true,
           },
         ),
       });
       await pumpApp(tester, server, user: raksha, location: '/compta');
       expect(
-        find.textContaining(
-          'Vous n’avez accès à la comptabilité d’aucune section.',
+        find.text(
+          'Vous n’avez accès à la comptabilité d’aucune section. Elle est ouverte aux animateurs de leur section et au staff d’unité.',
         ),
         findsOneWidget,
       );
@@ -147,6 +150,7 @@ void main() {
               comptaSection(2, 'Staff', 'staff', canWrite: true),
             ],
             'unitTreasurer': true,
+            'linked': true,
           },
         ),
         'POST /api/compta/sections/1/bank-accounts': (body) {
@@ -244,6 +248,7 @@ void main() {
             ],
             'sections': [comptaSection(1, 'Meute', 'louveteaux')],
             'unitTreasurer': false,
+            'linked': true,
           },
         ),
       });
@@ -273,6 +278,7 @@ void main() {
           'activities': [],
           'sections': [comptaSection(1, 'Meute', 'louveteaux')],
           'unitTreasurer': false,
+          'linked': true,
         },
       ),
     });
@@ -301,6 +307,7 @@ void main() {
               comptaSection(1, 'Meute', 'louveteaux', canWrite: true),
             ],
             'unitTreasurer': false,
+            'linked': true,
           },
         ),
         'POST /api/compta/sections/1/activities': (body) {
@@ -371,6 +378,7 @@ void main() {
               comptaSection(3, 'Staff', 'staff', canWrite: true),
             ],
             'unitTreasurer': true,
+            'linked': true,
           },
         ),
         'POST /api/compta/activities': (body) {
@@ -466,6 +474,7 @@ void main() {
               comptaSection(1, 'Meute', 'louveteaux', canWrite: true),
             ],
             'unitTreasurer': false,
+            'linked': true,
           },
         ),
       });
@@ -499,6 +508,7 @@ void main() {
               comptaSection(3, 'Staff', 'staff', canWrite: true),
             ],
             'unitTreasurer': true,
+            'linked': true,
           },
         ),
         'POST /api/compta/activities/copy': (body) {
@@ -564,6 +574,7 @@ void main() {
         'activities': a,
         'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
         'unitTreasurer': unit,
+        'linked': true,
       };
       var answer = compta(false, [
         activity(3, 1, 'Souper d’unité', [1], common: true),
@@ -584,6 +595,55 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nouvelle activité commune'), findsOneWidget);
       expect(find.textContaining('Recopier'), findsNothing);
+    },
+  );
+
+  Map<String, dynamic> unlinked() => {
+    'years': years,
+    'activities': [],
+    'sections': [],
+    'unitTreasurer': false,
+    'linked': false,
+  };
+
+  testWidgets(
+    'an account linked to no member is told why the Compta is empty and who links it',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (200, unlinked()),
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      expect(
+        find.text(
+          'Votre compte n’est relié à aucun membre de l’unité, la Compta ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Relier mon compte à un membre'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'an administrator whose account is linked to no member is taken from the Compta to the users list',
+    (tester) async {
+      final admin = userJson();
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': admin}),
+        'GET /api/compta': (_) => (200, unlinked()),
+        'GET /api/admin/users': (_) => (
+          200,
+          {
+            'users': [
+              {...admin, 'createdAt': 0},
+            ],
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: admin, location: '/compta');
+      await tester.tap(find.text('Relier mon compte à un membre'));
+      await tester.pumpAndSettle();
+      expect(find.text('Akela (vous)'), findsOneWidget);
     },
   );
 }

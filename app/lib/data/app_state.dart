@@ -150,6 +150,14 @@ class AppState extends ChangeNotifier {
     ];
   }
 
+  Future<List<PersonSummary>> people() async {
+    final data = await _call(() => api.get('/api/admin/people')) as Map;
+    return [
+      for (final p in data['people'] as List)
+        PersonSummary.fromJson(p as Map<String, dynamic>),
+    ];
+  }
+
   Future<void> setAdmin(int userId, bool isAdmin) =>
       _call(() => api.patch('/api/admin/users/$userId', {'isAdmin': isAdmin}));
 
@@ -251,14 +259,15 @@ class AppState extends ChangeNotifier {
         }),
       );
 
-  /// The scout years, the sections whose books the member may read with their activities, and
-  /// whether they are a treasurer of the unit staff.
+  /// The scout years, the sections whose books the member may read with their activities, whether
+  /// they are a treasurer of the unit staff, and whether their account is linked to a member.
   Future<
     ({
       List<ScoutYear> years,
       List<Activity> activities,
       List<ComptaSection> sections,
       bool unitTreasurer,
+      bool linked,
     })
   >
   compta() async {
@@ -277,6 +286,7 @@ class AppState extends ChangeNotifier {
           ComptaSection.fromJson(s as Map<String, dynamic>),
       ],
       unitTreasurer: data['unitTreasurer'] == true,
+      linked: data['linked'] == true,
     );
   }
 

@@ -35,6 +35,7 @@ void main() {
             'activities': [],
             'sections': [],
             'unitTreasurer': false,
+            'linked': true,
           },
         ),
       });
@@ -52,7 +53,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.textContaining(
-          'Vous n’avez accès à la comptabilité d’aucune section.',
+          'Vous n’avez accès à la comptabilité d’aucune section',
         ),
         findsOneWidget,
       );
@@ -97,7 +98,7 @@ void main() {
   });
 
   testWidgets(
-    'the users list says who is administrator and offers no action on oneself',
+    'the users list says who is administrator and which member each account is, and offers no account action on oneself',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -115,6 +116,8 @@ void main() {
                   googleEmail: 'baloo@gmail.com',
                 ),
                 'createdAt': day,
+                'personId': 7,
+                'personName': 'Baloo Ours',
               },
             ],
           },
@@ -124,14 +127,148 @@ void main() {
       expect(find.text('2 utilisateurs'), findsOneWidget);
       expect(find.text('Akela (vous)'), findsOneWidget);
       expect(
-        find.text('akela@example.be · administrateur · depuis le 13/12/2026'),
+        find.text(
+          'Relié à aucun membre\nakela@example.be · administrateur · depuis le 13/12/2026',
+        ),
         findsOneWidget,
       );
       expect(
-        find.text('baloo@example.be · Google · depuis le 13/12/2026'),
+        find.text(
+          'Membre Baloo Ours\nbaloo@example.be · Google · depuis le 13/12/2026',
+        ),
         findsOneWidget,
       );
       expect(find.byTooltip('Actions'), findsOneWidget);
+    },
+  );
+
+  final people = {
+    'people': [
+      {
+        'id': 7,
+        'firstName': 'Baloo',
+        'lastName': 'Ours',
+        'email': 'baloo@example.be',
+        'totem': 'Ours brun',
+        'sections': ['Meute'],
+        'user': {'id': 2, 'name': 'Baloo'},
+      },
+      {
+        'id': 8,
+        'firstName': 'Bagheera',
+        'lastName': 'Panthère',
+        'email': 'bagheera@example.be',
+        'totem': null,
+        'sections': ['Meute', 'Staff d’unité'],
+        'user': null,
+      },
+      {
+        'id': 9,
+        'firstName': 'Xavier',
+        'lastName': 'Zèbre',
+        'email': 'AKELA@example.be',
+        'totem': 'Akela',
+        'sections': ['Staff d’unité'],
+        'user': null,
+      },
+    ],
+  };
+
+  testWidgets(
+    'an administrator links their own account to a member, those with its e-mail first and those linked elsewhere left out',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/users': (_) => (
+          200,
+          {
+            'users': [
+              {...userJson(), 'createdAt': day},
+            ],
+          },
+        ),
+        'GET /api/admin/people': (_) => (200, people),
+        'PATCH /api/admin/people/9': (_) => (200, {}),
+      });
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      await tester.tap(find.text('Akela (vous)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Relier Akela à un membre'), findsOneWidget);
+      expect(find.textContaining('Baloo'), findsNothing);
+      final titles = tester
+          .widgetList<ListTile>(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(ListTile),
+            ),
+          )
+          .map((t) => (t.title! as Text).data)
+          .toList();
+      expect(titles, ['Xavier Zèbre · Akela', 'Bagheera Panthère']);
+      expect(find.text('Même adresse e-mail · Staff d’unité'), findsOneWidget);
+      expect(find.text('Délier'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'pant');
+      await tester.pump();
+      expect(find.text('Xavier Zèbre · Akela'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'zebre');
+      await tester.pump();
+      await tester.tap(find.text('Xavier Zèbre · Akela'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/admin/people/9'), [
+        {'userId': 1},
+      ]);
+    },
+  );
+
+  testWidgets(
+    'linking an account to another member first unlinks the one it had, and « Délier » only unlinks',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/users': (_) => (
+          200,
+          {
+            'users': [
+              {...userJson(), 'createdAt': day},
+              {
+                ...userJson(id: 2, name: 'Baloo', isAdmin: false),
+                'createdAt': day,
+                'personId': 7,
+                'personName': 'Baloo Ours',
+              },
+            ],
+          },
+        ),
+        'GET /api/admin/people': (_) => (200, people),
+        'PATCH /api/admin/people/7': (_) => (200, {}),
+        'PATCH /api/admin/people/8': (_) => (200, {}),
+      });
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      await tester.tap(find.text('Baloo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Relié à Baloo Ours.'), findsOneWidget);
+      await tester.tap(find.text('Bagheera Panthère'));
+      await tester.pumpAndSettle();
+      final patches = server.requests.where((r) => r.route.startsWith('PATCH'));
+      expect(patches.map((r) => r.route), [
+        'PATCH /api/admin/people/7',
+        'PATCH /api/admin/people/8',
+      ]);
+      expect(patches.map((r) => r.body), [
+        {'userId': null},
+        {'userId': 2},
+      ]);
+
+      await tester.tap(find.text('Baloo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Délier'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/admin/people/7'), [
+        {'userId': null},
+        {'userId': null},
+      ]);
+      expect(server.bodiesOf('PATCH /api/admin/people/8'), hasLength(1));
     },
   );
 }

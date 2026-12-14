@@ -317,10 +317,18 @@ describe('Desk import', () => {
     assert.equal((await link(b.id, bagheera.id)).status, 200);
     assert.deepEqual((await people(meute))[0].user, { id: bagheera.id, name: 'Bagheera' });
     const users = (await call('/api/admin/users', { token: admin })).data.users;
-    assert.equal(users.find((u) => u.id === bagheera.id).personId, b.id);
+    const listed = users.find((u) => u.id === bagheera.id);
+    assert.deepEqual([listed.personId, listed.personName], [b.id, `${b.firstName} ${b.lastName}`]);
 
     const twice = await link(r.id, bagheera.id);
     assert.deepEqual([twice.status, twice.data.error], [409, 'user_already_linked']);
+
+    // Every member, with their sections and account, for linking an account from the users' list.
+    const all = (await call('/api/admin/people', { token: admin })).data.people;
+    assert.deepEqual(all, [
+      { id: b.id, firstName: 'Raksha', lastName: 'Louve', email: 'raksha@example.be', totem: null, sections: ['MEUTE FLEUR ROUGE'], user: { id: bagheera.id, name: 'Bagheera' } },
+      { id: r.id, firstName: 'Baloo', lastName: 'Ours', email: 'baloo@example.be', totem: 'Ours brun', sections: ['MEUTE FLEUR ROUGE'], user: null },
+    ]);
 
     // An import keeps the link.
     await importDesk(csv(line(baloo, 'meute', 'Animateur'), line(raksha, 'meute', 'Animateur')), true);

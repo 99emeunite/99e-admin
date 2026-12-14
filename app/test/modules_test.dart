@@ -16,6 +16,7 @@ void main() {
             'activities': [],
             'sections': [],
             'unitTreasurer': false,
+            'linked': true,
           },
         ),
       });
@@ -26,7 +27,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.textContaining(
-          'Vous n’avez accès à la comptabilité d’aucune section.',
+          'Vous n’avez accès à la comptabilité d’aucune section',
         ),
         findsOneWidget,
       );

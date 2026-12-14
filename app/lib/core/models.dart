@@ -38,12 +38,18 @@ class User {
 
 /// A member as the administration lists them.
 class Member {
-  const Member({required this.user, required this.createdAt, this.personId});
+  const Member({
+    required this.user,
+    required this.createdAt,
+    this.personId,
+    this.personName,
+  });
 
   factory Member.fromJson(Map<String, dynamic> j) => Member(
     user: User.fromJson(j),
     createdAt: DateTime.fromMillisecondsSinceEpoch(j['createdAt'] as int),
     personId: j['personId'] as int?,
+    personName: j['personName'] as String?,
   );
 
   final User user;
@@ -51,6 +57,35 @@ class Member {
 
   /// The member from Desk this account is linked to.
   final int? personId;
+  final String? personName;
+}
+
+/// A member of the unit as the list to link an account from shows them.
+class PersonSummary {
+  const PersonSummary({
+    required this.id,
+    required this.name,
+    this.email,
+    this.totem,
+    required this.sections,
+    this.userId,
+  });
+
+  factory PersonSummary.fromJson(Map<String, dynamic> j) => PersonSummary(
+    id: j['id'] as int,
+    name: '${j['firstName']} ${j['lastName']}',
+    email: j['email'] as String?,
+    totem: j['totem'] as String?,
+    sections: [for (final s in j['sections'] as List) s as String],
+    userId: (j['user'] as Map<String, dynamic>?)?['id'] as int?,
+  );
+
+  final int id;
+  final String name;
+  final String? email;
+  final String? totem;
+  final List<String> sections;
+  final int? userId;
 }
 
 class Invite {

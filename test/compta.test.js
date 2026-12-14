@@ -83,12 +83,12 @@ describe('Compta: who reads and who keeps which books', () => {
     assert.deepEqual(shown(await compta('Baloo')), [['louveteaux', true]]);
     assert.deepEqual(shown(await compta('Raksha')), [['louveteaux', false]]);
     assert.deepEqual(shown(await compta('Kaa')), [['eclaireurs', false]]);
-    assert.deepEqual(await compta('Mowgli'), { years: [], activities: [], sections: [], unitTreasurer: false });
+    assert.deepEqual(await compta('Mowgli'), { years: [], activities: [], sections: [], unitTreasurer: false, linked: true });
   });
 
-  test('an account linked to no member sees no section, an administrator’s too', async () => {
+  test('an account linked to no member sees no section, an administrator’s too, and is told it is linked to none', async () => {
     const { call, admin } = await start();
-    assert.deepEqual((await call('/api/compta', { token: admin })).data, { years: [], activities: [], sections: [], unitTreasurer: false });
+    assert.deepEqual((await call('/api/compta', { token: admin })).data, { years: [], activities: [], sections: [], unitTreasurer: false, linked: false });
   });
 
   test('a délégué reads their own section’s books only: the role does not put them in the unit staff', async () => {

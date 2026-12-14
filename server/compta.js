@@ -50,6 +50,7 @@ export function addComptaRoutes(r, db) {
         .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
         .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id), bankAccounts: accounts.all(s.id).map(bankAccountJson) })),
       unitTreasurer: rights.unitTreasurer,
+      linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
   });
 
