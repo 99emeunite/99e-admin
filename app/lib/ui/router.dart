@@ -60,7 +60,18 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
           GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
           for (final m in modules)
-            GoRoute(path: m.path, builder: (_, _) => m.page),
+            GoRoute(
+              path: m.path,
+              builder: (_, _) => m.page,
+              routes: [
+                for (final MapEntry(key: path, value: page) in m.pages.entries)
+                  GoRoute(
+                    path: path,
+                    parentNavigatorKey: root,
+                    builder: (_, _) => page,
+                  ),
+              ],
+            ),
         ],
       ),
       ShellRoute(
