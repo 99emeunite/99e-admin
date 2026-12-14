@@ -400,6 +400,16 @@ export function addComptaRoutes(r, db) {
     const line = db.prepare('INSERT INTO entry_categories (entry_id, category_id, amount) VALUES (?, ?, ?)');
     for (const c of categories) line.run(entryId, c.categoryId, c.amount);
   };
+  const insertEntry = (sectionId, kind, e) => {
+    const { id } = db
+      .prepare(
+        `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, counterparty_id, repaid_on, bank_account_id, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      )
+      .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, Date.now());
+    splitInto(id, e.categories);
+    return id;
+  };
   const writableEntry = (ctx) => {
     const [entry] = entries('e.id = ?', readId(ctx));
     if (!entry) throw new HttpError(404, 'not_found');
@@ -443,16 +453,7 @@ export function addComptaRoutes(r, db) {
     const kind = ctx.body?.kind;
     if (!CATEGORY_KINDS.includes(kind)) throw new HttpError(400, 'invalid', { field: 'kind' });
     const e = readEntry(ctx.body, sectionId, kind);
-    const id = tx(db, () => {
-      const { id } = db
-        .prepare(
-          `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, counterparty_id, repaid_on, bank_account_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-        )
-        .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, Date.now());
-      splitInto(id, e.categories);
-      return id;
-    });
+    const id = tx(db, () => insertEntry(sectionId, kind, e));
     return { status: 201, body: entries('e.id = ?', id)[0] };
   });
   r.add('PATCH', '/api/compta/entries/:id', (ctx) => {
