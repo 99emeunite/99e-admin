@@ -5,7 +5,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'compta_screen.dart';
+import 'edit_buttons.dart';
 
 String _plural(CategoryKind kind) => switch (kind) {
   CategoryKind.expense => 'dépenses',

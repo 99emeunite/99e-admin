@@ -8,7 +8,8 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'activity_dialog.dart';
-import 'bank_account_dialog.dart';
+import 'section_activities.dart';
+import 'section_bank_accounts.dart';
 
 /// The books of the sections the member may read, by scout year and activity: their own section's
 /// for an animateur, every section's for the unit staff.
@@ -58,34 +59,20 @@ class _ComptaScreenState extends State<ComptaScreen> {
     }
   }
 
-  Future<void> _editActivity(
-    ScoutYear year, {
-    Section? section,
-    Activity? activity,
-  }) async {
+  Future<void> _editCommon(ScoutYear year, [Activity? activity]) async {
     final app = context.readApp;
-    final common = section == null;
     final saved = await showDialog<bool>(
       context: context,
       builder: (_) => ActivityDialog(
-        title: activity != null
-            ? 'Modifier l’activité'
-            : common
+        title: activity == null
             ? 'Nouvelle activité commune'
-            : 'Nouvelle activité de ${section.name}',
+            : 'Modifier l’activité',
         year: year,
         activity: activity,
-        sections: common ? [for (final c in _sections) c.section] : null,
-        save: (name, sectionIds) => switch ((activity, common)) {
-          (null, true) => app.addCommonActivity(year.id, name, sectionIds),
-          (null, false) => app.addActivity(section!.id, year.id, name),
-          (final a?, true) => app.updateActivity(
-            a.id,
-            name,
-            sectionIds: sectionIds,
-          ),
-          (final a?, false) => app.updateActivity(a.id, name),
-        },
+        sections: [for (final c in _sections) c.section],
+        save: (name, sectionIds) => activity == null
+            ? app.addCommonActivity(year.id, name, sectionIds)
+            : app.updateActivity(activity.id, name, sectionIds: sectionIds),
       ),
     );
     if (saved == true) await _load();
@@ -128,157 +115,6 @@ class _ComptaScreenState extends State<ComptaScreen> {
       if (mounted) showError(context, e);
     }
   }
-
-  Future<void> _deleteActivity(Section section, Activity activity) async {
-    if (!await confirm(
-      context,
-      title: 'Supprimer l’activité ${activity.name} ?',
-      message: activity.common
-          ? 'Elle disparaîtra de la comptabilité de toutes ses sections.'
-          : 'Elle disparaîtra de la comptabilité de la section ${section.name}.',
-      action: 'Supprimer',
-    )) {
-      return;
-    }
-    if (!mounted) return;
-    try {
-      await context.readApp.deleteActivity(activity.id);
-      await _load();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
-  Future<void> _editBankAccount(Section section, [BankAccount? account]) async {
-    final app = context.readApp;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => BankAccountDialog(
-        section: section,
-        account: account,
-        save: (name, iban) => account == null
-            ? app.addBankAccount(section.id, name, iban)
-            : app.updateBankAccount(account.id, name, iban),
-      ),
-    );
-    if (saved == true) await _load();
-  }
-
-  Future<void> _setDefault(BankAccount account) async {
-    try {
-      await context.readApp.setDefaultBankAccount(account.id);
-      await _load();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
-  Future<void> _deleteBankAccount(Section section, BankAccount account) async {
-    if (!await confirm(
-      context,
-      title: 'Supprimer le compte ${account.name} ?',
-      message:
-          'Il disparaîtra de la comptabilité de la section ${section.name}.',
-      action: 'Supprimer',
-    )) {
-      return;
-    }
-    if (!mounted) return;
-    try {
-      await context.readApp.deleteBankAccount(account.id);
-      await _load();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
-  List<Widget> _activitiesOf(ComptaSection c, ScoutYear year) {
-    final activities = [
-      for (final a in _activities)
-        if (a.yearId == year.id && a.sectionIds.contains(c.section.id)) a,
-    ];
-    return [
-      Text(
-        'Activités ${year.label}',
-        style: Theme.of(context).textTheme.titleSmall,
-      ),
-      if (activities.isEmpty)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('Aucune activité.'),
-        ),
-      for (final a in activities)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Icon(a.common ? Icons.diversity_3_outlined : Icons.event),
-          title: Text(a.name),
-          subtitle: a.common ? const Text('Activité commune') : null,
-          trailing: a.canEdit
-              ? editButtons(
-                  a.name,
-                  () => _editActivity(
-                    year,
-                    section: a.common ? null : c.section,
-                    activity: a,
-                  ),
-                  () => _deleteActivity(c.section, a),
-                )
-              : null,
-        ),
-      if (c.canWrite)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            icon: const Icon(Icons.add),
-            label: Text('Ajouter une activité à ${c.section.name}'),
-            onPressed: () => _editActivity(year, section: c.section),
-          ),
-        ),
-    ];
-  }
-
-  List<Widget> _bankAccountsOf(ComptaSection c) => [
-    Text('Comptes bancaires', style: Theme.of(context).textTheme.titleSmall),
-    if (c.bankAccounts.isEmpty)
-      const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
-        child: Text('Aucun compte bancaire enregistré.'),
-      ),
-    for (final a in c.bankAccounts)
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.account_balance_outlined),
-        title: Text(a.isDefault ? '${a.name} (par défaut)' : a.name),
-        subtitle: SelectableText(a.spacedIban),
-        trailing: _unitTreasurer
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (!a.isDefault)
-                    IconButton(
-                      tooltip: 'Choisir ${a.name} par défaut',
-                      icon: const Icon(Icons.star_border),
-                      onPressed: () => _setDefault(a),
-                    ),
-                  editButtons(
-                    a.name,
-                    () => _editBankAccount(c.section, a),
-                    () => _deleteBankAccount(c.section, a),
-                  ),
-                ],
-              )
-            : null,
-      ),
-    if (_unitTreasurer)
-      Align(
-        alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          icon: const Icon(Icons.add),
-          label: Text('Ajouter un compte à ${c.section.name}'),
-          onPressed: () => _editBankAccount(c.section),
-        ),
-      ),
-  ];
 
   @override
   Widget build(BuildContext context) {
@@ -348,7 +184,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
                     FilledButton.tonalIcon(
                       icon: const Icon(Icons.add),
                       label: const Text('Nouvelle activité commune'),
-                      onPressed: () => _editActivity(year),
+                      onPressed: () => _editCommon(year),
                     ),
                     if (previousCommon.isNotEmpty)
                       OutlinedButton.icon(
@@ -396,29 +232,29 @@ class _ComptaScreenState extends State<ComptaScreen> {
                   ),
                 ),
               ),
-              ..._activitiesOf(c, year),
+              SectionActivities(
+                section: c.section,
+                year: year,
+                activities: [
+                  for (final a in _activities)
+                    if (a.yearId == year.id &&
+                        a.sectionIds.contains(c.section.id))
+                      a,
+                ],
+                canWrite: c.canWrite,
+                editCommon: (a) => _editCommon(year, a),
+                onChanged: _load,
+              ),
             ],
-            ..._bankAccountsOf(c),
+            SectionBankAccounts(
+              section: c.section,
+              accounts: c.bankAccounts,
+              unitTreasurer: _unitTreasurer,
+              onChanged: _load,
+            ),
           ],
         ],
       ),
     );
   }
 }
-
-/// Beside a line of the books its treasurer may change.
-Widget editButtons(String name, VoidCallback edit, VoidCallback delete) => Row(
-  mainAxisSize: MainAxisSize.min,
-  children: [
-    IconButton(
-      tooltip: 'Modifier $name',
-      icon: const Icon(Icons.edit_outlined),
-      onPressed: edit,
-    ),
-    IconButton(
-      tooltip: 'Supprimer $name',
-      icon: const Icon(Icons.delete_outline),
-      onPressed: delete,
-    ),
-  ],
-);
