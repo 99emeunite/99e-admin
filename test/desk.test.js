@@ -108,6 +108,7 @@ describe('Desk import', () => {
       user: null,
       cubTotem: { name: 'Akela', fixed: true },
       functions: ['Animateur responsable'],
+      treasurer: false,
     });
     assert.deepEqual((await people(list[3].id)).map((p) => [p.firstName, p.functions]), [['Baloo', ["Equipier d'unité"]]]);
   });

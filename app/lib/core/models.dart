@@ -157,6 +157,7 @@ class Person {
     this.userId,
     this.userName,
     this.functions = const [],
+    this.treasurer = false,
   });
 
   factory Person.fromJson(Map<String, dynamic> j) {
@@ -195,6 +196,7 @@ class Person {
       userId: user?['id'] as int?,
       userName: user?['name'] as String?,
       functions: [for (final f in j['functions'] as List) f as String],
+      treasurer: j['treasurer'] == true,
     );
   }
 
@@ -219,6 +221,9 @@ class Person {
   /// In the section listed.
   final List<String> functions;
 
+  /// Keeps the books of the section listed.
+  final bool treasurer;
+
   String get name => '$firstName $lastName';
 
   String? get shownTotem => totemShown(totem, cubTotem?.name);
@@ -229,6 +234,52 @@ typedef CubTotem = ({String? name, bool fixed});
 /// The totem shown beside a member's name: in a meute's staff their louveteau totem, once it is
 /// known, else Desk's.
 String? totemShown(String? totem, String? cubTotem) => cubTotem ?? totem;
+
+/// A section's books as the member reads them.
+class ComptaSection {
+  const ComptaSection({
+    required this.section,
+    required this.canWrite,
+    required this.bankAccounts,
+  });
+
+  factory ComptaSection.fromJson(Map<String, dynamic> j) => ComptaSection(
+    section: Section.fromJson(j),
+    canWrite: j['canWrite'] == true,
+    bankAccounts: [
+      for (final a in j['bankAccounts'] as List)
+        BankAccount.fromJson(a as Map<String, dynamic>),
+    ],
+  );
+
+  final Section section;
+
+  /// The member is one of its treasurers.
+  final bool canWrite;
+  final List<BankAccount> bankAccounts;
+}
+
+class BankAccount {
+  const BankAccount({required this.id, required this.name, required this.iban});
+
+  factory BankAccount.fromJson(Map<String, dynamic> j) => BankAccount(
+    id: j['id'] as int,
+    name: j['name'] as String,
+    iban: j['iban'] as String,
+  );
+
+  final int id;
+  final String name;
+
+  /// Without spaces: BE68539007547034.
+  final String iban;
+
+  /// As printed on a bank card: BE68 5390 0754 7034.
+  String get spacedIban => [
+    for (var i = 0; i < iban.length; i += 4)
+      iban.substring(i, i + 4 > iban.length ? iban.length : i + 4),
+  ].join(' ');
+}
 
 /// A member arriving in the registry, or leaving it, with the sections they join or leave.
 typedef DeskMoving = ({String name, String? totem, List<String> sections});

@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword, dummyVerify, newToken, hashToken, RateLim
 import { tx } from './db.js';
 import { addAdminRoutes } from './admin.js';
 import { addDeskRoutes } from './desk.js';
+import { addComptaRoutes } from './compta.js';
 import { createGoogleVerifier, fetchGoogleKeys } from './google.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -328,6 +329,7 @@ export function createApp({ db, config = {} }) {
 
   addAdminRoutes(r, db);
   addDeskRoutes(r, db);
+  addComptaRoutes(r, db);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).
   const PUBLIC_BODY_LIMIT = 16 * 1024;

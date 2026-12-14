@@ -73,7 +73,7 @@ class _SectionScreenState extends State<SectionScreen> {
   Future<void> _show(Person person) async {
     final changed = await showDialog<bool>(
       context: context,
-      builder: (_) => _PersonDialog(person),
+      builder: (_) => _PersonDialog(person, sectionId: widget.sectionId),
     );
     if (changed == true) await _load();
   }
@@ -151,12 +151,23 @@ class _SectionScreenState extends State<SectionScreen> {
                         subtitle: p.birthDate == null
                             ? null
                             : Text(_born(p.birthDate!)),
-                        trailing: p.userName == null
-                            ? null
-                            : Tooltip(
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (p.treasurer)
+                              const Tooltip(
+                                message: 'Comptable de la section',
+                                child: Icon(
+                                  Icons.account_balance_wallet_outlined,
+                                ),
+                              ),
+                            if (p.userName != null)
+                              Tooltip(
                                 message: 'Compte : ${p.userName}',
                                 child: const Icon(Icons.account_circle),
                               ),
+                          ],
+                        ),
                         onTap: () => _show(p),
                       ),
                   ],
@@ -234,12 +245,13 @@ String _born(DateTime birth) {
   return '${frDate(birth)} · $age an${age > 1 ? 's' : ''}';
 }
 
-/// A member's details, and the account linked to them. Pops true once the link or the louveteau
-/// totem changed.
+/// A member's details, the account linked to them and, for an animateur, whether they keep the
+/// section's books. Pops true once one of them, or the louveteau totem, changed.
 class _PersonDialog extends StatelessWidget {
-  const _PersonDialog(this.person);
+  const _PersonDialog(this.person, {required this.sectionId});
 
   final Person person;
+  final int sectionId;
 
   Future<void> _link(BuildContext context) async {
     final app = context.readApp;
@@ -286,6 +298,15 @@ class _PersonDialog extends StatelessWidget {
       builder: (_) => _CubTotemDialog(person),
     );
     if (saved == true && context.mounted) Navigator.pop(context, true);
+  }
+
+  Future<void> _setTreasurer(BuildContext context, bool treasurer) async {
+    try {
+      await context.readApp.setTreasurer(sectionId, person.id, treasurer);
+      if (context.mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
   }
 
   Future<void> _unlink(BuildContext context) async {
@@ -340,6 +361,17 @@ class _PersonDialog extends StatelessWidget {
           if (p.phone != null) row(Icons.phone_outlined, p.phone!, copy: true),
           if (p.address != null) row(Icons.home_outlined, p.address!),
           const Divider(),
+          if (p.functions.any((f) => f != _led))
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              secondary: const Icon(Icons.account_balance_wallet_outlined),
+              title: const Text('Comptable de la section'),
+              subtitle: p.userName == null
+                  ? const Text('Sans compte relié, la Compta lui reste fermée.')
+                  : null,
+              value: p.treasurer,
+              onChanged: (v) => _setTreasurer(context, v),
+            ),
           if (p.userName == null)
             const Text('Pas de compte dans 99e Admin.')
           else

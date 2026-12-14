@@ -257,6 +257,68 @@ void main() {
   });
 
   testWidgets(
+    'an animateur is designated the section’s treasurer from their details; a member led cannot be',
+    (tester) async {
+      var raksha = person(
+        2,
+        'Raksha',
+        'Louve',
+        ['Animateur'],
+        user: {'id': 5, 'name': 'Raksha'},
+      );
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/sections/3/people': (_) => (
+          200,
+          {
+            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
+            'people': [
+              raksha,
+              person(4, 'Mowgli', 'Jungle', ['Scout']),
+            ],
+          },
+        ),
+        'PATCH /api/admin/sections/3/people/2': (body) {
+          raksha = {...raksha, 'treasurer': body['treasurer']};
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/sections/3',
+      );
+      expect(find.byTooltip('Comptable de la section'), findsNothing);
+
+      await tester.tap(find.text('Mowgli Jungle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Comptable de la section'), findsNothing);
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Raksha Louve'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Comptable de la section'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/admin/sections/3/people/2'), [
+        {'treasurer': true},
+      ]);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byTooltip('Comptable de la section'), findsOneWidget);
+
+      await tester.tap(find.text('Raksha Louve'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Comptable de la section'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/admin/sections/3/people/2').last, {
+        'treasurer': false,
+      });
+      expect(find.byTooltip('Comptable de la section'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'a meute’s animateur is given their louveteau totem in their details, Akela’s being fixed',
     (tester) async {
       var akru = person(

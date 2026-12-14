@@ -102,6 +102,23 @@ const MIGRATIONS = [
   `
   ALTER TABLE people ADD COLUMN cub_totem TEXT;
   `,
+  // v6. The Compta. A treasurer is an animateur of the section, designated by an administrator; an
+  // import that no longer lists them leading it removes the designation (desk.js).
+  `
+  CREATE TABLE treasurers (
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    PRIMARY KEY (person_id, section_id)
+  );
+  CREATE TABLE bank_accounts (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    iban TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX bank_accounts_section ON bank_accounts(section_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

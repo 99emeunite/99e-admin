@@ -231,6 +231,43 @@ class AppState extends ChangeNotifier {
   Future<void> setCubTotem(int personId, String name) =>
       _call(() => api.patch('/api/admin/people/$personId', {'cubTotem': name}));
 
+  Future<void> setTreasurer(int sectionId, int personId, bool treasurer) =>
+      _call(
+        () => api.patch('/api/admin/sections/$sectionId/people/$personId', {
+          'treasurer': treasurer,
+        }),
+      );
+
+  /// The sections whose books the member may read, and whether they keep the bank accounts.
+  Future<({List<ComptaSection> sections, bool canEditBankAccounts})>
+  compta() async {
+    final data = await _call(() => api.get('/api/compta')) as Map;
+    return (
+      sections: [
+        for (final s in data['sections'] as List)
+          ComptaSection.fromJson(s as Map<String, dynamic>),
+      ],
+      canEditBankAccounts: data['canEditBankAccounts'] == true,
+    );
+  }
+
+  Future<void> addBankAccount(int sectionId, String name, String iban) => _call(
+    () => api.post('/api/compta/sections/$sectionId/bank-accounts', {
+      'name': name,
+      'iban': iban,
+    }),
+  );
+
+  Future<void> updateBankAccount(int id, String name, String iban) => _call(
+    () => api.patch('/api/compta/bank-accounts/$id', {
+      'name': name,
+      'iban': iban,
+    }),
+  );
+
+  Future<void> deleteBankAccount(int id) =>
+      _call(() => api.delete('/api/compta/bank-accounts/$id'));
+
   Future<void> createSection(String name, Branch branch) => _call(
     () =>
         api.post('/api/admin/sections', {'name': name, 'branch': branch.name}),

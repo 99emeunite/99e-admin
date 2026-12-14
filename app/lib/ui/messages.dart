@@ -36,9 +36,14 @@ String errorText(Object error) {
       'Branche inconnue dans le fichier : ${(error.data['values'] as List).map((v) => '« $v »').join(', ')}.',
     'desk_invalid_rows' =>
       'Lignes sans numéro Desk (colonne Tiers) ou sans nom : ${(error.data['lines'] as List).join(', ')}.',
+    'not_a_leader' => 'Seul un animateur de la section peut en être comptable.',
+    'iban_taken' => 'Ce compte bancaire est déjà enregistré.',
+    'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
     'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',
+    'invalid' when error.data['field'] == 'iban' =>
+      'Cet IBAN n’est pas valable : vérifiez-le.',
     _ => 'Une erreur est survenue (${error.code}).',
   };
 }

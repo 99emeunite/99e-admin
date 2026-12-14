@@ -9,6 +9,8 @@ void main() {
       final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': member}),
+        'GET /api/compta': (_) =>
+            (200, {'sections': [], 'canEditBankAccounts': false}),
       });
       await pumpApp(tester, server, user: member);
       expect(find.byTooltip('Modules'), findsNothing);
@@ -16,7 +18,9 @@ void main() {
       await tester.tap(find.text('Compta'));
       await tester.pumpAndSettle();
       expect(
-        find.text('La comptabilité de l’unité viendra ici.'),
+        find.textContaining(
+          'Vous n’avez accès à la comptabilité d’aucune section.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Compta'), findsOneWidget);

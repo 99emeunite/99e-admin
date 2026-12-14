@@ -28,6 +28,8 @@ void main() {
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/admin/users': (_) => (200, {'users': []}),
         'GET /api/admin/invites': (_) => (200, {'invites': []}),
+        'GET /api/compta': (_) =>
+            (200, {'sections': [], 'canEditBankAccounts': false}),
       });
       await pumpApp(tester, server, user: userJson(), location: '/compta');
       expect(find.text('Utilisateurs'), findsNothing);
@@ -42,7 +44,9 @@ void main() {
       await tester.tap(find.byTooltip('Quitter le mode admin'));
       await tester.pumpAndSettle();
       expect(
-        find.text('La comptabilité de l’unité viendra ici.'),
+        find.textContaining(
+          'Vous n’avez accès à la comptabilité d’aucune section.',
+        ),
         findsOneWidget,
       );
       expect(find.text('Invitations'), findsNothing);

@@ -249,6 +249,11 @@ function importDesk(db, file, userId, apply) {
           member.run(id, sectionId.get(code), fn);
         }
       }
+      // Coming back to lead the section later does not make them its treasurer again unasked.
+      db.prepare(
+        `DELETE FROM treasurers WHERE NOT EXISTS (SELECT 1 FROM memberships m WHERE m.person_id = treasurers.person_id
+         AND m.section_id = treasurers.section_id AND m.function <> ?)`,
+      ).run(LED);
       const remove = db.prepare('DELETE FROM people WHERE desk_id = ?');
       for (const d of gone) remove.run(d);
 
@@ -326,7 +331,8 @@ export function addDeskRoutes(r, db) {
       if (!section) throw new HttpError(404, 'not_found');
       const people = db
         .prepare(
-          `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions
+          `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions,
+                  EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
            FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id
            WHERE m.section_id = ? GROUP BY p.id`,
         )
@@ -337,6 +343,7 @@ export function addDeskRoutes(r, db) {
             ...personJson(p),
             cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
             functions,
+            treasurer: !!p.treasurer,
           };
         })
         .sort(byPerson);
