@@ -1,9 +1,11 @@
-import { HttpError, int } from './http.js';
+import { HttpError, int, str } from './http.js';
 import { hashPassword, readableCode } from './auth.js';
 import { tx } from './db.js';
 
 const DAY = 86_400_000;
 const INVITE_DAYS = 14;
+// By age, youngest first: the order the sections are listed in.
+const BRANCHES = ['baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'route', 'staff'];
 
 export function addAdminRoutes(r, db) {
   const admin = { auth: 'admin' };
@@ -122,6 +124,64 @@ export function addAdminRoutes(r, db) {
     '/api/admin/invites/:code',
     (ctx) => {
       db.prepare('DELETE FROM invites WHERE code = ? AND used_by IS NULL').run(ctx.params.code);
+      return { ok: true };
+    },
+    admin,
+  );
+
+  const readSection = (body) => {
+    const { name, branch } = body ?? {};
+    if (!BRANCHES.includes(branch)) throw new HttpError(400, 'invalid', { field: 'branch' });
+    return { name: str(name, { min: 1, max: 80, field: 'name' }), branch };
+  };
+  const nameTaken = (name, id = 0) => {
+    if (db.prepare('SELECT 1 FROM sections WHERE name = ? AND id <> ?').get(name, id)) {
+      throw new HttpError(409, 'section_name_taken');
+    }
+  };
+  r.add(
+    'GET',
+    '/api/admin/sections',
+    () => ({
+      sections: db
+        .prepare('SELECT id, name, branch FROM sections ORDER BY name COLLATE NOCASE')
+        .all()
+        .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch)),
+    }),
+    admin,
+  );
+  r.add(
+    'POST',
+    '/api/admin/sections',
+    (ctx) => {
+      const { name, branch } = readSection(ctx.body);
+      nameTaken(name);
+      const { id } = db
+        .prepare('INSERT INTO sections (name, branch, created_at) VALUES (?, ?, ?) RETURNING id')
+        .get(name, branch, Date.now());
+      return { status: 201, body: { id, name, branch } };
+    },
+    admin,
+  );
+  r.add(
+    'PATCH',
+    '/api/admin/sections/:id',
+    (ctx) => {
+      const id = readId(ctx);
+      const { name, branch } = readSection(ctx.body);
+      nameTaken(name, id);
+      if (!db.prepare('UPDATE sections SET name = ?, branch = ? WHERE id = ?').run(name, branch, id).changes) {
+        throw new HttpError(404, 'not_found');
+      }
+      return { id, name, branch };
+    },
+    admin,
+  );
+  r.add(
+    'DELETE',
+    '/api/admin/sections/:id',
+    (ctx) => {
+      if (!db.prepare('DELETE FROM sections WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
       return { ok: true };
     },
     admin,

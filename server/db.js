@@ -36,6 +36,15 @@ const MIGRATIONS = [
     linked_at INTEGER NOT NULL
   );
   `,
+  // v2. The branch keys are those of BRANCHES (admin.js).
+  `
+  CREATE TABLE sections (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    branch TEXT NOT NULL CHECK (branch IN ('baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'route', 'staff')),
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

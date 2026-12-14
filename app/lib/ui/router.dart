@@ -4,6 +4,7 @@ import '../data/app_state.dart';
 import 'account_screen.dart';
 import 'admin/invites_screen.dart';
 import 'admin/members_screen.dart';
+import 'admin/sections_screen.dart';
 import 'home_screen.dart';
 import 'modules.dart';
 import 'shell.dart';
@@ -70,6 +71,10 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           GoRoute(
             path: '/admin/invites',
             builder: (_, _) => const InvitesScreen(),
+          ),
+          GoRoute(
+            path: '/admin/sections',
+            builder: (_, _) => const SectionsScreen(),
           ),
         ],
       ),

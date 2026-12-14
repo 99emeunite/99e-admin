@@ -61,7 +61,7 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// The admin mode: members and invites, under a bar of its own colour, at the bottom on a phone, at
+/// The admin mode: members, invites and sections, under a bar of its own colour, at the bottom on a phone, at
 /// the side on a wider screen.
 class AdminShell extends StatelessWidget {
   const AdminShell({
@@ -78,6 +78,7 @@ class AdminShell extends StatelessWidget {
   static const List<_Destination> _destinations = [
     (path: '/admin/members', icon: Icons.group_outlined, label: 'Membres'),
     (path: '/admin/invites', icon: Icons.mail_outline, label: 'Invitations'),
+    (path: '/admin/sections', icon: Icons.groups_outlined, label: 'Sections'),
   ];
 
   @override

@@ -82,3 +82,34 @@ class Invite {
 /// An invite code as it is read aloud or written down: two groups of five.
 String spacedCode(String code) =>
     code.length == 10 ? '${code.substring(0, 5)} ${code.substring(5)}' : code;
+
+/// The four logos of the youth branches come from Les Scouts' unit template
+/// (github.com/lesscouts/template-unite, images/logos); the route and the unit staff take the
+/// app's own.
+enum Branch {
+  baladins('Baladins', 'assets/logos/baladins.png'),
+  louveteaux('Louveteaux', 'assets/logos/louveteaux.png'),
+  eclaireurs('Éclaireurs', 'assets/logos/eclaireurs.png'),
+  pionniers('Pionniers', 'assets/logos/pionniers.png'),
+  route('Route', 'assets/logos/unite.png'),
+  staff('Staff d’unité', 'assets/logos/unite.png');
+
+  const Branch(this.label, this.logo);
+
+  final String label;
+  final String logo;
+}
+
+class Section {
+  const Section({required this.id, required this.name, required this.branch});
+
+  factory Section.fromJson(Map<String, dynamic> j) => Section(
+    id: j['id'] as int,
+    name: j['name'] as String,
+    branch: Branch.values.byName(j['branch'] as String),
+  );
+
+  final int id;
+  final String name;
+  final Branch branch;
+}

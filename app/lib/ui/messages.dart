@@ -26,6 +26,7 @@ String errorText(Object error) {
     'bad_password' => 'Le mot de passe actuel est incorrect.',
     'last_login_method' =>
       'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
+    'section_name_taken' => 'Une section porte déjà ce nom.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
     'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',

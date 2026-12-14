@@ -177,6 +177,29 @@ class AppState extends ChangeNotifier {
   Future<void> deleteInvite(String code) =>
       _call(() => api.delete('/api/admin/invites/$code'));
 
+  Future<List<Section>> sections() async {
+    final data = await _call(() => api.get('/api/admin/sections')) as Map;
+    return [
+      for (final s in data['sections'] as List)
+        Section.fromJson(s as Map<String, dynamic>),
+    ];
+  }
+
+  Future<void> createSection(String name, Branch branch) => _call(
+    () =>
+        api.post('/api/admin/sections', {'name': name, 'branch': branch.name}),
+  );
+
+  Future<void> updateSection(int id, String name, Branch branch) => _call(
+    () => api.patch('/api/admin/sections/$id', {
+      'name': name,
+      'branch': branch.name,
+    }),
+  );
+
+  Future<void> deleteSection(int id) =>
+      _call(() => api.delete('/api/admin/sections/$id'));
+
   /// A call that needs the session: one the server no longer knows signs out here.
   Future<dynamic> _call(Future<dynamic> Function() call) async {
     try {

@@ -6,10 +6,11 @@ Cette première version pose la base : des comptes, et leur administration.
 
 - **Comptes sur invitation** : le premier compte créé devient administrateur (avec le code d'installation du serveur) ; les suivants se créent avec un code d'invitation qu'un administrateur génère dans **Invitations**. Un code sert une fois, pendant 14 jours, et peut être prolongé.
 - **Modules** : l'accueil présente les modules de l'application, comme Odoo ; chacun s'ouvre à sa propre adresse, et le bouton en haut à gauche ramène à l'accueil. Pour l'instant, un seul : **Compta**, encore vide.
-- **Mode admin** : un administrateur passe en mode admin, et en revient, par le bouton en haut à droite (comme dans Tabula) ; chaque mode rouvre la page où on l'a quitté. Le mode admin regroupe **Membres** et **Invitations**, sous une barre verte.
+- **Mode admin** : un administrateur passe en mode admin, et en revient, par le bouton en haut à droite (comme dans Tabula) ; chaque mode rouvre la page où on l'a quitté. Le mode admin regroupe **Membres**, **Invitations** et **Sections**, sous une barre verte.
 - **Mot de passe ou Google** : chacun se connecte avec son adresse e-mail et un mot de passe, ou avec son compte Google. **Mon compte** permet de lier ou délier Google, et de définir ou changer son mot de passe.
 - **Membres** (administrateurs) : la liste des comptes ; un administrateur peut en nommer d'autres, générer un mot de passe temporaire ou supprimer un compte.
-- **Adresses** (web) : chaque page a son adresse (`/compta`, `/admin/members`, `/admin/invites`, `/account`) ; déconnecté, l'application demande de se connecter puis ouvre la page demandée.
+- **Sections** (administrateurs) : chaque section a un nom, qui lui est propre, et une branche : baladins, louveteaux, éclaireurs, pionniers, route ou staff d'unité. La liste les range par branche, des plus jeunes aux plus âgés. Chaque branche a son logo : ceux des quatre branches de jeunes viennent du [modèle de site d'unité des Scouts](https://github.com/lesscouts/template-unite/tree/main/images/logos) (licence MIT, `app/assets/logos/LICENSE.md`) ; la route et le staff d'unité prennent celui de l'application.
+- **Adresses** (web) : chaque page a son adresse (`/compta`, `/admin/members`, `/admin/invites`, `/admin/sections`, `/account`) ; déconnecté, l'application demande de se connecter puis ouvre la page demandée.
 
 L'interface est en français. Le code, ses commentaires et les messages de commit sont en anglais ; la documentation est en français.
 

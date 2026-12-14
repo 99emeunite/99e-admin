@@ -150,3 +150,55 @@ describe('members', () => {
     assert.equal(login.status, 401);
   });
 });
+
+describe('sections', () => {
+  test('an administrator defines sections, listed by branch from the youngest, then by name', async () => {
+    const { call, admin } = await start();
+    const add = (name, branch) => call('/api/admin/sections', { method: 'POST', token: admin, body: { name, branch } });
+    assert.equal((await add('Staff d’unité', 'staff')).status, 201);
+    assert.equal((await add('Waingunga', 'louveteaux')).status, 201);
+    const seeonee = (await add(' Seeonee ', 'louveteaux')).data;
+    assert.equal((await add('Les Lutins', 'baladins')).status, 201);
+    assert.deepEqual(seeonee, { id: seeonee.id, name: 'Seeonee', branch: 'louveteaux' });
+
+    const { sections } = (await call('/api/admin/sections', { token: admin })).data;
+    assert.deepEqual(sections.map((s) => [s.name, s.branch]), [
+      ['Les Lutins', 'baladins'],
+      ['Seeonee', 'louveteaux'],
+      ['Waingunga', 'louveteaux'],
+      ['Staff d’unité', 'staff'],
+    ]);
+  });
+
+  test('a section is renamed or moved to another branch, and deleted', async () => {
+    const { call, admin } = await start();
+    const { id } = (await call('/api/admin/sections', { method: 'POST', token: admin, body: { name: 'Troupe', branch: 'eclaireurs' } })).data;
+    const edited = await call(`/api/admin/sections/${id}`, { method: 'PATCH', token: admin, body: { name: 'Poste', branch: 'pionniers' } });
+    assert.deepEqual(edited.data, { id, name: 'Poste', branch: 'pionniers' });
+    assert.deepEqual((await call('/api/admin/sections', { token: admin })).data.sections, [{ id, name: 'Poste', branch: 'pionniers' }]);
+
+    assert.equal((await call(`/api/admin/sections/${id}`, { method: 'DELETE', token: admin })).status, 200);
+    assert.deepEqual((await call('/api/admin/sections', { token: admin })).data.sections, []);
+    assert.equal((await call(`/api/admin/sections/${id}`, { method: 'DELETE', token: admin })).status, 404);
+  });
+
+  test('a section needs a name of its own, whatever its capitals, and one of the six branches', async () => {
+    const { call, admin } = await start();
+    const add = (body) => call('/api/admin/sections', { method: 'POST', token: admin, body });
+    const { id } = (await add({ name: 'Clan', branch: 'route' })).data;
+    const route = (await add({ name: 'Raiders', branch: 'route' })).data;
+
+    const twice = await add({ name: 'clan', branch: 'route' });
+    assert.deepEqual([twice.status, twice.data.error], [409, 'section_name_taken']);
+    const renamed = await call(`/api/admin/sections/${route.id}`, { method: 'PATCH', token: admin, body: { name: 'CLAN', branch: 'route' } });
+    assert.deepEqual([renamed.status, renamed.data.error], [409, 'section_name_taken']);
+    // Its own name, with other capitals, is not taken.
+    const same = await call(`/api/admin/sections/${id}`, { method: 'PATCH', token: admin, body: { name: 'CLAN', branch: 'route' } });
+    assert.equal(same.status, 200);
+
+    const unnamed = await add({ name: '  ', branch: 'route' });
+    assert.deepEqual([unnamed.status, unnamed.data.error, unnamed.data.field], [400, 'invalid', 'name']);
+    const scouts = await add({ name: 'Scouts', branch: 'scouts' });
+    assert.deepEqual([scouts.status, scouts.data.error, scouts.data.field], [400, 'invalid', 'branch']);
+  });
+});
