@@ -1,4 +1,5 @@
 import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/dialogs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -163,7 +164,7 @@ void main() {
           'bankAccountId': null,
         },
       ]);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(FormDialog), findsNothing);
       expect(find.text('Courses du samedi'), findsOneWidget);
       expect(find.text('−42,50 €'), findsNWidgets(2));
       expect(find.textContaining('Camp\nAutre'), findsOneWidget);
@@ -202,7 +203,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final amounts = find.descendant(
-        of: find.byType(AlertDialog),
+        of: find.byType(FormDialog),
         matching: find.widgetWithText(TextField, 'Montant'),
       );
       expect(amounts, findsNWidgets(3));
@@ -470,7 +471,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Payée par la section'), findsNothing);
       expect(find.text('Reçue sur'), findsOneWidget);
-      await tester.tap(find.text('Annuler'));
+      await tester.tap(find.byTooltip('Annuler'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Nouvelle dépense'));
@@ -523,12 +524,13 @@ void main() {
     await tester.tap(find.text('Cotisation'));
     await tester.pumpAndSettle();
     expect(find.text('Modifier la recette'), findsOneWidget);
-    await tester.tap(find.text('Supprimer'));
+    await tester.ensureVisible(find.text('Supprimer la recette'));
+    await tester.tap(find.text('Supprimer la recette'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
     await tester.pumpAndSettle();
     expect(server.bodiesOf('DELETE /api/compta/entries/9'), hasLength(1));
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(FormDialog), findsNothing);
     expect(
       find.text('Aucune dépense ni recette en 2026-2027.'),
       findsOneWidget,
@@ -580,7 +582,7 @@ void main() {
       expect(find.text('Nouvelle dépense'), findsNothing);
       await tester.tap(find.text('Courses'));
       await tester.pumpAndSettle();
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(FormDialog), findsNothing);
     },
   );
 
@@ -601,6 +603,45 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Nouvelle dépense'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'on a phone, the expense’s description being typed stays above the keyboard',
+    (tester) async {
+      final dpr = tester.view.devicePixelRatio;
+      tester.view.physicalSize = Size(400 * dpr, 800 * dpr);
+      addTearDown(tester.view.resetPhysicalSize);
+      final server = books(canWrite: true, entries: () => []);
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta/sections/1/years/1',
+      );
+      await tester.tap(find.text('Nouvelle dépense'));
+      await tester.pumpAndSettle();
+      final description = find.widgetWithText(TextField, 'Description');
+      await tester.ensureVisible(description);
+      await tester.pumpAndSettle();
+      await tester.tap(description);
+      await tester.pump();
+      tester.view.viewInsets = FakeViewPadding(bottom: 380 * dpr);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+
+      final form = find.descendant(
+        of: find.byType(FormDialog),
+        matching: find.byType(Scrollable),
+      );
+      final shown = tester.getRect(form.first);
+      expect(shown.bottom, lessThanOrEqualTo(800 - 380));
+      final field = tester.getRect(description);
+      expect(
+        field.top >= shown.top && field.bottom <= shown.bottom,
+        isTrue,
+        reason: 'the field at $field, the form showing $shown',
+      );
     },
   );
 }

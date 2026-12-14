@@ -1,3 +1,4 @@
+import 'package:admin_scouts/ui/person_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -293,7 +294,7 @@ void main() {
       final titles = tester
           .widgetList<ListTile>(
             find.descendant(
-              of: find.byType(AlertDialog),
+              of: find.byType(PersonPicker),
               matching: find.byType(ListTile),
             ),
           )

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/models.dart';
+import 'dialogs.dart';
 
 sealed class PersonChoice {}
 
@@ -59,11 +60,17 @@ class _PersonPickerState extends State<PersonPicker> {
       for (final p in widget.people)
         if (_plain('${p.name} ${p.totem ?? ''}').contains(query)) p,
     ]..sort((a, b) => (_sameEmail(a) ? 0 : 1) - (_sameEmail(b) ? 0 : 1));
-    return AlertDialog(
-      title: Text(widget.title),
-      content: SizedBox(
-        width: 400,
-        height: 420,
+    return ScreenDialog(
+      title: widget.title,
+      actions: [
+        if (widget.noPerson case final label?)
+          TextButton(
+            onPressed: () => Navigator.pop(context, NoPerson()),
+            child: Text(label),
+          ),
+      ],
+      body: Padding(
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -112,17 +119,6 @@ class _PersonPickerState extends State<PersonPicker> {
           ],
         ),
       ),
-      actions: [
-        if (widget.noPerson case final label?)
-          TextButton(
-            onPressed: () => Navigator.pop(context, NoPerson()),
-            child: Text(label),
-          ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Annuler'),
-        ),
-      ],
     );
   }
 }

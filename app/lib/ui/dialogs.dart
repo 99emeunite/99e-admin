@@ -63,3 +63,76 @@ Future<void> showSecret(
     ],
   ),
 );
+
+/// The whole screen on a phone, where the keyboard leaves room for little else; a window on a wider
+/// screen. Pops nothing when cancelled.
+class ScreenDialog extends StatelessWidget {
+  const ScreenDialog({
+    super.key,
+    required this.title,
+    this.actions = const [],
+    required this.body,
+  });
+
+  final String title;
+  final List<Widget> actions;
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = Scaffold(
+      appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Annuler',
+          icon: const Icon(Icons.close),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(title),
+        actions: [...actions, const SizedBox(width: 8)],
+      ),
+      body: body,
+    );
+    // A Dialog pads itself for the keyboard with an animation, after the field typed in has been
+    // brought into view: on a phone the Scaffold makes room for the keyboard at once.
+    return MediaQuery.sizeOf(context).width < 600
+        ? page
+        : Dialog(
+            clipBehavior: Clip.antiAlias,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560, maxHeight: 720),
+              child: page,
+            ),
+          );
+  }
+}
+
+/// A form in a [ScreenDialog], saved from its bar.
+class FormDialog extends StatelessWidget {
+  const FormDialog({
+    super.key,
+    required this.title,
+    required this.save,
+    required this.children,
+  });
+
+  final String title;
+
+  /// Null while the form cannot be saved.
+  final VoidCallback? save;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => ScreenDialog(
+    title: title,
+    actions: [FilledButton(onPressed: save, child: const Text('Enregistrer'))],
+    // Not a ListView: the keyboard would push the field typed in out of the ones it builds, and take
+    // its focus away.
+    body: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
+}

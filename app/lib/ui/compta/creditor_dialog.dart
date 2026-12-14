@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../dialogs.dart';
 import '../messages.dart';
 import '../person_picker.dart';
 import '../scope.dart';
@@ -57,11 +58,10 @@ class _CreditorPickerState extends State<CreditorPicker> {
       for (final c in _creditors)
         if (c.name.toLowerCase().contains(query)) c,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    return AlertDialog(
-      title: const Text('Créditeur'),
-      content: SizedBox(
-        width: 400,
-        height: 420,
+    return ScreenDialog(
+      title: 'Créditeur',
+      body: Padding(
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -75,6 +75,19 @@ class _CreditorPickerState extends State<CreditorPicker> {
                 prefixIcon: Icon(Icons.search),
               ),
               onChanged: (v) => setState(() => _query = v),
+            ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.person_add_outlined),
+                label: const Text('Nouveau créditeur'),
+                onPressed: () async {
+                  final added = await _edit();
+                  if (added != null && context.mounted) {
+                    Navigator.pop(context, added);
+                  }
+                },
+              ),
             ),
             Expanded(
               child: shown.isEmpty
@@ -103,21 +116,6 @@ class _CreditorPickerState extends State<CreditorPicker> {
           ],
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () async {
-            final added = await _edit();
-            if (added != null && context.mounted) {
-              Navigator.pop(context, added);
-            }
-          },
-          child: const Text('Nouveau créditeur'),
-        ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Annuler'),
-        ),
-      ],
     );
   }
 }
@@ -229,76 +227,60 @@ class _CreditorDialogState extends State<CreditorDialog> {
         !_busy &&
         _name.text.trim().isNotEmpty &&
         (creditor != null || !_member || _person != null);
-    return AlertDialog(
-      title: Text(
-        creditor == null ? 'Nouveau créditeur' : 'Modifier le créditeur',
-      ),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (creditor == null) ...[
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('Membre de l’unité')),
-                ButtonSegment(value: false, label: Text('Externe')),
-              ],
-              selected: {_member},
-              onSelectionChanged: (s) => setState(() => _member = s.single),
-            ),
-            if (_member)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.person_search_outlined),
-                title: Text(_person?.name ?? 'Choisir un membre'),
-                subtitle: _person == null
-                    ? null
-                    : const Text('Toucher pour en choisir un autre'),
-                onTap: _pickMember,
-              ),
-          ] else if (creditor.personId != null)
-            const Text('Membre de l’unité'),
-          TextField(
-            controller: _name,
-            maxLength: 80,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(labelText: 'Nom'),
-            onChanged: (_) => setState(() {}),
+    return FormDialog(
+      title: creditor == null ? 'Nouveau créditeur' : 'Modifier le créditeur',
+      save: ready ? _save : null,
+      children: [
+        if (creditor == null) ...[
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: true, label: Text('Membre de l’unité')),
+              ButtonSegment(value: false, label: Text('Externe')),
+            ],
+            selected: {_member},
+            onSelectionChanged: (s) => setState(() => _member = s.single),
           ),
-          TextField(
-            controller: _email,
-            keyboardType: TextInputType.emailAddress,
-            decoration: const InputDecoration(
-              labelText: 'Adresse e-mail (facultative)',
+          if (_member)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_search_outlined),
+              title: Text(_person?.name ?? 'Choisir un membre'),
+              subtitle: _person == null
+                  ? null
+                  : const Text('Toucher pour en choisir un autre'),
+              onTap: _pickMember,
             ),
+        ] else if (creditor.personId != null)
+          const Text('Membre de l’unité'),
+        TextField(
+          controller: _name,
+          maxLength: 80,
+          textCapitalization: TextCapitalization.words,
+          decoration: const InputDecoration(labelText: 'Nom'),
+          onChanged: (_) => setState(() {}),
+        ),
+        TextField(
+          controller: _email,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            labelText: 'Adresse e-mail (facultative)',
           ),
-          TextField(
-            controller: _iban,
-            textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(
-              labelText: 'IBAN (facultatif)',
-              hintText: 'BE00 0000 0000 0000',
-            ),
+        ),
+        TextField(
+          controller: _iban,
+          textCapitalization: TextCapitalization.characters,
+          decoration: const InputDecoration(
+            labelText: 'IBAN (facultatif)',
+            hintText: 'BE00 0000 0000 0000',
           ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ],
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Annuler'),
-        ),
-        FilledButton(
-          onPressed: ready ? _save : null,
-          child: const Text('Enregistrer'),
-        ),
       ],
     );
   }

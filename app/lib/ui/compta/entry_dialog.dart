@@ -244,173 +244,165 @@ class _EntryDialogState extends State<EntryDialog> {
     final spread = _lines.length > 1
         ? _lines.fold(0, (sum, l) => sum + (parseCents(l.amount.text) ?? 0))
         : null;
-    return AlertDialog(
-      title: Text(
-        widget.entry != null
-            ? (_expense ? 'Modifier la dépense' : 'Modifier la recette')
-            : (_expense ? 'Nouvelle dépense' : 'Nouvelle recette'),
-      ),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    return FormDialog(
+      title: widget.entry != null
+          ? (_expense ? 'Modifier la dépense' : 'Modifier la recette')
+          : (_expense ? 'Nouvelle dépense' : 'Nouvelle recette'),
+      save: ready
+          ? () => _save((
+              date: _date,
+              amount: total!,
+              activityId: activityId,
+              categories: split,
+              description: _description.text.trim(),
+              creditorId: creditorId,
+              repaidOn: creditorId == null ? null : _repaidOn,
+              bankAccountId: _accountId == _cash ? null : _accountId,
+            ))
+          : null,
+      children: [
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.event),
+          title: Text(frDate(_date)),
+          subtitle: const Text('Date'),
+          onTap: () async {
+            final picked = await _pick(_date);
+            if (picked != null) setState(() => _date = picked);
+          },
+        ),
+        TextField(
+          controller: _amount,
+          autofocus: widget.entry == null,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Montant',
+            suffixText: '€',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<int>(
+          initialValue: activityId,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: 'Activité'),
+          items: [
+            for (final a in widget.activities)
+              DropdownMenuItem(value: a.id, child: Text(a.name)),
+          ],
+          onChanged: (id) => setState(() => _activityId = id),
+        ),
+        const SizedBox(height: 16),
+        Text('Catégories', style: theme.textTheme.titleSmall),
+        for (final l in _lines) _line(l),
+        if (spread != null && total != null && spread != total)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              spread < total
+                  ? 'Reste à répartir : ${euros(total - spread)}'
+                  : 'Les catégories dépassent le montant de ${euros(spread - total)}',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          ),
+        if (unused.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Répartir sur une autre catégorie'),
+              onPressed: () => setState(() {
+                if (_lines.length == 1 && total != null) {
+                  _lines.single.amount.text = typedEuros(total);
+                }
+                _lines.add(_Line(unused.first));
+              }),
+            ),
+          ),
+        TextField(
+          controller: _description,
+          maxLength: 200,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(labelText: 'Description'),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (_expense)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.event),
-            title: Text(frDate(_date)),
-            subtitle: const Text('Date'),
+            leading: const Icon(Icons.person_outline),
+            title: Text(creditor?.name ?? 'Payée par la section'),
+            subtitle: const Text(
+              'Créditeur : qui l’a avancée, à rembourser (facultatif)',
+            ),
+            onTap: _pickCreditor,
+            trailing: creditorId == null
+                ? null
+                : IconButton(
+                    tooltip: 'Aucun créditeur',
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(() {
+                      _creditorId = null;
+                      _repaidOn = null;
+                    }),
+                  ),
+          ),
+        if (creditorId != null)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.event_available),
+            title: Text(
+              _repaidOn == null
+                  ? 'Pas encore remboursé'
+                  : 'Remboursé le ${frDate(_repaidOn!)}',
+            ),
+            subtitle: const Text('Date de remboursement'),
             onTap: () async {
-              final picked = await _pick(_date);
-              if (picked != null) setState(() => _date = picked);
+              final picked = await _pick(_repaidOn ?? _date);
+              if (picked != null) setState(() => _repaidOn = picked);
             },
+            trailing: _repaidOn == null
+                ? null
+                : IconButton(
+                    tooltip: 'Pas encore remboursé',
+                    icon: const Icon(Icons.clear),
+                    onPressed: () => setState(() => _repaidOn = null),
+                  ),
           ),
-          TextField(
-            controller: _amount,
-            autofocus: widget.entry == null,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(
-              labelText: 'Montant',
-              suffixText: '€',
-            ),
-            onChanged: (_) => setState(() {}),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<int>(
+          initialValue: _accountId,
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: !_expense
+                ? 'Reçue sur'
+                : creditorId != null
+                ? 'Remboursée depuis'
+                : 'Payée depuis',
           ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<int>(
-            initialValue: activityId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Activité'),
-            items: [
-              for (final a in widget.activities)
-                DropdownMenuItem(value: a.id, child: Text(a.name)),
-            ],
-            onChanged: (id) => setState(() => _activityId = id),
-          ),
-          const SizedBox(height: 16),
-          Text('Catégories', style: theme.textTheme.titleSmall),
-          for (final l in _lines) _line(l),
-          if (spread != null && total != null && spread != total)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                spread < total
-                    ? 'Reste à répartir : ${euros(total - spread)}'
-                    : 'Les catégories dépassent le montant de ${euros(spread - total)}',
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            ),
-          if (unused.isNotEmpty)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                icon: const Icon(Icons.add),
-                label: const Text('Répartir sur une autre catégorie'),
-                onPressed: () => setState(() {
-                  if (_lines.length == 1 && total != null) {
-                    _lines.single.amount.text = typedEuros(total);
-                  }
-                  _lines.add(_Line(unused.first));
-                }),
-              ),
-            ),
-          TextField(
-            controller: _description,
-            maxLength: 200,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Description'),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (_expense)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.person_outline),
-              title: Text(creditor?.name ?? 'Payée par la section'),
-              subtitle: const Text(
-                'Créditeur : qui l’a avancée, à rembourser (facultatif)',
-              ),
-              onTap: _pickCreditor,
-              trailing: creditorId == null
-                  ? null
-                  : IconButton(
-                      tooltip: 'Aucun créditeur',
-                      icon: const Icon(Icons.clear),
-                      onPressed: () => setState(() {
-                        _creditorId = null;
-                        _repaidOn = null;
-                      }),
-                    ),
-            ),
-          if (creditorId != null)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.event_available),
-              title: Text(
-                _repaidOn == null
-                    ? 'Pas encore remboursé'
-                    : 'Remboursé le ${frDate(_repaidOn!)}',
-              ),
-              subtitle: const Text('Date de remboursement'),
-              onTap: () async {
-                final picked = await _pick(_repaidOn ?? _date);
-                if (picked != null) setState(() => _repaidOn = picked);
-              },
-              trailing: _repaidOn == null
-                  ? null
-                  : IconButton(
-                      tooltip: 'Pas encore remboursé',
-                      icon: const Icon(Icons.clear),
-                      onPressed: () => setState(() => _repaidOn = null),
-                    ),
-            ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<int>(
-            initialValue: _accountId,
-            isExpanded: true,
-            decoration: InputDecoration(
-              labelText: !_expense
-                  ? 'Reçue sur'
-                  : creditorId != null
-                  ? 'Remboursée depuis'
-                  : 'Payée depuis',
-            ),
-            items: [
-              const DropdownMenuItem(value: _cash, child: Text('Espèces')),
-              for (final a in widget.bankAccounts)
-                DropdownMenuItem(value: a.id, child: Text(a.name)),
-            ],
-            onChanged: (id) => setState(() => _accountId = id!),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          items: [
+            const DropdownMenuItem(value: _cash, child: Text('Espèces')),
+            for (final a in widget.bankAccounts)
+              DropdownMenuItem(value: a.id, child: Text(a.name)),
           ],
+          onChanged: (id) => setState(() => _accountId = id!),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
         ],
-      ),
-      actions: [
-        if (widget.delete != null)
-          TextButton(
-            onPressed: _busy ? null : _delete,
-            child: const Text('Supprimer'),
+        if (widget.delete != null) ...[
+          const SizedBox(height: 24),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.delete_outline),
+              label: Text(
+                _expense ? 'Supprimer la dépense' : 'Supprimer la recette',
+              ),
+              onPressed: _busy ? null : _delete,
+            ),
           ),
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Annuler'),
-        ),
-        FilledButton(
-          onPressed: ready
-              ? () => _save((
-                  date: _date,
-                  amount: total!,
-                  activityId: activityId,
-                  categories: split,
-                  description: _description.text.trim(),
-                  creditorId: creditorId,
-                  repaidOn: creditorId == null ? null : _repaidOn,
-                  bankAccountId: _accountId == _cash ? null : _accountId,
-                ))
-              : null,
-          child: const Text('Enregistrer'),
-        ),
+        ],
       ],
     );
   }
