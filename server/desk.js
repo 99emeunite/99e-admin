@@ -142,6 +142,7 @@ function read(bytes) {
 const PREVIEW = Symbol('preview');
 // SQLite's NOCASE knows only ASCII: it would put « Éléphant » after « Zèbre ».
 const byName = new Intl.Collator('fr', { sensitivity: 'base' });
+const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
 
 /**
  * The registry becomes the file's: its people are added or updated, those it no longer lists are
@@ -153,6 +154,21 @@ function importDesk(db, file, userId, apply) {
   try {
     tx(db, () => {
       const known = new Set(db.prepare('SELECT desk_id FROM people').all().map((p) => p.desk_id));
+      const gone = [...known].filter((d) => !file.people.has(d));
+      // Read before the memberships go: the sections they leave.
+      const leaving = new Map();
+      const before = db.prepare(
+        `SELECT p.first_name, p.last_name, p.totem, s.name AS section
+         FROM people p LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
+         WHERE p.desk_id = ?`,
+      );
+      for (const d of gone) {
+        for (const r of before.all(d)) {
+          const p = leaving.get(d) ?? { firstName: r.first_name, lastName: r.last_name, totem: r.totem, sections: [] };
+          if (r.section && !p.sections.includes(r.section)) p.sections.push(r.section);
+          leaving.set(d, p);
+        }
+      }
       const sections = [];
       const sectionId = new Map();
       for (const s of file.sections.values()) {
@@ -174,7 +190,16 @@ function importDesk(db, file, userId, apply) {
         }
         db.prepare('UPDATE sections SET desk_name = ? WHERE id = ?').run(s.deskName, row.id);
         sectionId.set(s.code, row.id);
-        sections.push({ name: row.name, branch: row.branch, members: s.people.size, state });
+        const people = [...s.people].map((d) => {
+          const p = file.people.get(d);
+          return {
+            firstName: p.firstName,
+            lastName: p.lastName,
+            totem: p.totem,
+            functions: [...p.functions].filter((f) => f.startsWith(`${s.code}\u0000`)).map((f) => f.split('\u0000')[1]),
+          };
+        });
+        sections.push({ code: s.code, name: row.name, branch: row.branch, members: s.people.size, state, people: people.sort(byPerson) });
       }
 
       const upsert = db.prepare(
@@ -200,19 +225,27 @@ function importDesk(db, file, userId, apply) {
           member.run(id, sectionId.get(code), fn);
         }
       }
-      const gone = [...known].filter((d) => !file.people.has(d));
       const remove = db.prepare('DELETE FROM people WHERE desk_id = ?');
       for (const d of gone) remove.run(d);
 
       const now = Date.now();
       db.prepare('INSERT INTO desk_imports (imported_by, imported_at, people) VALUES (?, ?, ?)').run(userId, now, file.people.size);
+      const sectionName = new Map(sections.map((x) => [x.code, x.name]));
       summary = {
         people: file.people.size,
-        added: [...file.people.keys()].filter((d) => !known.has(d)).length,
-        removed: gone.length,
-        sections: sections.sort(
-          (a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch) || byName.compare(a.name, b.name),
-        ),
+        arriving: [...file.people.values()]
+          .filter((p) => !known.has(p.deskId))
+          .map((p) => ({
+            firstName: p.firstName,
+            lastName: p.lastName,
+            totem: p.totem,
+            sections: [...new Set([...p.functions].map((f) => sectionName.get(f.split('\u0000')[0])))],
+          }))
+          .sort(byPerson),
+        leaving: [...leaving.values()].sort(byPerson),
+        sections: sections
+          .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch) || byName.compare(a.name, b.name))
+          .map(({ code, ...x }) => x),
       };
       if (!apply) throw PREVIEW;
     });
@@ -268,7 +301,7 @@ export function addDeskRoutes(r, db) {
         )
         .all(id)
         .map((p) => ({ ...personJson(p), functions: JSON.parse(p.functions) }))
-        .sort((a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName));
+        .sort(byPerson);
       return { section: sectionJson(section), people };
     },
     admin,

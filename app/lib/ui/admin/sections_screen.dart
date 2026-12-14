@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'section_screen.dart';
 
 class SectionsScreen extends StatefulWidget {
   const SectionsScreen({super.key});
@@ -147,7 +148,15 @@ class _DeskPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = preview;
-    final muted = Theme.of(context).textTheme.bodySmall;
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall;
+    final error = theme.colorScheme.error;
+    Widget member(Widget name, String detail) => ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: name,
+      subtitle: Text(detail, style: muted),
+    );
     return AlertDialog(
       title: const Text('Importer de Desk ?'),
       scrollable: true,
@@ -156,21 +165,30 @@ class _DeskPreview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '${membersText(p.people)} dans le fichier, dont ${p.added} nouveau${p.added > 1 ? 'x' : ''}.',
+            '${membersText(p.people)} dans le fichier, dont ${p.arriving.length} nouveau${p.arriving.length > 1 ? 'x' : ''}.',
           ),
-          if (p.removed > 0) ...[
+          for (final m in p.arriving)
+            member(NameWithTotem(m.name, m.totem), m.sections.join(', ')),
+          if (p.leaving.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              p.removed == 1
+              p.leaving.length == 1
                   ? '1 membre n’est plus dans Desk : il sera retiré du registre.'
-                  : '${p.removed} membres ne sont plus dans Desk : ils seront retirés du registre.',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  : '${p.leaving.length} membres ne sont plus dans Desk : ils seront retirés du registre.',
+              style: TextStyle(color: error),
             ),
+            for (final m in p.leaving)
+              member(
+                NameWithTotem(m.name, m.totem),
+                m.sections.isEmpty ? 'Sans section' : m.sections.join(', '),
+              ),
           ],
           const SizedBox(height: 8),
           for (final s in p.sections)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(left: 8),
+              expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
               leading: BranchLogo(s.branch, size: 40),
               title: Text(s.name),
               subtitle: Text(switch (s.state) {
@@ -180,6 +198,23 @@ class _DeskPreview extends StatelessWidget {
                 DeskSectionState.created =>
                   '${membersText(s.members)} · nouvelle section',
               }, style: muted),
+              children: [
+                for (final (function, members) in byFunction(
+                  s.people,
+                  (m) => m.functions,
+                )) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    '$function (${members.length})',
+                    style: theme.textTheme.titleSmall,
+                  ),
+                  for (final m in members)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: NameWithTotem(m.name, m.totem),
+                    ),
+                ],
+              ],
             ),
         ],
       ),

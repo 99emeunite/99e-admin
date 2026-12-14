@@ -85,15 +85,30 @@ const hathi = { Tiers: '1000005', Nom: 'Éléphant', Prenom: 'Hathi' };
 const csv = (...lines) => [HEADER, ...lines].join('\n') + '\n';
 
 describe('Desk import', () => {
-  test('a preview says what the import would do and changes nothing', async () => {
+  test('a preview says what the import would do, each member with their totem, and changes nothing', async () => {
     const { importDesk, sections } = await start();
     const preview = await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur responsable')), false);
     assert.equal(preview.status, 200);
+    // By surname: Jungle, then Ours.
     assert.deepEqual(preview.data, {
       people: 2,
-      added: 2,
-      removed: 0,
-      sections: [{ name: 'MEUTE FLEUR ROUGE', branch: 'louveteaux', members: 2, state: 'created' }],
+      arriving: [
+        { firstName: 'Mowgli', lastName: 'Jungle', totem: null, sections: ['MEUTE FLEUR ROUGE'] },
+        { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', sections: ['MEUTE FLEUR ROUGE'] },
+      ],
+      leaving: [],
+      sections: [
+        {
+          name: 'MEUTE FLEUR ROUGE',
+          branch: 'louveteaux',
+          members: 2,
+          state: 'created',
+          people: [
+            { firstName: 'Mowgli', lastName: 'Jungle', totem: null, functions: ['Scout'] },
+            { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', functions: ['Animateur responsable'] },
+          ],
+        },
+      ],
     });
     assert.deepEqual(await sections(), []);
   });
@@ -147,18 +162,34 @@ describe('Desk import', () => {
     const { call, admin, importDesk, sections, people } = await start();
     // Made by hand before the first import: Desk's section of the same name joins it.
     const made = (await call('/api/admin/sections', { method: 'POST', token: admin, body: { name: 'La Troupe Rangers', branch: 'eclaireurs' } })).data;
-    await importDesk(csv(line(mowgli, 'meute'), line(kaa, 'troupe'), line(raksha, 'meute', 'Animateur')), true);
+    await importDesk(csv(line(mowgli, 'meute'), line(kaa, 'troupe'), line(raksha, 'meute', 'Animateur', { Totem: 'Louve grise' })), true);
     const meute = (await sections()).find((s) => s.name === 'MEUTE FLEUR ROUGE');
     await call(`/api/admin/sections/${meute.id}`, { method: 'PATCH', token: admin, body: { name: 'Meute Fleur Rouge', branch: 'louveteaux' } });
 
     const preview = await importDesk(csv(line({ ...mowgli, Nom: 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), false);
     assert.deepEqual(preview.data, {
       people: 3,
-      added: 1,
-      removed: 1,
+      arriving: [{ firstName: 'Hathi', lastName: 'Éléphant', totem: null, sections: ['Meute Fleur Rouge'] }],
+      // With the sections they leave, under the names given here.
+      leaving: [{ firstName: 'Raksha', lastName: 'Louve', totem: 'Louve grise', sections: ['Meute Fleur Rouge'] }],
       sections: [
-        { name: 'Meute Fleur Rouge', branch: 'louveteaux', members: 2, state: 'kept' },
-        { name: 'La Troupe Rangers', branch: 'eclaireurs', members: 1, state: 'kept' },
+        {
+          name: 'Meute Fleur Rouge',
+          branch: 'louveteaux',
+          members: 2,
+          state: 'kept',
+          people: [
+            { firstName: 'Hathi', lastName: 'Éléphant', totem: null, functions: ['Scout'] },
+            { firstName: 'Mowgli', lastName: 'Jungle-Loup', totem: null, functions: ['Scout'] },
+          ],
+        },
+        {
+          name: 'La Troupe Rangers',
+          branch: 'eclaireurs',
+          members: 1,
+          state: 'kept',
+          people: [{ firstName: 'Kaa', lastName: 'Python', totem: null, functions: ['Scout'] }],
+        },
       ],
     });
     await importDesk(csv(line({ ...mowgli, Nom: 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), true);

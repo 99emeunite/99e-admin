@@ -242,10 +242,17 @@ void main() {
   });
 
   testWidgets(
-    'a Desk file is shown before it is imported: its members, those leaving, its sections',
+    'a Desk file is shown before it is imported: its new members and those leaving, with their totem, and each section’s members',
     (tester) async {
       final file = utf8.encode('Tiers,Nom\n1000001,Jungle\n');
       var sections = <Map<String, dynamic>>[];
+      Map<String, dynamic> member(
+        String first,
+        String last,
+        String? totem,
+        String key,
+        List<String> values,
+      ) => {'firstName': first, 'lastName': last, 'totem': totem, key: values};
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/admin/sections': (_) => (200, sectionsJson(sections)),
@@ -256,7 +263,7 @@ void main() {
                 'id': 1,
                 'name': 'MEUTE FLEUR ROUGE',
                 'branch': 'louveteaux',
-                'members': 41,
+                'members': 3,
               },
             ];
           }
@@ -264,32 +271,53 @@ void main() {
             200,
             {
               'people': 244,
-              'added': 2,
-              'removed': 3,
+              'arriving': [
+                member('Mowgli', 'Jungle', null, 'sections', [
+                  'MEUTE FLEUR ROUGE',
+                ]),
+                member('Baloo', 'Ours', 'Ours brun', 'sections', [
+                  'MEUTE FLEUR ROUGE',
+                  'Staff d’unité',
+                ]),
+              ],
+              'leaving': [
+                member('Raksha', 'Louve', 'Louve grise', 'sections', [
+                  'MEUTE FLEUR ROUGE',
+                ]),
+              ],
               'sections': [
                 {
                   'name': 'MEUTE FLEUR ROUGE',
                   'branch': 'louveteaux',
-                  'members': 41,
+                  'members': 3,
                   'state': 'created',
+                  'people': [
+                    member('Mowgli', 'Jungle', null, 'functions', ['Scout']),
+                    member('Akru', 'Aigle', 'Aigle royal', 'functions', [
+                      'Scout',
+                    ]),
+                    member('Baloo', 'Ours', 'Ours brun', 'functions', [
+                      'Animateur responsable',
+                    ]),
+                  ],
                 },
                 {
                   'name': 'Staff d’unité',
                   'branch': 'staff',
                   'members': 8,
                   'state': 'linked',
+                  'people': [],
                 },
               ],
             },
           );
         },
       });
-      final files = FakeFilePick([file]);
       await pumpApp(
         tester,
         server,
         user: userJson(),
-        files: files,
+        files: FakeFilePick([file]),
         location: '/admin/sections',
       );
       await tester.tap(find.text('Importer de Desk'));
@@ -300,17 +328,32 @@ void main() {
         find.text('244 membres dans le fichier, dont 2 nouveaux.'),
         findsOneWidget,
       );
+      expect(find.text('Baloo Ours · Ours brun'), findsOneWidget);
+      expect(find.text('MEUTE FLEUR ROUGE, Staff d’unité'), findsOneWidget);
       expect(
         find.text(
-          '3 membres ne sont plus dans Desk : ils seront retirés du registre.',
+          '1 membre n’est plus dans Desk : il sera retiré du registre.',
         ),
         findsOneWidget,
       );
-      expect(find.text('41 membres · nouvelle section'), findsOneWidget);
+      expect(find.text('Raksha Louve · Louve grise'), findsOneWidget);
+      expect(find.text('3 membres · nouvelle section'), findsOneWidget);
       expect(
         find.text('8 membres · rejoint la section du même nom'),
         findsOneWidget,
       );
+
+      // A section unfolds on its members, its lead first, the Animés last.
+      expect(find.text('Akru Aigle · Aigle royal'), findsNothing);
+      await tester.tap(find.text('3 membres · nouvelle section'));
+      await tester.pumpAndSettle();
+      final lines = [
+        'Animateur responsable (1)',
+        'Animés (2)',
+        'Akru Aigle · Aigle royal',
+      ];
+      final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
 
       await tester.tap(find.text('Importer'));
       await tester.pumpAndSettle();
@@ -319,7 +362,7 @@ void main() {
         {'file': base64Encode(file), 'apply': true},
       ]);
       expect(find.text('Import Desk terminé : 244 membres.'), findsOneWidget);
-      expect(find.text('Louveteaux · 41 membres'), findsOneWidget);
+      expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
     },
   );
 

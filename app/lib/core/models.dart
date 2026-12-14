@@ -210,37 +210,75 @@ class Person {
   String get name => '$firstName $lastName';
 }
 
+/// A member arriving in the registry, or leaving it, with the sections they join or leave.
+typedef DeskMoving = ({String name, String? totem, List<String> sections});
+
+/// A member as a Desk file lists them in a section.
+typedef DeskListed = ({String name, String? totem, List<String> functions});
+
 /// What a Desk import does, or would do.
 class DeskImport {
   const DeskImport({
     required this.people,
-    required this.added,
-    required this.removed,
+    required this.arriving,
+    required this.leaving,
     required this.sections,
   });
 
-  factory DeskImport.fromJson(Map<String, dynamic> j) => DeskImport(
-    people: j['people'] as int,
-    added: j['added'] as int,
-    removed: j['removed'] as int,
-    sections: [
-      for (final s in (j['sections'] as List).cast<Map<String, dynamic>>())
+  factory DeskImport.fromJson(Map<String, dynamic> j) {
+    String name(Map<String, dynamic> p) => '${p['firstName']} ${p['lastName']}';
+    List<String> strings(Object? list) => [
+      for (final s in list as List) s as String,
+    ];
+    List<DeskMoving> moving(Object? list) => [
+      for (final p in (list as List).cast<Map<String, dynamic>>())
         (
-          name: s['name'] as String,
-          branch: Branch.values.byName(s['branch'] as String),
-          members: s['members'] as int,
-          state: DeskSectionState.values.byName(s['state'] as String),
+          name: name(p),
+          totem: p['totem'] as String?,
+          sections: strings(p['sections']),
         ),
-    ],
-  );
+    ];
+    return DeskImport(
+      people: j['people'] as int,
+      arriving: moving(j['arriving']),
+      leaving: moving(j['leaving']),
+      sections: [
+        for (final s in (j['sections'] as List).cast<Map<String, dynamic>>())
+          (
+            name: s['name'] as String,
+            branch: Branch.values.byName(s['branch'] as String),
+            members: s['members'] as int,
+            state: DeskSectionState.values.byName(s['state'] as String),
+            people: [
+              for (final p
+                  in (s['people'] as List).cast<Map<String, dynamic>>())
+                (
+                  name: name(p),
+                  totem: p['totem'] as String?,
+                  functions: strings(p['functions']),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
 
+  /// In the file.
   final int people;
-  final int added;
+
+  /// New in the registry.
+  final List<DeskMoving> arriving;
 
   /// No longer in Desk: out of the registry.
-  final int removed;
+  final List<DeskMoving> leaving;
   final List<
-    ({String name, Branch branch, int members, DeskSectionState state})
+    ({
+      String name,
+      Branch branch,
+      int members,
+      DeskSectionState state,
+      List<DeskListed> people,
+    })
   >
   sections;
 }
