@@ -92,7 +92,7 @@ void main() {
   );
 
   testWidgets(
-    'the Membres tab lists the sections, then the unit staff apart, then the délégués and suppléants délégués, each with the sections they lead, their details opening as in their section',
+    'the Membres tab lists the sections, then under « Unité » the unit staff and the délégués, whose page lists the délégués and suppléants délégués, each with the sections they lead, their details opening as in their section',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -101,7 +101,7 @@ void main() {
           sectionsJson([
             {'id': 1, 'name': 'Meute', 'branch': 'louveteaux', 'members': 4},
             {'id': 2, 'name': 'Troupe', 'branch': 'eclaireurs', 'members': 3},
-            {'id': 3, 'name': 'Équipe', 'branch': 'staff', 'members': 2},
+            {'id': 3, 'name': 'Équipe', 'branch': 'staff', 'members': 5},
           ]),
         ),
         'GET /api/admin/delegates': (_) => (
@@ -121,8 +121,6 @@ void main() {
         ),
       });
       await pumpApp(tester, server, user: userJson());
-      // A phone tall enough for the whole list: a ListView builds only what it shows.
-      await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.tap(find.byTooltip('Passer en mode admin'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Membres'));
@@ -132,17 +130,29 @@ void main() {
         'Sections',
         'Louveteaux · 4 membres',
         'Éclaireurs · 3 membres',
-        'Staff d’unité',
+        'Unité',
         'Équipe',
         'Délégués',
+      ];
+      final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(find.text('5 membres'), findsOneWidget);
+      expect(find.text('2 membres'), findsOneWidget);
+      expect(find.textContaining('Baloo'), findsNothing);
+
+      await tester.ensureVisible(find.text('Délégués'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Délégués'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, 'Délégués'), findsOneWidget);
+      final rows = [
         'Délégué (1)',
         'Baloo Ours · Ours brun',
         'Suppléant délégué (1)',
         'Kaa Python',
       ];
-      final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
-      expect(ys, orderedEquals([...ys]..sort()));
-      expect(find.text('2 membres'), findsOneWidget);
+      final rowYs = [for (final r in rows) tester.getTopLeft(find.text(r)).dy];
+      expect(rowYs, orderedEquals([...rowYs]..sort()));
       expect(
         find.descendant(
           of: find.widgetWithText(ListTile, 'Kaa Python'),
@@ -157,6 +167,12 @@ void main() {
       expect(find.text('Totem : Ours brun'), findsOneWidget);
       // The books are kept by section: designated from the section's list.
       expect(find.text('Comptable de la section'), findsNothing);
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unité'), findsOneWidget);
     },
   );
 

@@ -6,6 +6,7 @@ import '../branch_logo.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'delegates_screen.dart';
 import 'section_screen.dart';
 
 class SectionsScreen extends StatefulWidget {
@@ -45,12 +46,9 @@ class _SectionsScreenState extends State<SectionsScreen> {
     }
   }
 
-  Future<void> _show(Person person) async {
-    final changed = await showDialog<bool>(
-      context: context,
-      builder: (_) => PersonDialog(person),
-    );
-    if (changed == true) await _load();
+  Future<void> _openDelegates() async {
+    await context.push('/admin/sections/delegates');
+    await _load();
   }
 
   Future<void> _create() async {
@@ -154,38 +152,16 @@ class _SectionsScreenState extends State<SectionsScreen> {
           if (youth.isEmpty) const Text('Aucune section pour l’instant.'),
           for (final s in youth)
             section(s, '${s.branch.label} · ${membersText(s.members!)}'),
-          if (staff.isNotEmpty) ...[
-            heading('Staff d’unité'),
-            for (final s in staff) section(s, membersText(s.members!)),
-          ],
-          heading('Délégués'),
-          if (delegates.isEmpty)
-            const Text('Desk ne compte encore aucun délégué.'),
-          for (final (function, members) in byFunction(
-            delegates,
-            (d) => d.person.functions,
-          )) ...[
-            const SizedBox(height: 8),
-            Text(
-              '$function (${members.length})',
-              style: theme.textTheme.titleSmall,
-            ),
-            for (final (:person, sections: led) in members)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: NameWithTotem(person.name, person.shownTotem),
-                subtitle: Text(
-                  led.isEmpty ? 'Dans aucune section' : led.join(', '),
-                ),
-                trailing: person.userName == null
-                    ? null
-                    : Tooltip(
-                        message: 'Compte : ${person.userName}',
-                        child: const Icon(Icons.account_circle),
-                      ),
-                onTap: () => _show(person),
-              ),
-          ],
+          heading('Unité'),
+          for (final s in staff) section(s, membersText(s.members!)),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const DelegatesLogo(),
+            title: const Text('Délégués'),
+            subtitle: Text(membersText(delegates.length)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openDelegates,
+          ),
         ],
       ),
     );
@@ -282,10 +258,7 @@ class _DeskPreview extends StatelessWidget {
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(left: 8),
               expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-              leading: const SizedBox(
-                width: 40,
-                child: Icon(Icons.how_to_vote_outlined),
-              ),
+              leading: const DelegatesLogo(size: 40),
               title: const Text('Délégués'),
               subtitle: Text(
                 p.delegates.length == 1

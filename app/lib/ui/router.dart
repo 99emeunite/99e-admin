@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../data/app_state.dart';
 import 'account_screen.dart';
+import 'admin/delegates_screen.dart';
 import 'admin/invites_screen.dart';
 import 'admin/users_screen.dart';
 import 'admin/section_screen.dart';
@@ -79,7 +80,12 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
             path: '/admin/sections',
             builder: (_, _) => const SectionsScreen(),
             routes: [
-              // Over the admin mode's tabs, with a back button.
+              // Over the admin mode's tabs, with a back button. Before ':id', which it would match.
+              GoRoute(
+                path: 'delegates',
+                parentNavigatorKey: root,
+                builder: (_, _) => const DelegatesScreen(),
+              ),
               GoRoute(
                 path: ':id',
                 parentNavigatorKey: root,
