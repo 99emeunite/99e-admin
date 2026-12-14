@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/models.dart';
 import '../core/shrink.dart';
+import 'receipt_text.dart';
 import 'api.dart';
 import 'file_pick.dart';
 import 'google_auth.dart';
@@ -22,6 +23,7 @@ class AppState extends ChangeNotifier {
     this.googleAuth,
     required this.filePick,
     this.shrink = _shrinkAside,
+    this.readText,
     http.Client? httpClient,
   }) : api = Api(baseUrl: serverUrl, client: httpClient);
 
@@ -37,6 +39,9 @@ class AppState extends ChangeNotifier {
   /// A photo as it is stored ([shrinkPhoto]), null if it is not an image. Away from the screen's
   /// thread, where there is another; a test shrinks in place.
   final Future<Uint8List?> Function(Uint8List photo) shrink;
+
+  /// Null where the device cannot read a receipt's photo.
+  final ReadText? readText;
   final Api api;
   late final SharedPreferences _prefs;
 
@@ -602,15 +607,22 @@ class AppState extends ChangeNotifier {
     'amount': f.amount,
   };
 
-  /// [photo] as [shrink] gives it.
+  /// [photo] as [shrink] gives it; with what the device read on it, [reading], it waits for a
+  /// treasurer to check it.
   Future<void> addReceipt(
     int sectionId,
     Uint8List photo, [
-    ReceiptFields fields = (name: null, date: null, amount: null),
+    ReceiptReading? reading,
   ]) => _call(
     () => api.post('/api/compta/sections/$sectionId/receipts', {
       'file': base64Encode(photo),
-      ..._receiptBody(fields),
+      ..._receiptBody(
+        reading == null
+            ? (name: null, date: null, amount: null)
+            : reading.fields,
+      ),
+      'toReview': reading != null,
+      'otherAmounts': reading == null ? const <int>[] : reading.otherAmounts,
     }, Api.uploadTimeout),
   );
 

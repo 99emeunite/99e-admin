@@ -5,6 +5,7 @@ import 'package:admin_scouts/core/shrink.dart';
 import 'package:admin_scouts/data/app_state.dart';
 import 'package:admin_scouts/data/file_pick.dart';
 import 'package:admin_scouts/data/google_auth.dart';
+import 'package:admin_scouts/data/receipt_text.dart';
 import 'package:admin_scouts/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -131,6 +132,7 @@ Future<AppState> pumpApp(
   Map<String, dynamic>? user,
   GoogleAuth? google,
   FilePick? files,
+  ReadText? readText,
   String location = '/',
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -141,6 +143,7 @@ Future<AppState> pumpApp(
     googleAuth: google,
     filePick: files ?? FakeFilePick([]),
     shrink: (photo) async => shrinkPhoto(photo),
+    readText: readText,
     httpClient: server.client,
   );
   await tester.runAsync(state.init);

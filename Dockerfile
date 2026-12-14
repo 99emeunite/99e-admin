@@ -9,7 +9,15 @@ COPY app ./
 # Flutter's loader gives the others (Safari, Firefox, older browsers) the JavaScript build, built alongside.
 RUN flutter build web --release --wasm --no-web-resources-cdn
 
-# 2. Server: Node only, no npm dependency.
+# 2. What the web app reads receipts with, in the browser: npm packages locked in
+# ocr/package-lock.json, served with the app since its page loads nothing from elsewhere.
+FROM node:22-alpine AS ocr
+WORKDIR /src
+COPY ocr ./ocr
+COPY scripts/ocr-files.sh ./scripts/
+RUN scripts/ocr-files.sh /ocr
+
+# 3. Server: Node only, no npm dependency.
 FROM node:22-alpine
 # Fixes published for Alpine packages since the base image was built.
 RUN apk upgrade --no-cache
@@ -26,6 +34,7 @@ COPY package.json ./
 COPY server ./server
 COPY scripts ./scripts
 COPY --from=web /src/build/web ./app/build/web
+COPY --from=ocr /ocr ./app/build/web/ocr
 
 RUN mkdir -p /data && chown node:node /data
 USER node

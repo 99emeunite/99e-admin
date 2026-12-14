@@ -2,6 +2,7 @@
 data
 test
 node_modules
+ocr/node_modules
 *.md
 app/build
 app/.dart_tool

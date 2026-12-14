@@ -223,6 +223,13 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     final date = _date;
     final remaining = _remaining;
     final app = context.readApp;
+    final typed = _typed.amount;
+    final offered = widget.receipt.toReview
+        ? {
+            ...widget.receipt.otherAmounts,
+            ?_fields.amount,
+          }.where((amount) => amount != typed).toList()
+        : const <int>[];
     return FormDialog(
       title: 'Ticket',
       save: _busy || mistyped
@@ -237,6 +244,14 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       children: [
         _photoBox(),
         const SizedBox(height: 16),
+        if (widget.receipt.toReview)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              'Lu sur la photo : vérifiez le nom, la date et le montant, puis enregistrez.',
+              style: TextStyle(color: theme.colorScheme.primary),
+            ),
+          ),
         TextField(
           controller: _name,
           maxLength: 80,
@@ -277,6 +292,23 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           ),
           onChanged: (_) => setState(() {}),
         ),
+        if (offered.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text('Aussi lus :'),
+                for (final amount in offered)
+                  ActionChip(
+                    label: Text(euros(amount)),
+                    onPressed: () =>
+                        setState(() => _amount.text = typedEuros(amount)),
+                  ),
+              ],
+            ),
+          ),
         const SizedBox(height: 16),
         Text('Dépenses', style: heading),
         if (_expenses.isEmpty)

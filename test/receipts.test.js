@@ -22,7 +22,7 @@ async function start({ linked = true } = {}) {
     call(`/api/compta/sections/${sectionId}/receipts`, {
       method: 'POST',
       token: tokens[who],
-      body: { file: file.toString('base64'), name: null, date: null, amount: null, ...fields },
+      body: { file: file.toString('base64'), name: null, date: null, amount: null, toReview: false, otherAmounts: [], ...fields },
     });
   const list = (who, sectionId = meute, year = yearId) => call(`/api/compta/sections/${sectionId}/years/${year}/receipts`, { token: tokens[who] });
   const file = async (who, id) => {
@@ -38,7 +38,7 @@ describe('Receipts', () => {
     const { google, add, list, file, root, meute } = await start();
     const added = await add('Baloo', photo('colruyt'), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
     assert.equal(added.status, 201);
-    assert.deepEqual(added.data, { id: 1, sectionId: meute, name: 'Colruyt', date: '2026-11-03', amount: 4250, entries: [] });
+    assert.deepEqual(added.data, { id: 1, sectionId: meute, name: 'Colruyt', date: '2026-11-03', amount: 4250, toReview: false, otherAmounts: [], entries: [] });
 
     assert.deepEqual(google.listed('unite@gmail.com', root), ['MEUTE FLEUR ROUGE/']);
     const folder = google.idOf('MEUTE FLEUR ROUGE');
@@ -97,7 +97,9 @@ describe('Receipts', () => {
     const patch = (who, body) => call('/api/compta/receipts/1', { method: 'PATCH', token: tokens[who], body });
     const changed = await patch('Baloo', { name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205 });
     assert.equal(changed.status, 200);
-    assert.deepEqual((await list('Raksha')).data.receipts, [{ id: 1, sectionId: changed.data.sectionId, name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205, entries: [] }]);
+    assert.deepEqual((await list('Raksha')).data.receipts, [
+      { id: 1, sectionId: changed.data.sectionId, name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205, toReview: false, otherAmounts: [], entries: [] },
+    ]);
     assert.deepEqual(google.listed('unite@gmail.com', google.idOf('MEUTE FLEUR ROUGE')), ['2026-10-12 Brico   Plan-it 12,05.jpg']);
 
     assert.equal((await patch('Raksha', { name: null, date: null, amount: null })).status, 403);
@@ -158,6 +160,32 @@ describe('Receipts', () => {
     assert.equal(JSON.parse(shown.bytes).error, 'receipt_file_gone');
     assert.equal((await call('/api/compta/receipts/1', { method: 'PATCH', token: tokens.Baloo, body: { name: 'Colruyt', date: null, amount: null } })).status, 200);
     assert.equal((await call('/api/compta/receipts/1', { method: 'DELETE', token: tokens.Baloo })).status, 200);
+  });
+
+  test('what the treasurer’s device read on a photo waits to be checked, with the other amounts the receipt may be of, until they save it', async () => {
+    const { add, list, call, tokens } = await start();
+    const read = { name: 'COLRUYT', date: '2026-11-03', amount: 4250, toReview: true, otherAmounts: [4520, 226] };
+    const added = await add('Baloo', photo(), read);
+    assert.equal(added.status, 201);
+    assert.deepEqual([added.data.toReview, added.data.otherAmounts], [true, [4520, 226]]);
+    assert.deepEqual((await list('Raksha')).data.receipts.map((r) => [r.name, r.toReview, r.otherAmounts]), [['COLRUYT', true, [4520, 226]]]);
+
+    for (const [field, value] of [
+      ['toReview', 1],
+      ['toReview', undefined],
+      ['otherAmounts', undefined],
+      ['otherAmounts', '4520'],
+      ['otherAmounts', [0]],
+      ['otherAmounts', [45.2]],
+      ['otherAmounts', [1, 2, 3, 4, 5, 6]],
+    ]) {
+      const refused = await add('Baloo', photo(), { ...read, [field]: value });
+      assert.deepEqual([refused.status, refused.data.field], [400, field], `${field} ${JSON.stringify(value)}`);
+    }
+
+    const saved = await call('/api/compta/receipts/1', { method: 'PATCH', token: tokens.Baloo, body: { name: 'Colruyt', date: '2026-11-03', amount: 4520 } });
+    assert.deepEqual([saved.data.amount, saved.data.toReview, saved.data.otherAmounts], [4520, false, []]);
+    assert.equal((await list('Raksha')).data.receipts.length, 1);
   });
 
   test('a treasurer links a receipt to expenses of its section, several for one shared between activities, and unlinks one; an expense deleted leaves it', async () => {
@@ -272,7 +300,7 @@ describe('Receipts', () => {
     await call(`/api/compta/sections/${sections.louveteaux}/receipts`, {
       method: 'POST',
       token: tokens.Baloo,
-      body: { file: photo().toString('base64'), name: null, date: null, amount: null },
+      body: { file: photo().toString('base64'), name: null, date: null, amount: null, toReview: false, otherAmounts: [] },
     });
     const other = await link('code-2');
     assert.deepEqual([other.status, other.data.error], [409, 'drive_in_use']);

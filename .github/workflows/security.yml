@@ -50,11 +50,12 @@ jobs:
         name: Secrets in the history (gitleaks)
         run: docker run --rm -v "$PWD:/repo:ro" "$GITLEAKS" git /repo --redact --no-banner --no-color 2>&1 | tee "$RUNNER_TEMP/gitleaks.txt"
 
-      # The server has no npm dependency; the app's packages are locked in app/pubspec.lock.
+      # The server has no npm dependency; the app's packages are locked in app/pubspec.lock, and
+      # what the web app reads receipts with in ocr/package-lock.json.
       - id: osv
         name: Vulnerable app packages (osv-scanner)
         if: ${{ !cancelled() }}
-        run: docker run --rm -v "$PWD:/src:ro" "$OSV_SCANNER" scan source --lockfile /src/app/pubspec.lock 2>&1 | tee "$RUNNER_TEMP/osv.txt"
+        run: docker run --rm -v "$PWD:/src:ro" "$OSV_SCANNER" scan source --lockfile /src/app/pubspec.lock --lockfile /src/ocr/package-lock.json 2>&1 | tee "$RUNNER_TEMP/osv.txt"
 
       # Rules for JavaScript, the Dockerfile, the Android manifest and hard-coded secrets; there are
       # none for Dart. --metrics=off: nothing about the project is sent. Excluded rule: it flags

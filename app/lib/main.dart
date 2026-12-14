@@ -8,6 +8,7 @@ import 'core/app_info.dart';
 import 'data/app_state.dart';
 import 'data/file_pick.dart';
 import 'data/google_auth.dart';
+import 'data/receipt_text.dart';
 import 'ui/router.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';
@@ -30,6 +31,7 @@ Future<void> main() async {
         ? PluginGoogleAuth()
         : null,
     filePick: PluginFilePick(),
+    readText: deviceReadText,
   );
   await state.init();
   runApp(AdminApp(state: state));

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/receipt_reading.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -58,19 +59,37 @@ class _SectionReceiptsState extends State<SectionReceipts> {
     final photos = await app.filePick.photos();
     if (photos.isEmpty || !mounted) return;
     var unreadable = 0;
+    // Once the reading has failed (its files did not come), the photos left are not tried.
+    var readText = app.readText;
     try {
       for (final (i, photo) in photos.indexed) {
-        setState(
-          () => _sending = photos.length == 1
-              ? 'Envoi du ticket…'
-              : 'Envoi du ticket ${i + 1} sur ${photos.length}…',
-        );
+        final which = photos.length == 1
+            ? 'du ticket'
+            : 'du ticket ${i + 1} sur ${photos.length}';
+        setState(() => _sending = 'Lecture $which…');
         final small = await app.shrink(photo);
         if (small == null) {
           unreadable++;
-        } else {
-          await app.addReceipt(widget.books.section.id, small);
+          continue;
         }
+        ReceiptReading? reading;
+        if (readText != null) {
+          try {
+            reading = readReceipt(await readText(photo));
+          } catch (_) {
+            readText = null;
+            messenger.showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'La lecture automatique n’a pas fonctionné : complétez les tickets vous-même.',
+                ),
+              ),
+            );
+          }
+        }
+        if (!mounted) return;
+        setState(() => _sending = 'Envoi $which…');
+        await app.addReceipt(widget.books.section.id, small, reading);
       }
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
@@ -114,6 +133,8 @@ class _SectionReceiptsState extends State<SectionReceipts> {
           f.date == null ? 'Sans date' : frDate(f.date!),
           if (!receipt.complete)
             'À compléter'
+          else if (receipt.toReview)
+            'À vérifier'
           else
             switch (expenses) {
               0 => 'À lier',

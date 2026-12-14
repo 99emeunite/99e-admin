@@ -319,11 +319,17 @@ typedef ReceiptExpense = ({
   String description,
 });
 
+/// What a device read on a receipt's photo: what it says, and the other amounts it may be of, the
+/// likeliest first.
+typedef ReceiptReading = ({ReceiptFields fields, List<int> otherAmounts});
+
 /// A section's receipt, its photo in the linked Drive.
 class Receipt {
   const Receipt({
     required this.id,
     required this.fields,
+    required this.toReview,
+    required this.otherAmounts,
     required this.expenses,
   });
 
@@ -334,6 +340,8 @@ class Receipt {
       date: j['date'] == null ? null : DateTime.parse(j['date'] as String),
       amount: j['amount'] as int?,
     ),
+    toReview: j['toReview'] as bool,
+    otherAmounts: (j['otherAmounts'] as List).cast<int>(),
     expenses: [
       for (final e in (j['entries'] as List).cast<Map<String, dynamic>>())
         (
@@ -347,6 +355,11 @@ class Receipt {
 
   final int id;
   final ReceiptFields fields;
+
+  /// Its fields are what a device read on its photo, with [otherAmounts], until a treasurer saves
+  /// them.
+  final bool toReview;
+  final List<int> otherAmounts;
 
   /// The expenses of its section it is linked to, the earliest first.
   final List<ReceiptExpense> expenses;

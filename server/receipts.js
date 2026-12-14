@@ -5,8 +5,19 @@ import { comptaRights, isAmount, isDate } from './compta.js';
 const MAX_FILE = 2 * 1024 * 1024;
 const BODY_LIMIT = 3 * 1024 * 1024;
 const JPEG = Buffer.from([0xff, 0xd8, 0xff]);
+// As many as the app's reading of a photo offers (app/lib/core/extract.dart).
+const MAX_OTHER_AMOUNTS = 5;
 
-const receiptJson = (r) => ({ id: r.id, sectionId: r.section_id, name: r.name, date: r.date, amount: r.amount, entries: JSON.parse(r.entries) });
+const receiptJson = (r) => ({
+  id: r.id,
+  sectionId: r.section_id,
+  name: r.name,
+  date: r.date,
+  amount: r.amount,
+  toReview: r.to_review === 1,
+  otherAmounts: JSON.parse(r.other_amounts),
+  entries: JSON.parse(r.entries),
+});
 
 /** « 2026-11-03 Colruyt 42,50.jpg », as the Drive lists it: by date. */
 function fileName({ name, date, amount }) {
@@ -21,7 +32,7 @@ export function addReceiptRoutes(r, db, drive) {
   const receipts = (where, ...args) =>
     db
       .prepare(
-        `SELECT id, section_id, name, date, amount, drive_file_id,
+        `SELECT id, section_id, name, date, amount, to_review, other_amounts, drive_file_id,
                 (SELECT json_group_array(json_object('id', e.id, 'date', e.date, 'amount', e.amount, 'description', e.description) ORDER BY e.date, e.id)
                  FROM entry_receipts l JOIN entries e ON e.id = l.entry_id WHERE l.receipt_id = receipts.id) AS entries
          FROM receipts WHERE ${where} ORDER BY date IS NOT NULL, date DESC, id DESC`,
@@ -67,13 +78,20 @@ export function addReceiptRoutes(r, db, drive) {
       if (!section) throw new HttpError(404, 'not_found');
       if (!comptaRights(db, ctx.user.id).writes(section.id)) throw new HttpError(403, 'forbidden');
       const fields = readFields(ctx.body);
+      const { toReview, otherAmounts } = ctx.body;
+      if (typeof toReview !== 'boolean') throw new HttpError(400, 'invalid', { field: 'toReview' });
+      if (!Array.isArray(otherAmounts) || otherAmounts.length > MAX_OTHER_AMOUNTS || !otherAmounts.every(isAmount)) {
+        throw new HttpError(400, 'invalid', { field: 'otherAmounts' });
+      }
       const bytes = typeof ctx.body.file === 'string' ? Buffer.from(ctx.body.file, 'base64') : Buffer.alloc(0);
       if (bytes.length > MAX_FILE) throw new HttpError(413, 'too_large');
       if (!bytes.subarray(0, JPEG.length).equals(JPEG)) throw new HttpError(400, 'invalid', { field: 'file' });
       const fileId = await drive.put(section, { name: fileName(fields), type: 'image/jpeg', bytes });
       const { id } = db
-        .prepare('INSERT INTO receipts (section_id, name, date, amount, drive_file_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
-        .get(section.id, fields.name, fields.date, fields.amount, fileId, Date.now());
+        .prepare(
+          'INSERT INTO receipts (section_id, name, date, amount, to_review, other_amounts, drive_file_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+        )
+        .get(section.id, fields.name, fields.date, fields.amount, toReview ? 1 : 0, JSON.stringify(otherAmounts), fileId, Date.now());
       return { status: 201, body: receiptJson(receipts('id = ?', id)[0]) };
     },
     { bodyLimit: BODY_LIMIT },
@@ -83,7 +101,7 @@ export function addReceiptRoutes(r, db, drive) {
     const receipt = receiptOf(ctx, 'writes');
     const fields = readFields(ctx.body);
     if (fileName(fields) !== fileName(receipt)) await drive.rename(receipt.drive_file_id, fileName(fields));
-    db.prepare('UPDATE receipts SET name = ?, date = ?, amount = ? WHERE id = ?').run(fields.name, fields.date, fields.amount, receipt.id);
+    db.prepare(`UPDATE receipts SET name = ?, date = ?, amount = ?, to_review = 0, other_amounts = '[]' WHERE id = ?`).run(fields.name, fields.date, fields.amount, receipt.id);
     return receiptJson(receipts('id = ?', receipt.id)[0]);
   });
 

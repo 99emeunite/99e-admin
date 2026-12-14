@@ -334,6 +334,12 @@ const MIGRATIONS = [
   );
   CREATE INDEX entry_receipts_receipt ON entry_receipts(receipt_id);
   `,
+  // v22. What the treasurer's device read on a receipt's photo waits for them to check it:
+  // other_amounts are those the receipt may be of instead, as a JSON list of cents.
+  `
+  ALTER TABLE receipts ADD COLUMN to_review INTEGER NOT NULL DEFAULT 0 CHECK (to_review IN (0, 1));
+  ALTER TABLE receipts ADD COLUMN other_amounts TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

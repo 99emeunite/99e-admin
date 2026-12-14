@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:admin_scouts/data/receipt_text.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -16,6 +17,8 @@ Map<String, dynamic> receipt(
   String? name,
   String? date,
   int? amount,
+  bool toReview = false,
+  List<int> otherAmounts = const [],
   List<Map<String, dynamic>> entries = const [],
 }) => {
   'id': id,
@@ -23,6 +26,8 @@ Map<String, dynamic> receipt(
   'name': name,
   'date': date,
   'amount': amount,
+  'toReview': toReview,
+  'otherAmounts': otherAmounts,
   'entries': entries,
 };
 
@@ -33,12 +38,14 @@ Future<void> pumpReceipts(
   WidgetTester tester,
   FakeServer server, {
   FakeFilePick? files,
+  ReadText? readText,
 }) async {
   await pumpApp(
     tester,
     server,
     user: baloo,
     files: files,
+    readText: readText,
     location: '/compta/sections/1/years/1',
   );
   await tester.tap(find.text('Tickets'));
@@ -88,6 +95,8 @@ void main() {
           'name': null,
           'date': null,
           'amount': null,
+          'toReview': false,
+          'otherAmounts': <int>[],
         });
         final stored = img.decodeJpg(base64Decode(body['file'] as String))!;
         expect((stored.width, stored.height), (1024, 512));
@@ -97,6 +106,107 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Ticket sans nom'), findsNWidgets(2));
+      expect(find.text('Sans date · À compléter'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'a photo added is read on the device: the receipt comes with its name, its date and its total, to check, the other amounts read one tap away; a reading that fails leaves the receipts to complete',
+    (tester) async {
+      var receipts = <Map<String, dynamic>>[];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(canWrite: true)),
+        'GET $receiptsPath': (_) => (
+          200,
+          {'canWrite': true, 'driveLinked': true, 'receipts': receipts},
+        ),
+        'GET /api/compta/receipts/1/file': (_) => (200, camera),
+        'POST /api/compta/sections/1/receipts': (body) {
+          final added = {...receipt(receipts.length + 1), ...body}
+            ..remove('file');
+          receipts = [added, ...receipts];
+          return (201, added);
+        },
+        'PATCH /api/compta/receipts/1': (body) {
+          receipts = [
+            {...receipts.last, ...body, 'toReview': false, 'otherAmounts': []},
+          ];
+          return (200, receipts.single);
+        },
+      });
+      final read = <int>[];
+      final files = FakeFilePick(
+        [],
+        photoPicks: [
+          [camera],
+          [camera, camera],
+        ],
+      );
+      await pumpReceipts(
+        tester,
+        server,
+        files: files,
+        readText: (photo) async {
+          read.add(photo.length);
+          if (read.length > 1) throw StateError('no worker');
+          return 'COLRUYT\nPAIN GRIS 2,35\nSAUCISSES 30,20\n'
+              'SOUS-TOTAL 45,20\nTOTAL TVAC 42,50\n03/11/2026 14:32';
+        },
+      );
+
+      await tester.tap(find.text('Ajouter des tickets'));
+      await tester.pumpAndSettle();
+      // The photo is read as the camera took it, not as it is stored.
+      expect(read, [camera.length]);
+      final sent = server.bodiesOf('POST /api/compta/sections/1/receipts');
+      expect(sent.single, {
+        'file': sent.single['file'],
+        'name': 'COLRUYT',
+        'date': '2026-11-03',
+        'amount': 4250,
+        'toReview': true,
+        'otherAmounts': [4520, 3020, 235],
+      });
+      expect(find.text('03/11/2026 · À vérifier'), findsOneWidget);
+
+      await tester.tap(find.text('COLRUYT'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Lu sur la photo'), findsOneWidget);
+      await tester.ensureVisible(find.text('45,20 €'));
+      await tester.tap(find.text('45,20 €'));
+      await tester.pump();
+      expect(find.widgetWithText(TextField, '45,20'), findsOneWidget);
+      // The total first read is offered in its turn.
+      expect(find.widgetWithText(ActionChip, '42,50 €'), findsOneWidget);
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/receipts/1'), [
+        {'name': 'COLRUYT', 'date': '2026-11-03', 'amount': 4520},
+      ]);
+      expect(find.text('03/11/2026 · À lier'), findsOneWidget);
+
+      await tester.tap(find.text('Ajouter des tickets'));
+      await tester.pumpAndSettle();
+      // The first reading failed: the second photo is not tried.
+      expect(read, hasLength(2));
+      expect(
+        find.text(
+          'La lecture automatique n’a pas fonctionné : complétez les tickets vous-même.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        server
+            .bodiesOf('POST /api/compta/sections/1/receipts')
+            .skip(1)
+            .map((b) => [b['name'], b['toReview']]),
+        [
+          [null, false],
+          [null, false],
+        ],
+      );
       expect(find.text('Sans date · À compléter'), findsNWidgets(2));
     },
   );
