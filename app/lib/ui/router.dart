@@ -21,6 +21,15 @@ const signInPath = '/sign-in';
 GoRouter buildRouter(AppState state, {String? initialLocation}) {
   final memory = ModeMemory();
   final root = GlobalKey<NavigatorState>();
+  List<GoRoute> overModule(Map<String, ModulePage> pages) => [
+    for (final MapEntry(key: path, value: page) in pages.entries)
+      GoRoute(
+        path: path,
+        parentNavigatorKey: root,
+        builder: (_, route) => page.build(route),
+        routes: overModule(page.pages),
+      ),
+  ];
   return GoRouter(
     navigatorKey: root,
     initialLocation: initialLocation ?? '/',
@@ -63,14 +72,7 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
             GoRoute(
               path: m.path,
               builder: (_, _) => m.page,
-              routes: [
-                for (final MapEntry(key: path, value: page) in m.pages.entries)
-                  GoRoute(
-                    path: path,
-                    parentNavigatorKey: root,
-                    builder: (_, route) => page(route),
-                  ),
-              ],
+              routes: overModule(m.pages),
             ),
         ],
       ),

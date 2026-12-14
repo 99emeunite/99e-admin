@@ -5,7 +5,7 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'balance_figures.dart';
-import 'entry_dialog.dart';
+import 'entries.dart';
 import 'section_activities.dart';
 import 'section_bank_accounts.dart';
 
@@ -22,15 +22,7 @@ class BooksScreen extends StatefulWidget {
 }
 
 class _BooksScreenState extends State<BooksScreen> {
-  Section? _section;
-  ScoutYear? _year;
-  var _canWrite = false;
-  var _unitTreasurer = false;
-  List<Activity> _activities = [];
-  List<ComptaCategory> _categories = [];
-  List<BankAccount> _bankAccounts = [];
-  List<Counterparty> _counterparties = [];
-  List<Entry> _entries = [];
+  SectionBooks? _books;
   Object? _error;
 
   @override
@@ -44,15 +36,7 @@ class _BooksScreenState extends State<BooksScreen> {
       final got = await context.readApp.books(widget.sectionId, widget.yearId);
       if (!mounted) return;
       setState(() {
-        _section = got.section;
-        _year = got.year;
-        _canWrite = got.canWrite;
-        _unitTreasurer = got.unitTreasurer;
-        _activities = got.activities;
-        _categories = got.categories;
-        _bankAccounts = got.bankAccounts;
-        _counterparties = got.counterparties;
-        _entries = got.entries;
+        _books = got;
         _error = null;
       });
     } catch (e) {
@@ -60,72 +44,12 @@ class _BooksScreenState extends State<BooksScreen> {
     }
   }
 
-  Future<void> _edit(CategoryKind kind, [Entry? entry]) async {
-    final app = context.readApp;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => EntryDialog(
-        kind: kind,
-        entry: entry,
-        activities: _activities,
-        categories: _categories,
-        bankAccounts: _bankAccounts,
-        counterparties: _counterparties,
-        save: (fields) => entry == null
-            ? app.addEntry(widget.sectionId, kind, fields)
-            : app.updateEntry(entry.id, fields),
-        delete: entry == null ? null : () => app.deleteEntry(entry.id),
-      ),
-    );
-    if (saved == true) await _load();
-  }
-
-  int _total(CategoryKind kind) => _entries
-      .where((e) => e.kind == kind)
-      .fold(0, (sum, e) => sum + e.fields.amount);
-
-  String _categoriesText(List<EntryLine> lines) {
-    String name(int? id) =>
-        id == null ? 'Autre' : _categories.firstWhere((c) => c.id == id).name;
-    return lines.length == 1
-        ? name(lines.single.categoryId)
-        : lines
-              .map((l) => '${name(l.categoryId)} ${euros(l.amount)}')
-              .join(' · ');
-  }
-
-  /// « en espèces », « sur Compte courant ».
-  String _where(int? bankAccountId) => bankAccountId == null
-      ? 'en espèces'
-      : 'sur ${_bankAccounts.firstWhere((a) => a.id == bankAccountId).name}';
-
-  Widget _entryTile(Entry e) {
-    final f = e.fields;
-    final expense = e.kind == CategoryKind.expense;
-    final activity = _activities.firstWhere((a) => a.id == f.activityId);
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        expense ? Icons.remove_circle_outline : Icons.add_circle_outline,
-      ),
-      title: Text(f.description),
-      subtitle: Text(
-        [
-          '${frDate(f.date)} · ${activity.name}',
-          _categoriesText(f.categories),
-          if (e.counterpartyName case final counterparty?)
-            '${expense ? 'Avancée' : 'Due'} par $counterparty · ${f.repaidOn == null ? 'à rembourser' : 'remboursée le ${frDate(f.repaidOn!)} ${_where(f.bankAccountId)}'}'
-          else
-            '${expense ? 'Payée' : 'Reçue'} ${_where(f.bankAccountId)}',
-        ].join('\n'),
-      ),
-      isThreeLine: true,
-      trailing: Text(
-        expense ? euros(-f.amount) : '+${euros(f.amount)}',
-        style: Theme.of(context).textTheme.titleSmall,
-      ),
-      onTap: _canWrite ? () => _edit(e.kind, e) : null,
-    );
+  Future<void> _edit(
+    SectionBooks books,
+    CategoryKind kind, [
+    Entry? entry,
+  ]) async {
+    if (await editEntry(context, books, kind, entry)) await _load();
   }
 
   Widget _tab(List<Widget> children) => RefreshIndicator(
@@ -135,16 +59,15 @@ class _BooksScreenState extends State<BooksScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final section = _section;
-    final year = _year;
+    final books = _books;
     return DefaultTabController(
       length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
-            section == null || year == null
+            books == null
                 ? 'Dépenses et recettes'
-                : '${section.name} · ${year.label}',
+                : '${books.section.name} · ${books.year.label}',
           ),
           bottom: const TabBar(
             tabs: [
@@ -154,22 +77,19 @@ class _BooksScreenState extends State<BooksScreen> {
             ],
           ),
         ),
-        body: section == null || year == null
+        body: books == null
             ? _error == null
                   ? const Center(child: CircularProgressIndicator())
                   : PageBody(children: [Text(errorText(_error!))])
             : TabBarView(
                 children: [
                   _tab([
-                    BalanceFigures(
-                      income: _total(CategoryKind.income),
-                      expenses: _total(CategoryKind.expense),
-                    ),
-                    if (_canWrite) ...[
+                    BalanceFigures(balanceOf(books.entries)),
+                    if (books.canWrite) ...[
                       const SizedBox(height: 16),
-                      if (_activities.isEmpty)
+                      if (books.activities.isEmpty)
                         Text(
-                          'Ajoutez d’abord une activité à ${section.name} pour ${year.label}, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
+                          'Ajoutez d’abord une activité à ${books.section.name} pour ${books.year.label}, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
                         )
                       else
                         Wrap(
@@ -179,35 +99,44 @@ class _BooksScreenState extends State<BooksScreen> {
                             FilledButton.tonalIcon(
                               icon: const Icon(Icons.remove),
                               label: const Text('Nouvelle dépense'),
-                              onPressed: () => _edit(CategoryKind.expense),
+                              onPressed: () =>
+                                  _edit(books, CategoryKind.expense),
                             ),
                             FilledButton.tonalIcon(
                               icon: const Icon(Icons.add),
                               label: const Text('Nouvelle recette'),
-                              onPressed: () => _edit(CategoryKind.income),
+                              onPressed: () =>
+                                  _edit(books, CategoryKind.income),
                             ),
                           ],
                         ),
                     ],
                     const SizedBox(height: 16),
-                    if (_entries.isEmpty)
-                      Text('Aucune dépense ni recette en ${year.label}.'),
-                    for (final e in _entries) _entryTile(e),
+                    if (books.entries.isEmpty)
+                      Text('Aucune dépense ni recette en ${books.year.label}.'),
+                    for (final e in books.entries)
+                      EntryTile(
+                        books: books,
+                        entry: e,
+                        onTap: books.canWrite
+                            ? () => _edit(books, e.kind, e)
+                            : null,
+                      ),
                   ]),
                   _tab([
                     SectionActivities(
-                      section: section,
-                      year: year,
-                      activities: _activities,
-                      canWrite: _canWrite,
+                      section: books.section,
+                      year: books.year,
+                      activities: books.activities,
+                      canWrite: books.canWrite,
                       onChanged: _load,
                     ),
                   ]),
                   _tab([
                     SectionBankAccounts(
-                      section: section,
-                      accounts: _bankAccounts,
-                      unitTreasurer: _unitTreasurer,
+                      section: books.section,
+                      accounts: books.bankAccounts,
+                      unitTreasurer: books.unitTreasurer,
                       onChanged: _load,
                     ),
                   ]),

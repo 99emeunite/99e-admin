@@ -457,6 +457,33 @@ String isoDate(DateTime d) =>
 /// A section's income and expenses of a scout year, in cents.
 typedef Balance = ({int income, int expenses});
 
+/// A section's page for a scout year: its expenses and income, the latest first, its activities
+/// that year and its bank accounts, with the unit's categories that entering one needs.
+typedef SectionBooks = ({
+  Section section,
+  ScoutYear year,
+  bool canWrite,
+  bool unitTreasurer,
+  List<Activity> activities,
+  List<ComptaCategory> categories,
+  List<BankAccount> bankAccounts,
+  List<Counterparty> counterparties,
+  List<Entry> entries,
+});
+
+/// The income and expenses of [entries].
+Balance balanceOf(Iterable<Entry> entries) {
+  var income = 0, expenses = 0;
+  for (final e in entries) {
+    if (e.kind == CategoryKind.income) {
+      income += e.fields.amount;
+    } else {
+      expenses += e.fields.amount;
+    }
+  }
+  return (income: income, expenses: expenses);
+}
+
 /// A section whose books the member reads.
 class ComptaSection {
   const ComptaSection({

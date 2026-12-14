@@ -396,22 +396,7 @@ class AppState extends ChangeNotifier {
   Future<void> deleteCategory(int id) =>
       _call(() => api.delete('/api/compta/categories/$id'));
 
-  /// A section's page for a scout year: its expenses and income, the latest first, its activities
-  /// that year and its bank accounts, with the unit's categories that entering one needs.
-  Future<
-    ({
-      Section section,
-      ScoutYear year,
-      bool canWrite,
-      bool unitTreasurer,
-      List<Activity> activities,
-      List<ComptaCategory> categories,
-      List<BankAccount> bankAccounts,
-      List<Counterparty> counterparties,
-      List<Entry> entries,
-    })
-  >
-  books(int sectionId, int yearId) async {
+  Future<SectionBooks> books(int sectionId, int yearId) async {
     final data =
         await _call(
               () => api.get(

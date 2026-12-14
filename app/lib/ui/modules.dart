@@ -6,13 +6,23 @@ import 'compta/categories_screen.dart';
 import 'compta/common_activities_screen.dart';
 import 'compta/compta_screen.dart';
 
-/// [pages]: by their path under the module's, each opened over the module with a back button.
+/// A page opened over its module with a back button, under the address of the page it opens from.
+class ModulePage {
+  const ModulePage(this.build, {this.pages = const {}});
+
+  final Widget Function(GoRouterState route) build;
+
+  /// By their path under this page's.
+  final Map<String, ModulePage> pages;
+}
+
+/// [pages]: by their path under the module's.
 typedef Module = ({
   String path,
   IconData icon,
   String name,
   Widget page,
-  Map<String, Widget Function(GoRouterState route)> pages,
+  Map<String, ModulePage> pages,
 });
 
 /// What a member opens from the home page, each under its own address.
@@ -23,13 +33,17 @@ final modules = <Module>[
     name: 'Compta',
     page: const ComptaScreen(),
     pages: {
-      'categories': (_) => const CategoriesScreen(),
-      'years/:yearId/activities': (route) => CommonActivitiesScreen(
-        yearId: int.parse(route.pathParameters['yearId']!),
+      'categories': ModulePage((_) => const CategoriesScreen()),
+      'years/:yearId/activities': ModulePage(
+        (route) => CommonActivitiesScreen(
+          yearId: int.parse(route.pathParameters['yearId']!),
+        ),
       ),
-      'sections/:id/years/:yearId': (route) => BooksScreen(
-        sectionId: int.parse(route.pathParameters['id']!),
-        yearId: int.parse(route.pathParameters['yearId']!),
+      'sections/:id/years/:yearId': ModulePage(
+        (route) => BooksScreen(
+          sectionId: int.parse(route.pathParameters['id']!),
+          yearId: int.parse(route.pathParameters['yearId']!),
+        ),
       ),
     },
   ),

@@ -7,7 +7,7 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'balance_figures.dart';
-import 'entry_dialog.dart';
+import 'entries.dart';
 
 /// The balance, by scout year, of each section whose books the member may read: their own
 /// section's for an animateur, every section's for the unit staff, their own first.
@@ -62,22 +62,10 @@ class _ComptaScreenState extends State<ComptaScreen> {
     ScoutYear year,
     CategoryKind kind,
   ) async {
-    final app = context.readApp;
     try {
-      final books = await app.books(c.section.id, year.id);
+      final books = await context.readApp.books(c.section.id, year.id);
       if (!mounted) return;
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (_) => EntryDialog(
-          kind: kind,
-          activities: books.activities,
-          categories: books.categories,
-          bankAccounts: books.bankAccounts,
-          counterparties: books.counterparties,
-          save: (fields) => app.addEntry(c.section.id, kind, fields),
-        ),
-      );
-      if (saved == true) await _load();
+      if (await editEntry(context, books, kind)) await _load();
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -123,10 +111,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
               ),
               if (year != null) ...[
                 const SizedBox(height: 12),
-                BalanceFigures(
-                  income: c.totals[year.id]!.income,
-                  expenses: c.totals[year.id]!.expenses,
-                ),
+                BalanceFigures(c.totals[year.id]!),
                 if (c.canWrite) ...[
                   const SizedBox(height: 12),
                   if (_activities.any(

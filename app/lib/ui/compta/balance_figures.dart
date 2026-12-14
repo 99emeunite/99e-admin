@@ -1,17 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../core/models.dart';
 import '../messages.dart';
 
-/// A section's income, expenses and balance of a scout year, in cents.
+/// A section's or an activity's income, expenses and balance of a scout year, in cents.
 class BalanceFigures extends StatelessWidget {
-  const BalanceFigures({
-    super.key,
-    required this.income,
-    required this.expenses,
-  });
+  const BalanceFigures(this.balance, {super.key});
 
-  final int income;
-  final int expenses;
+  final Balance balance;
 
   Widget _figure(
     BuildContext context,
@@ -35,7 +31,8 @@ class BalanceFigures extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final balance = income - expenses;
+    final (:income, :expenses) = balance;
+    final solde = income - expenses;
     return Row(
       children: [
         _figure(context, 'Recettes', income),
@@ -43,8 +40,8 @@ class BalanceFigures extends StatelessWidget {
         _figure(
           context,
           'Solde',
-          balance,
-          color: balance < 0 ? Theme.of(context).colorScheme.error : null,
+          solde,
+          color: solde < 0 ? Theme.of(context).colorScheme.error : null,
         ),
       ],
     );
