@@ -61,7 +61,7 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// The admin mode: members, invites and sections, under a bar of its own colour, at the bottom on a phone, at
+/// The admin mode: members, invites, sections and scout years, under a bar of its own colour, at the bottom on a phone, at
 /// the side on a wider screen.
 class AdminShell extends StatelessWidget {
   const AdminShell({
@@ -79,6 +79,7 @@ class AdminShell extends StatelessWidget {
     (path: '/admin/users', icon: Icons.group_outlined, label: 'Utilisateurs'),
     (path: '/admin/invites', icon: Icons.mail_outline, label: 'Invitations'),
     (path: '/admin/sections', icon: Icons.groups_outlined, label: 'Sections'),
+    (path: '/admin/years', icon: Icons.date_range_outlined, label: 'Années'),
   ];
 
   @override

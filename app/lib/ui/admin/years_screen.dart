@@ -1,0 +1,200 @@
+import 'package:flutter/material.dart';
+
+import '../../core/models.dart';
+import '../dialogs.dart';
+import '../messages.dart';
+import '../scope.dart';
+import '../shell.dart';
+
+/// The scout years the Compta is kept by, from the latest.
+class YearsScreen extends StatefulWidget {
+  const YearsScreen({super.key});
+
+  @override
+  State<YearsScreen> createState() => _YearsScreenState();
+}
+
+class _YearsScreenState extends State<YearsScreen> {
+  List<ScoutYear>? _years;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final years = await context.readApp.scoutYears();
+      if (!mounted) return;
+      setState(() {
+        _years = years;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _create() async {
+    final years = _years!;
+    final next = years.isEmpty
+        ? scoutYearOf(DateTime.now())
+        : years.first.startYear + 1;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _YearDialog(startYear: next),
+    );
+    if (saved == true) await _load();
+  }
+
+  Future<void> _delete(ScoutYear year) async {
+    if (!await confirm(
+      context,
+      title: 'Supprimer l’année ${year.label} ?',
+      message: 'Elle disparaîtra de la Compta de toutes les sections.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    try {
+      await context.readApp.deleteScoutYear(year.id);
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final years = _years;
+    if (years == null) {
+      return _error == null
+          ? const Center(child: CircularProgressIndicator())
+          : PageBody(children: [Text(errorText(_error!))]);
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: PageBody(
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              onPressed: _create,
+              icon: const Icon(Icons.add),
+              label: const Text('Nouvelle année scoute'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'La comptabilité de chaque section se tient par année scoute, de septembre à août.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 16),
+          if (years.isEmpty) const Text('Aucune année scoute pour l’instant.'),
+          for (final y in years)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.date_range_outlined),
+              title: Text('Année scoute ${y.label}'),
+              trailing: IconButton(
+                tooltip: 'Supprimer ${y.label}',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _delete(y),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _YearDialog extends StatefulWidget {
+  const _YearDialog({required this.startYear});
+
+  final int startYear;
+
+  @override
+  State<_YearDialog> createState() => _YearDialogState();
+}
+
+class _YearDialogState extends State<_YearDialog> {
+  late var _startYear = widget.startYear;
+  var _busy = false;
+  String? _error;
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.readApp.createScoutYear(_startYear);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AlertDialog(
+      title: const Text('Nouvelle année scoute'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              IconButton(
+                tooltip: 'Année précédente',
+                icon: const Icon(Icons.chevron_left),
+                onPressed: () => setState(() => _startYear--),
+              ),
+              Expanded(
+                child: Text(
+                  scoutYearLabel(_startYear),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.headlineSmall,
+                ),
+              ),
+              IconButton(
+                tooltip: 'Année suivante',
+                icon: const Icon(Icons.chevron_right),
+                onPressed: () => setState(() => _startYear++),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'De septembre $_startYear à août ${_startYear + 1}.',
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: _busy ? null : _save,
+          child: const Text('Ajouter'),
+        ),
+      ],
+    );
+  }
+}

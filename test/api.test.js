@@ -202,3 +202,22 @@ describe('sections', () => {
     assert.deepEqual([scouts.status, scouts.data.error, scouts.data.field], [400, 'invalid', 'branch']);
   });
 });
+
+describe('scout years', () => {
+  test('an administrator introduces the scout years, each once, listed from the latest', async () => {
+    const { call, admin } = await start();
+    const add = (startYear) => call('/api/admin/years', { method: 'POST', token: admin, body: { startYear } });
+    assert.equal((await add(2026)).status, 201);
+    const made = await add(2027);
+    assert.deepEqual(made.data, { id: made.data.id, startYear: 2027 });
+    const again = await add(2026);
+    assert.deepEqual([again.status, again.data.error], [409, 'scout_year_taken']);
+    const odd = await add('2026-2027');
+    assert.deepEqual([odd.status, odd.data], [400, { error: 'invalid', field: 'startYear' }]);
+    const years = async () => (await call('/api/admin/years', { token: admin })).data.years.map((y) => y.startYear);
+    assert.deepEqual(await years(), [2027, 2026]);
+
+    assert.equal((await call(`/api/admin/years/${made.data.id}`, { method: 'DELETE', token: admin })).status, 200);
+    assert.deepEqual(await years(), [2026]);
+  });
+});

@@ -119,6 +119,14 @@ const MIGRATIONS = [
   );
   CREATE INDEX bank_accounts_section ON bank_accounts(section_id);
   `,
+  // v7. A scout year runs from one September to the next: 2026 is 2026-2027.
+  `
+  CREATE TABLE scout_years (
+    id INTEGER PRIMARY KEY,
+    start_year INTEGER NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

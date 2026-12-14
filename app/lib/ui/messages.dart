@@ -26,6 +26,7 @@ String errorText(Object error) {
     'bad_password' => 'Le mot de passe actuel est incorrect.',
     'last_login_method' =>
       'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
+    'scout_year_taken' => 'Cette année scoute existe déjà.',
     'section_name_taken' => 'Une section porte déjà ce nom.',
     'user_already_linked' => 'Ce compte est déjà relié à un autre membre.',
     'too_large' => 'Ce fichier est trop volumineux.',

@@ -268,6 +268,20 @@ class AppState extends ChangeNotifier {
   Future<void> deleteBankAccount(int id) =>
       _call(() => api.delete('/api/compta/bank-accounts/$id'));
 
+  Future<List<ScoutYear>> scoutYears() async {
+    final data = await _call(() => api.get('/api/admin/years')) as Map;
+    return [
+      for (final y in data['years'] as List)
+        ScoutYear.fromJson(y as Map<String, dynamic>),
+    ];
+  }
+
+  Future<void> createScoutYear(int startYear) =>
+      _call(() => api.post('/api/admin/years', {'startYear': startYear}));
+
+  Future<void> deleteScoutYear(int id) =>
+      _call(() => api.delete('/api/admin/years/$id'));
+
   Future<void> createSection(String name, Branch branch) => _call(
     () =>
         api.post('/api/admin/sections', {'name': name, 'branch': branch.name}),

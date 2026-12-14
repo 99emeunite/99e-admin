@@ -235,6 +235,27 @@ typedef CubTotem = ({String? name, bool fixed});
 /// known, else Desk's.
 String? totemShown(String? totem, String? cubTotem) => cubTotem ?? totem;
 
+/// Global to every section: the Compta is kept by scout year.
+class ScoutYear {
+  const ScoutYear({required this.id, required this.startYear});
+
+  factory ScoutYear.fromJson(Map<String, dynamic> j) =>
+      ScoutYear(id: j['id'] as int, startYear: j['startYear'] as int);
+
+  final int id;
+
+  /// 2026 for 2026-2027.
+  final int startYear;
+
+  String get label => scoutYearLabel(startYear);
+}
+
+/// 2026-2027: like a school year, a scout year runs from one September to the next.
+String scoutYearLabel(int startYear) => '$startYear-${startYear + 1}';
+
+/// The start of the scout year [day] falls in.
+int scoutYearOf(DateTime day) => day.month >= 9 ? day.year : day.year - 1;
+
 /// A section's books as the member reads them.
 class ComptaSection {
   const ComptaSection({

@@ -9,6 +9,8 @@ export const BRANCHES = ['baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'r
 
 /** [deskCode] is null for a section made here and not found in Desk; [deskName] too, and for the
  * unit staff, which Desk lists without a section. */
+export const scoutYearJson = (y) => ({ id: y.id, startYear: y.start_year });
+
 export const sectionJson = (s) => ({
   id: s.id,
   name: s.name,
@@ -136,6 +138,35 @@ export function addAdminRoutes(r, db) {
     '/api/admin/invites/:code',
     (ctx) => {
       db.prepare('DELETE FROM invites WHERE code = ? AND used_by IS NULL').run(ctx.params.code);
+      return { ok: true };
+    },
+    admin,
+  );
+
+  r.add(
+    'GET',
+    '/api/admin/years',
+    () => ({ years: db.prepare('SELECT id, start_year FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson) }),
+    admin,
+  );
+  r.add(
+    'POST',
+    '/api/admin/years',
+    (ctx) => {
+      const startYear = int(ctx.body?.startYear, 2000, 2100, 'startYear');
+      if (db.prepare('SELECT 1 FROM scout_years WHERE start_year = ?').get(startYear)) throw new HttpError(409, 'scout_year_taken');
+      const row = db
+        .prepare('INSERT INTO scout_years (start_year, created_at) VALUES (?, ?) RETURNING id, start_year')
+        .get(startYear, Date.now());
+      return { status: 201, body: scoutYearJson(row) };
+    },
+    admin,
+  );
+  r.add(
+    'DELETE',
+    '/api/admin/years/:id',
+    (ctx) => {
+      if (!db.prepare('DELETE FROM scout_years WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
       return { ok: true };
     },
     admin,
