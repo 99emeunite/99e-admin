@@ -25,13 +25,14 @@ Map<String, dynamic> entry(
   Map<String, dynamic>? creditor,
   String? repaidOn,
   int? bankAccountId,
+  int activityId = 5,
 }) => {
   'id': id,
   'sectionId': 1,
   'kind': kind,
   'date': date,
   'amount': amount,
-  'activityId': 5,
+  'activityId': activityId,
   'categories':
       lines ??
       [
@@ -168,6 +169,8 @@ void main() {
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
       expect(find.text('Meute · 2026-2027'), findsOneWidget);
+      await tester.tap(find.text('Opérations'));
+      await tester.pumpAndSettle();
       expect(
         find.text('Aucune dépense ni recette en 2026-2027.'),
         findsOneWidget,
@@ -217,12 +220,7 @@ void main() {
               (201, {'id': 9, 'sectionId': 1, ...body}),
         },
       );
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
+      await openTab(tester, server, baloo, 'Opérations');
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Montant'), '100');
@@ -293,12 +291,7 @@ void main() {
           },
         },
       );
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
+      await openTab(tester, server, baloo, 'Opérations');
       expect(
         find.textContaining('Avancée par Raksha · à rembourser'),
         findsOneWidget,
@@ -363,12 +356,7 @@ void main() {
           },
         },
       );
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
+      await openTab(tester, server, baloo, 'Opérations');
       Future<void> enter(String description, {bool cash = false}) async {
         await tester.tap(find.text('Nouvelle dépense'));
         await tester.pumpAndSettle();
@@ -435,12 +423,7 @@ void main() {
               (201, {'id': 9, 'sectionId': 1, ...body}),
         },
       );
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
+      await openTab(tester, server, baloo, 'Opérations');
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Montant'), '12');
@@ -500,12 +483,7 @@ void main() {
         'POST /api/compta/counterparties': (body) => (201, {'id': 5, ...body}),
       },
     );
-    await pumpApp(
-      tester,
-      server,
-      user: baloo,
-      location: '/compta/sections/1/years/1',
-    );
+    await openTab(tester, server, baloo, 'Opérations');
     await tester.tap(find.text('Nouvelle dépense'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Payée par la section'));
@@ -546,12 +524,7 @@ void main() {
         },
       },
     );
-    await pumpApp(
-      tester,
-      server,
-      user: baloo,
-      location: '/compta/sections/1/years/1',
-    );
+    await openTab(tester, server, baloo, 'Opérations');
     expect(find.text('+40,00 €'), findsOneWidget);
     await tester.tap(find.text('Cotisation'));
     await tester.pumpAndSettle();
@@ -598,12 +571,7 @@ void main() {
           ),
         ],
       );
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
+      await openTab(tester, server, baloo, 'Opérations');
       expect(find.text('−42,50 €'), findsOneWidget);
       expect(find.text('120,00 €'), findsOneWidget);
       expect(find.text('77,50 €'), findsOneWidget);
@@ -622,12 +590,7 @@ void main() {
     'a treasurer whose section has no activity that year is told to add one first',
     (tester) async {
       final server = books(canWrite: true, entries: () => [], activities: []);
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
+      await openTab(tester, server, baloo, 'Opérations');
       expect(
         find.text(
           'Ajoutez d’abord une activité à Meute pour 2026-2027, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
@@ -645,12 +608,7 @@ void main() {
       tester.view.physicalSize = Size(400 * dpr, 800 * dpr);
       addTearDown(tester.view.resetPhysicalSize);
       final server = books(canWrite: true, entries: () => []);
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
+      await openTab(tester, server, baloo, 'Opérations');
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
       final description = find.widgetWithText(TextField, 'Description');
@@ -703,12 +661,7 @@ void main() {
           },
         },
       );
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
+      await openTab(tester, server, baloo, 'Opérations');
       await tester.tap(find.text('Nouvelle recette'));
       await tester.pumpAndSettle();
       expect(find.text('Reçue sur'), findsOneWidget);
@@ -897,7 +850,119 @@ void main() {
   );
 
   testWidgets(
-    'a section’s treasurer defines an activity of the year under « Activités », renames it and deletes it',
+    'a section’s page opens on its activities, each with its income, expenses and balance, and an activity on its own expenses and income',
+    (tester) async {
+      final server = books(
+        canWrite: false,
+        activities: [
+          activity(5, 1, 'Camp', [1]),
+          activity(6, 1, 'Hike d’hiver', [1]),
+          activity(7, 1, 'Souper d’unité', [1, 3], common: true),
+        ],
+        entries: () => [
+          entry(12, 'expense', '2026-12-12', 40000, 'Acompte terrain'),
+          entry(11, 'income', '2026-12-05', 77000, 'Acomptes de camp'),
+          entry(
+            10,
+            'expense',
+            '2026-12-01',
+            12850,
+            'Location de la salle',
+            activityId: 6,
+          ),
+        ],
+      );
+      await pumpApp(tester, server, user: baloo, location: '/compta');
+      await tester.tap(find.text('Meute'));
+      await tester.pumpAndSettle();
+      expect(find.text('770,00 €'), findsOneWidget);
+      expect(find.text('528,50 €'), findsOneWidget);
+      expect(find.text('241,50 €'), findsOneWidget);
+      expect(find.text('3 activités'), findsOneWidget);
+      expect(find.text('+770,00 € · −400,00 €'), findsOneWidget);
+      expect(find.text('370,00 €'), findsOneWidget);
+      expect(find.text('+0,00 € · −128,50 €'), findsOneWidget);
+      expect(find.text('−128,50 €'), findsOneWidget);
+      expect(find.text('Activité commune · +0,00 € · −0,00 €'), findsOneWidget);
+      expect(find.text('Acompte terrain'), findsNothing);
+
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meute · 2026-2027'), findsOneWidget);
+      expect(find.text('770,00 €'), findsOneWidget);
+      expect(find.text('400,00 €'), findsOneWidget);
+      expect(find.text('370,00 €'), findsOneWidget);
+      expect(find.text('2 opérations'), findsOneWidget);
+      expect(find.text('Acompte terrain'), findsOneWidget);
+      expect(find.text('12/12/2026 · Autre\nPayée en espèces'), findsOneWidget);
+      expect(find.text('Acomptes de camp'), findsOneWidget);
+      expect(find.text('Location de la salle'), findsNothing);
+      expect(find.text('Nouvelle dépense'), findsNothing);
+      expect(find.byTooltip('Modifier Camp'), findsNothing);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.text('3 activités'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a treasurer enters an expense from an activity’s page, the activity’s from the start',
+    (tester) async {
+      var entries = <Map<String, dynamic>>[];
+      final server = books(
+        canWrite: true,
+        activities: [
+          activity(5, 1, 'Camp', [1]),
+          activity(6, 1, 'Hike d’hiver', [1]),
+        ],
+        entries: () => entries,
+        more: {
+          'POST /api/compta/sections/1/entries': (body) {
+            entries = [
+              {'id': 9, 'sectionId': 1, ...body},
+            ];
+            return (201, entries.first);
+          },
+        },
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta/sections/1/years/1/activities/6',
+      );
+      expect(find.text('Hike d’hiver'), findsOneWidget);
+      expect(find.text('Aucune dépense ni recette'), findsOneWidget);
+
+      await tester.tap(find.text('Nouvelle dépense'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Montant'), '20');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description'),
+        'Tickets de train',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        server
+            .bodiesOf('POST /api/compta/sections/1/entries')
+            .single['activityId'],
+        6,
+      );
+      expect(find.text('1 opération'), findsOneWidget);
+      expect(find.text('Tickets de train'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meute · 2026-2027'), findsOneWidget);
+      expect(find.text('+0,00 € · −20,00 €'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a section’s treasurer adds an activity of the year under « Activités », and renames it and deletes it on its page',
     (tester) async {
       var activities = <Map<String, dynamic>>[];
       final server = FakeServer({
@@ -924,7 +989,8 @@ void main() {
         },
       });
       await openTab(tester, server, baloo, 'Activités');
-      expect(find.text('Aucune activité.'), findsOneWidget);
+      expect(find.text('Aucune activité'), findsOneWidget);
+      expect(find.text('Nouvelle dépense'), findsNothing);
 
       await tester.tap(find.text('Ajouter une activité à Meute'));
       await tester.pumpAndSettle();
@@ -938,8 +1004,10 @@ void main() {
       expect(server.bodiesOf('POST /api/compta/sections/1/activities'), [
         {'yearId': 1, 'name': 'Camp'},
       ]);
-      expect(find.text('Camp'), findsOneWidget);
+      expect(find.text('1 activité'), findsOneWidget);
 
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Modifier Camp'));
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -963,12 +1031,13 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('DELETE /api/compta/activities/5'), hasLength(1));
-      expect(find.text('Aucune activité.'), findsOneWidget);
+      expect(find.text('Meute · 2026-2027'), findsOneWidget);
+      expect(find.text('Aucune activité'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'under « Activités », a common activity is read beside the section’s own, and changed by no one there, a unit staff treasurer included',
+    'a common activity is read beside the section’s own, and changed by no one on its page, a unit staff treasurer included',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': hathi}),
@@ -992,11 +1061,24 @@ void main() {
       });
       await openTab(tester, server, hathi, 'Activités');
       expect(find.text('Camp'), findsOneWidget);
-      expect(find.text('Souper d’unité'), findsOneWidget);
-      expect(find.text('Activité commune'), findsOneWidget);
-      expect(find.byTooltip('Modifier Souper d’unité'), findsNothing);
-      expect(find.byTooltip('Modifier Camp'), findsNothing);
+      expect(find.textContaining('Activité commune'), findsOneWidget);
       expect(find.textContaining('Ajouter une activité'), findsNothing);
+
+      await tester.tap(find.text('Souper d’unité'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Activité commune : elle ne compte ici que les dépenses et recettes de Meute.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Modifier Souper d’unité'), findsNothing);
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Modifier Camp'), findsNothing);
     },
   );
 }

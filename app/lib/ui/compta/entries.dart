@@ -5,21 +5,22 @@ import '../messages.dart';
 import '../scope.dart';
 import 'entry_dialog.dart';
 
-/// Lets a treasurer enter an expense or an income in [books], or change or delete [entry]; true
-/// once done.
+/// Lets a treasurer enter an expense or an income in [books], [activity]'s if given, or change or
+/// delete [entry]; true once done.
 Future<bool> editEntry(
   BuildContext context,
   SectionBooks books,
-  CategoryKind kind, [
+  CategoryKind kind, {
   Entry? entry,
-]) async {
+  Activity? activity,
+}) async {
   final app = context.readApp;
   final saved = await showDialog<bool>(
     context: context,
     builder: (_) => EntryDialog(
       kind: kind,
       entry: entry,
-      activities: books.activities,
+      activities: activity == null ? books.activities : [activity],
       categories: books.categories,
       bankAccounts: books.bankAccounts,
       counterparties: books.counterparties,
@@ -32,17 +33,45 @@ Future<bool> editEntry(
   return saved == true;
 }
 
-/// An expense or an income of [books]: its date, activity, categories and how it was paid.
+/// A treasurer's buttons to enter an expense or an income.
+class EntryButtons extends StatelessWidget {
+  const EntryButtons({super.key, required this.enter});
+
+  final void Function(CategoryKind kind) enter;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    runSpacing: 8,
+    children: [
+      FilledButton.tonalIcon(
+        icon: const Icon(Icons.remove),
+        label: const Text('Nouvelle dépense'),
+        onPressed: () => enter(CategoryKind.expense),
+      ),
+      FilledButton.tonalIcon(
+        icon: const Icon(Icons.add),
+        label: const Text('Nouvelle recette'),
+        onPressed: () => enter(CategoryKind.income),
+      ),
+    ],
+  );
+}
+
+/// An expense or an income of [books]: its date, its activity unless [withActivity] is false, its
+/// categories and how it was paid.
 class EntryTile extends StatelessWidget {
   const EntryTile({
     super.key,
     required this.books,
     required this.entry,
+    required this.withActivity,
     required this.onTap,
   });
 
   final SectionBooks books;
   final Entry entry;
+  final bool withActivity;
   final VoidCallback? onTap;
 
   String _categoriesText(List<EntryLine> lines) {
@@ -65,7 +94,6 @@ class EntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final f = entry.fields;
     final expense = entry.kind == CategoryKind.expense;
-    final activity = books.activities.firstWhere((a) => a.id == f.activityId);
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(
@@ -74,8 +102,11 @@ class EntryTile extends StatelessWidget {
       title: Text(f.description),
       subtitle: Text(
         [
-          '${frDate(f.date)} · ${activity.name}',
-          _categoriesText(f.categories),
+          if (withActivity) ...[
+            '${frDate(f.date)} · ${books.activities.firstWhere((a) => a.id == f.activityId).name}',
+            _categoriesText(f.categories),
+          ] else
+            '${frDate(f.date)} · ${_categoriesText(f.categories)}',
           if (entry.counterpartyName case final counterparty?)
             '${expense ? 'Avancée' : 'Due'} par $counterparty · ${f.repaidOn == null ? 'à rembourser' : 'remboursée le ${frDate(f.repaidOn!)} ${_where(f.bankAccountId)}'}'
           else

@@ -71,17 +71,18 @@ class _ComptaScreenState extends State<ComptaScreen> {
     }
   }
 
+  Future<void> _open(ComptaSection c, ScoutYear year) async {
+    await context.push('/compta/sections/${c.section.id}/years/${year.id}');
+    await _load();
+  }
+
   Widget _card(ComptaSection c, ScoutYear? year) {
     final theme = Theme.of(context);
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: year == null
-            ? null
-            : () => context.go(
-                '/compta/sections/${c.section.id}/years/${year.id}',
-              ),
+        onTap: year == null ? null : () => _open(c, year),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(

@@ -9,8 +9,8 @@ import 'entries.dart';
 import 'section_activities.dart';
 import 'section_bank_accounts.dart';
 
-/// A section's page for a scout year, under tabs: its expenses and income, the latest first, which
-/// its treasurers enter; its activities that year; its bank accounts.
+/// A section's page for a scout year, under tabs: its activities that year, each with its balance;
+/// its expenses and income, the latest first, which its treasurers enter; its bank accounts.
 class BooksScreen extends StatefulWidget {
   const BooksScreen({super.key, required this.sectionId, required this.yearId});
 
@@ -24,11 +24,22 @@ class BooksScreen extends StatefulWidget {
 class _BooksScreenState extends State<BooksScreen> {
   SectionBooks? _books;
   Object? _error;
+  var _shown = true;
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  /// Back from an activity's page, which may have changed the books, even when its address was
+  /// opened directly.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shown = ModalRoute.isCurrentOf(context)!;
+    if (shown && !_shown) _load();
+    _shown = shown;
   }
 
   Future<void> _load() async {
@@ -49,7 +60,7 @@ class _BooksScreenState extends State<BooksScreen> {
     CategoryKind kind, [
     Entry? entry,
   ]) async {
-    if (await editEntry(context, books, kind, entry)) await _load();
+    if (await editEntry(context, books, kind, entry: entry)) await _load();
   }
 
   Widget _tab(List<Widget> children) => RefreshIndicator(
@@ -71,8 +82,8 @@ class _BooksScreenState extends State<BooksScreen> {
           ),
           bottom: const TabBar(
             tabs: [
-              Tab(text: 'Opérations'),
               Tab(text: 'Activités'),
+              Tab(text: 'Opérations'),
               Tab(text: 'Banque'),
             ],
           ),
@@ -85,6 +96,14 @@ class _BooksScreenState extends State<BooksScreen> {
                 children: [
                   _tab([
                     BalanceFigures(balanceOf(books.entries)),
+                    if (books.canWrite && books.activities.isNotEmpty) ...[
+                      const SizedBox(height: 16),
+                      EntryButtons(enter: (kind) => _edit(books, kind)),
+                    ],
+                    SectionActivities(books: books, onChanged: _load),
+                  ]),
+                  _tab([
+                    BalanceFigures(balanceOf(books.entries)),
                     if (books.canWrite) ...[
                       const SizedBox(height: 16),
                       if (books.activities.isEmpty)
@@ -92,24 +111,7 @@ class _BooksScreenState extends State<BooksScreen> {
                           'Ajoutez d’abord une activité à ${books.section.name} pour ${books.year.label}, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
                         )
                       else
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            FilledButton.tonalIcon(
-                              icon: const Icon(Icons.remove),
-                              label: const Text('Nouvelle dépense'),
-                              onPressed: () =>
-                                  _edit(books, CategoryKind.expense),
-                            ),
-                            FilledButton.tonalIcon(
-                              icon: const Icon(Icons.add),
-                              label: const Text('Nouvelle recette'),
-                              onPressed: () =>
-                                  _edit(books, CategoryKind.income),
-                            ),
-                          ],
-                        ),
+                        EntryButtons(enter: (kind) => _edit(books, kind)),
                     ],
                     const SizedBox(height: 16),
                     if (books.entries.isEmpty)
@@ -118,19 +120,11 @@ class _BooksScreenState extends State<BooksScreen> {
                       EntryTile(
                         books: books,
                         entry: e,
+                        withActivity: true,
                         onTap: books.canWrite
                             ? () => _edit(books, e.kind, e)
                             : null,
                       ),
-                  ]),
-                  _tab([
-                    SectionActivities(
-                      section: books.section,
-                      year: books.year,
-                      activities: books.activities,
-                      canWrite: books.canWrite,
-                      onChanged: _load,
-                    ),
                   ]),
                   _tab([
                     SectionBankAccounts(

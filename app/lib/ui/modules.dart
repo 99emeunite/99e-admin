@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'compta/activity_screen.dart';
 import 'compta/books_screen.dart';
 import 'compta/categories_screen.dart';
 import 'compta/common_activities_screen.dart';
@@ -44,6 +45,15 @@ final modules = <Module>[
           sectionId: int.parse(route.pathParameters['id']!),
           yearId: int.parse(route.pathParameters['yearId']!),
         ),
+        pages: {
+          'activities/:activityId': ModulePage(
+            (route) => ActivityScreen(
+              sectionId: int.parse(route.pathParameters['id']!),
+              yearId: int.parse(route.pathParameters['yearId']!),
+              activityId: int.parse(route.pathParameters['activityId']!),
+            ),
+          ),
+        },
       ),
     },
   ),
