@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import 'compta/categories_screen.dart';
 import 'compta/compta_screen.dart';
@@ -9,16 +10,16 @@ typedef Module = ({
   IconData icon,
   String name,
   Widget page,
-  Map<String, Widget> pages,
+  Map<String, Widget Function(GoRouterState route)> pages,
 });
 
 /// What a member opens from the home page, each under its own address.
-const modules = <Module>[
+final modules = <Module>[
   (
     path: '/compta',
     icon: Icons.account_balance_wallet_outlined,
     name: 'Compta',
-    page: ComptaScreen(),
-    pages: {'categories': CategoriesScreen()},
+    page: const ComptaScreen(),
+    pages: {'categories': (_) => const CategoriesScreen()},
   ),
 ];

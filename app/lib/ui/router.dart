@@ -68,7 +68,7 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
                   GoRoute(
                     path: path,
                     parentNavigatorKey: root,
-                    builder: (_, _) => page,
+                    builder: (_, route) => page(route),
                   ),
               ],
             ),
