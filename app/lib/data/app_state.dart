@@ -367,6 +367,30 @@ class AppState extends ChangeNotifier {
   Future<void> deleteBankAccount(int id) =>
       _call(() => api.delete('/api/compta/bank-accounts/$id'));
 
+  /// The unit's categories, by name, and whether the member is a treasurer of the unit staff, who
+  /// alone changes them.
+  Future<({List<ComptaCategory> categories, bool unitTreasurer})>
+  categories() async {
+    final data = await _call(() => api.get('/api/compta/categories')) as Map;
+    return (
+      categories: [
+        for (final c in data['categories'] as List)
+          ComptaCategory.fromJson(c as Map<String, dynamic>),
+      ],
+      unitTreasurer: data['unitTreasurer'] == true,
+    );
+  }
+
+  Future<void> addCategory(CategoryKind kind, String name) => _call(
+    () => api.post('/api/compta/categories', {'kind': kind.name, 'name': name}),
+  );
+
+  Future<void> renameCategory(int id, String name) =>
+      _call(() => api.patch('/api/compta/categories/$id', {'name': name}));
+
+  Future<void> deleteCategory(int id) =>
+      _call(() => api.delete('/api/compta/categories/$id'));
+
   Future<List<ScoutYear>> scoutYears() async {
     final data = await _call(() => api.get('/api/admin/years')) as Map;
     return [

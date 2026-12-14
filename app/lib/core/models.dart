@@ -342,6 +342,29 @@ class Activity {
   final bool canEdit;
 }
 
+/// The keys are the server's.
+enum CategoryKind { expense, income }
+
+/// Of the unit, for every section and scout year: what an expense was for, or where an income came
+/// from.
+class ComptaCategory {
+  const ComptaCategory({
+    required this.id,
+    required this.kind,
+    required this.name,
+  });
+
+  factory ComptaCategory.fromJson(Map<String, dynamic> j) => ComptaCategory(
+    id: j['id'] as int,
+    kind: CategoryKind.values.byName(j['kind'] as String),
+    name: j['name'] as String,
+  );
+
+  final int id;
+  final CategoryKind kind;
+  final String name;
+}
+
 /// A section's books as the member reads them.
 class ComptaSection {
   const ComptaSection({

@@ -344,3 +344,66 @@ describe('Compta: activities by scout year and section', () => {
     assert.deepEqual(same.data, { error: 'invalid', field: 'toYearId' });
   });
 });
+
+describe('Compta: categories of expenses and of income', () => {
+  const add = (call, token, kind, name) => call('/api/compta/categories', { method: 'POST', token, body: { kind, name } });
+  const listed = async (call, token) =>
+    (await call('/api/compta/categories', { token })).data.categories.map((c) => [c.kind, c.name]);
+
+  test('a unit staff treasurer defines the unit’s categories of expenses and of income, which every member reads', async () => {
+    const { call, designate, tokens } = await start();
+    await designate('staff', 'Hathi');
+    const food = await add(call, tokens.Hathi, 'expense', '  Nourriture / boissons ');
+    assert.equal(food.status, 201);
+    assert.deepEqual(food.data, { id: food.data.id, kind: 'expense', name: 'Nourriture / boissons' });
+    await add(call, tokens.Hathi, 'expense', 'assurance');
+    await add(call, tokens.Hathi, 'income', 'Cotisations');
+
+    for (const who of ['Hathi', 'Raksha', 'Mowgli']) {
+      assert.deepEqual(
+        await listed(call, tokens[who]),
+        [['expense', 'assurance'], ['income', 'Cotisations'], ['expense', 'Nourriture / boissons']],
+        who,
+      );
+    }
+    assert.equal((await call('/api/compta/categories', { token: tokens.Hathi })).data.unitTreasurer, true);
+    assert.equal((await call('/api/compta/categories', { token: tokens.Raksha })).data.unitTreasurer, false);
+  });
+
+  test('a unit staff treasurer renames and deletes a category; a section’s treasurer and the rest of the unit staff cannot', async () => {
+    const { call, designate, tokens } = await start();
+    await designate('staff', 'Hathi');
+    await designate('louveteaux', 'Baloo');
+    for (const who of ['Baloo', 'Bagheera']) {
+      assert.deepEqual((await add(call, tokens[who], 'expense', 'Assurance')).data, { error: 'forbidden' }, who);
+    }
+    const { id } = (await add(call, tokens.Hathi, 'expense', 'Assurance')).data;
+    const byBaloo = await call(`/api/compta/categories/${id}`, { method: 'PATCH', token: tokens.Baloo, body: { name: 'Assurances' } });
+    assert.equal(byBaloo.status, 403);
+    assert.equal((await call(`/api/compta/categories/${id}`, { method: 'DELETE', token: tokens.Bagheera })).status, 403);
+
+    const renamed = await call(`/api/compta/categories/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Assurances' } });
+    assert.deepEqual(renamed.data, { id, kind: 'expense', name: 'Assurances' });
+    assert.equal((await call(`/api/compta/categories/${id}`, { method: 'DELETE', token: tokens.Hathi })).status, 200);
+    assert.deepEqual(await listed(call, tokens.Hathi), []);
+    assert.equal((await call(`/api/compta/categories/${id}`, { method: 'DELETE', token: tokens.Hathi })).status, 404);
+  });
+
+  test('a list holds a name once, whatever its capitals, but the same name may be both an expense and an income', async () => {
+    const { call, designate, tokens } = await start();
+    await designate('staff', 'Hathi');
+    await add(call, tokens.Hathi, 'expense', 'Divers');
+    const again = await add(call, tokens.Hathi, 'expense', 'DIVERS');
+    assert.deepEqual([again.status, again.data.error], [409, 'category_name_taken']);
+    assert.equal((await add(call, tokens.Hathi, 'income', 'Divers')).status, 201);
+
+    const { id } = (await add(call, tokens.Hathi, 'expense', 'Matériel d’animation')).data;
+    const clash = await call(`/api/compta/categories/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'divers' } });
+    assert.deepEqual([clash.status, clash.data.error], [409, 'category_name_taken']);
+    const recased = await call(`/api/compta/categories/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'matériel d’animation' } });
+    assert.equal(recased.data.name, 'matériel d’animation');
+
+    assert.deepEqual((await add(call, tokens.Hathi, 'gift', 'Dons')).data, { error: 'invalid', field: 'kind' });
+    assert.deepEqual((await add(call, tokens.Hathi, 'income', '  ')).data, { error: 'invalid', field: 'name' });
+  });
+});

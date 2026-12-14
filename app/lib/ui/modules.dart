@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'compta/categories_screen.dart';
 import 'compta/compta_screen.dart';
 
 /// [pages]: by their path under the module's, each opened over the module with a back button.
@@ -18,6 +19,6 @@ const modules = <Module>[
     icon: Icons.account_balance_wallet_outlined,
     name: 'Compta',
     page: ComptaScreen(),
-    pages: {},
+    pages: {'categories': CategoriesScreen()},
   ),
 ];

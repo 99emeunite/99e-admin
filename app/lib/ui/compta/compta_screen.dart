@@ -344,6 +344,17 @@ class _ComptaScreenState extends State<ComptaScreen> {
               ),
             ],
           ],
+          if (_sections.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                icon: const Icon(Icons.category_outlined),
+                label: const Text('Catégories de dépenses et de recettes'),
+                onPressed: () => context.go('/compta/categories'),
+              ),
+            ),
+          ],
           for (final c in _sections) ...[
             const SizedBox(height: 16),
             ListTile(

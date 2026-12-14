@@ -30,6 +30,7 @@ function iban(v) {
 }
 
 const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban });
+const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 
 export function addComptaRoutes(r, db) {
   const admin = { auth: 'admin' };
@@ -190,6 +191,42 @@ export function addComptaRoutes(r, db) {
   });
   r.add('DELETE', '/api/compta/activities/:id', (ctx) => {
     db.prepare('DELETE FROM activities WHERE id = ?').run(editableActivity(ctx).id);
+    return { ok: true };
+  });
+
+  const CATEGORY_KINDS = ['expense', 'income'];
+  const readCategoryName = (body, kind, id = 0) => {
+    const name = str(body?.name, { min: 1, max: 80, field: 'name' });
+    if (db.prepare('SELECT 1 FROM categories WHERE kind = ? AND name = ? AND id <> ?').get(kind, name, id)) {
+      throw new HttpError(409, 'category_name_taken');
+    }
+    return name;
+  };
+  r.add('GET', '/api/compta/categories', (ctx) => ({
+    categories: db.prepare('SELECT id, kind, name FROM categories ORDER BY name, id').all().map(categoryJson),
+    unitTreasurer: comptaRights(db, ctx.user.id).unitTreasurer,
+  }));
+  r.add('POST', '/api/compta/categories', (ctx) => {
+    unitTreasurer(ctx);
+    const kind = ctx.body?.kind;
+    if (!CATEGORY_KINDS.includes(kind)) throw new HttpError(400, 'invalid', { field: 'kind' });
+    const name = readCategoryName(ctx.body, kind);
+    const row = db
+      .prepare('INSERT INTO categories (kind, name, created_at) VALUES (?, ?, ?) RETURNING id, kind, name')
+      .get(kind, name, Date.now());
+    return { status: 201, body: categoryJson(row) };
+  });
+  r.add('PATCH', '/api/compta/categories/:id', (ctx) => {
+    unitTreasurer(ctx);
+    const id = readId(ctx);
+    const category = db.prepare('SELECT kind FROM categories WHERE id = ?').get(id);
+    if (!category) throw new HttpError(404, 'not_found');
+    const name = readCategoryName(ctx.body, category.kind, id);
+    return categoryJson(db.prepare('UPDATE categories SET name = ? WHERE id = ? RETURNING id, kind, name').get(name, id));
+  });
+  r.add('DELETE', '/api/compta/categories/:id', (ctx) => {
+    unitTreasurer(ctx);
+    if (!db.prepare('DELETE FROM categories WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
     return { ok: true };
   });
 

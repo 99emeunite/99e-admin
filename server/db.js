@@ -163,6 +163,17 @@ const MIGRATIONS = [
   `
   ALTER TABLE invites ADD COLUMN person_id INTEGER REFERENCES people(id) ON DELETE CASCADE;
   `,
+  // v11. The unit's categories of expenses and of income, kept by the unit staff's treasurers for
+  // every section and every scout year. A name may be in both lists.
+  `
+  CREATE TABLE categories (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL CHECK (kind IN ('expense', 'income')),
+    name TEXT NOT NULL COLLATE NOCASE,
+    created_at INTEGER NOT NULL,
+    UNIQUE (kind, name)
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

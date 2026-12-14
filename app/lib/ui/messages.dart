@@ -32,6 +32,7 @@ String errorText(Object error) {
     'activity_name_taken' =>
       'Cette année, une activité de ce nom existe déjà dans la section.',
     'section_name_taken' => 'Une section porte déjà ce nom.',
+    'category_name_taken' => 'Une catégorie de cette liste porte déjà ce nom.',
     'user_already_linked' => 'Ce compte est déjà relié à un autre membre.',
     'too_large' => 'Ce fichier est trop volumineux.',
     'desk_empty' => 'Ce fichier est vide.',

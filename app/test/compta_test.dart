@@ -646,4 +646,140 @@ void main() {
       expect(find.text('Akela (vous)'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'a unit staff treasurer opens the unit’s categories from the Compta, adds one, is told when its list already has the name, renames and deletes it, then comes back',
+    (tester) async {
+      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
+      var categories = <Map<String, dynamic>>[
+        {'id': 1, 'kind': 'income', 'name': 'Cotisations'},
+      ];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': [],
+            'activities': [],
+            'sections': [comptaSection(2, 'Staff', 'staff', canWrite: true)],
+            'unitTreasurer': true,
+            'linked': true,
+          },
+        ),
+        'GET /api/compta/categories': (_) =>
+            (200, {'categories': categories, 'unitTreasurer': true}),
+        'POST /api/compta/categories': (body) {
+          if (body['name'] == 'Cotisations' && body['kind'] == 'income') {
+            return (409, {'error': 'category_name_taken'});
+          }
+          categories = [
+            ...categories,
+            {'id': 2, 'kind': body['kind'], 'name': body['name']},
+          ];
+          return (201, categories.last);
+        },
+        'PATCH /api/compta/categories/2': (body) {
+          categories = [
+            categories.first,
+            {'id': 2, 'kind': 'expense', 'name': body['name']},
+          ];
+          return (200, categories.last);
+        },
+        'DELETE /api/compta/categories/2': (_) {
+          categories = [categories.first];
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/compta');
+      await tester.tap(find.text('Catégories de dépenses et de recettes'));
+      await tester.pumpAndSettle();
+      expect(find.text('Catégories'), findsOneWidget);
+      expect(find.text('Cotisations'), findsOneWidget);
+      expect(find.text('Aucune catégorie.'), findsOneWidget);
+
+      await tester.tap(find.text('Ajouter une catégorie de recettes'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Cotisations');
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Une catégorie de cette liste porte déjà ce nom.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Ajouter une catégorie de dépenses'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle catégorie de dépenses'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), ' Nourriture ');
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/categories').last, {
+        'kind': 'expense',
+        'name': 'Nourriture',
+      });
+      expect(find.text('Aucune catégorie.'), findsNothing);
+
+      await tester.tap(find.byTooltip('Modifier Nourriture'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Nourriture / boissons');
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/categories/2'), [
+        {'name': 'Nourriture / boissons'},
+      ]);
+      expect(find.text('Nourriture / boissons'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Supprimer Nourriture / boissons'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Elle disparaîtra de la liste des dépenses de l’unité.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nourriture / boissons'), findsNothing);
+      expect(find.text('Aucune catégorie.'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.text('Staff'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an animateur reads the unit’s categories without changing them, and is told who defines them',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta/categories': (_) => (
+          200,
+          {
+            'categories': [
+              {'id': 1, 'kind': 'expense', 'name': 'Assurance'},
+              {'id': 2, 'kind': 'income', 'name': 'Cotisations'},
+            ],
+            'unitTreasurer': false,
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: raksha,
+        location: '/compta/categories',
+      );
+      expect(find.text('Assurance'), findsOneWidget);
+      expect(find.text('Cotisations'), findsOneWidget);
+      expect(
+        find.textContaining('Les comptables du staff d’unité les définissent.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Ajouter une catégorie'), findsNothing);
+      expect(find.byTooltip('Modifier Assurance'), findsNothing);
+    },
+  );
 }
