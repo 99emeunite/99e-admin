@@ -201,6 +201,36 @@ const MIGRATIONS = [
   CREATE INDEX entry_categories_entry ON entry_categories(entry_id);
   CREATE INDEX entry_categories_category ON entry_categories(category_id);
   `,
+  // v13. A section has one default bank account, its first until another is chosen. An entry was paid,
+  // or received, in cash (bank_account_id null) or through one of its section's accounts; those
+  // entered before in cash. An expense's creditor advanced it in the section's stead and is repaid:
+  // one of the unit's members or someone from outside, kept with an e-mail address and an IBAN to
+  // repay them by. The « débiteur » of an expense, until now a name, becomes a creditor of that name;
+  // an income has none, so its « débiteur » goes into its description.
+  `
+  ALTER TABLE bank_accounts ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0;
+  UPDATE bank_accounts SET is_default = 1 WHERE id IN (SELECT MIN(id) FROM bank_accounts GROUP BY section_id);
+  CREATE UNIQUE INDEX bank_accounts_default ON bank_accounts(section_id) WHERE is_default;
+  CREATE TABLE creditors (
+    id INTEGER PRIMARY KEY,
+    person_id INTEGER UNIQUE REFERENCES people(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    email TEXT,
+    iban TEXT,
+    created_at INTEGER NOT NULL
+  );
+  ALTER TABLE entries ADD COLUMN creditor_id INTEGER REFERENCES creditors(id);
+  ALTER TABLE entries ADD COLUMN bank_account_id INTEGER REFERENCES bank_accounts(id);
+  CREATE INDEX entries_creditor ON entries(creditor_id);
+  CREATE INDEX entries_bank_account ON entries(bank_account_id);
+  INSERT INTO creditors (name, created_at)
+    SELECT DISTINCT debtor, CAST(strftime('%s', 'now') AS INTEGER) * 1000 FROM entries WHERE debtor IS NOT NULL AND kind = 'expense';
+  UPDATE entries SET creditor_id = (SELECT MIN(c.id) FROM creditors c WHERE c.name = entries.debtor)
+    WHERE debtor IS NOT NULL AND kind = 'expense';
+  UPDATE entries SET description = description || ' (débiteur : ' || debtor || ')', repaid_on = NULL
+    WHERE debtor IS NOT NULL AND kind = 'income';
+  ALTER TABLE entries DROP COLUMN debtor;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

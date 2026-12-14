@@ -23,6 +23,8 @@ class _BooksScreenState extends State<BooksScreen> {
   var _canWrite = false;
   List<Activity> _activities = [];
   List<ComptaCategory> _categories = [];
+  List<BankAccount> _bankAccounts = [];
+  List<Creditor> _creditors = [];
   List<Entry> _entries = [];
   Object? _error;
 
@@ -42,6 +44,8 @@ class _BooksScreenState extends State<BooksScreen> {
         _canWrite = got.canWrite;
         _activities = got.activities;
         _categories = got.categories;
+        _bankAccounts = got.bankAccounts;
+        _creditors = got.creditors;
         _entries = got.entries;
         _error = null;
       });
@@ -59,6 +63,8 @@ class _BooksScreenState extends State<BooksScreen> {
         entry: entry,
         activities: _activities,
         categories: _categories,
+        bankAccounts: _bankAccounts,
+        creditors: _creditors,
         save: (fields) => entry == null
             ? app.addEntry(widget.sectionId, kind, fields)
             : app.updateEntry(entry.id, fields),
@@ -92,6 +98,11 @@ class _BooksScreenState extends State<BooksScreen> {
     ),
   );
 
+  /// « en espèces », « sur Compte courant ».
+  String _where(int? bankAccountId) => bankAccountId == null
+      ? 'en espèces'
+      : 'sur ${_bankAccounts.firstWhere((a) => a.id == bankAccountId).name}';
+
   Widget _entryTile(Entry e) {
     final f = e.fields;
     final expense = e.kind == CategoryKind.expense;
@@ -106,8 +117,10 @@ class _BooksScreenState extends State<BooksScreen> {
         [
           '${frDate(f.date)} · ${activity.name}',
           _categoriesText(f.categories),
-          if (f.debtor != null)
-            'Débiteur : ${f.debtor} · ${f.repaidOn == null ? 'pas encore remboursé' : 'remboursé le ${frDate(f.repaidOn!)}'}',
+          if (e.creditorName case final creditor?)
+            'Avancée par $creditor · ${f.repaidOn == null ? 'à rembourser' : 'remboursée le ${frDate(f.repaidOn!)} ${_where(f.bankAccountId)}'}'
+          else
+            '${expense ? 'Payée' : 'Reçue'} ${_where(f.bankAccountId)}',
         ].join('\n'),
       ),
       isThreeLine: true,

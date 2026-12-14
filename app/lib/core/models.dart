@@ -376,13 +376,19 @@ typedef EntryFields = ({
   int activityId,
   List<EntryLine> categories,
   String description,
-  String? debtor,
+  int? creditorId,
   DateTime? repaidOn,
+  int? bankAccountId,
 });
 
 /// An expense or an income of a section, for one of its activities.
 class Entry {
-  const Entry({required this.id, required this.kind, required this.fields});
+  const Entry({
+    required this.id,
+    required this.kind,
+    required this.fields,
+    this.creditorName,
+  });
 
   factory Entry.fromJson(Map<String, dynamic> j) => Entry(
     id: j['id'] as int,
@@ -396,16 +402,47 @@ class Entry {
           (categoryId: c['categoryId'] as int?, amount: c['amount'] as int),
       ],
       description: j['description'] as String,
-      debtor: j['debtor'] as String?,
+      creditorId: j['creditorId'] as int?,
       repaidOn: j['repaidOn'] == null
           ? null
           : DateTime.parse(j['repaidOn'] as String),
+      bankAccountId: j['bankAccountId'] as int?,
     ),
+    creditorName: j['creditorName'] as String?,
   );
 
   final int id;
   final CategoryKind kind;
   final EntryFields fields;
+  final String? creditorName;
+}
+
+/// Who advanced an expense in a section's stead, to be repaid: one of the unit's members
+/// ([personId]) or someone from outside.
+class Creditor {
+  const Creditor({
+    required this.id,
+    this.personId,
+    required this.name,
+    this.email,
+    this.iban,
+  });
+
+  factory Creditor.fromJson(Map<String, dynamic> j) => Creditor(
+    id: j['id'] as int,
+    personId: j['personId'] as int?,
+    name: j['name'] as String,
+    email: j['email'] as String?,
+    iban: j['iban'] as String?,
+  );
+
+  final int id;
+  final int? personId;
+  final String name;
+  final String? email;
+
+  /// Without spaces.
+  final String? iban;
 }
 
 /// 2026-09-14, as the server keeps a day.
@@ -437,12 +474,18 @@ class ComptaSection {
 }
 
 class BankAccount {
-  const BankAccount({required this.id, required this.name, required this.iban});
+  const BankAccount({
+    required this.id,
+    required this.name,
+    required this.iban,
+    required this.isDefault,
+  });
 
   factory BankAccount.fromJson(Map<String, dynamic> j) => BankAccount(
     id: j['id'] as int,
     name: j['name'] as String,
     iban: j['iban'] as String,
+    isDefault: j['isDefault'] == true,
   );
 
   final int id;
@@ -451,12 +494,17 @@ class BankAccount {
   /// Without spaces: BE68539007547034.
   final String iban;
 
-  /// As printed on a bank card: BE68 5390 0754 7034.
-  String get spacedIban => [
-    for (var i = 0; i < iban.length; i += 4)
-      iban.substring(i, i + 4 > iban.length ? iban.length : i + 4),
-  ].join(' ');
+  /// The one suggested for the section's expenses and income.
+  final bool isDefault;
+
+  String get spacedIban => spaced(iban);
 }
+
+/// An IBAN as printed on a bank card: BE68 5390 0754 7034.
+String spaced(String iban) => [
+  for (var i = 0; i < iban.length; i += 4)
+    iban.substring(i, i + 4 > iban.length ? iban.length : i + 4),
+].join(' ');
 
 /// A member arriving in the registry, or leaving it, with the sections they join or leave.
 typedef DeskMoving = ({String name, String? totem, List<String> sections});

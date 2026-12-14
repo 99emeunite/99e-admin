@@ -1,7 +1,7 @@
-import { HttpError, int, str } from './http.js';
+import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { LED } from './desk.js';
+import { LED, listPeople } from './desk.js';
 
 function comptaRights(db, userId) {
   const led = db
@@ -16,6 +16,7 @@ function comptaRights(db, userId) {
     reads: (sectionId) => unitStaff || led.some((l) => l.section_id === sectionId),
     writes: (sectionId) => led.some((l) => l.section_id === sectionId && l.treasurer),
     unitTreasurer: led.some((l) => l.branch === 'staff' && l.treasurer),
+    treasurer: led.some((l) => l.treasurer),
   };
 }
 
@@ -29,7 +30,8 @@ function iban(v) {
   return s;
 }
 
-const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban });
+const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban, isDefault: !!a.is_default });
+const creditorJson = (c) => ({ id: c.id, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
 const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 
 export function addComptaRoutes(r, db) {
@@ -38,7 +40,6 @@ export function addComptaRoutes(r, db) {
 
   r.add('GET', '/api/compta', (ctx) => {
     const rights = comptaRights(db, ctx.user.id);
-    const accounts = db.prepare('SELECT id, name, iban FROM bank_accounts WHERE section_id = ? ORDER BY name COLLATE NOCASE, id');
     return {
       years: db.prepare('SELECT id, start_year FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
       activities: activities()
@@ -49,12 +50,17 @@ export function addComptaRoutes(r, db) {
         .all()
         .filter((s) => rights.reads(s.id))
         .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
-        .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id), bankAccounts: accounts.all(s.id).map(bankAccountJson) })),
+        .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id), bankAccounts: bankAccountsOf(s.id) })),
       unitTreasurer: rights.unitTreasurer,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
   });
 
+  const bankAccountsOf = (sectionId) =>
+    db
+      .prepare('SELECT id, name, iban, is_default FROM bank_accounts WHERE section_id = ? ORDER BY name COLLATE NOCASE, id')
+      .all(sectionId)
+      .map(bankAccountJson);
   const unitTreasurer = (ctx) => {
     if (!comptaRights(db, ctx.user.id).unitTreasurer) throw new HttpError(403, 'forbidden');
   };
@@ -71,22 +77,43 @@ export function addComptaRoutes(r, db) {
     const sectionId = readId(ctx);
     if (!db.prepare('SELECT 1 FROM sections WHERE id = ?').get(sectionId)) throw new HttpError(404, 'not_found');
     const { name, iban } = readBankAccount(ctx.body);
+    const first = !db.prepare('SELECT 1 FROM bank_accounts WHERE section_id = ?').get(sectionId);
     const row = db
-      .prepare('INSERT INTO bank_accounts (section_id, name, iban, created_at) VALUES (?, ?, ?, ?) RETURNING id, name, iban')
-      .get(sectionId, name, iban, Date.now());
+      .prepare('INSERT INTO bank_accounts (section_id, name, iban, is_default, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, name, iban, is_default')
+      .get(sectionId, name, iban, first ? 1 : 0, Date.now());
     return { status: 201, body: bankAccountJson(row) };
   });
   r.add('PATCH', '/api/compta/bank-accounts/:id', (ctx) => {
     unitTreasurer(ctx);
     const id = readId(ctx);
     const { name, iban } = readBankAccount(ctx.body, id);
-    const row = db.prepare('UPDATE bank_accounts SET name = ?, iban = ? WHERE id = ? RETURNING id, name, iban').get(name, iban, id);
+    const row = db.prepare('UPDATE bank_accounts SET name = ?, iban = ? WHERE id = ? RETURNING id, name, iban, is_default').get(name, iban, id);
     if (!row) throw new HttpError(404, 'not_found');
     return bankAccountJson(row);
   });
+  r.add('POST', '/api/compta/bank-accounts/:id/default', (ctx) => {
+    unitTreasurer(ctx);
+    const id = readId(ctx);
+    const account = db.prepare('SELECT section_id FROM bank_accounts WHERE id = ?').get(id);
+    if (!account) throw new HttpError(404, 'not_found');
+    tx(db, () => {
+      db.prepare('UPDATE bank_accounts SET is_default = 0 WHERE section_id = ?').run(account.section_id);
+      db.prepare('UPDATE bank_accounts SET is_default = 1 WHERE id = ?').run(id);
+    });
+    return { ok: true };
+  });
+  // The section's default account gone, its first remaining one takes its place.
   r.add('DELETE', '/api/compta/bank-accounts/:id', (ctx) => {
     unitTreasurer(ctx);
-    if (!db.prepare('DELETE FROM bank_accounts WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
+    const id = readId(ctx);
+    if (db.prepare('SELECT 1 FROM entries WHERE bank_account_id = ?').get(id)) throw new HttpError(409, 'bank_account_in_use');
+    tx(db, () => {
+      const gone = db.prepare('DELETE FROM bank_accounts WHERE id = ? RETURNING section_id, is_default').get(id);
+      if (!gone) throw new HttpError(404, 'not_found');
+      if (gone.is_default) {
+        db.prepare('UPDATE bank_accounts SET is_default = 1 WHERE id = (SELECT MIN(id) FROM bank_accounts WHERE section_id = ?)').run(gone.section_id);
+      }
+    });
     return { ok: true };
   });
 
@@ -236,13 +263,57 @@ export function addComptaRoutes(r, db) {
     return { ok: true };
   });
 
+  const treasurer = (ctx) => {
+    if (!comptaRights(db, ctx.user.id).treasurer) throw new HttpError(403, 'forbidden');
+  };
+  const creditors = () =>
+    db.prepare('SELECT id, person_id, name, email, iban FROM creditors ORDER BY name COLLATE NOCASE, id').all().map(creditorJson);
+  const readCreditor = (body) => {
+    const { name, email, iban: given } = body ?? {};
+    const address = email === null ? '' : str(email, { max: 200, field: 'email' });
+    if (address && !EMAIL_RE.test(address)) throw new HttpError(400, 'invalid', { field: 'email' });
+    const account = given === null ? '' : str(given, { max: 50, field: 'iban' });
+    return {
+      name: str(name, { min: 1, max: 80, field: 'name' }),
+      email: address || null,
+      iban: account ? iban(account) : null,
+    };
+  };
+  r.add('GET', '/api/compta/people', (ctx) => {
+    treasurer(ctx);
+    return { people: listPeople(db) };
+  });
+  // A member is one creditor at most: the one already there is chosen rather than another made.
+  r.add('POST', '/api/compta/creditors', (ctx) => {
+    treasurer(ctx);
+    const { personId } = ctx.body ?? {};
+    if (personId !== null && !(Number.isInteger(personId) && db.prepare('SELECT 1 FROM people WHERE id = ?').get(personId))) {
+      throw new HttpError(400, 'invalid', { field: 'personId' });
+    }
+    const c = readCreditor(ctx.body);
+    if (personId !== null && db.prepare('SELECT 1 FROM creditors WHERE person_id = ?').get(personId)) throw new HttpError(409, 'creditor_taken');
+    const row = db
+      .prepare('INSERT INTO creditors (person_id, name, email, iban, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id, person_id, name, email, iban')
+      .get(personId, c.name, c.email, c.iban, Date.now());
+    return { status: 201, body: creditorJson(row) };
+  });
+  r.add('PATCH', '/api/compta/creditors/:id', (ctx) => {
+    treasurer(ctx);
+    const c = readCreditor(ctx.body);
+    const row = db
+      .prepare('UPDATE creditors SET name = ?, email = ?, iban = ? WHERE id = ? RETURNING id, person_id, name, email, iban')
+      .get(c.name, c.email, c.iban, readId(ctx));
+    if (!row) throw new HttpError(404, 'not_found');
+    return creditorJson(row);
+  });
+
   const isDate = (v) => {
     if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
     const day = new Date(`${v}T00:00:00Z`);
     return !Number.isNaN(day.getTime()) && day.toISOString().startsWith(v);
   };
   const readEntry = (body, sectionId, kind) => {
-    const { date, amount, activityId, categories, description, debtor, repaidOn } = body ?? {};
+    const { date, amount, activityId, categories, description, creditorId, repaidOn, bankAccountId } = body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
     // Up to a billion euros: far beyond any section's books, well within a safe integer.
     if (!Number.isInteger(amount) || amount < 1 || amount > 100_000_000_000) throw new HttpError(400, 'invalid', { field: 'amount' });
@@ -262,24 +333,32 @@ export function addComptaRoutes(r, db) {
       new Set(categories.map((c) => c.categoryId)).size === categories.length &&
       categories.reduce((sum, c) => sum + c.amount, 0) === amount;
     if (!split) throw new HttpError(400, 'invalid', { field: 'categories' });
-    const named = debtor === null ? '' : str(debtor, { max: 80, field: 'debtor' });
-    if (repaidOn !== null && !(named && isDate(repaidOn))) throw new HttpError(400, 'invalid', { field: 'repaidOn' });
+    const creditor = creditorId === null || (kind === 'expense' && Number.isInteger(creditorId) && db.prepare('SELECT 1 FROM creditors WHERE id = ?').get(creditorId));
+    if (!creditor) throw new HttpError(400, 'invalid', { field: 'creditorId' });
+    if (repaidOn !== null && !(creditorId !== null && isDate(repaidOn))) throw new HttpError(400, 'invalid', { field: 'repaidOn' });
+    const account =
+      bankAccountId === null ||
+      (Number.isInteger(bankAccountId) && db.prepare('SELECT 1 FROM bank_accounts WHERE id = ? AND section_id = ?').get(bankAccountId, sectionId));
+    if (!account) throw new HttpError(400, 'invalid', { field: 'bankAccountId' });
     return {
       date,
       amount,
       activityId,
       categories: categories.map((c) => ({ categoryId: c.categoryId, amount: c.amount })),
       description: str(description, { min: 1, max: 200, field: 'description' }),
-      debtor: named || null,
+      creditorId,
       repaidOn,
+      bankAccountId,
     };
   };
   const entries = (where, ...args) =>
     db
       .prepare(
-        `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.debtor, e.repaid_on,
+        `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.creditor_id, cr.name AS creditor_name,
+                e.repaid_on, e.bank_account_id,
                 json_group_array(json_object('categoryId', c.category_id, 'amount', c.amount) ORDER BY c.rowid) AS categories
          FROM entries e JOIN entry_categories c ON c.entry_id = e.id JOIN activities a ON a.id = e.activity_id
+         LEFT JOIN creditors cr ON cr.id = e.creditor_id
          WHERE ${where} GROUP BY e.id ORDER BY e.date DESC, e.id DESC`,
       )
       .all(...args)
@@ -292,8 +371,10 @@ export function addComptaRoutes(r, db) {
         activityId: e.activity_id,
         categories: JSON.parse(e.categories),
         description: e.description,
-        debtor: e.debtor,
+        creditorId: e.creditor_id,
+        creditorName: e.creditor_name,
         repaidOn: e.repaid_on,
+        bankAccountId: e.bank_account_id,
       }));
   const splitInto = (entryId, categories) => {
     const line = db.prepare('INSERT INTO entry_categories (entry_id, category_id, amount) VALUES (?, ?, ?)');
@@ -314,14 +395,18 @@ export function addComptaRoutes(r, db) {
     if (!section || !year) throw new HttpError(404, 'not_found');
     const rights = comptaRights(db, ctx.user.id);
     if (!rights.reads(sectionId)) throw new HttpError(403, 'forbidden');
+    const canWrite = rights.writes(sectionId);
     return {
       section: sectionJson(section),
       year: scoutYearJson(year),
-      canWrite: rights.writes(sectionId),
+      canWrite,
       activities: activities()
         .filter((a) => a.yearId === yearId && a.sectionIds.includes(sectionId))
         .map((a) => ({ ...a, canEdit: mayEdit(rights, a) })),
       categories: db.prepare('SELECT id, kind, name FROM categories ORDER BY name, id').all().map(categoryJson),
+      bankAccounts: bankAccountsOf(sectionId),
+      // Their e-mail addresses and accounts are the treasurers' to repay them by.
+      creditors: canWrite ? creditors() : [],
       entries: entries('e.section_id = ? AND a.scout_year_id = ?', sectionId, yearId),
     };
   });
@@ -334,32 +419,26 @@ export function addComptaRoutes(r, db) {
     const id = tx(db, () => {
       const { id } = db
         .prepare(
-          `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, debtor, repaid_on, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+          `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, creditor_id, repaid_on, bank_account_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         )
-        .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.debtor, e.repaidOn, Date.now());
+        .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.creditorId, e.repaidOn, e.bankAccountId, Date.now());
       splitInto(id, e.categories);
       return id;
     });
-    return { status: 201, body: { id, sectionId, kind, ...e } };
+    return { status: 201, body: entries('e.id = ?', id)[0] };
   });
   r.add('PATCH', '/api/compta/entries/:id', (ctx) => {
     const entry = writableEntry(ctx);
     const e = readEntry(ctx.body, entry.sectionId, entry.kind);
     tx(db, () => {
-      db.prepare('UPDATE entries SET activity_id = ?, date = ?, amount = ?, description = ?, debtor = ?, repaid_on = ? WHERE id = ?').run(
-        e.activityId,
-        e.date,
-        e.amount,
-        e.description,
-        e.debtor,
-        e.repaidOn,
-        entry.id,
-      );
+      db.prepare(
+        'UPDATE entries SET activity_id = ?, date = ?, amount = ?, description = ?, creditor_id = ?, repaid_on = ?, bank_account_id = ? WHERE id = ?',
+      ).run(e.activityId, e.date, e.amount, e.description, e.creditorId, e.repaidOn, e.bankAccountId, entry.id);
       db.prepare('DELETE FROM entry_categories WHERE entry_id = ?').run(entry.id);
       splitInto(entry.id, e.categories);
     });
-    return { id: entry.id, sectionId: entry.sectionId, kind: entry.kind, ...e };
+    return entries('e.id = ?', entry.id)[0];
   });
   r.add('DELETE', '/api/compta/entries/:id', (ctx) => {
     db.prepare('DELETE FROM entries WHERE id = ?').run(writableEntry(ctx).id);

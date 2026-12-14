@@ -164,6 +164,15 @@ class _ComptaScreenState extends State<ComptaScreen> {
     if (saved == true) await _load();
   }
 
+  Future<void> _setDefault(BankAccount account) async {
+    try {
+      await context.readApp.setDefaultBankAccount(account.id);
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _deleteBankAccount(Section section, BankAccount account) async {
     if (!await confirm(
       context,
@@ -239,13 +248,24 @@ class _ComptaScreenState extends State<ComptaScreen> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const Icon(Icons.account_balance_outlined),
-        title: Text(a.name),
+        title: Text(a.isDefault ? '${a.name} (par défaut)' : a.name),
         subtitle: SelectableText(a.spacedIban),
         trailing: _unitTreasurer
-            ? editButtons(
-                a.name,
-                () => _editBankAccount(c.section, a),
-                () => _deleteBankAccount(c.section, a),
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (!a.isDefault)
+                    IconButton(
+                      tooltip: 'Choisir ${a.name} par défaut',
+                      icon: const Icon(Icons.star_border),
+                      onPressed: () => _setDefault(a),
+                    ),
+                  editButtons(
+                    a.name,
+                    () => _editBankAccount(c.section, a),
+                    () => _deleteBankAccount(c.section, a),
+                  ),
+                ],
               )
             : null,
       ),

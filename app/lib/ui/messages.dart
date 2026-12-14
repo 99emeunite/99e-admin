@@ -54,6 +54,9 @@ String errorText(Object error) {
     'invite_not_a_leader' => 'Seul un animateur peut être invité à son nom.',
     'person_has_account' => 'Ce membre a déjà un compte.',
     'iban_taken' => 'Ce compte bancaire est déjà enregistré.',
+    'bank_account_in_use' =>
+      'Des dépenses ou des recettes passent par ce compte : il ne peut pas être supprimé.',
+    'creditor_taken' => 'Ce membre est déjà parmi les créditeurs.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',

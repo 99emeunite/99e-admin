@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../messages.dart';
+import 'creditor_dialog.dart';
 
-// Category ids start at 1: a dropdown cannot select null, so 0 stands for « Autre », sent as null.
+// Ids start at 1: a dropdown cannot select null, so 0 stands for « Autre » among the categories and
+// for cash among the bank accounts, both sent as null.
 const _other = 0;
+const _cash = 0;
 
 class _Line {
   _Line(this.categoryId, [int? amount])
@@ -18,7 +21,7 @@ class _Line {
 }
 
 /// Enters an expense or an income of [kind], or edits [entry]; pops true once saved or deleted.
-/// [categories] are the unit's, of every kind.
+/// [categories] are the unit's, of every kind; [bankAccounts] the section's.
 class EntryDialog extends StatefulWidget {
   const EntryDialog({
     super.key,
@@ -26,6 +29,8 @@ class EntryDialog extends StatefulWidget {
     this.entry,
     required this.activities,
     required this.categories,
+    required this.bankAccounts,
+    required this.creditors,
     required this.save,
     this.delete,
   });
@@ -34,6 +39,8 @@ class EntryDialog extends StatefulWidget {
   final Entry? entry;
   final List<Activity> activities;
   final List<ComptaCategory> categories;
+  final List<BankAccount> bankAccounts;
+  final List<Creditor> creditors;
   final Future<void> Function(EntryFields fields) save;
   final Future<void> Function()? delete;
 
@@ -57,8 +64,12 @@ class _EntryDialogState extends State<EntryDialog> {
             _Line(c.categoryId ?? _other, c.amount),
         ];
   late final _description = TextEditingController(text: _fields?.description);
-  late final _debtor = TextEditingController(text: _fields?.debtor);
+  late final _creditors = [...widget.creditors];
+  late var _creditorId = _fields?.creditorId;
   late var _repaidOn = _fields?.repaidOn;
+  late var _accountId = _fields == null
+      ? widget.bankAccounts.where((a) => a.isDefault).firstOrNull?.id ?? _cash
+      : _fields.bankAccountId ?? _cash;
   var _busy = false;
   String? _error;
 
@@ -69,7 +80,7 @@ class _EntryDialogState extends State<EntryDialog> {
 
   @override
   void dispose() {
-    for (final c in [_amount, _description, _debtor]) {
+    for (final c in [_amount, _description]) {
       c.dispose();
     }
     for (final l in _lines) {
@@ -142,6 +153,21 @@ class _EntryDialogState extends State<EntryDialog> {
     }
   }
 
+  Future<void> _pickCreditor() async {
+    final picked = await showDialog<Creditor>(
+      context: context,
+      builder: (_) => CreditorPicker(
+        creditors: _creditors,
+        selectedId: _creditorId,
+        changed: (c) => setState(() {
+          _creditors.removeWhere((x) => x.id == c.id);
+          _creditors.add(c);
+        }),
+      ),
+    );
+    if (picked != null) setState(() => _creditorId = picked.id);
+  }
+
   List<DropdownMenuItem<int>> _choices(_Line line) => [
     for (final id in [_other, for (final c in _categories) c.id])
       if (id == line.categoryId || !_lines.any((l) => l.categoryId == id))
@@ -203,7 +229,8 @@ class _EntryDialogState extends State<EntryDialog> {
     final theme = Theme.of(context);
     final total = parseCents(_amount.text);
     final split = total == null ? null : _split(total);
-    final debtor = _debtor.text.trim();
+    final creditorId = _creditorId;
+    final creditor = _creditors.where((c) => c.id == creditorId).firstOrNull;
     final activityId = _activityId;
     final ready =
         !_busy &&
@@ -293,16 +320,27 @@ class _EntryDialogState extends State<EntryDialog> {
             decoration: const InputDecoration(labelText: 'Description'),
             onChanged: (_) => setState(() {}),
           ),
-          TextField(
-            controller: _debtor,
-            maxLength: 80,
-            textCapitalization: TextCapitalization.words,
-            decoration: const InputDecoration(
-              labelText: 'Débiteur (facultatif)',
+          if (_expense)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.person_outline),
+              title: Text(creditor?.name ?? 'Payée par la section'),
+              subtitle: const Text(
+                'Créditeur : qui l’a avancée, à rembourser (facultatif)',
+              ),
+              onTap: _pickCreditor,
+              trailing: creditorId == null
+                  ? null
+                  : IconButton(
+                      tooltip: 'Aucun créditeur',
+                      icon: const Icon(Icons.clear),
+                      onPressed: () => setState(() {
+                        _creditorId = null;
+                        _repaidOn = null;
+                      }),
+                    ),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
-          if (debtor.isNotEmpty)
+          if (creditorId != null)
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.event_available),
@@ -324,6 +362,24 @@ class _EntryDialogState extends State<EntryDialog> {
                       onPressed: () => setState(() => _repaidOn = null),
                     ),
             ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            initialValue: _accountId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: !_expense
+                  ? 'Reçue sur'
+                  : creditorId != null
+                  ? 'Remboursée depuis'
+                  : 'Payée depuis',
+            ),
+            items: [
+              const DropdownMenuItem(value: _cash, child: Text('Espèces')),
+              for (final a in widget.bankAccounts)
+                DropdownMenuItem(value: a.id, child: Text(a.name)),
+            ],
+            onChanged: (id) => setState(() => _accountId = id!),
+          ),
           if (_error != null) ...[
             const SizedBox(height: 8),
             Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
@@ -348,8 +404,9 @@ class _EntryDialogState extends State<EntryDialog> {
                   activityId: activityId,
                   categories: split,
                   description: _description.text.trim(),
-                  debtor: debtor.isEmpty ? null : debtor,
-                  repaidOn: debtor.isEmpty ? null : _repaidOn,
+                  creditorId: creditorId,
+                  repaidOn: creditorId == null ? null : _repaidOn,
+                  bankAccountId: _accountId == _cash ? null : _accountId,
                 ))
               : null,
           child: const Text('Enregistrer'),

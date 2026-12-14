@@ -150,8 +150,13 @@ class AppState extends ChangeNotifier {
     ];
   }
 
-  Future<List<PersonSummary>> people() async {
-    final data = await _call(() => api.get('/api/admin/people')) as Map;
+  Future<List<PersonSummary>> people() => _people('/api/admin/people');
+
+  /// For a treasurer to choose a creditor among.
+  Future<List<PersonSummary>> unitMembers() => _people('/api/compta/people');
+
+  Future<List<PersonSummary>> _people(String path) async {
+    final data = await _call(() => api.get(path)) as Map;
     return [
       for (final p in data['people'] as List)
         PersonSummary.fromJson(p as Map<String, dynamic>),
@@ -400,6 +405,8 @@ class AppState extends ChangeNotifier {
       bool canWrite,
       List<Activity> activities,
       List<ComptaCategory> categories,
+      List<BankAccount> bankAccounts,
+      List<Creditor> creditors,
       List<Entry> entries,
     })
   >
@@ -423,6 +430,14 @@ class AppState extends ChangeNotifier {
         for (final c in data['categories'] as List)
           ComptaCategory.fromJson(c as Map<String, dynamic>),
       ],
+      bankAccounts: [
+        for (final a in data['bankAccounts'] as List)
+          BankAccount.fromJson(a as Map<String, dynamic>),
+      ],
+      creditors: [
+        for (final c in data['creditors'] as List)
+          Creditor.fromJson(c as Map<String, dynamic>),
+      ],
       entries: [
         for (final e in data['entries'] as List)
           Entry.fromJson(e as Map<String, dynamic>),
@@ -439,8 +454,9 @@ class AppState extends ChangeNotifier {
         {'categoryId': c.categoryId, 'amount': c.amount},
     ],
     'description': f.description,
-    'debtor': f.debtor,
+    'creditorId': f.creditorId,
     'repaidOn': f.repaidOn == null ? null : isoDate(f.repaidOn!),
+    'bankAccountId': f.bankAccountId,
   };
 
   Future<void> addEntry(int sectionId, CategoryKind kind, EntryFields f) =>
@@ -453,6 +469,43 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateEntry(int id, EntryFields f) =>
       _call(() => api.patch('/api/compta/entries/$id', _entryBody(f)));
+
+  /// [personId] for one of the unit's members.
+  Future<Creditor> addCreditor({
+    int? personId,
+    required String name,
+    String? email,
+    String? iban,
+  }) async => Creditor.fromJson(
+    await _call(
+          () => api.post('/api/compta/creditors', {
+            'personId': personId,
+            'name': name,
+            'email': email,
+            'iban': iban,
+          }),
+        )
+        as Map<String, dynamic>,
+  );
+
+  Future<Creditor> updateCreditor(
+    int id, {
+    required String name,
+    String? email,
+    String? iban,
+  }) async => Creditor.fromJson(
+    await _call(
+          () => api.patch('/api/compta/creditors/$id', {
+            'name': name,
+            'email': email,
+            'iban': iban,
+          }),
+        )
+        as Map<String, dynamic>,
+  );
+
+  Future<void> setDefaultBankAccount(int id) =>
+      _call(() => api.post('/api/compta/bank-accounts/$id/default', {}));
 
   Future<void> deleteEntry(int id) =>
       _call(() => api.delete('/api/compta/entries/$id'));

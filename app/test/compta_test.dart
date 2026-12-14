@@ -791,4 +791,57 @@ void main() {
       expect(find.byTooltip('Modifier Assurance'), findsNothing);
     },
   );
+
+  testWidgets(
+    'a unit staff treasurer chooses a section’s default bank account, which every reader sees',
+    (tester) async {
+      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
+      var defaultId = 7;
+      Map<String, dynamic> account(int id, String name, String iban) => {
+        'id': id,
+        'name': name,
+        'iban': iban,
+        'isDefault': id == defaultId,
+      };
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': [],
+            'activities': [],
+            'sections': [
+              comptaSection(
+                1,
+                'Meute',
+                'louveteaux',
+                bankAccounts: [
+                  account(8, 'Compte camp', 'BE62510007547061'),
+                  account(7, 'Compte courant', 'BE68539007547034'),
+                ],
+              ),
+            ],
+            'unitTreasurer': true,
+            'linked': true,
+          },
+        ),
+        'POST /api/compta/bank-accounts/8/default': (_) {
+          defaultId = 8;
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/compta');
+      expect(find.text('Compte courant (par défaut)'), findsOneWidget);
+      expect(find.byTooltip('Choisir Compte courant par défaut'), findsNothing);
+
+      await tester.tap(find.byTooltip('Choisir Compte camp par défaut'));
+      await tester.pumpAndSettle();
+      expect(
+        server.bodiesOf('POST /api/compta/bank-accounts/8/default'),
+        hasLength(1),
+      );
+      expect(find.text('Compte camp (par défaut)'), findsOneWidget);
+      expect(find.text('Compte courant'), findsOneWidget);
+    },
+  );
 }
