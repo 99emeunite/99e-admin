@@ -5,7 +5,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'person_picker.dart';
+import '../person_picker.dart';
 
 enum _Action { admin, resetPassword, delete }
 

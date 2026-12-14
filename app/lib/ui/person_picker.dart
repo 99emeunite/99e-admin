@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../core/models.dart';
+import '../core/models.dart';
 
 sealed class PersonChoice {}
 

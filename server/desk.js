@@ -323,6 +323,32 @@ const personJson = (p) => ({
   user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
 });
 
+/** Every member of the unit, by name, with their sections. */
+export const listPeople = (db) =>
+  db
+    .prepare(
+      `SELECT p.id, p.first_name, p.last_name, p.email, p.totem, p.user_id, u.name AS user_name,
+              json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections,
+              MAX(m.function <> ?) AS leader,
+              EXISTS (SELECT 1 FROM invites i WHERE i.person_id = p.id AND i.used_at IS NULL AND i.expires_at >= ?) AS invited
+       FROM people p LEFT JOIN users u ON u.id = p.user_id
+       LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
+       GROUP BY p.id`,
+    )
+    .all(LED, Date.now())
+    .map((p) => ({
+      id: p.id,
+      firstName: p.first_name,
+      lastName: p.last_name,
+      email: p.email,
+      totem: p.totem,
+      sections: JSON.parse(p.sections),
+      leader: p.leader === 1,
+      invited: p.invited === 1,
+      user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
+    }))
+    .sort(byPerson);
+
 export function addDeskRoutes(r, db) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
@@ -395,36 +421,7 @@ export function addDeskRoutes(r, db) {
     },
     admin,
   );
-  r.add(
-    'GET',
-    '/api/admin/people',
-    () => ({
-      people: db
-        .prepare(
-          `SELECT p.id, p.first_name, p.last_name, p.email, p.totem, p.user_id, u.name AS user_name,
-                  json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections,
-                  MAX(m.function <> ?) AS leader,
-                  EXISTS (SELECT 1 FROM invites i WHERE i.person_id = p.id AND i.used_at IS NULL AND i.expires_at >= ?) AS invited
-           FROM people p LEFT JOIN users u ON u.id = p.user_id
-           LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
-           GROUP BY p.id`,
-        )
-        .all(LED, Date.now())
-        .map((p) => ({
-          id: p.id,
-          firstName: p.first_name,
-          lastName: p.last_name,
-          email: p.email,
-          totem: p.totem,
-          sections: JSON.parse(p.sections),
-          leader: p.leader === 1,
-          invited: p.invited === 1,
-          user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
-        }))
-        .sort(byPerson),
-    }),
-    admin,
-  );
+  r.add('GET', '/api/admin/people', () => ({ people: listPeople(db) }), admin);
   r.add(
     'PATCH',
     '/api/admin/people/:id',

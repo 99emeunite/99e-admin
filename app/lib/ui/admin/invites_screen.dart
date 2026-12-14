@@ -6,7 +6,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'person_picker.dart';
+import '../person_picker.dart';
 
 class InvitesScreen extends StatefulWidget {
   const InvitesScreen({super.key});
