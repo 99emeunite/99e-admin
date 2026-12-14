@@ -111,18 +111,27 @@ class FakeGoogleAuth implements GoogleAuth {
 /// The device's file picker, answering with the next of [files], and of [photoPicks] when asked for
 /// photos.
 class FakeFilePick implements FilePick {
-  FakeFilePick(this.files, {this.photoPicks = const []});
+  FakeFilePick(
+    this.files, {
+    this.photoPicks = const [],
+    this.pdfPicks = const [],
+  });
 
   final List<Uint8List?> files;
   final List<List<Uint8List>> photoPicks;
+  final List<List<Uint8List>> pdfPicks;
   var opened = 0;
   var photosOpened = 0;
+  var pdfsOpened = 0;
 
   @override
   Future<Uint8List?> csv() async => files[opened++];
 
   @override
   Future<List<Uint8List>> photos() async => photoPicks[photosOpened++];
+
+  @override
+  Future<List<Uint8List>> pdfs() async => pdfPicks[pdfsOpened++];
 }
 
 /// The app on [location], signed in as [user] when given.
@@ -133,6 +142,7 @@ Future<AppState> pumpApp(
   GoogleAuth? google,
   FilePick? files,
   ReadText? readText,
+  PdfPages? pdfPages,
   String location = '/',
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -144,6 +154,7 @@ Future<AppState> pumpApp(
     filePick: files ?? FakeFilePick([]),
     shrink: (photo) async => shrinkPhoto(photo),
     readText: readText,
+    pdfPages: pdfPages,
     httpClient: server.client,
   );
   await tester.runAsync(state.init);

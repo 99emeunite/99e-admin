@@ -5,5 +5,13 @@ import 'dart:typed_data';
 @JS('readReceiptText')
 external JSPromise<JSString> _read(JSUint8Array photo);
 
+/// pdf.js in the browser, started by web/ocr/pdf-pages.js.
+@JS('receiptPdfPages')
+external JSPromise<JSArray<JSUint8Array>> _pages(JSUint8Array pdf);
+
 Future<String> readText(Uint8List photo) async =>
     (await _read(photo.toJS).toDart).toDart;
+
+Future<List<Uint8List>> pdfPages(Uint8List pdf) async => [
+  for (final page in (await _pages(pdf.toJS).toDart).toDart) page.toDart,
+];

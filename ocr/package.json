@@ -1,9 +1,10 @@
 {
   "name": "admin-scouts-ocr",
   "private": true,
-  "description": "What the web app reads receipts with, in the browser: copied beside the built app by scripts/ocr-files.sh.",
+  "description": "What the web app reads receipts and draws PDF receipts with, in the browser: copied beside the built app by scripts/ocr-files.sh.",
   "dependencies": {
     "@tesseract.js-data/fra": "1.0.0",
+    "pdfjs-dist": "6.5.438",
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0"
   },

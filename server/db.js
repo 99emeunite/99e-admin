@@ -340,6 +340,10 @@ const MIGRATIONS = [
   ALTER TABLE receipts ADD COLUMN to_review INTEGER NOT NULL DEFAULT 0 CHECK (to_review IN (0, 1));
   ALTER TABLE receipts ADD COLUMN other_amounts TEXT NOT NULL DEFAULT '[]';
   `,
+  // v23. A receipt is a photo or, an invoice received by e-mail, a PDF.
+  `
+  ALTER TABLE receipts ADD COLUMN media_type TEXT NOT NULL DEFAULT 'image/jpeg' CHECK (media_type IN ('image/jpeg', 'application/pdf'));
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

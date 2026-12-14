@@ -32,6 +32,7 @@ Future<void> main() async {
         : null,
     filePick: PluginFilePick(),
     readText: deviceReadText,
+    pdfPages: devicePdfPages,
   );
   await state.init();
   runApp(AdminApp(state: state));

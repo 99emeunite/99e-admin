@@ -38,7 +38,17 @@ describe('Receipts', () => {
     const { google, add, list, file, root, meute } = await start();
     const added = await add('Baloo', photo('colruyt'), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
     assert.equal(added.status, 201);
-    assert.deepEqual(added.data, { id: 1, sectionId: meute, name: 'Colruyt', date: '2026-11-03', amount: 4250, toReview: false, otherAmounts: [], entries: [] });
+    assert.deepEqual(added.data, {
+      id: 1,
+      sectionId: meute,
+      name: 'Colruyt',
+      date: '2026-11-03',
+      amount: 4250,
+      mediaType: 'image/jpeg',
+      toReview: false,
+      otherAmounts: [],
+      entries: [],
+    });
 
     assert.deepEqual(google.listed('unite@gmail.com', root), ['MEUTE FLEUR ROUGE/']);
     const folder = google.idOf('MEUTE FLEUR ROUGE');
@@ -98,7 +108,17 @@ describe('Receipts', () => {
     const changed = await patch('Baloo', { name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205 });
     assert.equal(changed.status, 200);
     assert.deepEqual((await list('Raksha')).data.receipts, [
-      { id: 1, sectionId: changed.data.sectionId, name: 'Brico / Plan-it', date: '2026-10-12', amount: 1205, toReview: false, otherAmounts: [], entries: [] },
+      {
+        id: 1,
+        sectionId: changed.data.sectionId,
+        name: 'Brico / Plan-it',
+        date: '2026-10-12',
+        amount: 1205,
+        mediaType: 'image/jpeg',
+        toReview: false,
+        otherAmounts: [],
+        entries: [],
+      },
     ]);
     assert.deepEqual(google.listed('unite@gmail.com', google.idOf('MEUTE FLEUR ROUGE')), ['2026-10-12 Brico   Plan-it 12,05.jpg']);
 
@@ -122,11 +142,28 @@ describe('Receipts', () => {
     assert.equal(google.files.get(google.idOf('sans date ticket.jpg')).trashed, true);
   });
 
-  test('what is not a JPEG, or is too large, is refused and nothing goes to the Drive', async () => {
+  test('a treasurer adds an invoice as a PDF: the Drive keeps it as it is, under its date, its name and its amount, and it is read as a PDF', async () => {
+    const { google, add, list, file, call, tokens } = await start();
+    const invoice = Buffer.from('%PDF-1.7 facture');
+    const added = await add('Baloo', invoice, { name: 'Decathlon', date: '2026-10-05', amount: 12990 });
+    assert.deepEqual([added.status, added.data.mediaType], [201, 'application/pdf']);
+    const kept = google.files.get(google.idOf('2026-10-05 Decathlon 129,90.pdf'));
+    assert.equal(kept.mimeType, 'application/pdf');
+    assert.deepEqual(kept.bytes, invoice);
+    assert.equal((await list('Raksha')).data.receipts[0].mediaType, 'application/pdf');
+    const shown = await file('Raksha', 1);
+    assert.deepEqual([shown.status, shown.type], [200, 'application/pdf']);
+    assert.deepEqual(shown.bytes, invoice);
+
+    await call('/api/compta/receipts/1', { method: 'PATCH', token: tokens.Baloo, body: { name: 'Decathlon', date: '2026-10-05', amount: 12900 } });
+    assert.equal(google.files.get(google.idOf('2026-10-05 Decathlon 129,00.pdf')).mimeType, 'application/pdf');
+  });
+
+  test('what is neither a JPEG nor a PDF, or is too large, is refused and nothing goes to the Drive', async () => {
     const { google, add, root } = await start();
-    const text = await add('Baloo', Buffer.from('%PDF-1.7'));
+    const text = await add('Baloo', Buffer.from('PK notes.docx'));
     assert.deepEqual([text.status, text.data.field], [400, 'file']);
-    const large = await add('Baloo', Buffer.concat([photo(), Buffer.alloc(2 * 1024 * 1024)]));
+    const large = await add('Baloo', Buffer.concat([photo(), Buffer.alloc(8 * 1024 * 1024)]));
     assert.deepEqual([large.status, large.data.error], [413, 'too_large']);
     assert.deepEqual(google.listed('unite@gmail.com', root), []);
   });

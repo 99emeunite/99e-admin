@@ -24,6 +24,7 @@ class AppState extends ChangeNotifier {
     required this.filePick,
     this.shrink = _shrinkAside,
     this.readText,
+    this.pdfPages,
     http.Client? httpClient,
   }) : api = Api(baseUrl: serverUrl, client: httpClient);
 
@@ -42,6 +43,9 @@ class AppState extends ChangeNotifier {
 
   /// Null where the device cannot read a receipt's photo.
   final ReadText? readText;
+
+  /// Null where the device cannot draw a PDF receipt.
+  final PdfPages? pdfPages;
   final Api api;
   late final SharedPreferences _prefs;
 
@@ -607,15 +611,15 @@ class AppState extends ChangeNotifier {
     'amount': f.amount,
   };
 
-  /// [photo] as [shrink] gives it; with what the device read on it, [reading], it waits for a
-  /// treasurer to check it.
+  /// [file] is a photo as [shrink] gives it, or a PDF; with what the device read on it, [reading],
+  /// it waits for a treasurer to check it.
   Future<void> addReceipt(
     int sectionId,
-    Uint8List photo, [
+    Uint8List file, [
     ReceiptReading? reading,
   ]) => _call(
     () => api.post('/api/compta/sections/$sectionId/receipts', {
-      'file': base64Encode(photo),
+      'file': base64Encode(file),
       ..._receiptBody(
         reading == null
             ? (name: null, date: null, amount: null)
@@ -647,7 +651,8 @@ class AppState extends ChangeNotifier {
   Future<void> deleteReceipt(int id) =>
       _call(() => api.delete('/api/compta/receipts/$id'));
 
-  Future<Uint8List> receiptPhoto(int id) async =>
+  /// The receipt's photo, or its PDF.
+  Future<Uint8List> receiptFile(int id) async =>
       await _call(() => api.getBytes('/api/compta/receipts/$id/file'))
           as Uint8List;
 

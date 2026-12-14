@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/receipt_reading.dart';
+import '../../data/receipt_text.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -10,6 +13,9 @@ import 'receipt_dialog.dart';
 /// The receipts of [books]' section and scout year, those to complete or to link told apart; its
 /// treasurers add their photos, which go to the linked Drive, enter what each says and link each to
 /// its expenses, [onChanged] then reading the books again.
+/// The total of an invoice is on its first pages, or on none.
+const _pagesRead = 3;
+
 class SectionReceipts extends StatefulWidget {
   const SectionReceipts({
     super.key,
@@ -28,7 +34,7 @@ class _SectionReceiptsState extends State<SectionReceipts> {
   Receipts? _receipts;
   Object? _error;
 
-  /// « Envoi du ticket 2 sur 5… », while photos are being sent.
+  /// « Envoi du ticket 2 sur 5… », while photos or PDFs are being sent.
   String? _sending;
 
   @override
@@ -53,29 +59,39 @@ class _SectionReceiptsState extends State<SectionReceipts> {
     }
   }
 
-  Future<void> _add() async {
+  /// Adds the files the treasurer picks: photos, stored shrunk, or with [pdfPages] PDFs, stored as
+  /// they are and read on their first pages.
+  Future<void> _add(
+    Future<List<Uint8List>> Function() pick, {
+    PdfPages? pdfPages,
+  }) async {
     final app = context.readApp;
     final messenger = ScaffoldMessenger.of(context);
-    final photos = await app.filePick.photos();
-    if (photos.isEmpty || !mounted) return;
+    final files = await pick();
+    if (files.isEmpty || !mounted) return;
     var unreadable = 0;
-    // Once the reading has failed (its files did not come), the photos left are not tried.
+    // Once the reading has failed (its files did not come), the files left are not tried.
     var readText = app.readText;
     try {
-      for (final (i, photo) in photos.indexed) {
-        final which = photos.length == 1
+      for (final (i, file) in files.indexed) {
+        final which = files.length == 1
             ? 'du ticket'
-            : 'du ticket ${i + 1} sur ${photos.length}';
+            : 'du ticket ${i + 1} sur ${files.length}';
         setState(() => _sending = 'Lecture $which…');
-        final small = await app.shrink(photo);
-        if (small == null) {
+        final stored = pdfPages == null ? await app.shrink(file) : file;
+        if (stored == null) {
           unreadable++;
           continue;
         }
         ReceiptReading? reading;
         if (readText != null) {
           try {
-            reading = readReceipt(await readText(photo));
+            final images = pdfPages == null
+                ? [file]
+                : (await pdfPages(file)).take(_pagesRead);
+            reading = readReceipt(
+              [for (final image in images) await readText(image)].join('\n'),
+            );
           } catch (_) {
             readText = null;
             messenger.showSnackBar(
@@ -89,7 +105,7 @@ class _SectionReceiptsState extends State<SectionReceipts> {
         }
         if (!mounted) return;
         setState(() => _sending = 'Envoi $which…');
-        await app.addReceipt(widget.books.section.id, small, reading);
+        await app.addReceipt(widget.books.section.id, stored, reading);
       }
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
@@ -160,6 +176,8 @@ class _SectionReceiptsState extends State<SectionReceipts> {
           : PageBody(children: [Text(errorText(_error!))]);
     }
     final sending = _sending;
+    final app = context.readApp;
+    final pdfPages = app.pdfPages;
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
@@ -169,13 +187,26 @@ class _SectionReceiptsState extends State<SectionReceipts> {
               'Les tickets vont dans un Google Drive, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
             )
           else if (got.canWrite)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: FilledButton.tonalIcon(
-                icon: const Icon(Icons.add_a_photo_outlined),
-                label: const Text('Ajouter des tickets'),
-                onPressed: sending == null ? _add : null,
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Ajouter des tickets'),
+                  onPressed: sending == null
+                      ? () => _add(app.filePick.photos)
+                      : null,
+                ),
+                if (pdfPages != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    label: const Text('Importer des PDF'),
+                    onPressed: sending == null
+                        ? () => _add(app.filePick.pdfs, pdfPages: pdfPages)
+                        : null,
+                  ),
+              ],
             ),
           if (sending != null) ...[
             const SizedBox(height: 16),

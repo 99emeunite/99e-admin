@@ -328,6 +328,7 @@ class Receipt {
   const Receipt({
     required this.id,
     required this.fields,
+    required this.pdf,
     required this.toReview,
     required this.otherAmounts,
     required this.expenses,
@@ -340,6 +341,7 @@ class Receipt {
       date: j['date'] == null ? null : DateTime.parse(j['date'] as String),
       amount: j['amount'] as int?,
     ),
+    pdf: j['mediaType'] == 'application/pdf',
     toReview: j['toReview'] as bool,
     otherAmounts: (j['otherAmounts'] as List).cast<int>(),
     expenses: [
@@ -355,6 +357,9 @@ class Receipt {
 
   final int id;
   final ReceiptFields fields;
+
+  /// An invoice kept as the PDF it came as, not a photo.
+  final bool pdf;
 
   /// Its fields are what a device read on its photo, with [otherAmounts], until a treasurer saves
   /// them.

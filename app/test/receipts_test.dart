@@ -17,6 +17,7 @@ Map<String, dynamic> receipt(
   String? name,
   String? date,
   int? amount,
+  bool pdf = false,
   bool toReview = false,
   List<int> otherAmounts = const [],
   List<Map<String, dynamic>> entries = const [],
@@ -26,6 +27,7 @@ Map<String, dynamic> receipt(
   'name': name,
   'date': date,
   'amount': amount,
+  'mediaType': pdf ? 'application/pdf' : 'image/jpeg',
   'toReview': toReview,
   'otherAmounts': otherAmounts,
   'entries': entries,
@@ -39,6 +41,7 @@ Future<void> pumpReceipts(
   FakeServer server, {
   FakeFilePick? files,
   ReadText? readText,
+  PdfPages? pdfPages,
 }) async {
   await pumpApp(
     tester,
@@ -46,6 +49,7 @@ Future<void> pumpReceipts(
     user: baloo,
     files: files,
     readText: readText,
+    pdfPages: pdfPages,
     location: '/compta/sections/1/years/1',
   );
   await tester.tap(find.text('Tickets'));
@@ -208,6 +212,113 @@ void main() {
         ],
       );
       expect(find.text('Sans date · À compléter'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'a treasurer imports an invoice as a PDF: it is sent as it came, read on its pages, and opens on them, one at a time',
+    (tester) async {
+      final invoice = Uint8List.fromList('%PDF-1.7 facture'.codeUnits);
+      final first = img.encodeJpg(img.Image(width: 30, height: 40));
+      final second = img.encodeJpg(img.Image(width: 31, height: 40));
+      var receipts = <Map<String, dynamic>>[];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(canWrite: true)),
+        'GET $receiptsPath': (_) => (
+          200,
+          {'canWrite': true, 'driveLinked': true, 'receipts': receipts},
+        ),
+        'GET /api/compta/receipts/1/file': (_) => (200, invoice),
+        'POST /api/compta/sections/1/receipts': (body) {
+          final added = {...receipt(1, pdf: true), ...body}..remove('file');
+          receipts = [added];
+          return (201, added);
+        },
+      });
+      final drawn = <int>[];
+      await pumpReceipts(
+        tester,
+        server,
+        files: FakeFilePick(
+          [],
+          pdfPicks: [
+            [invoice],
+          ],
+        ),
+        pdfPages: (pdf) async {
+          drawn.add(pdf.length);
+          return [first, second];
+        },
+        readText: (image) async => image == first
+            ? 'DECATHLON\nFacture du 05/10/2026'
+            : 'TENTE 2 PLACES 129,90\nTOTAL TVAC 129,90',
+      );
+
+      await tester.tap(find.text('Importer des PDF'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/sections/1/receipts'), [
+        {
+          'file': base64Encode(invoice),
+          'name': 'DECATHLON',
+          'date': '2026-10-05',
+          'amount': 12990,
+          'toReview': true,
+          'otherAmounts': <int>[],
+        },
+      ]);
+      expect(find.text('05/10/2026 · À vérifier'), findsOneWidget);
+
+      await tester.tap(find.text('DECATHLON'));
+      await tester.pumpAndSettle();
+      expect(drawn, [invoice.length, invoice.length]);
+      expect(find.bySemanticsLabel('Page 1 du ticket'), findsOneWidget);
+      expect(find.text('Page 1 sur 2'), findsOneWidget);
+      await tester.tap(find.byTooltip('Page suivante'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Page 2 du ticket'), findsOneWidget);
+      expect(find.text('Page 2 sur 2'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'where the device draws no PDF, none is imported, and a PDF receipt says where to see it',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(canWrite: true)),
+        'GET $receiptsPath': (_) => (
+          200,
+          {
+            'canWrite': true,
+            'driveLinked': true,
+            'receipts': [
+              receipt(
+                1,
+                name: 'Decathlon',
+                date: '2026-10-05',
+                amount: 12990,
+                pdf: true,
+              ),
+            ],
+          },
+        ),
+      });
+      await pumpReceipts(tester, server);
+      expect(find.text('Ajouter des tickets'), findsOneWidget);
+      expect(find.text('Importer des PDF'), findsNothing);
+
+      await tester.tap(find.text('Decathlon'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Ce ticket est un PDF : ouvrez-le dans l’application web pour le voir.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextField, 'Decathlon'), findsOneWidget);
     },
   );
 
