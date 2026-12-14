@@ -3,6 +3,7 @@ import { HttpError } from './http.js';
 
 const JWKS_URL = 'https://www.googleapis.com/oauth2/v3/certs';
 const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const ISSUERS = new Set(['https://accounts.google.com', 'accounts.google.com']);
 const LEEWAY_S = 60;
 const REFETCH_MIN_INTERVAL_MS = 60_000;
@@ -115,5 +116,11 @@ export function createGoogleVerifier({
     return tokens({ code, redirect_uri: 'postmessage', grant_type: 'authorization_code' });
   }
 
-  return { verify, exchangeCode };
+  // Takes back what an account granted, whichever of its tokens is given. Google may have forgotten
+  // it already, or not answer: the account's owner can still remove the access from their side.
+  async function revoke(token) {
+    await fetchToken(REVOKE_URL, { method: 'POST', body: new URLSearchParams({ token }), signal: AbortSignal.timeout(5000) }).catch(() => {});
+  }
+
+  return { verify, exchangeCode, revoke };
 }

@@ -57,6 +57,12 @@ String errorText(Object error) {
     'bank_account_in_use' =>
       'Des opérations passent par ce compte : il ne peut pas être supprimé.',
     'counterparty_taken' => 'Ce membre est déjà dans cette liste.',
+    'drive_not_granted' =>
+      'Google n’a pas donné l’accès à Google Drive : cochez-le dans sa fenêtre.',
+    'drive_grant_missing' =>
+      'Google n’a pas redonné d’accès durable à ce compte. Retirez-y l’accès de 99e Admin (myaccount.google.com/connections), puis reliez-le à nouveau.',
+    'drive_unavailable' =>
+      'Google Drive ne répond pas, ou son API n’est pas activée pour ce serveur.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',

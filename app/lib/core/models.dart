@@ -283,6 +283,30 @@ typedef CubTotem = ({String? name, bool fixed});
 /// known, else Desk's.
 String? totemShown(String? totem, String? cubTotem) => cubTotem ?? totem;
 
+/// The Google Drive an administrator linked, where the receipts go.
+class DriveLink {
+  const DriveLink({
+    required this.email,
+    required this.folderId,
+    required this.linkedAt,
+  });
+
+  factory DriveLink.fromJson(Map<String, dynamic> j) => DriveLink(
+    email: j['email'] as String,
+    folderId: j['folderId'] as String,
+    linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
+  );
+
+  /// Of the Google account whose Drive it is.
+  final String email;
+
+  /// The folder the app made in it.
+  final String folderId;
+  final DateTime linkedAt;
+
+  String get folderUrl => 'https://drive.google.com/drive/folders/$folderId';
+}
+
 /// Global to every section: the Compta is kept by scout year.
 class ScoutYear {
   const ScoutYear({required this.id, required this.startYear, this.activities});

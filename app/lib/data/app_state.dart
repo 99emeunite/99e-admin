@@ -563,6 +563,28 @@ class AppState extends ChangeNotifier {
   Future<void> deleteTransfer(int id) =>
       _call(() => api.delete('/api/compta/transfers/$id'));
 
+  DriveLink? _driveLink(dynamic data) {
+    final drive = (data as Map)['drive'] as Map<String, dynamic>?;
+    return drive == null ? null : DriveLink.fromJson(drive);
+  }
+
+  /// The Google Drive linked for the receipts, null when none is.
+  Future<DriveLink?> drive() async =>
+      _driveLink(await _call(() => api.get('/api/admin/drive')));
+
+  /// Links the Drive of the account picked in Google's window; null if cancelled.
+  Future<DriveLink?> linkDrive(String clientId) async {
+    final google = googleAuth!;
+    await google.initialize(clientId);
+    final code = await google.driveCode();
+    if (code == null) return null;
+    return _driveLink(
+      await _call(() => api.post('/api/admin/drive', {'code': code})),
+    );
+  }
+
+  Future<void> unlinkDrive() => _call(() => api.delete('/api/admin/drive'));
+
   Future<List<ScoutYear>> scoutYears() async {
     final data = await _call(() => api.get('/api/admin/years')) as Map;
     return [

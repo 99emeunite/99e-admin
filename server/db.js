@@ -298,6 +298,17 @@ const MIGRATIONS = [
   ALTER TABLE bank_accounts ADD COLUMN opening_balance INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE sections ADD COLUMN opening_cash INTEGER NOT NULL DEFAULT 0;
   `,
+  // v19. The Google Drive an administrator linked, one at most, where the receipts go: the account's
+  // lasting grant (drive.file: the files this app made there, nothing else) and the folder made in it.
+  `
+  CREATE TABLE drive (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    email TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    folder_id TEXT NOT NULL,
+    linked_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

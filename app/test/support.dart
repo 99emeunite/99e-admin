@@ -68,21 +68,28 @@ Map<String, dynamic> status({
   bool needsSetup = false,
   bool setupCodeRequired = false,
   String? googleClientId,
+  bool googleCode = false,
 }) => {
   'needsSetup': needsSetup,
   'setupCodeRequired': setupCodeRequired,
   'googleClientId': googleClientId,
-  'googleCode': false,
+  'googleCode': googleCode,
   'app': 'admin-scouts',
   'revision': null,
 };
 
-/// Google's window, answering with the next of [tokens].
+/// Google's window, answering with the next of [tokens], and of [driveCodes] when asked for a Drive.
 class FakeGoogleAuth implements GoogleAuth {
-  FakeGoogleAuth(this.tokens);
+  FakeGoogleAuth(
+    this.tokens, {
+    this.givesServerCode = false,
+    this.driveCodes = const [],
+  });
 
   final List<String?> tokens;
+  final List<String?> driveCodes;
   var windowsOpened = 0;
+  var driveWindowsOpened = 0;
 
   @override
   Future<void> initialize(String clientId) async {}
@@ -91,7 +98,10 @@ class FakeGoogleAuth implements GoogleAuth {
   Future<String?> signIn() async => tokens[windowsOpened++];
 
   @override
-  bool get givesServerCode => false;
+  final bool givesServerCode;
+
+  @override
+  Future<String?> driveCode() async => driveCodes[driveWindowsOpened++];
 }
 
 /// The device's file picker, answering with the next of [files].

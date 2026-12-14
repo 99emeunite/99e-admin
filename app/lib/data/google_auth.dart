@@ -20,6 +20,10 @@ abstract class GoogleAuth {
   /// On the web, Google gives an ID token only through its own rendered button; a button of
   /// ours gets a code from the popup instead.
   bool get givesServerCode;
+
+  /// Asks a Google account, in Google's window, for the Drive files this app makes there: a code
+  /// that only the server can exchange, null if cancelled. Where [givesServerCode] only.
+  Future<String?> driveCode();
 }
 
 /// [GoogleAuth.initialize] was called with another client id than the first time.
@@ -63,15 +67,29 @@ class PluginGoogleAuth implements GoogleAuth {
   Future<String?> signIn() async {
     try {
       if (givesServerCode) {
-        final auth = await _plugin.authorizationClient.authorizeServer(const [
-          'openid',
-          'email',
-          'profile',
-        ]);
-        return auth?.serverAuthCode;
+        return await _serverCode(const ['openid', 'email', 'profile']);
       }
       final account = await _plugin.authenticate();
       return account.authentication.idToken;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      rethrow;
+    }
+  }
+
+  Future<String?> _serverCode(List<String> scopes) async =>
+      (await _plugin.authorizationClient.authorizeServer(
+        scopes,
+      ))?.serverAuthCode;
+
+  @override
+  Future<String?> driveCode() async {
+    try {
+      return await _serverCode(const [
+        'openid',
+        'email',
+        'https://www.googleapis.com/auth/drive.file',
+      ]);
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;
