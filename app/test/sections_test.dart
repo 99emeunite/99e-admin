@@ -407,6 +407,66 @@ void main() {
   );
 
   testWidgets(
+    'an animateur without an account is invited from their details, a scout or a linked animateur not',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/sections/3/people': (_) => (
+          200,
+          {
+            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
+            'people': [
+              person(2, 'Kaa', 'Python', ['Animateur']),
+              person(
+                5,
+                'Raksha',
+                'Louve',
+                ['Animateur'],
+                user: {'id': 5, 'name': 'Raksha'},
+              ),
+              person(4, 'Mowgli', 'Jungle', ['Scout']),
+            ],
+          },
+        ),
+        'POST /api/admin/invites': (_) => (
+          201,
+          {
+            'code': 'ABCDEFGHJK',
+            'expiresAt': DateTime(2026, 12, 28).millisecondsSinceEpoch,
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/sections/3',
+      );
+      for (final name in ['Mowgli Jungle', 'Raksha Louve']) {
+        await tester.tap(find.text(name));
+        await tester.pumpAndSettle();
+        expect(find.text('Inviter'), findsNothing);
+        await tester.tap(find.text('Fermer'));
+        await tester.pumpAndSettle();
+      }
+
+      await tester.tap(find.text('Kaa Python'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inviter'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/admin/invites'), [
+        {'personId': 2},
+      ]);
+      expect(find.text('Invitation pour Kaa Python'), findsOneWidget);
+      expect(find.text('ABCDE FGHJK'), findsOneWidget);
+      expect(
+        find.textContaining('Envoyez ce code à Kaa Python, à kaa@example.be.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     'a meute’s animateur is given their louveteau totem in their details, Akela’s being fixed',
     (tester) async {
       var akru = person(

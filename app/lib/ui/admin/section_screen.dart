@@ -8,6 +8,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'invites_screen.dart';
 import 'sections_screen.dart';
 
 /// A section and its members, as Desk lists them, grouped by function.
@@ -295,6 +296,16 @@ class PersonDialog extends StatelessWidget {
     }
   }
 
+  Future<void> _invite(BuildContext context) async {
+    try {
+      final invite = await context.readApp.createInvite(personId: person.id);
+      if (!context.mounted) return;
+      await showInvite(context, invite, name: person.name, email: person.email);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
   Future<void> _nameCub(BuildContext context) async {
     final saved = await showDialog<bool>(
       context: context,
@@ -387,6 +398,11 @@ class PersonDialog extends StatelessWidget {
         ],
       ),
       actions: [
+        if (p.userName == null && p.functions.any((f) => f != _led))
+          TextButton(
+            onPressed: () => _invite(context),
+            child: const Text('Inviter'),
+          ),
         if (p.userName == null)
           TextButton(
             onPressed: () => _link(context),

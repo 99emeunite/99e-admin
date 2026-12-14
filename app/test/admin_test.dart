@@ -72,6 +72,7 @@ void main() {
     final server = FakeServer({
       'GET /api/me': (_) => (200, {'user': userJson()}),
       'GET /api/admin/invites': (_) => (200, {'invites': invites}),
+      'GET /api/admin/people': (_) => (200, {'people': []}),
       'POST /api/admin/invites': (_) {
         invites = [
           {
@@ -90,12 +91,100 @@ void main() {
 
     await tester.tap(find.text('Nouvelle invitation'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Sans membre'));
+    await tester.pumpAndSettle();
+    expect(server.bodiesOf('POST /api/admin/invites'), [{}]);
     expect(find.widgetWithText(AlertDialog, 'ABCDE FGHJK'), findsOneWidget);
     await tester.tap(find.text('Fermer'));
     await tester.pumpAndSettle();
     expect(find.text('ABCDE FGHJK'), findsOneWidget);
     expect(find.text('Valable jusqu’au 27/12/2026'), findsOneWidget);
   });
+
+  testWidgets(
+    'an animateur without an account is invited by name: the code is to send them, for their account to be linked to them',
+    (tester) async {
+      Map<String, dynamic> person(
+        int id,
+        String first,
+        String last, {
+        bool leader = true,
+        bool invited = false,
+        Map<String, dynamic>? user,
+      }) => {
+        'id': id,
+        'firstName': first,
+        'lastName': last,
+        'email': '${first.toLowerCase()}@example.be',
+        'totem': null,
+        'sections': ['Meute'],
+        'leader': leader,
+        'invited': invited,
+        'user': user,
+      };
+      var invites = <Map<String, dynamic>>[];
+      final expiresAt = day + 10 * 86400000;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/invites': (_) => (200, {'invites': invites}),
+        'GET /api/admin/people': (_) => (
+          200,
+          {
+            'people': [
+              person(7, 'Baloo', 'Ours', user: {'id': 2, 'name': 'Baloo'}),
+              person(8, 'Bagheera', 'Panthère', invited: true),
+              person(9, 'Mowgli', 'Jungle', leader: false),
+              person(10, 'Kaa', 'Python'),
+            ],
+          },
+        ),
+        'POST /api/admin/invites': (_) {
+          invites = [
+            {
+              'code': 'ABCDEFGHJK',
+              'createdAt': day,
+              'expiresAt': expiresAt,
+              'usedAt': null,
+              'usedBy': null,
+              'personName': 'Bagheera Panthère',
+            },
+          ];
+          return (200, {'code': 'ABCDEFGHJK', 'expiresAt': expiresAt});
+        },
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/invites',
+      );
+      await tester.tap(find.text('Nouvelle invitation'));
+      await tester.pumpAndSettle();
+      expect(find.text('Baloo Ours'), findsNothing);
+      expect(find.text('Mowgli Jungle'), findsNothing);
+      expect(find.text('Kaa Python'), findsOneWidget);
+      expect(find.text('Invitation en attente · Meute'), findsOneWidget);
+
+      await tester.tap(find.text('Bagheera Panthère'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/admin/invites'), [
+        {'personId': 8},
+      ]);
+      expect(find.text('Invitation pour Bagheera Panthère'), findsOneWidget);
+      expect(
+        find.text(
+          'Envoyez ce code à Bagheera Panthère, à bagheera@example.be. Il sert une fois, jusqu’au 23/12/2026 : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Pour Bagheera Panthère\nValable jusqu’au 23/12/2026'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
     'the users list says who is administrator and which member each account is, and offers no account action on oneself',
@@ -151,6 +240,8 @@ void main() {
         'email': 'baloo@example.be',
         'totem': 'Ours brun',
         'sections': ['Meute'],
+        'leader': true,
+        'invited': false,
         'user': {'id': 2, 'name': 'Baloo'},
       },
       {
@@ -160,6 +251,8 @@ void main() {
         'email': 'bagheera@example.be',
         'totem': null,
         'sections': ['Meute', 'Staff d’unité'],
+        'leader': true,
+        'invited': false,
         'user': null,
       },
       {
@@ -169,6 +262,8 @@ void main() {
         'email': 'AKELA@example.be',
         'totem': 'Akela',
         'sections': ['Staff d’unité'],
+        'leader': true,
+        'invited': false,
         'user': null,
       },
     ],

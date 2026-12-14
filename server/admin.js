@@ -1,6 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { hashPassword, readableCode } from './auth.js';
 import { tx } from './db.js';
+import { LED } from './desk.js';
 
 const DAY = 86_400_000;
 const INVITE_DAYS = 14;
@@ -104,12 +105,20 @@ export function addAdminRoutes(r, db) {
     () => ({
       invites: db
         .prepare(
-          `SELECT i.code, i.created_at, i.expires_at, i.used_at, u.name AS used_by_name
-           FROM invites i LEFT JOIN users u ON u.id = i.used_by
+          `SELECT i.code, i.created_at, i.expires_at, i.used_at, u.name AS used_by_name,
+                  p.first_name || ' ' || p.last_name AS person_name
+           FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN people p ON p.id = i.person_id
            ORDER BY i.created_at DESC LIMIT 50`,
         )
         .all()
-        .map((i) => ({ code: i.code, createdAt: i.created_at, expiresAt: i.expires_at, usedAt: i.used_at, usedBy: i.used_by_name })),
+        .map((i) => ({
+          code: i.code,
+          createdAt: i.created_at,
+          expiresAt: i.expires_at,
+          usedAt: i.used_at,
+          usedBy: i.used_by_name,
+          personName: i.person_name,
+        })),
     }),
     admin,
   );
@@ -118,9 +127,30 @@ export function addAdminRoutes(r, db) {
     '/api/admin/invites',
     (ctx) => {
       const now = Date.now();
+      const { personId = null } = ctx.body;
+      if (personId !== null) {
+        if (!Number.isInteger(personId)) throw new HttpError(400, 'invalid', { field: 'personId' });
+        const person = db.prepare('SELECT user_id FROM people WHERE id = ?').get(personId);
+        if (!person) throw new HttpError(404, 'not_found');
+        if (person.user_id !== null) throw new HttpError(409, 'person_has_account');
+        if (!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND function <> ?').get(personId, LED)) {
+          throw new HttpError(400, 'invite_not_a_leader');
+        }
+        // Invited again, they get the code they may already have.
+        const pending = db
+          .prepare('SELECT code, expires_at FROM invites WHERE person_id = ? AND used_at IS NULL AND expires_at >= ?')
+          .get(personId, now);
+        if (pending) return { code: pending.code, expiresAt: pending.expires_at };
+      }
       const code = readableCode(10);
       const expiresAt = now + INVITE_DAYS * DAY;
-      db.prepare('INSERT INTO invites (code, created_by, created_at, expires_at) VALUES (?, ?, ?, ?)').run(code, ctx.user.id, now, expiresAt);
+      db.prepare('INSERT INTO invites (code, created_by, created_at, expires_at, person_id) VALUES (?, ?, ?, ?, ?)').run(
+        code,
+        ctx.user.id,
+        now,
+        expiresAt,
+        personId,
+      );
       return { status: 201, body: { code, expiresAt } };
     },
     admin,

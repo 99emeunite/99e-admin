@@ -4,7 +4,7 @@ L'application d'administration de la 99e unité scoute : une application web, An
 
 Cette première version pose la base : des comptes, et leur administration.
 
-- **Comptes sur invitation** : le premier compte créé devient administrateur (avec le code d'installation du serveur) ; les suivants se créent avec un code d'invitation qu'un administrateur génère dans **Invitations**. Un code sert une fois, pendant 14 jours, et peut être prolongé.
+- **Comptes sur invitation** : le premier compte créé devient administrateur (avec le code d'installation du serveur) ; les suivants se créent avec un code d'invitation qu'un administrateur génère dans **Invitations**. Un code sert une fois, pendant 14 jours, et peut être prolongé. Une invitation peut être faite au nom d'un **animateur** qui n'a pas encore de compte, depuis **Invitations** ou depuis sa fiche : le compte ouvert avec ce code, par mot de passe ou par Google, est relié à sa fiche de membre. Invité une seconde fois, il reçoit le même code tant qu'il est valable ; un animateur que l'import ne liste plus perd son invitation.
 - **Modules** : l'accueil présente les modules de l'application, comme Odoo ; chacun s'ouvre à sa propre adresse, et le bouton en haut à gauche ramène à l'accueil. Pour l'instant, un seul : **Compta**.
 - **Mode admin** : un administrateur passe en mode admin, et en revient, par le bouton en haut à droite ; chaque mode rouvre la page où on l'a quitté. Le mode admin regroupe **Utilisateurs**, **Invitations**, **Membres** et **Années**, sous une barre verte.
 - **Mot de passe ou Google** : chacun se connecte avec son adresse e-mail et un mot de passe, ou avec son compte Google. **Mon compte** permet de lier ou délier Google, et de définir ou changer son mot de passe.

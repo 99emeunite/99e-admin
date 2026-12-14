@@ -180,9 +180,19 @@ class AppState extends ChangeNotifier {
     ];
   }
 
-  Future<String> createInvite() async {
-    final data = await _call(() => api.post('/api/admin/invites'));
-    return (data as Map)['code'] as String;
+  /// For [personId], the code they were already given if it is still valid.
+  Future<({String code, DateTime expiresAt})> createInvite({
+    int? personId,
+  }) async {
+    final data =
+        await _call(
+              () => api.post('/api/admin/invites', {'personId': ?personId}),
+            )
+            as Map;
+    return (
+      code: data['code'] as String,
+      expiresAt: DateTime.fromMillisecondsSinceEpoch(data['expiresAt'] as int),
+    );
   }
 
   Future<void> extendInvite(String code) =>

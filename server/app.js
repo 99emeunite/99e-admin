@@ -159,7 +159,11 @@ export function createApp({ db, config = {} }) {
         .prepare('INSERT INTO users (email, name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)')
         .run(email, name, hash, grant.first ? 1 : 0, now).lastInsertRowid,
     );
-    if (grant.invite) db.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').run(uid, now, grant.invite.code);
+    if (grant.invite) {
+      db.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').run(uid, now, grant.invite.code);
+      // Linked by an administrator meanwhile, the member keeps that account.
+      db.prepare('UPDATE people SET user_id = ? WHERE id = ? AND user_id IS NULL').run(uid, grant.invite.person_id);
+    }
     return uid;
   }
 

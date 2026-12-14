@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.js';
+import { line, csv, baloo } from './desk-file.js';
 
 // ---------- Google token signer (same scheme as test/google.test.js) ----------
 const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
@@ -221,6 +222,16 @@ describe('sign-up through Google', () => {
     const again = await google(client(base), idToken({ sub: 'g-other', email: 'other@gmail.com' }), { inviteCode: code });
     assert.equal(again.status, 400);
     assert.equal(again.data.error, 'invalid_invite');
+  });
+
+  test('an invite made for an animateur links the account Google opens to them', async () => {
+    const file = Buffer.from(csv(line(baloo, 'meute', 'Animateur'))).toString('base64');
+    await admin('/api/admin/desk-import', { method: 'POST', body: { file, apply: true } });
+    const [person] = (await admin('/api/admin/people')).data.people;
+    const { code } = (await admin('/api/admin/invites', { method: 'POST', body: { personId: person.id } })).data;
+    const r = await google(client(base), idToken({ sub: 'g-baloo', email: 'baloo.ours@gmail.com', name: 'Baloo' }), { inviteCode: code });
+    assert.equal(r.status, 201);
+    assert.deepEqual((await admin('/api/admin/people')).data.people[0].user, { id: r.data.user.id, name: 'Baloo' });
   });
 
   test('name fallback', async () => {

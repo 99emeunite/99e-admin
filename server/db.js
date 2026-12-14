@@ -158,6 +158,11 @@ const MIGRATIONS = [
   INSERT INTO delegates (person_id, function) SELECT DISTINCT person_id, function FROM memberships WHERE function LIKE '%d_l_gu%';
   DELETE FROM memberships WHERE function LIKE '%d_l_gu%';
   `,
+  // v10. An invite may be for an animateur: the account it opens is linked to them (app.js). It goes
+  // with them when an import no longer lists them.
+  `
+  ALTER TABLE invites ADD COLUMN person_id INTEGER REFERENCES people(id) ON DELETE CASCADE;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

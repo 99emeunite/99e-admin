@@ -6,6 +6,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'person_picker.dart';
 
 class InvitesScreen extends StatefulWidget {
   const InvitesScreen({super.key});
@@ -51,15 +52,30 @@ class _InvitesScreenState extends State<InvitesScreen> {
   }
 
   void _create() => _run(() async {
-    final code = await context.readApp.createInvite();
+    final app = context.readApp;
+    final people = await app.people();
     if (!mounted) return;
-    await showSecret(
-      context,
-      title: 'Nouvelle invitation',
-      message:
-          'Envoyez ce code à la personne à inviter. Il sert une fois, pendant 14 jours : elle choisit « J’ai reçu un code d’invitation » à la connexion.',
-      secret: spacedCode(code),
+    final chosen = await showDialog<PersonChoice>(
+      context: context,
+      builder: (_) => PersonPicker(
+        title: 'Nouvelle invitation',
+        intro:
+            'Choisissez l’animateur à inviter : le compte ouvert avec ce code sera relié à sa fiche de membre.',
+        people: [
+          for (final p in people)
+            if (p.leader && p.userId == null) p,
+        ],
+        noPerson: 'Sans membre',
+      ),
     );
+    if (chosen == null) return;
+    final person = switch (chosen) {
+      PickedPerson(:final person) => person,
+      NoPerson() => null,
+    };
+    final invite = await app.createInvite(personId: person?.id);
+    if (!mounted) return;
+    await showInvite(context, invite, name: person?.name, email: person?.email);
   });
 
   String _state(Invite i, DateTime now) {
@@ -101,7 +117,12 @@ class _InvitesScreenState extends State<InvitesScreen> {
                 i.spaced,
                 style: const TextStyle(fontFamily: 'monospace'),
               ),
-              subtitle: Text(_state(i, now)),
+              subtitle: Text(
+                [
+                  if (i.personName case final name?) 'Pour $name',
+                  _state(i, now),
+                ].join('\n'),
+              ),
               trailing: i.used
                   ? null
                   : Row(
@@ -135,3 +156,18 @@ class _InvitesScreenState extends State<InvitesScreen> {
     );
   }
 }
+
+/// The code to pass on. [name]'s is valid until its date, which an invite given again keeps.
+Future<void> showInvite(
+  BuildContext context,
+  ({String code, DateTime expiresAt}) invite, {
+  String? name,
+  String? email,
+}) => showSecret(
+  context,
+  title: name == null ? 'Nouvelle invitation' : 'Invitation pour $name',
+  message: name == null
+      ? 'Envoyez ce code à la personne à inviter. Il sert une fois, pendant 14 jours : elle choisit « J’ai reçu un code d’invitation » à la connexion.'
+      : 'Envoyez ce code à $name${email == null ? '' : ', à $email'}. Il sert une fois, jusqu’au ${frDate(invite.expiresAt)} : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
+  secret: spacedCode(invite.code),
+);

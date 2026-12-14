@@ -42,6 +42,8 @@ String errorText(Object error) {
     'desk_invalid_rows' =>
       'Lignes sans numéro Desk (colonne Tiers) ou sans nom : ${(error.data['lines'] as List).join(', ')}.',
     'not_a_leader' => 'Seul un animateur de la section peut en être comptable.',
+    'invite_not_a_leader' => 'Seul un animateur peut être invité à son nom.',
+    'person_has_account' => 'Ce membre a déjà un compte.',
     'iban_taken' => 'Ce compte bancaire est déjà enregistré.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',

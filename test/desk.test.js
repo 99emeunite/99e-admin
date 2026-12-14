@@ -326,8 +326,8 @@ describe('Desk import', () => {
     // Every member, with their sections and account, for linking an account from the users' list.
     const all = (await call('/api/admin/people', { token: admin })).data.people;
     assert.deepEqual(all, [
-      { id: b.id, firstName: 'Raksha', lastName: 'Louve', email: 'raksha@example.be', totem: null, sections: ['MEUTE FLEUR ROUGE'], user: { id: bagheera.id, name: 'Bagheera' } },
-      { id: r.id, firstName: 'Baloo', lastName: 'Ours', email: 'baloo@example.be', totem: 'Ours brun', sections: ['MEUTE FLEUR ROUGE'], user: null },
+      { id: b.id, firstName: 'Raksha', lastName: 'Louve', email: 'raksha@example.be', totem: null, sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: { id: bagheera.id, name: 'Bagheera' } },
+      { id: r.id, firstName: 'Baloo', lastName: 'Ours', email: 'baloo@example.be', totem: 'Ours brun', sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: null },
     ]);
 
     // An import keeps the link.
@@ -339,6 +339,39 @@ describe('Desk import', () => {
     await link(r.id, bagheera.id);
     await call(`/api/admin/users/${bagheera.id}`, { method: 'DELETE', token: admin });
     assert.equal((await people(meute))[1].user, null);
+  });
+
+  test('an animateur invited by name has the account they open with the code linked to them, and is invited once', async () => {
+    const { call, register, admin, importDesk, sections, people } = await start();
+    await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur'), line(kaa, 'meute', 'Animateur')), true);
+    const meute = (await sections())[0].id;
+    const byName = async () => Object.fromEntries((await people(meute)).map((p) => [p.firstName, p]));
+    const { Mowgli, Baloo, Kaa } = await byName();
+    const invite = (personId) => call('/api/admin/invites', { method: 'POST', token: admin, body: { personId } });
+
+    const scout = await invite(Mowgli.id);
+    assert.deepEqual([scout.status, scout.data.error], [400, 'invite_not_a_leader']);
+    const first = await invite(Baloo.id);
+    assert.equal(first.status, 201);
+    assert.deepEqual((await invite(Baloo.id)).data, first.data);
+    const listed = (await call('/api/admin/people', { token: admin })).data.people.find((p) => p.id === Baloo.id);
+    assert.deepEqual([listed.leader, listed.invited], [true, true]);
+    assert.deepEqual(
+      (await call('/api/admin/invites', { token: admin })).data.invites.map((i) => [i.code, i.personName]),
+      [[first.data.code, 'Baloo Ours']],
+    );
+
+    const made = (await register({ email: 'baloo.ours@example.be', name: 'Baloo', inviteCode: first.data.code })).data;
+    assert.deepEqual((await byName()).Baloo.user, { id: made.user.id, name: 'Baloo' });
+    assert.equal((await call('/api/compta', { token: made.token })).data.linked, true);
+    const again = await invite(Baloo.id);
+    assert.deepEqual([again.status, again.data.error], [409, 'person_has_account']);
+
+    // Kaa leaves the unit before using the code.
+    const kaas = (await invite(Kaa.id)).data.code;
+    await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur')), true);
+    const late = await register({ email: 'kaa@example.be', name: 'Kaa', inviteCode: kaas });
+    assert.deepEqual([late.status, late.data.error], [400, 'invalid_invite']);
   });
 });
 

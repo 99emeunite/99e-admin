@@ -68,6 +68,8 @@ class PersonSummary {
     this.email,
     this.totem,
     required this.sections,
+    required this.leader,
+    required this.invited,
     this.userId,
   });
 
@@ -77,6 +79,8 @@ class PersonSummary {
     email: j['email'] as String?,
     totem: j['totem'] as String?,
     sections: [for (final s in j['sections'] as List) s as String],
+    leader: j['leader'] as bool,
+    invited: j['invited'] as bool,
     userId: (j['user'] as Map<String, dynamic>?)?['id'] as int?,
   );
 
@@ -85,6 +89,10 @@ class PersonSummary {
   final String? email;
   final String? totem;
   final List<String> sections;
+  final bool leader;
+
+  /// Holds a code still valid.
+  final bool invited;
   final int? userId;
 }
 
@@ -94,6 +102,7 @@ class Invite {
     required this.expiresAt,
     this.usedAt,
     this.usedBy,
+    this.personName,
   });
 
   factory Invite.fromJson(Map<String, dynamic> j) => Invite(
@@ -103,6 +112,7 @@ class Invite {
         ? null
         : DateTime.fromMillisecondsSinceEpoch(j['usedAt'] as int),
     usedBy: j['usedBy'] as String?,
+    personName: j['personName'] as String?,
   );
 
   final String code;
@@ -111,6 +121,9 @@ class Invite {
 
   /// The name of the member who used it.
   final String? usedBy;
+
+  /// The member from Desk it was made for.
+  final String? personName;
 
   bool get used => usedAt != null;
   bool expiredAt(DateTime now) => !used && expiresAt.isBefore(now);

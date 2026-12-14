@@ -96,6 +96,7 @@ class _PersonPickerState extends State<PersonPicker> {
                             subtitle: Text(
                               [
                                 if (_sameEmail(p)) 'Même adresse e-mail',
+                                if (p.invited) 'Invitation en attente',
                                 ...p.sections,
                               ].join(' · '),
                             ),
