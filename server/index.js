@@ -19,6 +19,7 @@ const handler = createApp({
     setupCode: env.SETUP_CODE?.trim() || null,
     googleClientId: env.GOOGLE_CLIENT_ID?.trim() || null,
     googleClientSecret: env.GOOGLE_CLIENT_SECRET?.trim() || null,
+    googleApiKey: env.GOOGLE_API_KEY?.trim() || null,
     revision: env.REVISION?.trim() || null,
     ...(env.DRIVE_FOLDER?.trim() ? { driveFolder: env.DRIVE_FOLDER.trim() } : {}),
     ...(env.WEB_DIR ? { webDir: path.resolve(env.WEB_DIR) } : {}),

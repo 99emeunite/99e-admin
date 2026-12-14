@@ -17,6 +17,7 @@ void main() {
           drive = {
             'email': 'unite@gmail.com',
             'folderId': 'folder-1',
+            'folderName': '99e Admin',
             'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
           };
           return (200, {'drive': drive});
@@ -68,6 +69,133 @@ void main() {
   );
 
   testWidgets(
+    'on the web an administrator chooses the Drive folder in Google’s picker, with the linked account’s access',
+    (tester) async {
+      var drive = <String, dynamic>{
+        'email': 'unite@gmail.com',
+        'folderId': 'folder-1',
+        'folderName': '99e Admin',
+        'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+      };
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/auth/status': (_) => (
+          200,
+          status(
+            googleClientId: '558783836960-abc.apps.googleusercontent.com',
+            googleCode: true,
+            googleApiKey: 'browser-key',
+          ),
+        ),
+        'GET /api/admin/drive': (_) => (200, {'drive': drive}),
+        'PATCH /api/admin/drive': (body) {
+          if (body['folderId'] == 'elsewhere') {
+            return (400, {'error': 'drive_folder_unreachable'});
+          }
+          drive = {...drive, 'folderId': 'scouts', 'folderName': 'Scouts'};
+          return (200, {'drive': drive});
+        },
+      });
+      final picked = <String?>[null, 'elsewhere', 'scouts'];
+      final opened = <Map<String, String>>[];
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        google: FakeGoogleAuth(
+          [],
+          givesServerCode: true,
+          driveAccessTokens: [null, 'access-1', 'access-1', 'access-1'],
+        ),
+        pickDriveFolder:
+            ({required accessToken, required apiKey, required appId}) async {
+              opened.add({
+                'accessToken': accessToken,
+                'apiKey': apiKey,
+                'appId': appId,
+              });
+              return picked.removeAt(0);
+            },
+        location: '/admin/drive',
+      );
+      expect(find.text('Dossier « 99e Admin »'), findsOneWidget);
+
+      // Google's window closed before the access, then before a folder is picked: nothing is sent.
+      await tester.tap(find.text('Choisir le dossier'));
+      await tester.pumpAndSettle();
+      expect(opened, isEmpty);
+      await tester.tap(find.text('Choisir le dossier'));
+      await tester.pumpAndSettle();
+      expect(opened, [
+        {
+          'accessToken': 'access-1',
+          'apiKey': 'browser-key',
+          'appId': '558783836960',
+        },
+      ]);
+      expect(server.bodiesOf('PATCH /api/admin/drive'), isEmpty);
+
+      await tester.tap(find.text('Choisir le dossier'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Ce dossier n’est pas accessible : choisissez-le avec le compte Google du Drive relié.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Dossier « 99e Admin »'), findsOneWidget);
+      // The message covers the button until it goes.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Choisir le dossier'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/admin/drive').last, {
+        'folderId': 'scouts',
+      });
+      expect(find.text('Dossier « Scouts »'), findsOneWidget);
+      expect(
+        find.text('https://drive.google.com/drive/folders/scouts'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'without the server’s browser key the folder stays the app’s own',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/auth/status': (_) =>
+            (200, status(googleClientId: 'client-1', googleCode: true)),
+        'GET /api/admin/drive': (_) => (
+          200,
+          {
+            'drive': {
+              'email': 'unite@gmail.com',
+              'folderId': 'folder-1',
+              'folderName': '99e Admin',
+              'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+            },
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        google: FakeGoogleAuth([], givesServerCode: true),
+        pickDriveFolder:
+            ({required accessToken, required apiKey, required appId}) async =>
+                fail('no picker without a key'),
+        location: '/admin/drive',
+      );
+      expect(find.text('Dossier « 99e Admin »'), findsOneWidget);
+      expect(find.text('Choisir le dossier'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'on a phone the page shows the Drive linked and sends to the web app to link one',
     (tester) async {
       final server = FakeServer({
@@ -80,6 +208,7 @@ void main() {
             'drive': {
               'email': 'unite@gmail.com',
               'folderId': 'folder-1',
+              'folderName': '99e Admin',
               'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
             },
           },

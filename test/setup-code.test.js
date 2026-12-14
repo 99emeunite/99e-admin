@@ -26,7 +26,7 @@ const CODE = 'GREEN-OWL-42';
 
 test('no setup code: first account registers as today', async () => {
   const call = await start();
-  assert.deepEqual((await call('/api/auth/status')).data, { needsSetup: true, setupCodeRequired: false, googleClientId: null, googleCode: false, app: 'admin-scouts', revision: null });
+  assert.deepEqual((await call('/api/auth/status')).data, { needsSetup: true, setupCodeRequired: false, googleClientId: null, googleCode: false, googleApiKey: null, app: 'admin-scouts', revision: null });
   const r = await call('/api/auth/register', account());
   assert.equal(r.status, 201);
   assert.equal(r.data.user.isAdmin, true);
@@ -59,7 +59,7 @@ test('accepted with the right code, spaces trimmed', async () => {
 test('not needed once a user exists', async () => {
   const call = await start({ setupCode: CODE });
   assert.equal((await call('/api/auth/register', account({ setupCode: CODE }))).status, 201);
-  assert.deepEqual((await call('/api/auth/status')).data, { needsSetup: false, setupCodeRequired: false, googleClientId: null, googleCode: false, app: 'admin-scouts', revision: null });
+  assert.deepEqual((await call('/api/auth/status')).data, { needsSetup: false, setupCodeRequired: false, googleClientId: null, googleCode: false, googleApiKey: null, app: 'admin-scouts', revision: null });
   const second = await call('/api/auth/register', account({ email: 'kid@example.be', setupCode: CODE }));
   assert.equal(second.status, 400);
   assert.equal(second.data.error, 'invalid_invite');

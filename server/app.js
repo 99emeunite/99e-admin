@@ -55,6 +55,7 @@ export function createApp({ db, config = {} }) {
     setupCode: null,
     googleClientId: null,
     googleClientSecret: null,
+    googleApiKey: null,
     clientIpHeader: null,
     revision: null,
     googleKeys: fetchGoogleKeys,
@@ -86,7 +87,7 @@ export function createApp({ db, config = {} }) {
         fetchToken: cfg.googleToken,
       })
     : null;
-  const security = securityHeaders({ google: !!google, hsts: cfg.trustProxy });
+  const security = securityHeaders({ google: !!google, picker: !!(google && cfg.googleApiKey), hsts: cfg.trustProxy });
   const r = new Router();
 
   // The client's address, the key of the sign-in limits. Only headers written by the proxy count:
@@ -186,6 +187,8 @@ export function createApp({ db, config = {} }) {
       googleClientId: cfg.googleClientId,
       // The web app signs in through a code that only a server with the client secret can exchange.
       googleCode: !!(google && cfg.googleClientSecret),
+      // Google's folder picker, in the web app, needs a browser key: Google gives it to every page.
+      googleApiKey: cfg.googleApiKey,
       app: 'admin-scouts',
       // The commit this server was built from (set in the image): the pipeline checks it after a deploy.
       revision: cfg.revision,

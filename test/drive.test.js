@@ -45,12 +45,12 @@ describe('The Google Drive of the receipts', () => {
     assert.equal(linked.status, 200);
     assert.deepEqual([...google.files.values()], [{ email: 'unite@gmail.com', name: '99e Admin', mimeType: 'application/vnd.google-apps.folder', trashed: false }]);
     const { linkedAt, ...shown } = await drive();
-    assert.deepEqual(shown, { email: 'unite@gmail.com', folderId: 'file-1' });
+    assert.deepEqual(shown, { email: 'unite@gmail.com', folderId: 'file-1', folderName: '99e Admin' });
     assert.ok(Date.now() - linkedAt < 60_000);
     assert.deepEqual(linked.data.drive, { ...shown, linkedAt });
   });
 
-  test('a server named for qa makes its folder under its own name, and gives it to the folder it keeps when the account is linked again', async () => {
+  test('a server named for qa makes its folder under its own name; linked again, it keeps the folder under the name the account gave it', async () => {
     const google = fakeGoogle({
       'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' },
       'code-2': { email: 'unite@gmail.com' },
@@ -59,11 +59,31 @@ describe('The Google Drive of the receipts', () => {
     await link('code-1');
     assert.deepEqual(google.listed('unite@gmail.com', undefined), ['99e Admin QA/']);
 
-    // Made before qa had a name of its own.
-    google.files.get('file-1').name = '99e Admin';
+    google.files.get('file-1').name = 'Tickets QA';
     assert.equal((await link('code-2')).status, 200);
+    const { folderId, folderName } = await drive();
+    assert.deepEqual({ folderId, folderName }, { folderId: 'file-1', folderName: 'Tickets QA' });
+    assert.deepEqual(google.listed('unite@gmail.com', undefined), ['Tickets QA/']);
+  });
+
+  test('the folder an administrator chooses must be a folder of the linked account, and not one the app made in it', async () => {
+    const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' } });
+    const { call, admin, link, drive } = await start(google);
+    const choose = (folderId) => call('/api/admin/drive', { method: 'PATCH', token: admin, body: { folderId } });
+    assert.deepEqual((await choose('file-1')).data.error, 'drive_not_linked');
+    await link('code-1');
+
+    const elsewhere = google.made('tresorier@gmail.com', { name: 'Compta', mimeType: 'application/vnd.google-apps.folder' });
+    const sheet = google.made('unite@gmail.com', { name: 'Budget', mimeType: 'application/vnd.google-apps.spreadsheet' });
+    const binned = google.made('unite@gmail.com', { name: 'Vieux', mimeType: 'application/vnd.google-apps.folder', trashed: true });
+    const year = google.made('unite@gmail.com', { name: '2026-2027', mimeType: 'application/vnd.google-apps.folder', parents: ['file-1'], appProperties: { year: '2026' } });
+    for (const folderId of [elsewhere, sheet, binned, 'file-99']) {
+      const refused = await choose(folderId);
+      assert.deepEqual([refused.status, refused.data.error], [400, 'drive_folder_unreachable'], folderId);
+    }
+    const own = await choose(year);
+    assert.deepEqual([own.status, own.data.error], [400, 'drive_folder_inside']);
     assert.equal((await drive()).folderId, 'file-1');
-    assert.deepEqual(google.listed('unite@gmail.com', undefined), ['99e Admin QA/']);
   });
 
   test('a code Google refuses, or a consent without the Drive permission, links nothing and keeps the session', async () => {

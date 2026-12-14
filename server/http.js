@@ -85,17 +85,21 @@ export function int(v, min, max, field) {
 // fallback fonts (glyphs missing from the app's own fonts) from Google Fonts when online.
 // [hsts]: the site is reached over HTTPS only (behind a proxy that terminates it); browsers then
 // refuse plain HTTP for a year. Never sent otherwise: a server on the home network may use plain HTTP.
-export function securityHeaders({ google = false, hsts = false } = {}) {
+// [picker]: Google's folder picker, which an administrator opens to choose the Drive folder.
+export function securityHeaders({ google = false, picker = false, hsts = false } = {}) {
   // Google Identity Services (sign-in button and popup) needs its script, iframe, styles and XHR endpoint.
   const gsi = 'https://accounts.google.com/gsi/';
+  // The picker's loader and its scripts, then the picker itself in a frame.
+  const pickerScripts = picker ? ' https://apis.google.com' : '';
+  const pickerFrame = picker ? ' https://docs.google.com' : '';
   const csp = [
     "default-src 'self'",
     'img-src \'self\' data: blob:',
     `style-src 'self' 'unsafe-inline'${google ? ` ${gsi}` : ''}`,
-    `script-src 'self' 'wasm-unsafe-eval'${google ? ` ${gsi}client` : ''}`,
+    `script-src 'self' 'wasm-unsafe-eval'${google ? ` ${gsi}client` : ''}${pickerScripts}`,
     'font-src \'self\' data: https://fonts.gstatic.com',
     `connect-src 'self' https://fonts.gstatic.com${google ? ` ${gsi}` : ''}`,
-    ...(google ? [`frame-src ${gsi}`] : []),
+    ...(google ? [`frame-src ${gsi}${pickerFrame}`] : []),
     "worker-src 'self' blob:",
     "base-uri 'self'",
     "form-action 'self'",

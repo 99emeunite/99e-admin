@@ -491,4 +491,14 @@ describe('security headers', () => {
       assert.equal(off.get('referrer-policy'), 'same-origin');
     });
   }
+
+  test('the Drive folder picker is let in only with a browser key', async () => {
+    const without = (await client(await start({ ...GOOGLE, webDir }))('/')).headers.get('content-security-policy');
+    assert.doesNotMatch(without, /apis\.google\.com|docs\.google\.com/);
+    const csp = (await client(await start({ ...GOOGLE, googleApiKey: 'browser-key', webDir }))('/')).headers.get('content-security-policy');
+    assert.match(csp, /script-src [^;]*https:\/\/apis\.google\.com/);
+    assert.match(csp, /frame-src [^;]*https:\/\/docs\.google\.com/);
+    const status = await client(await start({ ...GOOGLE, googleApiKey: 'browser-key', webDir }))('/api/auth/status');
+    assert.equal(status.data.googleApiKey, 'browser-key');
+  });
 });

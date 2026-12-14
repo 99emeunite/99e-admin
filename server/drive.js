@@ -12,7 +12,7 @@ const FOLDER_TYPE = 'application/vnd.google-apps.folder';
  * and prod may be linked to the same account.
  */
 export function createDrive(db, { google, fetchDrive, folderName }) {
-  const linked = () => db.prepare('SELECT email, refresh_token, folder_id, linked_at FROM drive').get();
+  const linked = () => db.prepare('SELECT email, refresh_token, folder_id, folder_name, linked_at FROM drive').get();
 
   // Null for what the Drive does not hold (any more). Drive refuses (403) every call of a Google
   // Cloud project where its API is not enabled.
@@ -45,9 +45,9 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
   const createFolder = async (accessToken, folder) =>
     (await (await call(accessToken, `${FILES}?fields=id`, json('POST', { ...folder, mimeType: FOLDER_TYPE })))?.json())?.id ?? null;
 
-  // The same account linked again keeps its folder, unless it is gone from its Drive, and gives it
-  // this server's name. Google gives a lasting grant with the account's first consent only: without
-  // one, the grant kept from then still stands.
+  // The same account linked again keeps its folder, unless it is gone from its Drive. Google gives
+  // a lasting grant with the account's first consent only: without one, the grant kept from then
+  // still stands.
   async function link(code) {
     if (!google) throw new HttpError(404, 'not_found');
     const granted = await google.exchangeCode(code);
@@ -64,13 +64,13 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     // Their files are in the Drive linked: another account's would not show them.
     if (before && !same && db.prepare('SELECT 1 FROM receipts').get()) throw new HttpError(409, 'drive_in_use');
     const kept = same ? await standing(granted.access_token, before.folder_id, 'name') : null;
-    if (kept && kept.name !== folderName) await call(granted.access_token, fileUrl(before.folder_id), json('PATCH', { name: folderName }));
-    const folderId = kept ? before.folder_id : await createFolder(granted.access_token, { name: folderName });
+    const folder = kept ? { id: before.folder_id, name: kept.name } : { id: await createFolder(granted.access_token, { name: folderName }), name: folderName };
     if (before && !same) await google.revoke(before.refresh_token);
-    db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, linked_at) VALUES (1, ?, ?, ?, ?)').run(
+    db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, folder_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
       account.email,
       refreshToken,
-      folderId,
+      folder.id,
+      folder.name,
       Date.now(),
     );
   }
@@ -95,6 +95,28 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
   }
 
   const gone = () => new HttpError(409, 'drive_folder_gone');
+
+  /**
+   * Makes [folderId], a folder an administrator picked in Google's window, the one the receipts go
+   * in, and moves there what the app put in the one before. The picker opens the folder to the app
+   * for the account it was picked with: the Drive does not show it to another.
+   */
+  async function choose(folderId) {
+    const token = await accessToken();
+    const folder = typeof folderId === 'string' && folderId !== '' ? await standing(token, folderId, 'name,mimeType,appProperties') : null;
+    if (!folder || folder.mimeType !== FOLDER_TYPE) throw new HttpError(400, 'drive_folder_unreachable');
+    // A year's or a section's folder would be moved into itself.
+    if (folder.appProperties) throw new HttpError(400, 'drive_folder_inside');
+    const before = linked().folder_id;
+    if (folderId !== before) {
+      const q = `'${before}' in parents and trashed = false`;
+      const inside = await call(token, `${FILES}?${new URLSearchParams({ q, fields: 'files(id)', pageSize: '1000' })}`);
+      for (const { id } of inside ? (await inside.json()).files : []) {
+        await call(token, fileUrl(id, { addParents: folderId, removeParents: before }), json('PATCH', {}));
+      }
+    }
+    db.prepare('UPDATE drive SET folder_id = ?, folder_name = ?').run(folderId, folder.name);
+  }
   // Found in [parent] by a property the app gives it, [key] = [value]: the folder in the Drive, or
   // what it stands for, may be renamed.
   async function folderIn(token, parent, key, value, name) {
@@ -167,12 +189,12 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     return file && Buffer.from(await file.arrayBuffer());
   }
 
-  return { linked, link, unlink, put, place, trash, read };
+  return { linked, link, unlink, choose, put, place, trash, read };
 }
 
 export function addDriveRoutes(r, drive) {
   const admin = { auth: 'admin' };
-  const driveJson = (d) => (d ? { email: d.email, folderId: d.folder_id, linkedAt: d.linked_at } : null);
+  const driveJson = (d) => (d ? { email: d.email, folderId: d.folder_id, folderName: d.folder_name, linkedAt: d.linked_at } : null);
 
   r.add('GET', '/api/admin/drive', () => ({ drive: driveJson(drive.linked()) }), admin);
   r.add(
@@ -180,6 +202,15 @@ export function addDriveRoutes(r, drive) {
     '/api/admin/drive',
     async (ctx) => {
       await drive.link(ctx.body.code);
+      return { drive: driveJson(drive.linked()) };
+    },
+    admin,
+  );
+  r.add(
+    'PATCH',
+    '/api/admin/drive',
+    async (ctx) => {
+      await drive.choose(ctx.body.folderId);
       return { drive: driveJson(drive.linked()) };
     },
     admin,

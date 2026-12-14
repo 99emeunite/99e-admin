@@ -365,6 +365,12 @@ const MIGRATIONS = [
   `
   ALTER TABLE people ADD COLUMN family TEXT;
   `,
+  // v26. The folder of the Drive the receipts go in may be one an administrator chose: its name, as
+  // the Drive gave it then. Those linked before take prod's name: qa's shows its own once chosen,
+  // or once the account is linked again.
+  `
+  ALTER TABLE drive ADD COLUMN folder_name TEXT NOT NULL DEFAULT '99e Admin';
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

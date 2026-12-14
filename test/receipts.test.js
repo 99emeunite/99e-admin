@@ -70,6 +70,21 @@ describe('Receipts', () => {
     }
   });
 
+  test('an administrator chooses the Drive folder: the years’ folders move into it, and the receipts added later go there too', async () => {
+    const { google, add, call, admin, root } = await start();
+    await add('Baloo', photo('colruyt'), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
+    const scouts = google.made('unite@gmail.com', { name: 'Scouts', mimeType: 'application/vnd.google-apps.folder' });
+    const chosen = await call('/api/admin/drive', { method: 'PATCH', token: admin, body: { folderId: scouts } });
+    assert.equal(chosen.status, 200);
+    assert.deepEqual([chosen.data.drive.folderId, chosen.data.drive.folderName], [scouts, 'Scouts']);
+
+    await add('Baloo', photo('brico'), { name: 'Brico', date: '2027-03-12', amount: 1990 });
+    const inScouts = (...path) => google.listed('unite@gmail.com', google.folderAt('unite@gmail.com', scouts, ...path)).sort();
+    assert.deepEqual(inScouts(), ['2026-2027/']);
+    assert.deepEqual(inScouts('2026-2027', 'MEUTE FLEUR ROUGE'), ['2026-11-03 Colruyt 42,50.jpg', '2027-03-12 Brico 19,90.jpg']);
+    assert.deepEqual(google.listed('unite@gmail.com', root), []);
+  });
+
   test('a receipt without a date goes to « Sans date »; a second one to the same folder, even once the section is renamed; the access to the Drive is asked from Google once', async () => {
     const { google, add, call, admin, meute, drive } = await start();
     await add('Baloo', photo('a'));

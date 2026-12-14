@@ -11,8 +11,8 @@ primary_region = "fra"
   CLIENT_IP_HEADER = "Fly-Client-IP"
   # Web OAuth client id: Google Cloud project "99e Admin" for prod, "99e Admin QA" for qa; see the
   # README. Empty: Google sign-in stays off.
-  # The app's folder in the Google Drive of the receipts: qa and prod may be linked to the same
-  # account. A folder kept is renamed when an administrator links the account again.
+  # The app's folder in the Google Drive of the receipts, until an administrator chooses another:
+  # qa and prod may be linked to the same account.
   DRIVE_FOLDER = "99e Admin"
   GOOGLE_CLIENT_ID = "230429246772-8l92gmfdv2ktg2o57ivmh61p1oe9kmsc.apps.googleusercontent.com"
 

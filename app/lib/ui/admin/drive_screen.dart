@@ -20,6 +20,9 @@ class _DriveScreenState extends State<DriveScreen> {
 
   /// The server's Google client, null where this app cannot link a Drive through it.
   String? _clientId;
+
+  /// The server's browser key, which Google's folder picker needs; null where it has none.
+  String? _apiKey;
   var _loaded = false;
   var _busy = false;
   Object? _error;
@@ -34,11 +37,12 @@ class _DriveScreenState extends State<DriveScreen> {
     final app = context.readApp;
     try {
       final drive = await app.drive();
-      final clientId = (await app.authStatus()).googleClientId;
+      final status = await app.authStatus();
       if (!mounted) return;
       setState(() {
         _drive = drive;
-        _clientId = clientId;
+        _clientId = status.googleClientId;
+        _apiKey = status.googleApiKey;
         _loaded = true;
         _error = null;
       });
@@ -51,6 +55,21 @@ class _DriveScreenState extends State<DriveScreen> {
     setState(() => _busy = true);
     try {
       final drive = await context.readApp.linkDrive(_clientId!);
+      if (mounted && drive != null) setState(() => _drive = drive);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _choose() async {
+    setState(() => _busy = true);
+    try {
+      final drive = await context.readApp.chooseDriveFolder(
+        _clientId!,
+        _apiKey!,
+      );
       if (mounted && drive != null) setState(() => _drive = drive);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -90,12 +109,13 @@ class _DriveScreenState extends State<DriveScreen> {
     final app = context.readApp;
     final canLink =
         _clientId != null && (app.googleAuth?.givesServerCode ?? false);
+    final canChoose = canLink && _apiKey != null && app.pickDriveFolder != null;
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
         children: [
           Text(
-            'Les tickets de caisse que scannent les comptables vont dans un Google Drive : celui du compte Google relié ici. $appName y crée un dossier « $appName » et n’y voit que ce qu’il y dépose.',
+            'Les tickets de caisse que scannent les comptables vont dans un Google Drive : celui du compte Google relié ici. $appName y crée son dossier, ou va dans celui que vous choisissez, et y range les tickets par année scoute, puis par section. Il n’y voit que ce qu’il y dépose.',
             style: small,
           ),
           const SizedBox(height: 16),
@@ -113,7 +133,19 @@ class _DriveScreenState extends State<DriveScreen> {
                 onPressed: _unlink,
               ),
             ),
+            Text('Dossier « ${drive.folderName} »'),
             SelectableText(drive.folderUrl, style: small),
+            if (canChoose) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : _choose,
+                  icon: const Icon(Icons.drive_file_move_outlined),
+                  label: const Text('Choisir le dossier'),
+                ),
+              ),
+            ],
           ],
           const SizedBox(height: 16),
           if (canLink)

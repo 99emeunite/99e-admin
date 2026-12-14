@@ -351,20 +351,23 @@ class DriveLink {
   const DriveLink({
     required this.email,
     required this.folderId,
+    required this.folderName,
     required this.linkedAt,
   });
 
   factory DriveLink.fromJson(Map<String, dynamic> j) => DriveLink(
     email: j['email'] as String,
     folderId: j['folderId'] as String,
+    folderName: j['folderName'] as String,
     linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
   );
 
   /// Of the Google account whose Drive it is.
   final String email;
 
-  /// The folder the app made in it.
+  /// The folder the receipts go in: the app's own, or one an administrator chose.
   final String folderId;
+  final String folderName;
   final DateTime linkedAt;
 
   String get folderUrl => 'https://drive.google.com/drive/folders/$folderId';

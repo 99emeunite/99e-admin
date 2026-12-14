@@ -24,6 +24,10 @@ abstract class GoogleAuth {
   /// Asks a Google account, in Google's window, for the Drive files this app makes there: a code
   /// that only the server can exchange, null if cancelled. Where [givesServerCode] only.
   Future<String?> driveCode();
+
+  /// Asks a Google account, in Google's window, for the Drive files this app makes there or is
+  /// given: an access token for this page, null if cancelled. Where [givesServerCode] only.
+  Future<String?> driveAccessToken();
 }
 
 /// [GoogleAuth.initialize] was called with another client id than the first time.
@@ -85,16 +89,26 @@ class PluginGoogleAuth implements GoogleAuth {
   @override
   Future<String?> driveCode() async {
     try {
-      return await _serverCode(const [
-        'openid',
-        'email',
-        'https://www.googleapis.com/auth/drive.file',
-      ]);
+      return await _serverCode(const ['openid', 'email', _driveFile]);
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;
     }
   }
+
+  @override
+  Future<String?> driveAccessToken() async {
+    try {
+      return (await _plugin.authorizationClient.authorizeScopes(const [
+        _driveFile,
+      ])).accessToken;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return null;
+      rethrow;
+    }
+  }
+
+  static const _driveFile = 'https://www.googleapis.com/auth/drive.file';
 
   @override
   bool get givesServerCode => kIsWeb;

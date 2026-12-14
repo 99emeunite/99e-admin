@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/shrink.dart';
 import 'receipt_device.dart';
 import 'api.dart';
+import 'drive_picker.dart';
 import 'file_pick.dart';
 import 'google_auth.dart';
 
@@ -15,6 +16,7 @@ typedef AuthStatus = ({
   bool needsSetup,
   bool setupCodeRequired,
   String? googleClientId,
+  String? googleApiKey,
 });
 
 class AppState extends ChangeNotifier {
@@ -25,6 +27,7 @@ class AppState extends ChangeNotifier {
     this.shrink = _shrinkAside,
     this.readText,
     this.pdfPages,
+    this.pickDriveFolder,
     http.Client? httpClient,
   }) : api = Api(baseUrl: serverUrl, client: httpClient);
 
@@ -46,6 +49,9 @@ class AppState extends ChangeNotifier {
 
   /// Null where the device cannot draw a PDF receipt.
   final PdfPages? pdfPages;
+
+  /// Null where Google's folder picker cannot open.
+  final PickDriveFolder? pickDriveFolder;
   final Api api;
   late final SharedPreferences _prefs;
 
@@ -85,6 +91,7 @@ class AppState extends ChangeNotifier {
       googleClientId: clientId is String && clientId.isNotEmpty
           ? clientId
           : null,
+      googleApiKey: data['googleApiKey'] as String?,
     );
   }
 
@@ -700,6 +707,25 @@ class AppState extends ChangeNotifier {
     if (code == null) return null;
     return _driveLink(
       await _call(() => api.post('/api/admin/drive', {'code': code})),
+    );
+  }
+
+  /// Makes the folder picked in Google's window the one of the receipts; null if cancelled.
+  /// [apiKey] is the server's browser key ([AuthStatus.googleApiKey]).
+  Future<DriveLink?> chooseDriveFolder(String clientId, String apiKey) async {
+    final google = googleAuth!;
+    await google.initialize(clientId);
+    final accessToken = await google.driveAccessToken();
+    if (accessToken == null) return null;
+    final folderId = await pickDriveFolder!(
+      accessToken: accessToken,
+      apiKey: apiKey,
+      // A client id starts with its Google Cloud project's number.
+      appId: clientId.split('-').first,
+    );
+    if (folderId == null) return null;
+    return _driveLink(
+      await _call(() => api.patch('/api/admin/drive', {'folderId': folderId})),
     );
   }
 

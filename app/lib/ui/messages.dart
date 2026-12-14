@@ -68,7 +68,11 @@ String errorText(Object error) {
     'drive_access_lost' =>
       'L’accès au Google Drive a été retiré : un administrateur doit le relier à nouveau.',
     'drive_folder_gone' =>
-      'Le dossier de 99e Admin n’est plus dans le Google Drive : un administrateur doit le relier à nouveau.',
+      'Le dossier des tickets n’est plus dans le Google Drive : un administrateur doit le relier à nouveau.',
+    'drive_folder_unreachable' =>
+      'Ce dossier n’est pas accessible : choisissez-le avec le compte Google du Drive relié.',
+    'drive_folder_inside' =>
+      'Ce dossier est un de ceux où 99e Admin range les tickets : choisissez un autre dossier.',
     'drive_in_use' =>
       'Des tickets sont dans le Drive relié : reliez ce même compte Google.',
     'receipt_file_gone' =>

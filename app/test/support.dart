@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:admin_scouts/core/shrink.dart';
 import 'package:admin_scouts/data/app_state.dart';
+import 'package:admin_scouts/data/drive_picker.dart';
 import 'package:admin_scouts/data/file_pick.dart';
 import 'package:admin_scouts/data/google_auth.dart';
 import 'package:admin_scouts/data/receipt_device.dart';
@@ -73,11 +74,13 @@ Map<String, dynamic> status({
   bool setupCodeRequired = false,
   String? googleClientId,
   bool googleCode = false,
+  String? googleApiKey,
 }) => {
   'needsSetup': needsSetup,
   'setupCodeRequired': setupCodeRequired,
   'googleClientId': googleClientId,
   'googleCode': googleCode,
+  'googleApiKey': googleApiKey,
   'app': 'admin-scouts',
   'revision': null,
 };
@@ -88,12 +91,15 @@ class FakeGoogleAuth implements GoogleAuth {
     this.tokens, {
     this.givesServerCode = false,
     this.driveCodes = const [],
+    this.driveAccessTokens = const [],
   });
 
   final List<String?> tokens;
   final List<String?> driveCodes;
+  final List<String?> driveAccessTokens;
   var windowsOpened = 0;
   var driveWindowsOpened = 0;
+  var accessWindowsOpened = 0;
 
   @override
   Future<void> initialize(String clientId) async {}
@@ -106,6 +112,10 @@ class FakeGoogleAuth implements GoogleAuth {
 
   @override
   Future<String?> driveCode() async => driveCodes[driveWindowsOpened++];
+
+  @override
+  Future<String?> driveAccessToken() async =>
+      driveAccessTokens[accessWindowsOpened++];
 }
 
 /// The device's file picker, answering with the next of [files], and of [photoPicks] when asked for
@@ -143,6 +153,7 @@ Future<AppState> pumpApp(
   FilePick? files,
   ReadText? readText,
   PdfPages? pdfPages,
+  PickDriveFolder? pickDriveFolder,
   String location = '/',
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -155,6 +166,7 @@ Future<AppState> pumpApp(
     shrink: (photo) async => shrinkPhoto(photo),
     readText: readText,
     pdfPages: pdfPages,
+    pickDriveFolder: pickDriveFolder,
     httpClient: server.client,
   );
   await tester.runAsync(state.init);

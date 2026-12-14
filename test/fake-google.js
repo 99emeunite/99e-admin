@@ -49,7 +49,7 @@ export function fakeGoogle(codes) {
   const add = (file) => {
     const id = `file-${google.files.size + 1}`;
     google.files.set(id, { trashed: false, ...file });
-    return json({ id });
+    return id;
   };
   google.drive = async (url, init = {}) => {
     if (!google.enabled) return json({ error: { status: 'PERMISSION_DENIED' } }, 403);
@@ -62,17 +62,19 @@ export function fakeGoogle(codes) {
       const { name, parents } = JSON.parse(Buffer.from(meta.split('\r\n\r\n')[1], 'latin1').toString('utf8'));
       if (!own(parents[0])) return json({}, 404);
       const [headers, ...content] = media.split('\r\n\r\n');
-      return add({ email, name, parents, mimeType: /Content-Type: (.+)/.exec(headers)[1], bytes: Buffer.from(content.join('\r\n\r\n').slice(0, -2), 'latin1') });
+      return json({ id: add({ email, name, parents, mimeType: /Content-Type: (.+)/.exec(headers)[1], bytes: Buffer.from(content.join('\r\n\r\n').slice(0, -2), 'latin1') }) });
     }
     if (pathname === '/drive/v3/files' && init.method === 'POST') {
       const folder = JSON.parse(init.body);
       if (folder.parents && !own(folder.parents[0])) return json({}, 404);
-      return add({ email, ...folder });
+      return json({ id: add({ email, ...folder }) });
     }
     if (pathname === '/drive/v3/files') {
-      const [, parent, key, value] = /^'(.+)' in parents and appProperties has \{ key='(.+)' and value='(.+)' \} and trashed = false$/.exec(searchParams.get('q'));
+      const [, parent, , key, value] = /^'(.+)' in parents( and appProperties has \{ key='(.+)' and value='(.+)' \})? and trashed = false$/.exec(searchParams.get('q'));
       if (!own(parent)) return json({}, 404);
-      const found = [...google.files].filter(([, f]) => f.email === email && f.parents?.[0] === parent && f.appProperties?.[key] === value && !f.trashed);
+      const found = [...google.files].filter(
+        ([, f]) => f.email === email && f.parents?.[0] === parent && (!key || f.appProperties?.[key] === value) && !f.trashed,
+      );
       return json({ files: found.map(([id]) => ({ id })) });
     }
     const id = pathname.split('/').at(-1);
@@ -99,6 +101,8 @@ export function fakeGoogle(codes) {
   google.folderAt = (email, parent, ...path) =>
     path.reduce((id, name) => [...google.files].find(([, f]) => f.email === email && f.parents?.[0] === id && f.name === name && !f.trashed)?.[0], parent);
   google.idOf = (name) => [...google.files].find(([, f]) => f.name === name)?.[0];
+  /** A file [email] made in their Drive, not the app: its id. */
+  google.made = (email, file) => add({ email, ...file });
 
   return google;
 }
