@@ -44,7 +44,7 @@ void main() {
                 ],
               ),
             ],
-            'canEditBankAccounts': false,
+            'unitTreasurer': false,
           },
         ),
       });
@@ -67,7 +67,7 @@ void main() {
         200,
         {
           'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
-          'canEditBankAccounts': false,
+          'unitTreasurer': false,
         },
       ),
     });
@@ -82,7 +82,7 @@ void main() {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': raksha}),
         'GET /api/compta': (_) =>
-            (200, {'sections': [], 'canEditBankAccounts': false}),
+            (200, {'sections': [], 'unitTreasurer': false}),
       });
       await pumpApp(tester, server, user: raksha, location: '/compta');
       expect(
@@ -108,7 +108,7 @@ void main() {
               comptaSection(1, 'Meute', 'louveteaux', bankAccounts: accounts),
               comptaSection(2, 'Staff', 'staff', canWrite: true),
             ],
-            'canEditBankAccounts': true,
+            'unitTreasurer': true,
           },
         ),
         'POST /api/compta/sections/1/bank-accounts': (body) {

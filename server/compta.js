@@ -14,7 +14,7 @@ function comptaRights(db, userId) {
   return {
     reads: (sectionId) => unitStaff || led.some((l) => l.section_id === sectionId),
     writes: (sectionId) => led.some((l) => l.section_id === sectionId && l.treasurer),
-    bankAccounts: led.some((l) => l.branch === 'staff' && l.treasurer),
+    unitTreasurer: led.some((l) => l.branch === 'staff' && l.treasurer),
   };
 }
 
@@ -44,12 +44,12 @@ export function addComptaRoutes(r, db) {
         .filter((s) => rights.reads(s.id))
         .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
         .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id), bankAccounts: accounts.all(s.id).map(bankAccountJson) })),
-      canEditBankAccounts: rights.bankAccounts,
+      unitTreasurer: rights.unitTreasurer,
     };
   });
 
-  const keepsBankAccounts = (ctx) => {
-    if (!comptaRights(db, ctx.user.id).bankAccounts) throw new HttpError(403, 'forbidden');
+  const unitTreasurer = (ctx) => {
+    if (!comptaRights(db, ctx.user.id).unitTreasurer) throw new HttpError(403, 'forbidden');
   };
   const readBankAccount = (body, id = 0) => {
     const { name, iban: given } = body ?? {};
@@ -60,7 +60,7 @@ export function addComptaRoutes(r, db) {
     return account;
   };
   r.add('POST', '/api/compta/sections/:id/bank-accounts', (ctx) => {
-    keepsBankAccounts(ctx);
+    unitTreasurer(ctx);
     const sectionId = readId(ctx);
     if (!db.prepare('SELECT 1 FROM sections WHERE id = ?').get(sectionId)) throw new HttpError(404, 'not_found');
     const { name, iban } = readBankAccount(ctx.body);
@@ -70,7 +70,7 @@ export function addComptaRoutes(r, db) {
     return { status: 201, body: bankAccountJson(row) };
   });
   r.add('PATCH', '/api/compta/bank-accounts/:id', (ctx) => {
-    keepsBankAccounts(ctx);
+    unitTreasurer(ctx);
     const id = readId(ctx);
     const { name, iban } = readBankAccount(ctx.body, id);
     const row = db.prepare('UPDATE bank_accounts SET name = ?, iban = ? WHERE id = ? RETURNING id, name, iban').get(name, iban, id);
@@ -78,7 +78,7 @@ export function addComptaRoutes(r, db) {
     return bankAccountJson(row);
   });
   r.add('DELETE', '/api/compta/bank-accounts/:id', (ctx) => {
-    keepsBankAccounts(ctx);
+    unitTreasurer(ctx);
     if (!db.prepare('DELETE FROM bank_accounts WHERE id = ?').run(readId(ctx)).changes) throw new HttpError(404, 'not_found');
     return { ok: true };
   });

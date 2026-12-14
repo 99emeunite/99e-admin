@@ -83,12 +83,12 @@ describe('Compta: who reads and who keeps which books', () => {
     assert.deepEqual(shown(await compta('Baloo')), [['louveteaux', true]]);
     assert.deepEqual(shown(await compta('Raksha')), [['louveteaux', false]]);
     assert.deepEqual(shown(await compta('Kaa')), [['eclaireurs', false]]);
-    assert.deepEqual(await compta('Mowgli'), { sections: [], canEditBankAccounts: false });
+    assert.deepEqual(await compta('Mowgli'), { sections: [], unitTreasurer: false });
   });
 
   test('an account linked to no member sees no section, an administrator’s too', async () => {
     const { call, admin } = await start();
-    assert.deepEqual((await call('/api/compta', { token: admin })).data, { sections: [], canEditBankAccounts: false });
+    assert.deepEqual((await call('/api/compta', { token: admin })).data, { sections: [], unitTreasurer: false });
   });
 
   test('the unit staff reads every section’s books, by age, and keeps only its own as treasurer', async () => {
@@ -134,7 +134,7 @@ describe('Compta: bank accounts', () => {
   test('a unit staff treasurer records a section’s bank account, which all its readers see', async () => {
     const { call, sections, designate, compta, tokens } = await start();
     await designate('staff', 'Hathi');
-    assert.equal((await compta('Hathi')).canEditBankAccounts, true);
+    assert.equal((await compta('Hathi')).unitTreasurer, true);
     const made = await call(`/api/compta/sections/${sections.louveteaux}/bank-accounts`, {
       method: 'POST',
       token: tokens.Hathi,
@@ -164,7 +164,7 @@ describe('Compta: bank accounts', () => {
     await designate('louveteaux', 'Baloo');
     await designate('staff', 'Hathi');
     for (const who of ['Baloo', 'Bagheera']) {
-      assert.equal((await compta(who)).canEditBankAccounts, false, who);
+      assert.equal((await compta(who)).unitTreasurer, false, who);
       const tried = await call(`/api/compta/sections/${sections.louveteaux}/bank-accounts`, {
         method: 'POST',
         token: tokens[who],

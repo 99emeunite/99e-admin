@@ -10,7 +10,7 @@ void main() {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': member}),
         'GET /api/compta': (_) =>
-            (200, {'sections': [], 'canEditBankAccounts': false}),
+            (200, {'sections': [], 'unitTreasurer': false}),
       });
       await pumpApp(tester, server, user: member);
       expect(find.byTooltip('Modules'), findsNothing);
