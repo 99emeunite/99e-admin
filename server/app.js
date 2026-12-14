@@ -277,7 +277,7 @@ export function createApp({ db, config = {} }) {
     async (ctx) => {
       if (!googleLimiter.hit(clientIp(ctx.req))) throw new HttpError(429, 'rate_limited');
       if (!google || !cfg.googleClientSecret) throw new HttpError(404, 'not_found');
-      const idToken = await google.exchangeCode(ctx.body.code);
+      const idToken = (await google.exchangeCode(ctx.body.code))?.id_token;
       await google.verify(idToken);
       return { idToken };
     },

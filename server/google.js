@@ -89,32 +89,30 @@ export function createGoogleVerifier({
     };
   }
 
-  // A code from the web app's Google popup (GIS code client), exchanged for the account's ID token.
-  async function exchangeCode(code) {
-    if (typeof code !== 'string' || !code) throw invalid();
+  // Google answers 400 for a used, expired or forged code, and for an access taken back; anything
+  // else is on its side.
+  async function tokens(grant) {
     let res;
     try {
       res = await fetchToken(TOKEN_URL, {
         method: 'POST',
-        body: new URLSearchParams({
-          code,
-          client_id: clientId,
-          client_secret: clientSecret,
-          // What GIS's popup mode stands for in place of a redirect URI.
-          redirect_uri: 'postmessage',
-          grant_type: 'authorization_code',
-        }),
+        body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, ...grant }),
         signal: AbortSignal.timeout(5000),
       });
     } catch {
       throw new HttpError(503, 'google_unavailable');
     }
-    // Google answers 400 for a used, expired or forged code; anything else is on its side.
-    if (res.status >= 400 && res.status < 500) throw invalid();
+    if (res.status >= 400 && res.status < 500) return null;
     if (!res.ok) throw new HttpError(503, 'google_unavailable');
-    const body = await res.json().catch(() => null);
-    if (typeof body?.id_token !== 'string') throw invalid();
-    return body.id_token;
+    return res.json().catch(() => null);
+  }
+
+  // A code from the web app's Google popup (GIS code client), exchanged for what the account
+  // granted: its ID token, and the tokens of the other scopes asked for. Null for a code Google refuses.
+  async function exchangeCode(code) {
+    if (typeof code !== 'string' || !code) return null;
+    // 'postmessage': what GIS's popup mode stands for in place of a redirect URI.
+    return tokens({ code, redirect_uri: 'postmessage', grant_type: 'authorization_code' });
   }
 
   return { verify, exchangeCode };
