@@ -74,7 +74,7 @@ describe('Compta: who reads and who keeps which books', () => {
   test('an import that no longer lists a treasurer leading the section ends it, and their coming back does not restore it', async () => {
     const { importDesk, designate, compta } = await start();
     await designate('louveteaux', 'Raksha');
-    const others = UNIT.filter((l) => !l.startsWith(raksha.Tiers));
+    const others = UNIT.filter((l) => !l.startsWith(raksha['ID Membre']));
     await importDesk(csv(...others, line(raksha, 'meute', 'Scout')));
     assert.deepEqual(shown(await compta('Raksha')), []);
     await importDesk(csv(...UNIT));

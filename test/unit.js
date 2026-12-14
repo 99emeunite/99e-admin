@@ -4,7 +4,7 @@ import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { line, csv, mowgli, baloo, kaa, raksha, hathi } from './desk-file.js';
 
-const bagheera = { Tiers: '1000006', Nom: 'Panthère', Prenom: 'Bagheera' };
+const bagheera = { 'ID Membre': '1000006', 'Membre : Nom': 'Panthère', 'Membre : Prénom': 'Bagheera' };
 
 // The meute: Baloo leads it, Raksha is one of its animateurs, Mowgli a cub. Kaa leads the troupe.
 // Hathi and Bagheera are the unit staff.

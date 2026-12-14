@@ -539,7 +539,7 @@ void main() {
   testWidgets(
     'a Desk file is shown before it is imported: its new members and those leaving, with their totem or louveteau totem, and each section’s members',
     (tester) async {
-      final file = utf8.encode('Tiers,Nom\n1000001,Jungle\n');
+      final file = utf8.encode('ID Membre,Membre : Nom\n1000001,Jungle\n');
       var sections = <Map<String, dynamic>>[];
       Map<String, dynamic> member(
         String first,
@@ -692,7 +692,7 @@ void main() {
         400,
         {
           'error': 'desk_columns_missing',
-          'columns': ['Tiers', 'Section'],
+          'columns': ['ID Membre', 'Type de contact'],
         },
       ),
     });
@@ -700,14 +700,14 @@ void main() {
       tester,
       server,
       user: userJson(),
-      files: FakeFilePick([utf8.encode('Nom\nJungle\n')]),
+      files: FakeFilePick([utf8.encode('Tiers,Nom\n1000001,Jungle\n')]),
       location: '/admin/sections',
     );
     await tester.tap(find.text('Importer de Desk'));
     await tester.pumpAndSettle();
     expect(
       find.text(
-        'Ce fichier n’est pas un export des membres de Desk : il y manque Tiers, Section.',
+        'Ce fichier n’est pas l’« Export des membres avec contacts » de Desk : il y manque ID Membre, Type de contact.',
       ),
       findsOneWidget,
     );

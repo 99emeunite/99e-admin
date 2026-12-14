@@ -71,9 +71,10 @@ describe('Desk import', () => {
     const { importDesk, sections, people } = await start();
     const file = csv(
       line(mowgli, 'meute'),
+      // Desk lists a second address as another contact under the member's own name: their own
+      // coordinates are their main contact's.
+      line(baloo, 'meute', 'Animateur responsable', { 'Type de contact': 'Autre', "Type d'adresse": 'Adresse secondaire', Rue: 'Rue du Camp', Numéro: '1', EMail: 'camp@example.be' }),
       line(baloo, 'meute', 'Animateur responsable'),
-      // A second address is a second line of the same person.
-      line(baloo, 'meute', 'Animateur responsable', { "Type d'adresse": 'Adresse secondaire', Rue: 'Rue du Camp', No: '1' }),
       // Baloo is also in the unit staff, which Desk lists without a branch or a section.
       line(baloo, 'unit', "Equipier d'unité", { 'Fonction principale': 'false' }),
       line(kaa, 'troupe'),
@@ -122,7 +123,7 @@ describe('Desk import', () => {
     const meute = (await sections()).find((s) => s.name === 'MEUTE FLEUR ROUGE');
     await call(`/api/admin/sections/${meute.id}`, { method: 'PATCH', token: admin, body: { name: 'Meute Fleur Rouge', branch: 'louveteaux' } });
 
-    const preview = await importDesk(csv(line({ ...mowgli, Nom: 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), false);
+    const preview = await importDesk(csv(line({ ...mowgli, 'Membre : Nom': 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), false);
     assert.deepEqual(preview.data, {
       people: 3,
       arriving: [{ firstName: 'Hathi', lastName: 'Éléphant', totem: null, cubTotem: null, sections: ['Meute Fleur Rouge'] }],
@@ -149,7 +150,7 @@ describe('Desk import', () => {
         },
       ],
     });
-    await importDesk(csv(line({ ...mowgli, Nom: 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), true);
+    await importDesk(csv(line({ ...mowgli, 'Membre : Nom': 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), true);
 
     const list = await sections();
     // The name given here stays; Desk's own stays beside it, read-only, with its code.
@@ -290,15 +291,22 @@ describe('Desk import', () => {
       return res.data;
     };
     assert.equal((await refused('')).error, 'desk_empty');
-    assert.deepEqual(await refused('Nom,Prenom\nJungle,Mowgli\n'), {
+    assert.deepEqual(await refused('ID Membre,Membre : Nom,Prénom\n1000001,Jungle,Mowgli\n'), {
       error: 'desk_columns_missing',
-      columns: ['Tiers', 'FONCTION', 'Branche', 'Section', 'SECTION', "Fonction au sein de l'unité"],
+      columns: ['Type de contact', 'FONCTION', 'Branche', 'Section', 'SECTION', "Fonction au sein de l'unité"],
+    });
+    // Desk's « Export des membres », which has no contacts.
+    const former = "Tiers,Nom,Prenom,Email Tiers,Fonction au sein de l'unité,FONCTION,Branche,SECTION,Section\n" +
+      '1000001,Jungle,Mowgli,mowgli@example.be,BH099-SCOUTS DU METTEWIE,Scout,Louveteaux,MEUTE FLEUR ROUGE,BH099L1\n';
+    assert.deepEqual(await refused(former), {
+      error: 'desk_columns_missing',
+      columns: ['ID Membre', 'Membre : Nom', 'Membre : Prénom', 'Type de contact'],
     });
     assert.deepEqual(await refused(csv(line(mowgli, 'meute', 'Scout', { Branche: 'Scouts marins' }))), {
       error: 'desk_unknown_branch',
       values: ['Scouts marins'],
     });
-    assert.deepEqual(await refused(csv(line(mowgli, 'meute'), line({ ...kaa, Tiers: '' }, 'meute'))), {
+    assert.deepEqual(await refused(csv(line(mowgli, 'meute'), line({ ...kaa, 'ID Membre': '' }, 'meute'))), {
       error: 'desk_invalid_rows',
       lines: [3],
     });

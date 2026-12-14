@@ -45,11 +45,11 @@ String errorText(Object error) {
     'too_large' => 'Ce fichier est trop volumineux.',
     'desk_empty' => 'Ce fichier est vide.',
     'desk_columns_missing' =>
-      'Ce fichier n’est pas un export des membres de Desk : il y manque ${(error.data['columns'] as List).join(', ')}.',
+      'Ce fichier n’est pas l’« Export des membres avec contacts » de Desk : il y manque ${(error.data['columns'] as List).join(', ')}.',
     'desk_unknown_branch' =>
       'Branche inconnue dans le fichier : ${(error.data['values'] as List).map((v) => '« $v »').join(', ')}.',
     'desk_invalid_rows' =>
-      'Lignes sans numéro Desk (colonne Tiers) ou sans nom : ${(error.data['lines'] as List).join(', ')}.',
+      'Lignes sans numéro Desk (colonne ID Membre) ou sans nom : ${(error.data['lines'] as List).join(', ')}.',
     'not_a_leader' => 'Seul un animateur de la section peut en être comptable.',
     'invite_not_a_leader' => 'Seul un animateur peut être invité à son nom.',
     'person_has_account' => 'Ce membre a déjà un compte.',

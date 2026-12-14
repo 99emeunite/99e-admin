@@ -14,7 +14,12 @@ const BRANCH_OF = {
   '': 'staff',
 };
 const UNIT_STAFF_NAME = 'Staff d’unité';
-const REQUIRED = ['Tiers', 'Nom', 'Prenom', 'FONCTION', 'Branche', 'Section', 'SECTION', "Fonction au sein de l'unité"];
+const REQUIRED = [
+  'ID Membre', 'Membre : Nom', 'Membre : Prénom', 'Type de contact', 'FONCTION', 'Branche', 'Section', 'SECTION',
+  "Fonction au sein de l'unité",
+];
+/** Desk's contact that is the member themself, under their own name. */
+const OWN = 'Contact principal';
 
 const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
@@ -74,11 +79,18 @@ function isoDate(s) {
   return m ? `${m[3]}-${m[2]}-${m[1]}` : null;
 }
 
-/** The people and their sections in a Desk export, or an HttpError naming what is wrong with it. */
+/**
+ * The people and their sections in a Desk export (« Export des membres avec contacts »: a line for
+ * each contact of each function of a member), or an HttpError naming what is wrong with it.
+ */
 function read(bytes) {
   const [header, ...lines] = parseCsv(decode(bytes));
   if (!header || !lines.length) throw new HttpError(400, 'desk_empty');
-  const names = header.map((h) => h.trim());
+  // Desk heads the member's first name and a contact's alike, « Prénom »: each is told by the
+  // « … : Nom » before it.
+  const names = header
+    .map((h) => h.trim())
+    .map((h, i, all) => (h === 'Prénom' && i ? all[i - 1].replace(/Nom$/, 'Prénom') : h));
   const missing = REQUIRED.filter((c) => !names.includes(c));
   if (missing.length) throw new HttpError(400, 'desk_columns_missing', { columns: missing });
   const rows = lines.map((cells) => Object.fromEntries(names.map((n, i) => [n, (cells[i] ?? '').trim()])));
@@ -88,17 +100,17 @@ function read(bytes) {
   const people = new Map();
   const sections = new Map();
   rows.forEach((r, i) => {
-    if (!r.Tiers || !(r.Nom || r.Prenom)) {
+    if (!r['ID Membre'] || !(r['Membre : Nom'] || r['Membre : Prénom'])) {
       // As a spreadsheet numbers it: the header is line 1.
       invalid.push(i + 2);
       return;
     }
     const branch = BRANCH_OF[plain(r.Branche)];
     if (!branch) unknownBranches.add(r.Branche);
-    let person = people.get(r.Tiers);
+    let person = people.get(r['ID Membre']);
     if (!person) {
-      person = { deskId: r.Tiers, rows: [], functions: new Set(), delegations: new Set() };
-      people.set(r.Tiers, person);
+      person = { deskId: r['ID Membre'], rows: [], functions: new Set(), delegations: new Set() };
+      people.set(r['ID Membre'], person);
     }
     person.rows.push(r);
     if (isDelegate(r.FONCTION)) {
@@ -117,7 +129,7 @@ function read(bytes) {
         people: new Set(),
       });
     }
-    sections.get(code).people.add(r.Tiers);
+    sections.get(code).people.add(r['ID Membre']);
     person.functions.add(`${code}\u0000${r.FONCTION}`);
   });
   if (invalid.length) throw new HttpError(400, 'desk_invalid_rows', { lines: invalid });
@@ -125,22 +137,21 @@ function read(bytes) {
 
   for (const p of people.values()) {
     const first = p.rows[0];
-    // One line per address: the home one, when there are several.
-    const home = p.rows.find((r) => r["Type d'adresse"] === 'Domicile') ?? first;
-    const field = (r, name) => r[name] || null;
+    const own = p.rows.find((r) => r['Type de contact'] === OWN);
+    const field = (r, name) => r?.[name] || null;
     Object.assign(p, {
-      lastName: first.Nom,
-      firstName: first.Prenom,
+      lastName: first['Membre : Nom'],
+      firstName: first['Membre : Prénom'],
       gender: field(first, 'Genre'),
       birthDate: isoDate(first['Date de naissance'] ?? ''),
-      email: field(first, 'Email Tiers'),
-      phone: field(first, 'Tél'),
-      mobile: field(first, 'GSM'),
-      street: field(home, 'Rue'),
-      number: field(home, 'No'),
-      box: field(home, 'Bte'),
-      postalCode: field(home, 'Code Postal'),
-      city: field(home, 'Ville'),
+      email: field(own, 'EMail'),
+      phone: field(own, 'Téléphone 1'),
+      mobile: field(own, 'GSM'),
+      street: field(own, 'Rue'),
+      number: field(own, 'Numéro'),
+      box: field(own, 'Bte'),
+      postalCode: field(own, 'Code Postal'),
+      city: field(own, 'Localité'),
       totem: field(first, 'Totem'),
     });
   }

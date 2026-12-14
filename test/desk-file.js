@@ -1,10 +1,12 @@
-// The header line of a Desk export (« Export des membres », December 2026), in its order.
+// The header line of a Desk export (« Export des membres avec contacts », December 2026), in its order.
 export const HEADER =
-  "Tiers,Nom,Prenom,Genre,Date de naissance,Tél,GSM,Email Tiers,Rue,No,Bte,cplt adr,Code Postal,Ville,Pays,Type d'adresse," +
-  "Courrier fédération,Courrier d'unité,Tarif,Assurance complémentaire,Groupe unités,Fonction au sein de l'unité,FONCTION," +
-  'Branche,SECTION,Section,Handicap,Date début,Date fin,fin de mandat,Fonction principale,Totem,Quali,Sizaine/Patrouillle,' +
-  'Niveau formation,' + Array.from({ length: 20 }, (_, i) => (i === 14 ? 'Zone 15' : `Champ libre ${i + 1}`)).join(',');
-const COLUMNS = HEADER.split(',');
+  "ID Membre,Membre : Nom,Prénom,Type de contact,Contact : Nom,Prénom,Téléphone 1,Téléphone 2,GSM,EMail,Type d'adresse,Rue," +
+  "Numéro,Bte,Info cpl adresse,Code Postal,Localité,ISO Pays,Pays,Courrier fédération,Courrier d'unité,Membre : Nom,Prénom," +
+  "Date de naissance,Genre,Totem,Quali,Handicap,Nom du groupe d'unités,Groupe,Unité,UNITE,SECTION,Fonction au sein de l'unité," +
+  'FONCTION_ORDRE,FONCTION,FONCTION_VALUE,Organe,Fonction principale,Branche,Section,Sizaine/Patrouillle,Date début,Date fin,' +
+  'fin de mandat,Niveau formation,COTISATION,Assurance complémentaire,statut';
+// Desk heads three columns « Prénom »: here each is named after the « … : Nom » before it.
+const COLUMNS = HEADER.split(',').map((c, i, all) => (c === 'Prénom' ? all[i - 1].replace('Nom', 'Prénom') : c));
 
 const UNIT = 'BH099-SCOUTS DU METTEWIE - MOLENBEEK-SAINT-JEAN';
 const SECTIONS = {
@@ -14,23 +16,31 @@ const SECTIONS = {
   unit: { Branche: '', SECTION: '', Section: '' },
 };
 
-/** One line of the export: the person [p] in [section], with [fn]. */
+/**
+ * One line of the export: the person [p] in [section], with [fn], and one of their contacts. Unless
+ * [extra] names another, it is their « Contact principal », which Desk gives their own name.
+ */
 export function line(p, section, fn = 'Scout', extra = {}) {
   const row = {
+    'Type de contact': 'Contact principal',
+    'Contact : Nom': p['Membre : Nom'],
+    'Contact : Prénom': p['Membre : Prénom'],
+    EMail: `${p['Membre : Prénom'].toLowerCase()}@example.be`,
+    "Type d'adresse": 'Domicile',
+    Rue: 'Rue des Loups',
+    Numéro: '7',
+    'Code Postal': '1080',
+    Localité: 'Molenbeek-Saint-Jean',
+    'ISO Pays': 'BE',
+    Pays: 'BELGIQUE',
     Genre: 'H',
     'Date de naissance': '2016-03-04',
-    'Email Tiers': `${p.Prenom.toLowerCase()}@example.be`,
-    Rue: 'Rue des Loups',
-    No: '7',
-    'Code Postal': '1080',
-    Ville: 'Molenbeek-Saint-Jean',
-    Pays: 'BELGIQUE',
-    "Type d'adresse": 'Domicile',
     'Fonction au sein de l\'unité': UNIT,
-    'Groupe unités': 'Bruxelles-Zénith Ouest',
+    "Nom du groupe d'unités": 'Bruxelles-Zénith Ouest',
     'Date début': '2026-09-01',
     'Fonction principale': 'true',
     Handicap: 'false',
+    statut: 'Membre',
     ...p,
     ...SECTIONS[section],
     FONCTION: fn,
@@ -39,10 +49,10 @@ export function line(p, section, fn = 'Scout', extra = {}) {
   return COLUMNS.map((c) => row[c] ?? '').join(',');
 }
 
-export const mowgli = { Tiers: '1000001', Nom: 'Jungle', Prenom: 'Mowgli' };
-export const baloo = { Tiers: '1000002', Nom: 'Ours', Prenom: 'Baloo', 'Date de naissance': '1998-05-06', Totem: 'Ours brun' };
-export const kaa = { Tiers: '1000003', Nom: 'Python', Prenom: 'Kaa' };
-export const raksha = { Tiers: '1000004', Nom: 'Louve', Prenom: 'Raksha', Genre: 'F' };
-export const hathi = { Tiers: '1000005', Nom: 'Éléphant', Prenom: 'Hathi' };
+export const mowgli = { 'ID Membre': '1000001', 'Membre : Nom': 'Jungle', 'Membre : Prénom': 'Mowgli' };
+export const baloo = { 'ID Membre': '1000002', 'Membre : Nom': 'Ours', 'Membre : Prénom': 'Baloo', 'Date de naissance': '1998-05-06', Totem: 'Ours brun' };
+export const kaa = { 'ID Membre': '1000003', 'Membre : Nom': 'Python', 'Membre : Prénom': 'Kaa' };
+export const raksha = { 'ID Membre': '1000004', 'Membre : Nom': 'Louve', 'Membre : Prénom': 'Raksha', Genre: 'F' };
+export const hathi = { 'ID Membre': '1000005', 'Membre : Nom': 'Éléphant', 'Membre : Prénom': 'Hathi' };
 
 export const csv = (...lines) => [HEADER, ...lines].join('\n') + '\n';

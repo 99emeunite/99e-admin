@@ -144,7 +144,7 @@ class _SectionsScreenState extends State<SectionsScreen> {
           const SizedBox(height: 8),
           Text(
             last == null
-                ? 'Exportez de Desk la liste de tous les membres (CSV), puis importez-la ici.'
+                ? 'Exportez de Desk les membres avec contacts (CSV), puis importez-les ici.'
                 : 'Dernier import Desk le ${frDate(last.at)}${last.by == null ? '' : ' par ${last.by}'} : ${membersText(last.people)}.',
             style: theme.textTheme.bodySmall,
           ),
