@@ -170,6 +170,8 @@ class _BooksScreenState extends State<BooksScreen> {
                     SectionBankAccounts(
                       section: books.section,
                       accounts: books.bankAccounts,
+                      balances: books.balances,
+                      balancesOn: books.balancesOn,
                       unitTreasurer: books.unitTreasurer,
                       onChanged: _load,
                     ),

@@ -598,6 +598,45 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual((await books('Baloo')).data.bankAccounts.map((a) => [a.name, a.isDefault]), [['Compte courant', true]]);
   });
 
+  test('the books give what the cash and each account hold, today or at the end of a year over, an advanced expense or a due income counting once repaid', async () => {
+    const { call, enter, books, expense, dues, sections, tokens, admin } = await withBooks();
+    const account = async (name, iban) =>
+      (await call(`/api/compta/sections/${sections.louveteaux}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, iban } })).data;
+    const current = await account('Compte courant', 'BE68539007547034');
+    const camp = await account('Compte camp', 'BE71096123456769');
+    const counterparty = async (kind) =>
+      (await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body: { kind, personId: null, name: 'Akela', email: null, iban: null } })).data.id;
+    const creditor = await counterparty('expense');
+    const debtor = await counterparty('income');
+    const income = { ...expense, kind: 'income', amount: 10000, categories: [{ categoryId: dues.id, amount: 10000 }], bankAccountId: current.id };
+    const move = (date, amount, fromAccountId, toAccountId) =>
+      call(`/api/compta/sections/${sections.louveteaux}/transfers`, {
+        method: 'POST',
+        token: tokens.Baloo,
+        body: { date, amount, fromAccountId, toAccountId, description: null },
+      });
+
+    await enter('Baloo', expense);
+    await enter('Baloo', income);
+    await enter('Baloo', { ...expense, amount: 700, categories: [{ categoryId: null, amount: 700 }], counterpartyId: creditor, bankAccountId: camp.id });
+    await enter('Baloo', { ...expense, amount: 1000, categories: [{ categoryId: null, amount: 1000 }], counterpartyId: creditor, repaidOn: '2026-10-10', bankAccountId: camp.id });
+    await enter('Baloo', { ...income, counterpartyId: debtor });
+    await move('2026-08-15', 300, null, current.id);
+    await move('2026-11-01', 2000, null, current.id);
+
+    const { data } = await books('Raksha');
+    assert.equal(data.balancesOn, new Date().toISOString().slice(0, 10));
+    assert.deepEqual(data.balances, [
+      { bankAccountId: null, amount: -4250 - 300 - 2000 },
+      { bankAccountId: camp.id, amount: -1000 },
+      { bankAccountId: current.id, amount: 10000 + 300 + 2000 },
+    ], 'the cash, then the accounts by name');
+    const before = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2025 } })).data;
+    const earlier = (await books('Raksha', 'louveteaux', before.id)).data;
+    assert.equal(earlier.balancesOn, '2026-08-31');
+    assert.deepEqual(earlier.balances.map((b) => b.amount), [-300, 0, 300]);
+  });
+
   test('a section’s treasurer deposits its cash, withdraws it or moves it between its bank accounts; the books of the scout year its date falls in list it', async () => {
     const { call, books, sections, tokens, admin } = await withBooks();
     const account = async (branch, name, iban) =>

@@ -1,5 +1,6 @@
 import 'package:admin_scouts/core/models.dart';
 import 'package:admin_scouts/ui/dialogs.dart';
+import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -80,6 +81,7 @@ Map<String, dynamic> page({
   List<Map<String, dynamic>> members = const [],
   List<Map<String, dynamic>> entries = const [],
   List<Map<String, dynamic>> transfers = const [],
+  List<Map<String, dynamic>>? balances,
 }) => {
   'section': comptaSection(1, 'Meute', 'louveteaux'),
   'year': {'id': 1, 'startYear': 2026},
@@ -96,6 +98,13 @@ Map<String, dynamic> page({
   'members': members,
   'entries': entries,
   'transfers': transfers,
+  'balances':
+      balances ??
+      [
+        {'bankAccountId': null, 'amount': 0},
+        for (final a in bankAccounts) {'bankAccountId': a['id'], 'amount': 0},
+      ],
+  'balancesOn': '2026-12-14',
 };
 
 /// The meute's books of 2026-2027.
@@ -803,14 +812,28 @@ void main() {
   );
 
   testWidgets(
-    'an animateur reads their section’s bank accounts under « Banque », its IBAN spaced, without changing them',
+    'an animateur reads their section’s cash and bank accounts under « Banque », each with what it holds, its IBAN spaced, without changing them',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': baloo}),
-        'GET /api/compta/sections/1/years/1/entries': (_) =>
-            (200, page(bankAccounts: accounts)),
+        'GET /api/compta/sections/1/years/1/entries': (_) => (
+          200,
+          page(
+            bankAccounts: accounts,
+            balances: [
+              {'bankAccountId': null, 'amount': -650},
+              {'bankAccountId': 7, 'amount': 123000},
+              {'bankAccountId': 8, 'amount': 0},
+            ],
+          ),
+        ),
       });
       await openTab(tester, server, baloo, 'Banque');
+      expect(find.textContaining('Soldes au 14/12/2026'), findsOneWidget);
+      expect(find.text('Caisse'), findsOneWidget);
+      expect(find.text(euros(-650)), findsOneWidget);
+      expect(find.text(euros(123000)), findsOneWidget);
+      expect(find.text(euros(0)), findsOneWidget);
       expect(find.text('Compte courant'), findsOneWidget);
       expect(find.text('BE68 5390 0754 7034'), findsOneWidget);
       expect(find.text('Compte camp (par défaut)'), findsOneWidget);

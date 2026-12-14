@@ -7,18 +7,25 @@ import '../scope.dart';
 import 'bank_account_dialog.dart';
 import 'edit_buttons.dart';
 
-/// A section's bank accounts, which the unit staff's treasurers record.
+/// A section's cash and bank accounts, each with what it holds on [balancesOn]; the unit staff's
+/// treasurers record the accounts.
 class SectionBankAccounts extends StatelessWidget {
   const SectionBankAccounts({
     super.key,
     required this.section,
     required this.accounts,
+    required this.balances,
+    required this.balancesOn,
     required this.unitTreasurer,
     required this.onChanged,
   });
 
   final Section section;
   final List<BankAccount> accounts;
+
+  /// The cash's under null.
+  final Map<int?, int> balances;
+  final DateTime balancesOn;
   final bool unitTreasurer;
   final Future<void> Function() onChanged;
 
@@ -65,10 +72,36 @@ class SectionBankAccounts extends StatelessWidget {
     }
   }
 
+  Widget _title(BuildContext context, String name, int? accountId) {
+    final theme = Theme.of(context);
+    final balance = balances[accountId]!;
+    return Row(
+      children: [
+        Expanded(child: Text(name)),
+        Text(
+          euros(balance),
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: balance < 0 ? theme.colorScheme.error : null,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      Text(
+        'Soldes au ${frDate(balancesOn)}, de toutes les opérations enregistrées jusque-là',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const Icon(Icons.payments_outlined),
+        title: _title(context, 'Caisse', null),
+        subtitle: const Text('Espèces'),
+      ),
       if (accounts.isEmpty)
         const Padding(
           padding: EdgeInsets.symmetric(vertical: 8),
@@ -78,7 +111,11 @@ class SectionBankAccounts extends StatelessWidget {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.account_balance_outlined),
-          title: Text(a.isDefault ? '${a.name} (par défaut)' : a.name),
+          title: _title(
+            context,
+            a.isDefault ? '${a.name} (par défaut)' : a.name,
+            a.id,
+          ),
           subtitle: SelectableText(a.spacedIban),
           trailing: unitTreasurer
               ? Row(

@@ -437,6 +437,11 @@ class AppState extends ChangeNotifier {
         for (final t in data['transfers'] as List)
           Transfer.fromJson(t as Map<String, dynamic>),
       ],
+      balances: {
+        for (final b in (data['balances'] as List).cast<Map<String, dynamic>>())
+          b['bankAccountId'] as int?: b['amount'] as int,
+      },
+      balancesOn: DateTime.parse(data['balancesOn'] as String),
     );
   }
 

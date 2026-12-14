@@ -146,6 +146,10 @@ void main() {
           'members': [],
           'entries': [],
           'transfers': [],
+          'balances': [
+            {'bankAccountId': null, 'amount': 0},
+          ],
+          'balancesOn': '2026-12-14',
         },
       );
       final server = FakeServer({
@@ -293,6 +297,10 @@ void main() {
             'members': [],
             'entries': [],
             'transfers': [],
+            'balances': [
+              {'bankAccountId': null, 'amount': 0},
+            ],
+            'balancesOn': '2026-12-14',
           },
         ),
         'POST /api/compta/sections/1/entries': (body) {

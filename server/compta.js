@@ -426,6 +426,32 @@ export function addComptaRoutes(r, db) {
     return entry;
   };
 
+  // What the section's cash and each of its accounts hold on the day, today or the last of the
+  // year if it is over, from every operation of every year until then. An expense advanced by a
+  // creditor, or an income due by a debtor, moves money once repaid, on that day.
+  const balancesOf = (sectionId, year) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const last = `${year.start_year + 1}-08-31`;
+    const on = today < last ? today : last;
+    const held = new Map(
+      db
+        .prepare(
+          `SELECT account, SUM(amount) AS amount FROM (
+             SELECT bank_account_id AS account, CASE kind WHEN 'income' THEN amount ELSE -amount END AS amount,
+                    COALESCE(repaid_on, date) AS day
+             FROM entries WHERE section_id = ? AND (counterparty_id IS NULL OR repaid_on IS NOT NULL)
+             UNION ALL SELECT from_account_id, -amount, date FROM transfers WHERE section_id = ?
+             UNION ALL SELECT to_account_id, amount, date FROM transfers WHERE section_id = ?
+           ) WHERE day <= ? GROUP BY account`,
+        )
+        .all(sectionId, sectionId, sectionId, on)
+        .map((b) => [b.account, b.amount]),
+    );
+    return {
+      balancesOn: on,
+      balances: [null, ...bankAccountsOf(sectionId).map((a) => a.id)].map((id) => ({ bankAccountId: id, amount: held.get(id) ?? 0 })),
+    };
+  };
   r.add('GET', '/api/compta/sections/:id/years/:yearId/entries', (ctx) => {
     const sectionId = readId(ctx);
     const yearId = readId(ctx, 'yearId');
@@ -456,6 +482,7 @@ export function addComptaRoutes(r, db) {
         `${year.start_year}-09-01`,
         `${year.start_year + 1}-09-01`,
       ),
+      ...balancesOf(sectionId, year),
     };
   });
   r.add('POST', '/api/compta/sections/:id/entries', (ctx) => {

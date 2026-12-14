@@ -536,6 +536,11 @@ typedef SectionBooks = ({
   List<SectionMember> members,
   List<Entry> entries,
   List<Transfer> transfers,
+
+  /// What the cash (under null) and each bank account hold on [balancesOn]: today, or the last day
+  /// of the year once over.
+  Map<int?, int> balances,
+  DateTime balancesOn,
 });
 
 /// The income and expenses of [entries].
