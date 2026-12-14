@@ -73,6 +73,39 @@ class EntryButtons extends StatelessWidget {
   );
 }
 
+String _categoriesText(SectionBooks books, List<EntryLine> lines) {
+  String name(int? id) => id == null
+      ? 'Autre'
+      : books.categories.firstWhere((c) => c.id == id).name;
+  return lines.length == 1
+      ? name(lines.single.categoryId)
+      : lines
+            .map((l) => '${name(l.categoryId)} ${euros(l.amount)}')
+            .join(' · ');
+}
+
+/// « en espèces », « sur Compte courant ».
+String _where(SectionBooks books, int? bankAccountId) => bankAccountId == null
+    ? 'en espèces'
+    : 'sur ${books.bankAccounts.firstWhere((a) => a.id == bankAccountId).name}';
+
+/// « à rembourser », « remboursée le 05/12/2026 sur Compte courant ».
+String _repayment(SectionBooks books, EntryFields f) => f.repaidOn == null
+    ? 'à rembourser'
+    : 'remboursée le ${frDate(f.repaidOn!)} ${_where(books, f.bankAccountId)}';
+
+/// The date, the activity unless [withActivity] is false, and the categories of [f].
+List<String> _whenAndWhat(
+  SectionBooks books,
+  EntryFields f, {
+  required bool withActivity,
+}) => withActivity
+    ? [
+        '${frDate(f.date)} · ${books.activities.firstWhere((a) => a.id == f.activityId).name}',
+        _categoriesText(books, f.categories),
+      ]
+    : ['${frDate(f.date)} · ${_categoriesText(books, f.categories)}'];
+
 /// An expense or an income of [books]: its date, its activity unless [withActivity] is false, its
 /// categories and how it was paid.
 class EntryTile extends StatelessWidget {
@@ -89,22 +122,6 @@ class EntryTile extends StatelessWidget {
   final bool withActivity;
   final VoidCallback? onTap;
 
-  String _categoriesText(List<EntryLine> lines) {
-    String name(int? id) => id == null
-        ? 'Autre'
-        : books.categories.firstWhere((c) => c.id == id).name;
-    return lines.length == 1
-        ? name(lines.single.categoryId)
-        : lines
-              .map((l) => '${name(l.categoryId)} ${euros(l.amount)}')
-              .join(' · ');
-  }
-
-  /// « en espèces », « sur Compte courant ».
-  String _where(int? bankAccountId) => bankAccountId == null
-      ? 'en espèces'
-      : 'sur ${books.bankAccounts.firstWhere((a) => a.id == bankAccountId).name}';
-
   @override
   Widget build(BuildContext context) {
     final f = entry.fields;
@@ -117,15 +134,11 @@ class EntryTile extends StatelessWidget {
       title: Text(f.description),
       subtitle: Text(
         [
-          if (withActivity) ...[
-            '${frDate(f.date)} · ${books.activities.firstWhere((a) => a.id == f.activityId).name}',
-            _categoriesText(f.categories),
-          ] else
-            '${frDate(f.date)} · ${_categoriesText(f.categories)}',
+          ..._whenAndWhat(books, f, withActivity: withActivity),
           if (entry.counterpartyName case final counterparty?)
-            '${expense ? 'Avancée' : 'Due'} par $counterparty · ${f.repaidOn == null ? 'à rembourser' : 'remboursée le ${frDate(f.repaidOn!)} ${_where(f.bankAccountId)}'}'
+            '${expense ? 'Avancée' : 'Due'} par $counterparty · ${_repayment(books, f)}'
           else
-            '${expense ? 'Payée' : 'Reçue'} ${_where(f.bankAccountId)}',
+            '${expense ? 'Payée' : 'Reçue'} ${_where(books, f.bankAccountId)}',
         ].join('\n'),
       ),
       isThreeLine: true,
