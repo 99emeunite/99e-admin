@@ -1,77 +1,14 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb, migrate } from '../server/db.js';
-import { createApp } from '../server/app.js';
-import { line, csv, mowgli, baloo, kaa, raksha, hathi } from './desk-file.js';
+import { line, csv, mowgli, kaa, raksha } from './desk-file.js';
+import { UNIT, startUnit } from './unit.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
 
-const bagheera = { Tiers: '1000006', Nom: 'Panthère', Prenom: 'Bagheera' };
-
-// The meute: Baloo leads it, Raksha is one of its animateurs, Mowgli a cub. Kaa leads the troupe.
-// Hathi and Bagheera are the unit staff.
-const UNIT = [
-  line(mowgli, 'meute'),
-  line(baloo, 'meute', 'Animateur responsable'),
-  line(raksha, 'meute', 'Animateur'),
-  line(kaa, 'troupe', 'Animateur responsable'),
-  line(hathi, 'unit', "Animateur d'unité"),
-  line(bagheera, 'unit', "Equipier d'unité"),
-];
-
-async function start() {
-  const db = openDb(':memory:');
-  const server = http.createServer(createApp({ db, config: { webDir: '/nonexistent' } }));
-  servers.push(server);
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (path, { method = 'GET', body, token } = {}) => {
-    const res = await fetch(base + path, {
-      method,
-      headers: {
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: res.status, data: await res.json() };
-  };
-  const register = (body) => call('/api/auth/register', { method: 'POST', body: { password: 'correct horse', ...body } });
-  const admin = (await register({ email: 'akela@example.be', name: 'Akela' })).data.token;
-  const importDesk = (file) =>
-    call('/api/admin/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(file).toString('base64'), apply: true } });
-  await importDesk(csv(...UNIT));
-
-  const sections = Object.fromEntries(
-    (await call('/api/admin/sections', { token: admin })).data.sections.map((s) => [s.branch, s.id]),
-  );
-  const people = async (branch) => (await call(`/api/admin/sections/${sections[branch]}/people`, { token: admin })).data.people;
-  const personId = async (branch, firstName) => (await people(branch)).find((p) => p.firstName === firstName).id;
-
-  // Each member signs up with an invite, and an administrator links the account to them.
-  const tokens = {};
-  for (const [branch, firstName] of [['louveteaux', 'Mowgli'], ['louveteaux', 'Baloo'], ['louveteaux', 'Raksha'], ['eclaireurs', 'Kaa'], ['staff', 'Hathi'], ['staff', 'Bagheera']]) {
-    const inviteCode = (await call('/api/admin/invites', { method: 'POST', token: admin })).data.code;
-    const made = await register({ email: `${firstName.toLowerCase()}@example.be`, name: firstName, inviteCode });
-    tokens[firstName] = made.data.token;
-    await call(`/api/admin/people/${await personId(branch, firstName)}`, {
-      method: 'PATCH',
-      token: admin,
-      body: { userId: made.data.user.id },
-    });
-  }
-  const designate = async (branch, firstName, treasurer = true) =>
-    call(`/api/admin/sections/${sections[branch]}/people/${await personId(branch, firstName)}`, {
-      method: 'PATCH',
-      token: admin,
-      body: { treasurer },
-    });
-  const compta = async (firstName) => (await call('/api/compta', { token: tokens[firstName] })).data;
-  return { call, admin, importDesk, sections, people, designate, compta, tokens };
-}
+const start = () => startUnit(servers);
 
 const shown = (c) => c.sections.map((s) => [s.branch, s.canWrite]);
 
