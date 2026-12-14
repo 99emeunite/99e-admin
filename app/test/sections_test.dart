@@ -15,14 +15,16 @@ Finder logo(String asset) => find.byWidgetPredicate(
 );
 
 /// The registry as an administrator reads it; [delegates] null and [canImport] false for an
-/// animateur.
+/// animateur. [people]: those to search among.
 Map<String, dynamic> registryJson(
   List<Map<String, dynamic>> sections, {
   int? delegates = 0,
   bool canImport = true,
   bool linked = true,
+  List<Map<String, dynamic>> people = const [],
 }) => {
   'sections': sections,
+  'people': people,
   'delegates': delegates,
   'canImport': canImport,
   'linked': linked,
@@ -1083,6 +1085,90 @@ void main() {
         find.textContaining('Vous n’avez accès aux membres d’aucune section'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'a search lists, in place of the sections, the members whose name or totem holds each word typed, whatever its accents, its case or their order, each with their sections; one opens on their card',
+    (tester) async {
+      Map<String, dynamic> listed(
+        int id,
+        String first,
+        String last,
+        List<String> sections, {
+        String? totem,
+      }) => {
+        'id': id,
+        'firstName': first,
+        'lastName': last,
+        'email': null,
+        'totem': totem,
+        'sections': sections,
+        'leader': false,
+        'invited': false,
+        'user': null,
+      };
+      final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson(
+            [
+              {'id': 3, 'name': 'Meute', 'branch': 'louveteaux', 'members': 3},
+            ],
+            delegates: null,
+            canImport: false,
+            people: [
+              listed(1, 'Hathi', 'Éléphant', ['Meute', 'Équipe']),
+              listed(2, 'Baloo', 'Ours', ['Meute'], totem: 'Ours brun'),
+              listed(3, 'Mowgli', 'Jungle', ['Meute']),
+            ],
+          ),
+        ),
+        'GET /api/members/people/1': (_) => (
+          200,
+          person(1, 'Hathi', 'Éléphant', ['Scout', "Animateur d'unité"]),
+        ),
+      });
+      await pumpApp(tester, server, user: baloo, location: '/members');
+      expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
+      expect(find.textContaining('Hathi'), findsNothing);
+
+      await tester.enterText(field('Rechercher un membre'), 'BRUN balo');
+      await tester.pump();
+      expect(find.text('Baloo Ours · Ours brun'), findsOneWidget);
+      expect(find.textContaining('Mowgli'), findsNothing);
+      expect(find.text('Sections'), findsNothing);
+      expect(find.text('Louveteaux · 3 membres'), findsNothing);
+
+      await tester.enterText(field('Rechercher un membre'), 'Shere');
+      await tester.pump();
+      expect(find.text('Aucun membre ne correspond.'), findsOneWidget);
+
+      await tester.enterText(field('Rechercher un membre'), 'elephant');
+      await tester.pump();
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Hathi Éléphant'),
+          matching: find.text('Meute, Équipe'),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Hathi Éléphant'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(AlertDialog, 'Hathi Éléphant'),
+        findsOneWidget,
+      );
+      expect(find.text('hathi@example.be'), findsOneWidget);
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Effacer'));
+      await tester.pump();
+      expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
+      expect(find.textContaining('Hathi'), findsNothing);
     },
   );
 }

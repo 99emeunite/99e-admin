@@ -477,11 +477,16 @@ export function addDeskRoutes(r, db) {
       .sort(byPerson),
   });
 
-  /** What an account reads of the registry: every section for an administrator and for the unit staff, else those its member leads. */
+  const sectionsOf = db.prepare('SELECT section_id FROM memberships WHERE person_id = ?');
+  /**
+   * What an account reads of the registry: every section for an administrator and for the unit
+   * staff, else those its member leads; and a member's card, once it reads one of their sections.
+   */
   const rightsOf = (user) => {
     const led = sectionsLed(db, user.id);
     const all = !!user.is_admin || led.some((l) => l.branch === 'staff');
-    return { all, reads: (sectionId) => all || led.some((l) => l.section_id === sectionId) };
+    const reads = (sectionId) => all || led.some((l) => l.section_id === sectionId);
+    return { all, reads, sees: (personId) => all || sectionsOf.all(personId).some((m) => reads(m.section_id)) };
   };
 
   r.add('GET', '/api/members', (ctx) => {
@@ -502,6 +507,8 @@ export function addDeskRoutes(r, db) {
         .filter((s) => rights.reads(s.id))
         .sort(bySection)
         .map((s) => ({ ...sectionJson(s), members: s.members })),
+      // To search among.
+      people: listPeople(db).filter((p) => rights.sees(p.id)),
       delegates: rights.all ? db.prepare('SELECT COUNT(DISTINCT person_id) AS n FROM delegates').get().n : null,
       canImport: rights.all,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
@@ -539,6 +546,16 @@ export function addDeskRoutes(r, db) {
       })
       .sort(byPerson);
     return { section: sectionJson(section), people };
+  });
+  r.add('GET', '/api/members/people/:id', (ctx) => {
+    const id = readId(ctx);
+    const person = db.prepare('SELECT p.*, u.name AS user_name FROM people p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?').get(id);
+    if (!person) throw new HttpError(404, 'not_found');
+    if (!rightsOf(ctx.user).sees(id)) throw new HttpError(403, 'forbidden');
+    const held = db
+      .prepare('SELECT s.branch, m.function FROM memberships m JOIN sections s ON s.id = m.section_id WHERE m.person_id = ?')
+      .all(id);
+    return { ...card(person), cubTotem: cubTotem(held, person.cub_totem), functions: [...new Set(held.map((h) => h.function))] };
   });
   r.add('GET', '/api/members/delegates', (ctx) => {
     if (!rightsOf(ctx.user).all) throw new HttpError(403, 'forbidden');

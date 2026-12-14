@@ -60,7 +60,7 @@ class Member {
   final String? personName;
 }
 
-/// A member of the unit as the list to link an account from shows them.
+/// A member of the unit as a list to search shows them.
 class PersonSummary {
   const PersonSummary({
     required this.id,
@@ -189,11 +189,12 @@ class Section {
   final int? members;
 }
 
-/// What a member reads of the unit's registry: their [sections], how many délégués it counts (null
-/// unless they read every section), whether they may import Desk's file, and whether their account
-/// is [linked] to a member.
+/// What a member reads of the unit's registry: their [sections] and the [people] in them, to
+/// search among, how many délégués it counts (null unless they read every section), whether they
+/// may import Desk's file, and whether their account is [linked] to a member.
 typedef Registry = ({
   List<Section> sections,
+  List<PersonSummary> people,
   int? delegates,
   bool canImport,
   bool linked,

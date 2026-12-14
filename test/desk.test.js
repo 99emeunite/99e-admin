@@ -501,6 +501,39 @@ describe('the members, a module', () => {
     }
   });
 
+  test('a member searches among the members of the sections they read, and opens the card of each, in whatever section they found them; of no one else', async () => {
+    const { call, people, tokens } = await startUnit(servers);
+    const found = async (firstName) => (await call('/api/members', { token: tokens[firstName] })).data.people;
+    const [mowgli, raksha, baloo] = await found('Baloo');
+    assert.deepEqual(mowgli, {
+      id: mowgli.id,
+      firstName: 'Mowgli',
+      lastName: 'Jungle',
+      email: 'mowgli@example.be',
+      totem: null,
+      sections: ['MEUTE FLEUR ROUGE'],
+      leader: false,
+      invited: false,
+      user: { id: mowgli.user.id, name: 'Mowgli' },
+    });
+    assert.deepEqual([(await found('Baloo')).length, raksha.firstName, baloo.totem], [3, 'Raksha', 'Ours brun']);
+    assert.deepEqual((await found('Hathi')).map((p) => p.firstName), ['Hathi', 'Mowgli', 'Raksha', 'Baloo', 'Bagheera', 'Kaa']);
+    assert.deepEqual(await found('Mowgli'), []);
+
+    const card = (id, firstName) => call(`/api/members/people/${id}`, { token: tokens[firstName] });
+    const [inSection] = (await people('louveteaux')).filter((p) => p.firstName === 'Baloo');
+    const { treasurer, ...shown } = inSection;
+    assert.deepEqual((await card(baloo.id, 'Baloo')).data, shown);
+    assert.deepEqual(shown.cubTotem, { name: 'Akela', fixed: true });
+    assert.deepEqual((await card(mowgli.id, 'Raksha')).data.functions, ['Scout']);
+
+    const kaa = (await found('Hathi')).find((p) => p.firstName === 'Kaa');
+    assert.equal((await card(kaa.id, 'Hathi')).status, 200);
+    assert.equal((await card(kaa.id, 'Baloo')).status, 403);
+    assert.equal((await card(mowgli.id, 'Mowgli')).status, 403);
+    assert.equal((await card(999, 'Hathi')).status, 404);
+  });
+
   test('only the unit staff and the administrators import a Desk file, or see what importing it would do', async () => {
     const { call, admin, tokens } = await startUnit(servers);
     const withoutKaa = Buffer.from(csv(...UNIT.filter((l) => !l.includes('Python')))).toString('base64');

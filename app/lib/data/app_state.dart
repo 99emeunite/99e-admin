@@ -232,6 +232,10 @@ class AppState extends ChangeNotifier {
         for (final s in data['sections'] as List)
           Section.fromJson(s as Map<String, dynamic>),
       ],
+      people: [
+        for (final p in data['people'] as List)
+          PersonSummary.fromJson(p as Map<String, dynamic>),
+      ],
       delegates: data['delegates'] as int?,
       canImport: data['canImport'] == true,
       linked: data['linked'] == true,
@@ -252,6 +256,12 @@ class AppState extends ChangeNotifier {
       ],
     );
   }
+
+  /// A member's card outside a section: [Person.functions] those they hold in any.
+  Future<Person> person(int id) async => Person.fromJson(
+    await _call(() => api.get('/api/members/people/$id'))
+        as Map<String, dynamic>,
+  );
 
   /// The délégués and suppléants délégués, [Person.functions] their roles, with the sections they
   /// lead.

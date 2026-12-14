@@ -47,10 +47,9 @@ class _PersonPickerState extends State<PersonPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final query = plain(_query.trim());
     final shown = [
       for (final p in widget.people)
-        if (plain('${p.name} ${p.totem ?? ''}').contains(query)) p,
+        if (matches('${p.name} ${p.totem ?? ''}', _query)) p,
     ]..sort((a, b) => (_sameEmail(a) ? 0 : 1) - (_sameEmail(b) ? 0 : 1));
     return ScreenDialog(
       title: widget.title,
