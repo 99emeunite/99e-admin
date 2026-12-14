@@ -3,7 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../data/app_state.dart';
 import 'account_screen.dart';
 import 'admin/invites_screen.dart';
-import 'admin/members_screen.dart';
+import 'admin/users_screen.dart';
 import 'admin/sections_screen.dart';
 import 'home_screen.dart';
 import 'modules.dart';
@@ -64,10 +64,7 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           child: child,
         ),
         routes: [
-          GoRoute(
-            path: '/admin/members',
-            builder: (_, _) => const MembersScreen(),
-          ),
+          GoRoute(path: '/admin/users', builder: (_, _) => const UsersScreen()),
           GoRoute(
             path: '/admin/invites',
             builder: (_, _) => const InvitesScreen(),

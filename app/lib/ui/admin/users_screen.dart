@@ -8,14 +8,14 @@ import '../shell.dart';
 
 enum _Action { admin, resetPassword, delete }
 
-class MembersScreen extends StatefulWidget {
-  const MembersScreen({super.key});
+class UsersScreen extends StatefulWidget {
+  const UsersScreen({super.key});
 
   @override
-  State<MembersScreen> createState() => _MembersScreenState();
+  State<UsersScreen> createState() => _UsersScreenState();
 }
 
-class _MembersScreenState extends State<MembersScreen> {
+class _UsersScreenState extends State<UsersScreen> {
   List<Member>? _members;
   Object? _error;
 
@@ -96,7 +96,7 @@ class _MembersScreenState extends State<MembersScreen> {
       child: PageBody(
         children: [
           Text(
-            '${members.length} membre${members.length > 1 ? 's' : ''}',
+            '${members.length} utilisateur${members.length > 1 ? 's' : ''}',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           for (final m in members)

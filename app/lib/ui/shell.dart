@@ -76,7 +76,7 @@ class AdminShell extends StatelessWidget {
   final Widget child;
 
   static const List<_Destination> _destinations = [
-    (path: '/admin/members', icon: Icons.group_outlined, label: 'Membres'),
+    (path: '/admin/users', icon: Icons.group_outlined, label: 'Utilisateurs'),
     (path: '/admin/invites', icon: Icons.mail_outline, label: 'Invitations'),
     (path: '/admin/sections', icon: Icons.groups_outlined, label: 'Sections'),
   ];
@@ -144,7 +144,7 @@ class _AdminModeButton extends StatelessWidget {
     icon: const Icon(Icons.admin_panel_settings_outlined),
     selectedIcon: const Icon(Icons.admin_panel_settings),
     onPressed: () =>
-        context.go(on ? memory.usual ?? '/' : memory.admin ?? '/admin/members'),
+        context.go(on ? memory.usual ?? '/' : memory.admin ?? '/admin/users'),
   );
 }
 

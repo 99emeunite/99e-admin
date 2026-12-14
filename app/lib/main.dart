@@ -16,7 +16,7 @@ import 'ui/theme.dart';
 const _serverUrl = String.fromEnvironment('SERVER_URL');
 
 Future<void> main() async {
-  // Addresses without '#' (/admin/members): the server answers every page with the app.
+  // Addresses without '#' (/admin/users): the server answers every page with the app.
   usePathUrlStrategy();
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState(

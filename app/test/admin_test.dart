@@ -13,10 +13,10 @@ void main() {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': member}),
       });
-      await pumpApp(tester, server, user: member, location: '/admin/members');
+      await pumpApp(tester, server, user: member, location: '/admin/users');
       expect(find.text('Bonjour Baloo'), findsOneWidget);
       expect(find.byTooltip('Passer en mode admin'), findsNothing);
-      expect(find.text('Membres'), findsNothing);
+      expect(find.text('Utilisateurs'), findsNothing);
       expect(find.text('Invitations'), findsNothing);
     },
   );
@@ -30,12 +30,12 @@ void main() {
         'GET /api/admin/invites': (_) => (200, {'invites': []}),
       });
       await pumpApp(tester, server, user: userJson(), location: '/compta');
-      expect(find.text('Membres'), findsNothing);
+      expect(find.text('Utilisateurs'), findsNothing);
 
       await tester.tap(find.byTooltip('Passer en mode admin'));
       await tester.pumpAndSettle();
       expect(find.text('Administration'), findsOneWidget);
-      expect(find.text('0 membre'), findsOneWidget);
+      expect(find.text('0 utilisateur'), findsOneWidget);
       await tester.tap(find.text('Invitations'));
       await tester.pumpAndSettle();
 
@@ -86,7 +86,7 @@ void main() {
   });
 
   testWidgets(
-    'the members list says who is administrator and offers no action on oneself',
+    'the users list says who is administrator and offers no action on oneself',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -109,13 +109,8 @@ void main() {
           },
         ),
       });
-      await pumpApp(
-        tester,
-        server,
-        user: userJson(),
-        location: '/admin/members',
-      );
-      expect(find.text('2 membres'), findsOneWidget);
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      expect(find.text('2 utilisateurs'), findsOneWidget);
       expect(find.text('Akela (vous)'), findsOneWidget);
       expect(
         find.text('akela@example.be · administrateur · depuis le 13/12/2026'),
