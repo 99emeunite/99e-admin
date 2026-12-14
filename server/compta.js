@@ -114,29 +114,33 @@ export function addComptaRoutes(r, db) {
     return ids;
   };
   // Within a scout year, two activities a section lists do not share a name.
-  const readActivityName = (body, yearId, sectionIds, id = 0) => {
-    const name = str(body?.name, { min: 1, max: 80, field: 'name' });
-    const taken = db
+  const nameTaken = (yearId, name, sectionIds, id = 0) =>
+    !!db
       .prepare(
         `SELECT 1 FROM activities a JOIN activity_sections s ON s.activity_id = a.id
          WHERE a.scout_year_id = ? AND a.name = ? COLLATE NOCASE AND a.id <> ? AND s.section_id IN (SELECT value FROM json_each(?))`,
       )
       .get(yearId, name, id, JSON.stringify(sectionIds));
-    if (taken) throw new HttpError(409, 'activity_name_taken');
+  const readActivityName = (body, yearId, sectionIds, id = 0) => {
+    const name = str(body?.name, { min: 1, max: 80, field: 'name' });
+    if (nameTaken(yearId, name, sectionIds, id)) throw new HttpError(409, 'activity_name_taken');
     return name;
   };
   const listIn = (activityId, sectionIds) => {
     const listed = db.prepare('INSERT INTO activity_sections (activity_id, section_id) VALUES (?, ?)');
     for (const s of sectionIds) listed.run(activityId, s);
   };
-  const createActivity = (yearId, name, sectionIds, common) =>
-    tx(db, () => {
-      const { id } = db
-        .prepare('INSERT INTO activities (scout_year_id, name, common, created_at) VALUES (?, ?, ?, ?) RETURNING id')
-        .get(yearId, name, common ? 1 : 0, Date.now());
-      listIn(id, sectionIds);
-      return { status: 201, body: { id, yearId, name, common, sectionIds } };
-    });
+  const insertActivity = (yearId, name, sectionIds, common) => {
+    const { id } = db
+      .prepare('INSERT INTO activities (scout_year_id, name, common, created_at) VALUES (?, ?, ?, ?) RETURNING id')
+      .get(yearId, name, common ? 1 : 0, Date.now());
+    listIn(id, sectionIds);
+    return { id, yearId, name, common, sectionIds };
+  };
+  const createActivity = (yearId, name, sectionIds, common) => ({
+    status: 201,
+    body: tx(db, () => insertActivity(yearId, name, sectionIds, common)),
+  });
   const editableActivity = (ctx) => {
     const activity = activities().find((a) => a.id === readId(ctx));
     if (!activity) throw new HttpError(404, 'not_found');
