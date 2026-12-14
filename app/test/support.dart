@@ -5,7 +5,7 @@ import 'package:admin_scouts/core/shrink.dart';
 import 'package:admin_scouts/data/app_state.dart';
 import 'package:admin_scouts/data/file_pick.dart';
 import 'package:admin_scouts/data/google_auth.dart';
-import 'package:admin_scouts/data/receipt_text.dart';
+import 'package:admin_scouts/data/receipt_device.dart';
 import 'package:admin_scouts/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

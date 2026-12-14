@@ -1,6 +1,6 @@
 // Reads the text of a receipt's photo in the browser, with Tesseract.js: the photo goes nowhere.
 // Its files come from the server, beside this one (scripts/ocr-files.sh). Called by
-// app/lib/data/receipt_text_web.dart.
+// app/lib/data/receipt_device_web.dart.
 (() => {
   const dir = new URL('.', document.currentScript.src).href;
   // Larger, a phone's photo takes Tesseract tens of seconds and reads no better.

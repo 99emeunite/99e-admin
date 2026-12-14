@@ -8,7 +8,7 @@ import 'core/app_info.dart';
 import 'data/app_state.dart';
 import 'data/file_pick.dart';
 import 'data/google_auth.dart';
-import 'data/receipt_text.dart';
+import 'data/receipt_device.dart';
 import 'ui/router.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';

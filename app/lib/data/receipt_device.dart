@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
-import 'receipt_text_none.dart'
-    if (dart.library.js_interop) 'receipt_text_web.dart'
+import 'receipt_device_io.dart'
+    if (dart.library.js_interop) 'receipt_device_web.dart'
     as device;
 
 /// Reads the text of a receipt's photo, one row per printed line.

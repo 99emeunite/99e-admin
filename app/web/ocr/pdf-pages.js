@@ -1,6 +1,6 @@
 // Draws the first pages of a PDF receipt in the browser, with pdf.js: the app shows them, and
 // reads them as it reads a photo. Its files come from the server, beside this one
-// (scripts/ocr-files.sh). Called by app/lib/data/receipt_text_web.dart.
+// (scripts/ocr-files.sh). Called by app/lib/data/receipt_device_web.dart.
 (() => {
   const dir = new URL('pdfjs/', document.currentScript.src).href;
   const MAX_PAGES = 10;

@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/receipt_reading.dart';
-import '../../data/receipt_text.dart';
+import '../../data/receipt_device.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';

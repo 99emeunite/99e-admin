@@ -6,7 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/models.dart';
 import '../core/shrink.dart';
-import 'receipt_text.dart';
+import 'receipt_device.dart';
 import 'api.dart';
 import 'file_pick.dart';
 import 'google_auth.dart';
