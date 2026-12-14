@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../branch_logo.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -242,22 +243,6 @@ Future<bool?> editSection(BuildContext context, {Section? section}) {
       save: (name, branch) => section == null
           ? app.createSection(name, branch)
           : app.updateSection(section.id, name, branch),
-    ),
-  );
-}
-
-class BranchLogo extends StatelessWidget {
-  const BranchLogo(this.branch, {super.key, this.size = 48});
-
-  final Branch branch;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(size / 6),
-      child: Image.asset(branch.logo, fit: BoxFit.contain),
     ),
   );
 }

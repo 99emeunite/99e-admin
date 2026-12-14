@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../branch_logo.dart';
 import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';

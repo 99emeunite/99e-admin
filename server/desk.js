@@ -143,13 +143,15 @@ const PREVIEW = Symbol('preview');
 // SQLite's NOCASE knows only ASCII: it would put « Éléphant » after « Zèbre ».
 const byName = new Intl.Collator('fr', { sensitivity: 'base' });
 const CUB_LEADER = 'Akela';
+/** Desk's function for the members a section leads; every other one leads. */
+export const LED = 'Scout';
 
 /**
  * The name a meute's animateur goes by there, from the functions held in louveteaux sections:
  * null for a cub or anyone outside the meutes.
  */
 function cubTotem(memberships, stored) {
-  const led = memberships.filter((m) => m.branch === 'louveteaux' && m.function !== 'Scout');
+  const led = memberships.filter((m) => m.branch === 'louveteaux' && m.function !== LED);
   if (!led.length) return null;
   return led.some((m) => m.function === 'Animateur responsable')
     ? { name: CUB_LEADER, fixed: true }
