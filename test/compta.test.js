@@ -308,4 +308,33 @@ describe('Compta: activities by scout year and section', () => {
     await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin });
     assert.deepEqual(await listed('Hathi'), [['Souper d’unité', true, true]]);
   });
+
+  test('a unit staff treasurer copies the common activities of one scout year to another, with their sections, those already there kept', async () => {
+    const { call, admin, designate, common, forSection, year, sections, tokens, compta } = await withYear();
+    await designate('louveteaux', 'Baloo');
+    await designate('staff', 'Hathi');
+    await common('Hathi', 'Souper d’unité', ['louveteaux', 'staff']);
+    await common('Hathi', 'Week-end d’unité', ['louveteaux', 'eclaireurs', 'staff']);
+    await forSection('Baloo', 'louveteaux', 'Camp');
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    await forSection('Baloo', 'louveteaux', 'Souper d’unité', next.id);
+
+    const copy = (who, body) => call('/api/compta/activities/copy', { method: 'POST', token: tokens[who], body });
+    assert.equal((await copy('Baloo', { fromYearId: year.id, toYearId: next.id })).status, 403);
+    const done = await copy('Hathi', { fromYearId: year.id, toYearId: next.id });
+    assert.deepEqual(done.data, { copied: ['Week-end d’unité'], kept: ['Souper d’unité'] });
+    const inNext = (await compta('Hathi')).activities.filter((a) => a.yearId === next.id);
+    assert.deepEqual(
+      inNext.map((a) => [a.name, a.common, a.sectionIds]),
+      [
+        ['Souper d’unité', false, [sections.louveteaux]],
+        ['Week-end d’unité', true, [sections.louveteaux, sections.eclaireurs, sections.staff]],
+      ],
+    );
+
+    const again = await copy('Hathi', { fromYearId: year.id, toYearId: next.id });
+    assert.deepEqual(again.data, { copied: [], kept: ['Souper d’unité', 'Week-end d’unité'] });
+    const same = await copy('Hathi', { fromYearId: year.id, toYearId: year.id });
+    assert.deepEqual(same.data, { error: 'invalid', field: 'toYearId' });
+  });
 });

@@ -300,6 +300,25 @@ class AppState extends ChangeNotifier {
     }),
   );
 
+  /// The names of the common activities copied, and of those the year already had.
+  Future<({List<String> copied, List<String> kept})> copyCommonActivities(
+    int fromYearId,
+    int toYearId,
+  ) async {
+    final data =
+        await _call(
+              () => api.post('/api/compta/activities/copy', {
+                'fromYearId': fromYearId,
+                'toYearId': toYearId,
+              }),
+            )
+            as Map;
+    List<String> names(Object? list) => [
+      for (final n in list as List) n as String,
+    ];
+    return (copied: names(data['copied']), kept: names(data['kept']));
+  }
+
   /// [sectionIds] for a common activity only.
   Future<void> updateActivity(int id, String name, {List<int>? sectionIds}) =>
       _call(

@@ -477,4 +477,113 @@ void main() {
       expect(find.text('Ajouter une activité à Meute'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'a unit staff treasurer copies the previous year’s common activities: they are named before, and those already there are said',
+    (tester) async {
+      final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
+      var activities = [
+        activity(3, 1, 'Souper d’unité', [1, 3], common: true, canEdit: true),
+        activity(4, 1, 'Week-end d’unité', [1, 3], common: true, canEdit: true),
+        activity(5, 1, 'Camp', [1]),
+      ];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': activities,
+            'sections': [
+              comptaSection(1, 'Meute', 'louveteaux'),
+              comptaSection(3, 'Staff', 'staff', canWrite: true),
+            ],
+            'unitTreasurer': true,
+          },
+        ),
+        'POST /api/compta/activities/copy': (body) {
+          activities = [
+            ...activities,
+            activity(
+              6,
+              2,
+              'Week-end d’unité',
+              [1, 3],
+              common: true,
+              canEdit: true,
+            ),
+          ];
+          return (
+            200,
+            {
+              'copied': ['Week-end d’unité'],
+              'kept': ['Souper d’unité'],
+            },
+          );
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/compta');
+      expect(
+        find.textContaining('Recopier les activités communes'),
+        findsNothing,
+        reason: 'the year before ${label(current)} is not in the Compta',
+      );
+
+      await tester.tap(find.text(label(current + 1)));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('Recopier les activités communes de ${label(current)}'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          '« Souper d’unité », « Week-end d’unité » seront ajoutées à ${label(current + 1)}, avec les mêmes sections. Une activité dont le nom existe déjà dans l’une de ses sections en ${label(current + 1)} n’est pas recopiée.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Recopier'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/activities/copy'), [
+        {'fromYearId': 1, 'toYearId': 2},
+      ]);
+      expect(
+        find.text(
+          '1 activité commune recopiée dans ${label(current + 1)}. Déjà là : « Souper d’unité ».',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Week-end d’unité'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'the copy is offered neither to a section’s treasurer nor when the year before has no common activity',
+    (tester) async {
+      Map<String, dynamic> compta(bool unit, List<Map<String, dynamic>> a) => {
+        'years': years,
+        'activities': a,
+        'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
+        'unitTreasurer': unit,
+      };
+      var answer = compta(false, [
+        activity(3, 1, 'Souper d’unité', [1], common: true),
+      ]);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/compta': (_) => (200, answer),
+      });
+      await pumpApp(tester, server, user: raksha, location: '/compta');
+      await tester.tap(find.text(label(current + 1)));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Recopier'), findsNothing);
+
+      answer = compta(true, [
+        activity(5, 1, 'Camp', [1], canEdit: true),
+      ]);
+      await tester.fling(find.text('Meute'), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle activité commune'), findsOneWidget);
+      expect(find.textContaining('Recopier'), findsNothing);
+    },
+  );
 }

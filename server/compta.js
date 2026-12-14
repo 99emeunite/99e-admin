@@ -98,10 +98,10 @@ export function addComptaRoutes(r, db) {
       .all()
       .map((a) => ({ id: a.id, yearId: a.scout_year_id, name: a.name, common: !!a.common, sectionIds: JSON.parse(a.sections) }));
   const mayEdit = (rights, a) => (a.common ? rights.unitTreasurer : rights.writes(a.sectionIds[0]));
-  const readYear = (body) => {
-    const yearId = body?.yearId;
+  const readYear = (body, field = 'yearId') => {
+    const yearId = body?.[field];
     if (!Number.isInteger(yearId) || !db.prepare('SELECT 1 FROM scout_years WHERE id = ?').get(yearId)) {
-      throw new HttpError(400, 'invalid', { field: 'yearId' });
+      throw new HttpError(400, 'invalid', { field });
     }
     return yearId;
   };
@@ -159,6 +159,22 @@ export function addComptaRoutes(r, db) {
     const yearId = readYear(ctx.body);
     const sectionIds = readSectionIds(ctx.body);
     return createActivity(yearId, readActivityName(ctx.body, yearId, sectionIds), sectionIds, true);
+  });
+  // A common activity whose name one of its sections already has that year stays where it is.
+  r.add('POST', '/api/compta/activities/copy', (ctx) => {
+    unitTreasurer(ctx);
+    const from = readYear(ctx.body, 'fromYearId');
+    const to = readYear(ctx.body, 'toYearId');
+    if (from === to) throw new HttpError(400, 'invalid', { field: 'toYearId' });
+    return tx(db, () => {
+      const copied = [];
+      const kept = [];
+      for (const a of activities().filter((x) => x.common && x.yearId === from)) {
+        if (nameTaken(to, a.name, a.sectionIds)) kept.push(a.name);
+        else copied.push(insertActivity(to, a.name, a.sectionIds, true).name);
+      }
+      return { copied, kept };
+    });
   });
   r.add('PATCH', '/api/compta/activities/:id', (ctx) => {
     const activity = editableActivity(ctx);

@@ -88,6 +88,44 @@ class _ComptaScreenState extends State<ComptaScreen> {
     if (saved == true) await _load();
   }
 
+  Future<void> _copyCommon(
+    ScoutYear from,
+    ScoutYear to,
+    List<Activity> common,
+  ) async {
+    if (!await confirm(
+      context,
+      title: 'Recopier les activités communes de ${from.label} ?',
+      message:
+          '${common.map((a) => '« ${a.name} »').join(', ')} ${common.length > 1 ? 'seront ajoutées' : 'sera ajoutée'} à ${to.label}, avec les mêmes sections. Une activité dont le nom existe déjà dans l’une de ses sections en ${to.label} n’est pas recopiée.',
+      action: 'Recopier',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final done = await context.readApp.copyCommonActivities(from.id, to.id);
+      await _load();
+      final n = done.copied.length;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            [
+              n == 0
+                  ? 'Aucune activité commune recopiée.'
+                  : '$n activité${n > 1 ? 's communes recopiées' : ' commune recopiée'} dans ${to.label}.',
+              if (done.kept.isNotEmpty)
+                'Déjà là : ${done.kept.map((k) => '« $k »').join(', ')}.',
+            ].join(' '),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _deleteActivity(Section section, Activity activity) async {
     if (!await confirm(
       context,
@@ -246,6 +284,13 @@ class _ComptaScreenState extends State<ComptaScreen> {
     }
     final theme = Theme.of(context);
     final year = years.where((y) => y.id == _yearId).firstOrNull;
+    final previous = year == null
+        ? null
+        : years.where((y) => y.startYear == year.startYear - 1).firstOrNull;
+    final previousCommon = [
+      for (final a in _activities)
+        if (a.common && a.yearId == previous?.id) a,
+    ];
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
@@ -275,10 +320,25 @@ class _ComptaScreenState extends State<ComptaScreen> {
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
-                child: FilledButton.tonalIcon(
-                  icon: const Icon(Icons.add),
-                  label: const Text('Nouvelle activité commune'),
-                  onPressed: () => _editActivity(year),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      icon: const Icon(Icons.add),
+                      label: const Text('Nouvelle activité commune'),
+                      onPressed: () => _editActivity(year),
+                    ),
+                    if (previousCommon.isNotEmpty)
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.content_copy),
+                        label: Text(
+                          'Recopier les activités communes de ${previous!.label}',
+                        ),
+                        onPressed: () =>
+                            _copyCommon(previous, year, previousCommon),
+                      ),
+                  ],
                 ),
               ),
             ],
