@@ -183,23 +183,6 @@ class _ComptaScreenState extends State<ComptaScreen> {
     }
   }
 
-  Widget _editButtons(String name, VoidCallback edit, VoidCallback delete) =>
-      Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: 'Modifier $name',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: edit,
-          ),
-          IconButton(
-            tooltip: 'Supprimer $name',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: delete,
-          ),
-        ],
-      );
-
   List<Widget> _activitiesOf(ComptaSection c, ScoutYear year) {
     final activities = [
       for (final a in _activities)
@@ -222,7 +205,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
           title: Text(a.name),
           subtitle: a.common ? const Text('Activité commune') : null,
           trailing: a.canEdit
-              ? _editButtons(
+              ? editButtons(
                   a.name,
                   () => _editActivity(
                     year,
@@ -259,7 +242,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
         title: Text(a.name),
         subtitle: SelectableText(a.spacedIban),
         trailing: _unitTreasurer
-            ? _editButtons(
+            ? editButtons(
                 a.name,
                 () => _editBankAccount(c.section, a),
                 () => _deleteBankAccount(c.section, a),
@@ -379,3 +362,20 @@ class _ComptaScreenState extends State<ComptaScreen> {
     );
   }
 }
+
+/// Beside a line of the books its treasurer may change.
+Widget editButtons(String name, VoidCallback edit, VoidCallback delete) => Row(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    IconButton(
+      tooltip: 'Modifier $name',
+      icon: const Icon(Icons.edit_outlined),
+      onPressed: edit,
+    ),
+    IconButton(
+      tooltip: 'Supprimer $name',
+      icon: const Icon(Icons.delete_outline),
+      onPressed: delete,
+    ),
+  ],
+);
