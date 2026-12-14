@@ -417,8 +417,8 @@ class Entry {
   final String? counterpartyName;
 }
 
-/// Who advanced an expense in a section's stead, to be repaid: one of the unit's members
-/// ([personId]) or someone from outside.
+/// Who advanced an expense in a section's stead, to be repaid (its creditor), or owes the section an
+/// income (its debtor): one of the unit's members ([personId]) or someone from outside.
 class Counterparty {
   const Counterparty({
     required this.id,

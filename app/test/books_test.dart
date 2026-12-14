@@ -74,7 +74,7 @@ FakeServer books({
   required List<Map<String, dynamic>> Function() entries,
   List<Map<String, dynamic>>? activities,
   List<Map<String, dynamic>> bankAccounts = const [],
-  List<Map<String, dynamic>> creditors = const [],
+  List<Map<String, dynamic>> counterparties = const [],
   Map<String, (int, Object) Function(Map<String, dynamic>)> more = const {},
 }) => FakeServer({
   'GET /api/me': (_) => (200, {'user': baloo}),
@@ -105,7 +105,7 @@ FakeServer books({
           ],
       'categories': categories,
       'bankAccounts': bankAccounts,
-      'counterparties': creditors,
+      'counterparties': counterparties,
       'entries': entries(),
     },
   ),
@@ -242,7 +242,7 @@ void main() {
         canWrite: true,
         entries: () => entries,
         bankAccounts: accounts,
-        creditors: [raksha],
+        counterparties: [raksha],
         more: {
           'PATCH /api/compta/entries/9': (body) {
             entries = [
@@ -416,7 +416,7 @@ void main() {
       await tester.ensureVisible(find.text('Payée par la section'));
       await tester.tap(find.text('Payée par la section'));
       await tester.pumpAndSettle();
-      expect(find.text('Aucun créditeur ne correspond.'), findsOneWidget);
+      expect(find.text('Personne ne correspond.'), findsOneWidget);
       await tester.tap(find.text('Nouveau créditeur'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Choisir un membre').last);
@@ -454,57 +454,48 @@ void main() {
     },
   );
 
-  testWidgets(
-    'a creditor from outside the unit needs only a name; an income has none',
-    (tester) async {
-      final server = books(
-        canWrite: true,
-        entries: () => [],
-        more: {
-          'POST /api/compta/counterparties': (body) =>
-              (201, {'id': 5, ...body}),
-        },
-      );
-      await pumpApp(
-        tester,
-        server,
-        user: baloo,
-        location: '/compta/sections/1/years/1',
-      );
-      await tester.tap(find.text('Nouvelle recette'));
-      await tester.pumpAndSettle();
-      expect(find.text('Payée par la section'), findsNothing);
-      expect(find.text('Reçue sur'), findsOneWidget);
-      await tester.tap(find.byTooltip('Annuler'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Nouvelle dépense'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Payée par la section'));
-      await tester.tap(find.text('Payée par la section'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Nouveau créditeur'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Externe'));
-      await tester.pumpAndSettle();
-      await tester.enterText(
-        find.widgetWithText(TextField, 'Nom'),
-        'Boulangerie Dupont',
-      );
-      await tester.pump();
-      await tester.tap(find.text('Enregistrer').last);
-      await tester.pumpAndSettle();
-      expect(server.bodiesOf('POST /api/compta/counterparties'), [
-        {
-          'personId': null,
-          'name': 'Boulangerie Dupont',
-          'email': null,
-          'iban': null,
-        },
-      ]);
-      expect(find.text('Boulangerie Dupont'), findsOneWidget);
-    },
-  );
+  testWidgets('a creditor from outside the unit needs only a name', (
+    tester,
+  ) async {
+    final server = books(
+      canWrite: true,
+      entries: () => [],
+      more: {
+        'POST /api/compta/counterparties': (body) => (201, {'id': 5, ...body}),
+      },
+    );
+    await pumpApp(
+      tester,
+      server,
+      user: baloo,
+      location: '/compta/sections/1/years/1',
+    );
+    await tester.tap(find.text('Nouvelle dépense'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Payée par la section'));
+    await tester.tap(find.text('Payée par la section'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Nouveau créditeur'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Externe'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Nom'),
+      'Boulangerie Dupont',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Enregistrer').last);
+    await tester.pumpAndSettle();
+    expect(server.bodiesOf('POST /api/compta/counterparties'), [
+      {
+        'personId': null,
+        'name': 'Boulangerie Dupont',
+        'email': null,
+        'iban': null,
+      },
+    ]);
+    expect(find.text('Boulangerie Dupont'), findsOneWidget);
+  });
 
   testWidgets('the treasurer deletes an entry once confirmed', (tester) async {
     var entries = [entry(9, 'income', '2026-11-02', 4000, 'Cotisation')];
@@ -645,6 +636,74 @@ void main() {
         field.top >= shown.top && field.bottom <= shown.bottom,
         isTrue,
         reason: 'the field at $field, the form showing $shown',
+      );
+    },
+  );
+
+  testWidgets(
+    'an income may have a debtor, one of the unit’s creditors and debtors, who owes it the section and says when they repaid it',
+    (tester) async {
+      var entries = <Map<String, dynamic>>[];
+      final mowgli = {
+        'id': 6,
+        'personId': 1,
+        'name': 'Mowgli',
+        'email': null,
+        'iban': null,
+      };
+      final server = books(
+        canWrite: true,
+        entries: () => entries,
+        bankAccounts: accounts,
+        counterparties: [raksha, mowgli],
+        more: {
+          'POST /api/compta/sections/1/entries': (body) {
+            entries = [
+              {'id': 9, 'sectionId': 1, ...body, 'counterpartyName': 'Mowgli'},
+            ];
+            return (201, entries.first);
+          },
+        },
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta/sections/1/years/1',
+      );
+      await tester.tap(find.text('Nouvelle recette'));
+      await tester.pumpAndSettle();
+      expect(find.text('Reçue sur'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, 'Montant'), '40');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description'),
+        'Cotisation',
+      );
+      await tester.pump();
+      await tester.ensureVisible(find.text('Aucun débiteur'));
+      await tester.tap(find.text('Aucun débiteur'));
+      await tester.pumpAndSettle();
+      expect(find.text('Débiteur'), findsOneWidget);
+      expect(find.text('Nouveau débiteur'), findsOneWidget);
+      await tester.tap(find.text('Mowgli'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remboursement reçu sur'), findsOneWidget);
+      expect(find.text('Pas encore remboursé'), findsOneWidget);
+
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      final sent = server.bodiesOf('POST /api/compta/sections/1/entries');
+      expect(
+        [
+          sent.single['kind'],
+          sent.single['counterpartyId'],
+          sent.single['bankAccountId'],
+        ],
+        ['income', 6, 8],
+      );
+      expect(
+        find.textContaining('Due par Mowgli · à rembourser'),
+        findsOneWidget,
       );
     },
   );

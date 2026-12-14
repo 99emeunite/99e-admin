@@ -12,16 +12,25 @@ String _details(Counterparty c) => [
   if (c.iban case final iban?) spaced(iban),
 ].join(' · ');
 
+/// « créditeur » for an expense, « débiteur » for an income.
+String counterpartyRole(CategoryKind kind) =>
+    kind == CategoryKind.expense ? 'créditeur' : 'débiteur';
+
+String _capitalized(String s) => s[0].toUpperCase() + s.substring(1);
+
 /// The unit's counterparties with a search box, each to choose or edit, and a way to add one; pops the
-/// one chosen. [changed] hears of each counterparty added or edited.
+/// one chosen as the creditor of an expense or the debtor of an income. [changed] hears of each
+/// counterparty added or edited.
 class CounterpartyPicker extends StatefulWidget {
   const CounterpartyPicker({
     super.key,
+    required this.kind,
     required this.counterparties,
     this.selectedId,
     required this.changed,
   });
 
+  final CategoryKind kind;
   final List<Counterparty> counterparties;
   final int? selectedId;
   final void Function(Counterparty counterparty) changed;
@@ -38,6 +47,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
     final saved = await showDialog<Counterparty>(
       context: context,
       builder: (_) => CounterpartyDialog(
+        role: counterpartyRole(widget.kind),
         counterparty: counterparty,
         takenPersonIds: {for (final c in _counterparties) ?c.personId},
       ),
@@ -59,14 +69,16 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
         if (c.name.toLowerCase().contains(query)) c,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return ScreenDialog(
-      title: 'Créditeur',
+      title: _capitalized(counterpartyRole(widget.kind)),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
-              'Celui qui a avancé la dépense à la place de la section, et que la section rembourse.',
+            Text(
+              widget.kind == CategoryKind.expense
+                  ? 'Celui qui a avancé la dépense à la place de la section, et que la section rembourse.'
+                  : 'Celui qui doit la recette à la section, et la lui rembourse.',
             ),
             const SizedBox(height: 8),
             TextField(
@@ -80,7 +92,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 icon: const Icon(Icons.person_add_outlined),
-                label: const Text('Nouveau créditeur'),
+                label: Text('Nouveau ${counterpartyRole(widget.kind)}'),
                 onPressed: () async {
                   final added = await _edit();
                   if (added != null && context.mounted) {
@@ -93,7 +105,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
               child: shown.isEmpty
                   ? const Padding(
                       padding: EdgeInsets.only(top: 16),
-                      child: Text('Aucun créditeur ne correspond.'),
+                      child: Text('Personne ne correspond.'),
                     )
                   : ListView(
                       children: [
@@ -125,10 +137,13 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
 class CounterpartyDialog extends StatefulWidget {
   const CounterpartyDialog({
     super.key,
+    required this.role,
     this.counterparty,
     required this.takenPersonIds,
   });
 
+  /// « créditeur » or « débiteur ».
+  final String role;
   final Counterparty? counterparty;
   final Set<int> takenPersonIds;
 
@@ -231,8 +246,8 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
         (counterparty != null || !_member || _person != null);
     return FormDialog(
       title: counterparty == null
-          ? 'Nouveau créditeur'
-          : 'Modifier le créditeur',
+          ? 'Nouveau ${widget.role}'
+          : 'Modifier le ${widget.role}',
       save: ready ? _save : null,
       children: [
         if (counterparty == null) ...[

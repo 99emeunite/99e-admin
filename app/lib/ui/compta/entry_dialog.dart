@@ -157,6 +157,7 @@ class _EntryDialogState extends State<EntryDialog> {
     final picked = await showDialog<Counterparty>(
       context: context,
       builder: (_) => CounterpartyPicker(
+        kind: widget.kind,
         counterparties: _counterparties,
         selectedId: _counterpartyId,
         changed: (c) => setState(() {
@@ -328,26 +329,30 @@ class _EntryDialogState extends State<EntryDialog> {
           decoration: const InputDecoration(labelText: 'Description'),
           onChanged: (_) => setState(() {}),
         ),
-        if (_expense)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.person_outline),
-            title: Text(counterparty?.name ?? 'Payée par la section'),
-            subtitle: const Text(
-              'Créditeur : qui l’a avancée, à rembourser (facultatif)',
-            ),
-            onTap: _pickCounterparty,
-            trailing: counterpartyId == null
-                ? null
-                : IconButton(
-                    tooltip: 'Aucun créditeur',
-                    icon: const Icon(Icons.clear),
-                    onPressed: () => setState(() {
-                      _counterpartyId = null;
-                      _repaidOn = null;
-                    }),
-                  ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.person_outline),
+          title: Text(
+            counterparty?.name ??
+                (_expense ? 'Payée par la section' : 'Aucun débiteur'),
           ),
+          subtitle: Text(
+            _expense
+                ? 'Créditeur : qui l’a avancée, à rembourser (facultatif)'
+                : 'Débiteur : qui la doit à la section (facultatif)',
+          ),
+          onTap: _pickCounterparty,
+          trailing: counterpartyId == null
+              ? null
+              : IconButton(
+                  tooltip: 'Aucun ${counterpartyRole(widget.kind)}',
+                  icon: const Icon(Icons.clear),
+                  onPressed: () => setState(() {
+                    _counterpartyId = null;
+                    _repaidOn = null;
+                  }),
+                ),
+        ),
         if (counterpartyId != null)
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -375,11 +380,12 @@ class _EntryDialogState extends State<EntryDialog> {
           initialValue: _accountId,
           isExpanded: true,
           decoration: InputDecoration(
-            labelText: !_expense
-                ? 'Reçue sur'
-                : counterpartyId != null
-                ? 'Remboursée depuis'
-                : 'Payée depuis',
+            labelText: switch ((_expense, counterpartyId != null)) {
+              (true, false) => 'Payée depuis',
+              (true, true) => 'Remboursée depuis',
+              (false, false) => 'Reçue sur',
+              (false, true) => 'Remboursement reçu sur',
+            },
           ),
           items: [
             const DropdownMenuItem(value: _cash, child: Text('Espèces')),

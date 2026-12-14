@@ -333,7 +333,7 @@ export function addComptaRoutes(r, db) {
       new Set(categories.map((c) => c.categoryId)).size === categories.length &&
       categories.reduce((sum, c) => sum + c.amount, 0) === amount;
     if (!split) throw new HttpError(400, 'invalid', { field: 'categories' });
-    const counterparty = counterpartyId === null || (kind === 'expense' && Number.isInteger(counterpartyId) && db.prepare('SELECT 1 FROM counterparties WHERE id = ?').get(counterpartyId));
+    const counterparty = counterpartyId === null || (Number.isInteger(counterpartyId) && db.prepare('SELECT 1 FROM counterparties WHERE id = ?').get(counterpartyId));
     if (!counterparty) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
     if (repaidOn !== null && !(counterpartyId !== null && isDate(repaidOn))) throw new HttpError(400, 'invalid', { field: 'repaidOn' });
     const account =

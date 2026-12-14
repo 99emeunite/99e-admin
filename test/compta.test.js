@@ -554,7 +554,7 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual((await compta('Baloo')).sections[0].bankAccounts.map((a) => [a.name, a.isDefault]), [['Compte courant', true]]);
   });
 
-  test('an income goes in the income categories, and the section’s books of the year list both, the latest first', async () => {
+  test('an income goes in the income categories, may have a debtor, and the section’s books of the year list both, the latest first', async () => {
     const { call, tokens, enter, books, expense, dues, food } = await withBooks();
     await enter('Baloo', expense);
     const income = { ...expense, kind: 'income', date: '2026-11-02', description: 'Cotisations de novembre', categories: [{ categoryId: dues.id, amount: 4250 }] };
@@ -564,7 +564,8 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual(wrongList.data, { error: 'invalid', field: 'categories' });
     assert.deepEqual((await enter('Baloo', { ...income, kind: 'gift' })).data, { error: 'invalid', field: 'kind' });
     const { id } = (await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body: { personId: null, name: 'Akela', email: null, iban: null } })).data;
-    assert.deepEqual((await enter('Baloo', { ...income, counterpartyId: id })).data, { error: 'invalid', field: 'counterpartyId' }, 'an income has no creditor');
+    const owed = await enter('Baloo', { ...income, counterpartyId: id, repaidOn: '2026-11-20' });
+    assert.deepEqual([owed.status, owed.data.counterpartyName, owed.data.repaidOn], [201, 'Akela', '2026-11-20'], 'an income’s debtor');
   });
 
   test('an entry has a real date, an amount in cents, an activity of its section and a description', async () => {

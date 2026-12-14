@@ -118,7 +118,7 @@ class _BooksScreenState extends State<BooksScreen> {
           '${frDate(f.date)} · ${activity.name}',
           _categoriesText(f.categories),
           if (e.counterpartyName case final counterparty?)
-            'Avancée par $counterparty · ${f.repaidOn == null ? 'à rembourser' : 'remboursée le ${frDate(f.repaidOn!)} ${_where(f.bankAccountId)}'}'
+            '${expense ? 'Avancée' : 'Due'} par $counterparty · ${f.repaidOn == null ? 'à rembourser' : 'remboursée le ${frDate(f.repaidOn!)} ${_where(f.bankAccountId)}'}'
           else
             '${expense ? 'Payée' : 'Reçue'} ${_where(f.bankAccountId)}',
         ].join('\n'),
