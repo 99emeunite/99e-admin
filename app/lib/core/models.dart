@@ -234,6 +234,7 @@ class Person {
     this.mobile,
     this.address,
     this.contacts = const [],
+    this.family = const [],
     this.totem,
     this.cubTotem,
     this.userId,
@@ -271,6 +272,13 @@ class Person {
         for (final c in j['contacts'] as List)
           Contact.fromJson(c as Map<String, dynamic>),
       ],
+      family: [
+        for (final f in (j['family'] as List).cast<Map<String, dynamic>>())
+          (
+            name: '${f['firstName']} ${f['lastName']}',
+            sections: [for (final s in f['sections'] as List) s as String],
+          ),
+      ],
       totem: j['totem'] as String?,
       cubTotem: switch (j['cubTotem']) {
         {'name': final String? name, 'fixed': final bool fixed} => (
@@ -297,6 +305,10 @@ class Person {
   /// On one line: « Rue des Loups 7, 1080 Molenbeek-Saint-Jean ».
   final String? address;
   final List<Contact> contacts;
+
+  /// The other members of their family: those who share an e-mail address, a phone number or an
+  /// address with them, in Desk.
+  final List<({String name, List<String> sections})> family;
   final String? totem;
 
   /// In a meute's staff: Akela for the animateur responsable, fixed; the others' entered here,

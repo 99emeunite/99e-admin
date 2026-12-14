@@ -359,6 +359,12 @@ const MIGRATIONS = [
   );
   CREATE INDEX contacts_person ON contacts(person_id);
   `,
+  // v25. The members of one family, as each import works them out from what they share, hold the
+  // same value: the Desk number of one of them. A member alone has none, as everyone until the
+  // next import.
+  `
+  ALTER TABLE people ADD COLUMN family TEXT;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

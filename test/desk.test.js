@@ -105,10 +105,11 @@ describe('Desk import', () => {
       email: 'baloo@example.be',
       phone: null,
       mobile: null,
-      address: { street: 'Rue des Loups', number: '7', box: null, postalCode: '1080', city: 'Molenbeek-Saint-Jean' },
+      address: { street: 'Rue des Loups', number: '2', box: null, postalCode: '1080', city: 'Molenbeek-Saint-Jean' },
       totem: 'Ours brun',
       user: null,
       contacts: [{ kind: 'Autre', lastName: 'Ours', firstName: 'Baloo', email: 'camp@example.be', phone: null, mobile: null }],
+      family: [],
       cubTotem: { name: 'Akela', fixed: true },
       functions: ['Animateur responsable'],
       treasurer: false,
@@ -288,6 +289,39 @@ describe('Desk import', () => {
     assert.deepEqual((await people(meute.id))[0].contacts, [
       { kind: 'Mère', lastName: 'Louve', firstName: 'Raksha', email: null, phone: '024123456', mobile: null },
     ]);
+  });
+
+  test('members who share an e-mail address, a phone number or an address, their own or a contact’s, are one family, with those who share one with them in turn: a member’s card lists the others, with their sections', async () => {
+    const { importDesk, sections, people } = await start();
+    await importDesk(
+      csv(
+        line(mowgli, 'meute'),
+        line(mowgli, 'meute', 'Scout', contact('Père', 'Jungle', 'Shere', { EMail: 'shere@example.be', GSM: '+32 470 12 34 56' })),
+        // The father's number, typed otherwise.
+        line(kaa, 'troupe'),
+        line(kaa, 'troupe', 'Scout', contact('Mère', 'Python', 'Nag', { 'Téléphone 1': '0470/12.34.56' })),
+        // At Kaa's address, typed otherwise: of Mowgli's family through Kaa.
+        line(raksha, 'meute', 'Animateur', { Rue: 'RUE  DES LOUPS', Numéro: kaa['ID Membre'].slice(-1) }),
+        line(baloo, 'meute', 'Animateur responsable', { EMail: 'Shere@Example.be' }),
+        line(baloo, 'unit', "Equipier d'unité", { EMail: 'Shere@Example.be', 'Fonction principale': 'false' }),
+        line(hathi, 'meute'),
+      ),
+      true,
+    );
+    const [meute, troupe] = await sections();
+    const family = async (section, firstName) => (await people(section.id)).find((p) => p.firstName === firstName).family;
+    assert.deepEqual(await family(meute, 'Mowgli'), [
+      { firstName: 'Raksha', lastName: 'Louve', sections: ['MEUTE FLEUR ROUGE'] },
+      { firstName: 'Baloo', lastName: 'Ours', sections: ['MEUTE FLEUR ROUGE', 'Staff d’unité'] },
+      { firstName: 'Kaa', lastName: 'Python', sections: ['LA TROUPE RANGERS'] },
+    ]);
+    assert.deepEqual((await family(troupe, 'Kaa')).map((f) => f.firstName), ['Mowgli', 'Raksha', 'Baloo']);
+    assert.deepEqual(await family(meute, 'Hathi'), []);
+
+    // Each import works the families out again.
+    await importDesk(csv(line(mowgli, 'meute'), line(raksha, 'meute', 'Animateur'), line(hathi, 'meute', 'Scout', { EMail: 'MOWGLI@example.be' })), true);
+    assert.deepEqual(await family(meute, 'Mowgli'), [{ firstName: 'Hathi', lastName: 'Éléphant', sections: ['MEUTE FLEUR ROUGE'] }]);
+    assert.deepEqual(await family(meute, 'Raksha'), []);
   });
 
   test('a section renamed in Desk is still found by its code, and shows Desk’s new name beside the one given here', async () => {

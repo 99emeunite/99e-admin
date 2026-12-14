@@ -27,6 +27,49 @@ const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().tri
  * which Desk lists on a line of the unit staff without making them part of it. */
 const isDelegate = (fn) => plain(fn).includes('delegu');
 
+/** « +32 470 12 34 56 » and « 0470/12.34.56 » are one number: its digits after Belgium's prefix or the zero. */
+const phoneKey = (s) => s.replace(/\D/g, '').replace(/^(00)?32(?=\d{8,})/, '').replace(/^0+/, '');
+
+/** What a line holds that another member's line may hold too: an e-mail address, phone numbers, an address. */
+function shared(r) {
+  const phones = ['Téléphone 1', 'Téléphone 2', 'GSM'].map((c) => r[c] && phoneKey(r[c])).filter(Boolean);
+  return [
+    ...(r.EMail ? [`email ${r.EMail.toLowerCase()}`] : []),
+    ...phones.map((p) => `phone ${p}`),
+    ...(r.Rue ? [`address ${plain([r.Rue, r['Numéro'], r.Bte, r['Code Postal']].join(' ')).replace(/\s+/g, ' ')}`] : []),
+  ];
+}
+
+/**
+ * Gives one [family] to the members who share an e-mail address, a phone number or an address,
+ * their own or a contact's, and to those who share one with them in turn: the Desk number of the
+ * first of them in the file. A member alone has none.
+ */
+function groupFamilies(people) {
+  const sharing = new Map();
+  for (const p of people.values()) {
+    p.family = null;
+    p.shared = new Set(p.rows.flatMap(shared));
+    for (const k of p.shared) sharing.set(k, [...(sharing.get(k) ?? []), p]);
+  }
+  const seen = new Set();
+  for (const first of people.values()) {
+    if (seen.has(first)) continue;
+    seen.add(first);
+    const family = [first];
+    for (const p of family) {
+      for (const k of p.shared) {
+        for (const other of sharing.get(k)) {
+          if (seen.has(other)) continue;
+          seen.add(other);
+          family.push(other);
+        }
+      }
+    }
+    if (family.length > 1) for (const p of family) p.family = first.deskId;
+  }
+}
+
 /** UTF-8, or else Windows-1252, as a spreadsheet saving the file again may leave it. */
 function decode(bytes) {
   try {
@@ -170,6 +213,7 @@ function read(bytes) {
     }
     p.contacts = [...contacts.values()];
   }
+  groupFamilies(people);
   return { people, sections };
 }
 
@@ -198,8 +242,8 @@ const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.comp
 
 /**
  * The registry becomes the file's: its people are added or updated, those it no longer lists are
- * removed, and every membership and every contact is the file's. A section is found by its Desk code, or else by its
- * name (one an administrator made before the first import), or else created.
+ * removed, and every membership and every contact is the file's. A section is found by its Desk
+ * code, or else by its name (one an administrator made before the first import), or else created.
  */
 function importDesk(db, file, userId, apply) {
   let summary;
@@ -264,13 +308,13 @@ function importDesk(db, file, userId, apply) {
 
       const upsert = db.prepare(
         `INSERT INTO people (desk_id, last_name, first_name, gender, birth_date, email, phone, mobile,
-                             street, number, box, postal_code, city, totem)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             street, number, box, postal_code, city, totem, family)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (desk_id) DO UPDATE SET
            last_name = excluded.last_name, first_name = excluded.first_name, gender = excluded.gender,
            birth_date = excluded.birth_date, email = excluded.email, phone = excluded.phone,
            mobile = excluded.mobile, street = excluded.street, number = excluded.number, box = excluded.box,
-           postal_code = excluded.postal_code, city = excluded.city, totem = excluded.totem
+           postal_code = excluded.postal_code, city = excluded.city, totem = excluded.totem, family = excluded.family
          RETURNING id`,
       );
       const member = db.prepare('INSERT INTO memberships (person_id, section_id, function) VALUES (?, ?, ?)');
@@ -282,7 +326,7 @@ function importDesk(db, file, userId, apply) {
       for (const p of file.people.values()) {
         const { id } = upsert.get(
           p.deskId, p.lastName, p.firstName, p.gender, p.birthDate, p.email, p.phone, p.mobile,
-          p.street, p.number, p.box, p.postalCode, p.city, p.totem,
+          p.street, p.number, p.box, p.postalCode, p.city, p.totem, p.family,
         );
         for (const f of p.functions) {
           const [code, fn] = f.split('\u0000');
@@ -392,7 +436,19 @@ export function addDeskRoutes(r, db) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const contacts = db.prepare('SELECT kind, last_name, first_name, email, phone, mobile FROM contacts WHERE person_id = ? ORDER BY id');
-  const card = (p) => ({ ...personJson(p), contacts: contacts.all(p.id).map(contactJson) });
+  const family = db.prepare(
+    `SELECT p.first_name, p.last_name, json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections
+     FROM people p LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
+     WHERE p.family = ? AND p.id <> ? GROUP BY p.id`,
+  );
+  const card = (p) => ({
+    ...personJson(p),
+    contacts: contacts.all(p.id).map(contactJson),
+    family: family
+      .all(p.family, p.id)
+      .map((f) => ({ firstName: f.first_name, lastName: f.last_name, sections: JSON.parse(f.sections) }))
+      .sort(byPerson),
+  });
 
   r.add(
     'POST',

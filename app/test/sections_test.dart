@@ -28,6 +28,7 @@ Map<String, dynamic> person(
   String? totem,
   Map<String, dynamic>? cubTotem,
   List<Map<String, dynamic>> contacts = const [],
+  List<Map<String, dynamic>> family = const [],
 }) => {
   'id': id,
   'firstName': first,
@@ -45,6 +46,7 @@ Map<String, dynamic> person(
     'city': 'Molenbeek-Saint-Jean',
   },
   'contacts': contacts,
+  'family': family,
   'totem': totem,
   'cubTotem': cubTotem,
   'user': user,
@@ -257,6 +259,79 @@ void main() {
         find.descendant(
           of: find.widgetWithText(ListTile, 'shere@example.be'),
           matching: find.byTooltip('Copier'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'a member’s card lists the other members of their family, each with their sections; a member alone has no such list',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/sections/3/people': (_) => (
+          200,
+          {
+            'section': {
+              'id': 3,
+              'name': 'Meute',
+              'branch': 'louveteaux',
+              'deskCode': 'BH099L1',
+              'deskName': 'MEUTE FLEUR ROUGE',
+            },
+            'people': [
+              person(
+                1,
+                'Mowgli',
+                'Jungle',
+                ['Scout'],
+                family: [
+                  {
+                    'firstName': 'Raksha',
+                    'lastName': 'Louve',
+                    'sections': ['Meute', 'Équipe'],
+                  },
+                  {
+                    'firstName': 'Kaa',
+                    'lastName': 'Python',
+                    'sections': ['Troupe'],
+                  },
+                ],
+              ),
+              person(2, 'Hathi', 'Éléphant', ['Scout']),
+            ],
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/sections/3',
+      );
+      await tester.tap(find.text('Hathi Éléphant'));
+      await tester.pumpAndSettle();
+      expect(find.text('De la même famille'), findsNothing);
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Mowgli Jungle'));
+      await tester.pumpAndSettle();
+      final lines = ['De la même famille', 'Raksha Louve', 'Kaa Python'];
+      final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Raksha Louve'),
+          matching: find.text('Meute, Équipe'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Kaa Python'),
+          matching: find.text('Troupe'),
         ),
         findsOneWidget,
       );

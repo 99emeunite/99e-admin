@@ -246,7 +246,7 @@ String _born(DateTime birth) {
   return '${frDate(birth)} · $age an${age > 1 ? 's' : ''}';
 }
 
-/// A member's details, their contacts, the account linked to them and, for an animateur of the section
+/// A member's details, their contacts, their family, the account linked to them and, for an animateur of the section
 /// [sectionId], whether they keep its books. Pops true once one of them, or the louveteau totem,
 /// changed.
 class PersonDialog extends StatelessWidget {
@@ -385,6 +385,20 @@ class PersonDialog extends StatelessWidget {
             if (c.mobile != null) row(Icons.smartphone, c.mobile!, copy: true),
             if (c.phone != null)
               row(Icons.phone_outlined, c.phone!, copy: true),
+          ],
+          if (p.family.isNotEmpty) ...[
+            const Divider(),
+            Text(
+              'De la même famille',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            for (final f in p.family)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.family_restroom),
+                title: Text(f.name),
+                subtitle: Text(f.sections.join(', ')),
+              ),
           ],
           const Divider(),
           if (sectionId case final sectionId?

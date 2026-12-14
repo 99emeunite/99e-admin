@@ -28,7 +28,8 @@ export function line(p, section, fn = 'Scout', extra = {}) {
     EMail: `${p['Membre : Prénom'].toLowerCase()}@example.be`,
     "Type d'adresse": 'Domicile',
     Rue: 'Rue des Loups',
-    Numéro: '7',
+    // Each at their own number of the street: members at one address are one family.
+    Numéro: p['ID Membre'].slice(-1),
     'Code Postal': '1080',
     Localité: 'Molenbeek-Saint-Jean',
     'ISO Pays': 'BE',
