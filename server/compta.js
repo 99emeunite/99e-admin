@@ -48,6 +48,23 @@ const bankAccountJson = (a) => ({
 const counterpartyJson = (c) => ({ id: c.id, kind: c.kind, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
 const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 
+const splitInto = (db, entryId, categories) => {
+  const line = db.prepare('INSERT INTO entry_categories (entry_id, category_id, amount) VALUES (?, ?, ?)');
+  for (const c of categories) line.run(entryId, c.categoryId, c.amount);
+};
+
+/** An expense or an income of the section, its fields read as readEntry reads them; its id. */
+export function insertEntry(db, sectionId, kind, e) {
+  const { id } = db
+    .prepare(
+      `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, counterparty_id, repaid_on, bank_account_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+    )
+    .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, Date.now());
+  splitInto(db, id, e.categories);
+  return id;
+}
+
 export function addComptaRoutes(r, db) {
   const admin = { auth: 'admin' };
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
@@ -428,20 +445,6 @@ export function addComptaRoutes(r, db) {
         batchId: e.batch_id,
         receipts: e.receipts,
       }));
-  const splitInto = (entryId, categories) => {
-    const line = db.prepare('INSERT INTO entry_categories (entry_id, category_id, amount) VALUES (?, ?, ?)');
-    for (const c of categories) line.run(entryId, c.categoryId, c.amount);
-  };
-  const insertEntry = (sectionId, kind, e) => {
-    const { id } = db
-      .prepare(
-        `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, counterparty_id, repaid_on, bank_account_id, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      )
-      .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, Date.now());
-    splitInto(id, e.categories);
-    return id;
-  };
   const membersOf = (sectionId) =>
     db
       .prepare(
@@ -555,7 +558,7 @@ export function addComptaRoutes(r, db) {
       (kind === 'expense' && Number.isInteger(receiptId) && db.prepare('SELECT 1 FROM receipts WHERE id = ? AND section_id = ?').get(receiptId, sectionId));
     if (!proved) throw new HttpError(400, 'invalid', { field: 'receiptId' });
     const id = tx(db, () => {
-      const id = insertEntry(sectionId, kind, e);
+      const id = insertEntry(db, sectionId, kind, e);
       if (receiptId !== undefined) db.prepare('INSERT INTO entry_receipts (entry_id, receipt_id) VALUES (?, ?)').run(id, receiptId);
       return id;
     });
@@ -581,7 +584,7 @@ export function addComptaRoutes(r, db) {
     const ids = tx(db, () => {
       const made = personIds.map((personId) => {
         const debtor = debtorOf.get(personId) ?? addDebtor.get(Date.now(), personId);
-        return insertEntry(sectionId, 'income', { ...e, counterpartyId: debtor.id });
+        return insertEntry(db, sectionId, 'income', { ...e, counterpartyId: debtor.id });
       });
       db.prepare('UPDATE entries SET batch_id = ? WHERE id IN (SELECT value FROM json_each(?))').run(made[0], JSON.stringify(made));
       return made;
@@ -596,7 +599,7 @@ export function addComptaRoutes(r, db) {
         'UPDATE entries SET activity_id = ?, date = ?, amount = ?, description = ?, counterparty_id = ?, repaid_on = ?, bank_account_id = ? WHERE id = ?',
       ).run(e.activityId, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, entry.id);
       db.prepare('DELETE FROM entry_categories WHERE entry_id = ?').run(entry.id);
-      splitInto(entry.id, e.categories);
+      splitInto(db, entry.id, e.categories);
     });
     return entries('e.id = ?', entry.id)[0];
   });
