@@ -11,6 +11,7 @@ import { addComptaRoutes } from './compta.js';
 import { createDrive, addDriveRoutes } from './drive.js';
 import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
+import { addDuesRoutes } from './dues.js';
 import { createGoogleVerifier, fetchGoogleKeys } from './google.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -345,6 +346,7 @@ export function createApp({ db, config = {} }) {
   addDriveRoutes(r, drive);
   addReceiptRoutes(r, db, drive);
   addSalesRoutes(r, db);
+  addDuesRoutes(r, db);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).
   const PUBLIC_BODY_LIMIT = 16 * 1024;

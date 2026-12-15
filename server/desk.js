@@ -248,7 +248,7 @@ function cubTotem(memberships, stored) {
 
 const bySection = (a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch) || byName.compare(a.name, b.name);
 
-const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
+export const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
 
 /**
  * The registry becomes the file's: its people are added or updated, those it no longer lists are

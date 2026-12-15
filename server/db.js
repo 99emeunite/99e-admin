@@ -484,6 +484,25 @@ const MIGRATIONS = [
   CREATE INDEX sale_lines_activity ON sale_lines(activity_id);
   CREATE INDEX sale_lines_category ON sale_lines(category_id);
   `,
+  // v34. The Cotisations. A scout year's amounts, in cents, by how many animés a family has in the
+  // unit (three and more: three), and for an animateur; until entered, those of the latest year
+  // before it (dues.js). A due is an income of the unit staff's books that a member owes for the
+  // year of its activity; it goes with its entry, the member then due again.
+  `
+  CREATE TABLE dues_rates (
+    scout_year_id INTEGER PRIMARY KEY REFERENCES scout_years(id) ON DELETE CASCADE,
+    one INTEGER NOT NULL CHECK (one > 0),
+    two INTEGER NOT NULL CHECK (two > 0),
+    three INTEGER NOT NULL CHECK (three > 0),
+    leader INTEGER NOT NULL CHECK (leader > 0),
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE dues (
+    entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL
+  );
+  CREATE INDEX dues_person ON dues(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

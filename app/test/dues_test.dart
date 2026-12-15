@@ -1,0 +1,281 @@
+import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/messages.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support.dart';
+
+final hathi = userJson(id: 5, name: 'Hathi', isAdmin: false);
+final today = isoDate(DateTime.now());
+
+const year = {'id': 1, 'startYear': 2026, 'current': true};
+const rates = {'one': 12000, 'two': 11000, 'three': 10000, 'leader': 5000};
+
+Map<String, dynamic> member(
+  int id,
+  String firstName,
+  String lastName,
+  String section,
+  int amount, {
+  bool leader = false,
+  List<Map<String, dynamic>> dues = const [],
+}) => {
+  'id': id,
+  'firstName': firstName,
+  'lastName': lastName,
+  'sections': [section],
+  'leader': leader,
+  'amount': amount,
+  'dues': dues,
+};
+
+/// Mang alone; Mowgli, Gris and Akru three of a family with Raksha, their animatrice; Chil and Rann
+/// two of another; [generated] those whose dues are incomes, by id.
+List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
+  Map<String, dynamic> m(
+    int id,
+    String first,
+    String last,
+    String section,
+    int amount, {
+    bool leader = false,
+  }) => member(
+    id,
+    first,
+    last,
+    section,
+    amount,
+    leader: leader,
+    dues: [
+      if (generated.contains(id))
+        {'entryId': 100 + id, 'amount': amount, 'repaidOn': null},
+    ],
+  );
+  return [
+    {
+      'key': null,
+      'animes': 1,
+      'members': [m(9, 'Mang', 'Chauve-souris', 'Troupe', 12000)],
+    },
+    {
+      'key': '1000001',
+      'animes': 3,
+      'members': [
+        m(11, 'Akru', 'Jungle', 'Troupe', 10000),
+        m(10, 'Gris', 'Jungle', 'Meute', 10000),
+        m(1, 'Mowgli', 'Jungle', 'Meute', 10000),
+        m(4, 'Raksha', 'Louve', 'Meute', 5000, leader: true),
+      ],
+    },
+    {
+      'key': '1000007',
+      'animes': 2,
+      'members': [
+        m(7, 'Chil', 'Milan', 'Troupe', 11000),
+        m(8, 'Rann', 'Milan', 'Meute', 11000),
+      ],
+    },
+  ];
+}
+
+Map<String, dynamic> yearDues({
+  bool canEdit = true,
+  Map<String, int> rates = rates,
+  int? ratesFrom = 2026,
+  Set<int> generated = const {},
+}) => {
+  'year': year,
+  'rates': rates,
+  'ratesFrom': ratesFrom,
+  'canEdit': canEdit,
+  'books': canEdit
+      ? {
+          'id': 6,
+          'name': 'Staff d’unité',
+          'branch': 'staff',
+          'deskCode': null,
+          'deskName': null,
+        }
+      : null,
+  'activities': canEdit
+      ? [
+          {'id': 30, 'name': 'Camp'},
+          {'id': 31, 'name': 'Cotisations 2026'},
+        ]
+      : [],
+  'categories': [
+    {'id': 20, 'kind': 'income', 'name': 'Cotisations'},
+    {'id': 21, 'kind': 'income', 'name': 'Ventes'},
+  ],
+  'families': families(generated: generated),
+};
+
+Map<String, Object> module({bool unitStaff = true, bool linked = true}) => {
+  'years': [year],
+  'unitStaff': unitStaff,
+  'linked': linked,
+};
+
+Future<void> scrollTo(WidgetTester tester, Finder f, {bool up = false}) =>
+    tester.scrollUntilVisible(
+      f,
+      up ? -200 : 200,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+void main() {
+  testWidgets(
+    'the unit staff previews each member’s dues by family; the unit treasurer generates those checked, all at first, as incomes of the unit staff’s books',
+    (tester) async {
+      var generated = <int>{};
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (200, yearDues(generated: generated)),
+        'POST /api/dues/years/1/generate': (body) {
+          generated = {...(body['personIds'] as List).cast<int>()};
+          return (201, yearDues(generated: generated));
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      expect(
+        find.text('7 membres n’ont pas encore de cotisation pour 2026-2027.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Générer 7 cotisations · ${euros(69000)}'),
+        findsOneWidget,
+      );
+      await scrollTo(tester, find.text('Famille Jungle · Louve'));
+      expect(
+        find.text('3 animés dans l’unité : ${euros(10000)} chacun'),
+        findsOneWidget,
+      );
+      await scrollTo(tester, find.text('Raksha Louve'));
+      expect(
+        find.text('Animateur · Meute\nPas encore générée'),
+        findsOneWidget,
+      );
+      expect(find.text(euros(5000)), findsWidgets);
+
+      await scrollTo(tester, find.text('Mang Chauve-souris'), up: true);
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Mang Chauve-souris'),
+          matching: find.byType(Checkbox),
+        ),
+      );
+      await tester.pump();
+      final button = find.text('Générer 6 cotisations · ${euros(57000)}');
+      await scrollTo(tester, button, up: true);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Cotisations 2026'), findsOneWidget, reason: 'by name');
+      await tester.tap(find.widgetWithText(FilledButton, 'Générer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/dues/years/1/generate'), [
+        {
+          'date': today,
+          'activityId': 31,
+          'categoryId': 20,
+          'personIds': [11, 10, 1, 4, 7, 8],
+        },
+      ]);
+      await scrollTo(
+        tester,
+        find.text('Un membre n’a pas encore de cotisation pour 2026-2027.'),
+        up: true,
+      );
+      expect(
+        find.text('Générer 1 cotisation · ${euros(12000)}'),
+        findsOneWidget,
+        reason: 'Mang, checked again',
+      );
+      await scrollTo(tester, find.text('Mowgli Jungle'));
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Mowgli Jungle'),
+          matching: find.text('Animé · Meute\nGénérée, pas encore payée'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'the unit treasurer changes a year’s amounts, until then those of the year before',
+    (tester) async {
+      var current = yearDues(ratesFrom: 2025);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (200, current),
+        'PATCH /api/dues/years/1/rates': (body) {
+          current = yearDues(rates: body.cast<String, int>());
+          return (200, current);
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      expect(
+        find.text(
+          'Ceux de 2025-2026 : aucun n’est encore enregistré pour 2026-2027.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Modifier les montants'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Un animateur'),
+        '55',
+      );
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/dues/years/1/rates'), [
+        {'one': 12000, 'two': 11000, 'three': 10000, 'leader': 5500},
+      ]);
+      expect(find.text(euros(5500)), findsWidgets);
+      expect(
+        find.textContaining('aucun n’est encore enregistré'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets('the unit staff reads the dues without changing them', (
+    tester,
+  ) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': hathi}),
+      'GET /api/dues': (_) => (200, module()),
+      'GET /api/dues/years/1': (_) =>
+          (200, yearDues(canEdit: false, generated: {1})),
+    });
+    await pumpApp(tester, server, user: hathi, location: '/dues');
+    expect(find.byType(Checkbox), findsNothing);
+    expect(find.textContaining('Générer'), findsNothing);
+    expect(find.text('Modifier les montants'), findsNothing);
+    await scrollTo(tester, find.text('Mowgli Jungle'));
+    expect(
+      find.text('Animé · Meute\nGénérée, pas encore payée'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'a member out of the unit staff is told the Cotisations are the unit staff’s',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module(unitStaff: false)),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      expect(
+        find.text(
+          'Les Cotisations sont ouvertes au staff d’unité ; ses comptables les génèrent.',
+        ),
+        findsOneWidget,
+      );
+      expect(server.requests.last.route, 'GET /api/dues');
+    },
+  );
+}

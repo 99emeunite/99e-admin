@@ -4,7 +4,7 @@ import 'support.dart';
 
 void main() {
   testWidgets(
-    'the home page lists the modules, Compta, Membres and Ventes: Compta opens from it, and the modules button comes back',
+    'the home page lists the modules, Compta, Membres, Cotisations and Ventes: Compta opens from it, and the modules button comes back',
     (tester) async {
       final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
@@ -23,6 +23,7 @@ void main() {
       await pumpApp(tester, server, user: member);
       expect(find.byTooltip('Modules'), findsNothing);
       expect(find.text('Membres'), findsOneWidget);
+      expect(find.text('Cotisations'), findsOneWidget);
       expect(find.text('Ventes'), findsOneWidget);
 
       await tester.tap(find.text('Compta'));

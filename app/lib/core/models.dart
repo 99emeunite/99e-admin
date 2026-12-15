@@ -1261,3 +1261,101 @@ typedef Shop = ({
   List<SalesActivity> activities,
   List<ComptaCategory> categories,
 });
+
+/// A scout year's dues, in cents: an animé's by how many animés their family has in the unit (three
+/// and more as three), each paying it; an animateur's.
+typedef DuesRates = ({int one, int two, int three, int leader});
+
+/// An income of the unit staff's books that a member owes for a year's dues, until [repaidOn].
+typedef Due = ({int entryId, int amount, DateTime? repaidOn});
+
+/// A member of the unit with what they owe for a scout year, [amount], and the dues generated for
+/// it.
+class DuesMember {
+  const DuesMember({
+    required this.id,
+    required this.firstName,
+    required this.lastName,
+    required this.sections,
+    required this.leader,
+    required this.amount,
+    required this.dues,
+  });
+
+  factory DuesMember.fromJson(Map<String, dynamic> j) => DuesMember(
+    id: j['id'] as int,
+    firstName: j['firstName'] as String,
+    lastName: j['lastName'] as String,
+    sections: [for (final s in j['sections'] as List) s as String],
+    leader: j['leader'] as bool,
+    amount: j['amount'] as int,
+    dues: [
+      for (final d in (j['dues'] as List).cast<Map<String, dynamic>>())
+        (
+          entryId: d['entryId'] as int,
+          amount: d['amount'] as int,
+          repaidOn: d['repaidOn'] == null
+              ? null
+              : DateTime.parse(d['repaidOn'] as String),
+        ),
+    ],
+  );
+
+  final int id;
+  final String firstName;
+  final String lastName;
+  final List<String> sections;
+
+  /// An animateur somewhere in the unit, who pays an animateur's dues.
+  final bool leader;
+  final int amount;
+  final List<Due> dues;
+
+  String get name => '$firstName $lastName';
+
+  int get generated => dues.fold(0, (sum, d) => sum + d.amount);
+}
+
+/// The members of one family, or a member alone.
+class DuesFamily {
+  const DuesFamily({
+    required this.key,
+    required this.animes,
+    required this.members,
+  });
+
+  factory DuesFamily.fromJson(Map<String, dynamic> j) => DuesFamily(
+    key: j['key'] as String?,
+    animes: j['animes'] as int,
+    members: [
+      for (final m in (j['members'] as List).cast<Map<String, dynamic>>())
+        DuesMember.fromJson(m),
+    ],
+  );
+
+  /// Null for a member alone.
+  final String? key;
+
+  /// Its members who are no animateur.
+  final int animes;
+
+  /// By name.
+  final List<DuesMember> members;
+
+  /// « Jungle », « Jungle · Louve »: its members' surnames.
+  String get name => {for (final m in members) m.lastName}.join(' · ');
+}
+
+/// A scout year's dues: its amounts, those of the year [ratesFrom] starts (null: the unit's, none
+/// entered yet), and every family of the unit. [canEdit] for the unit staff's treasurers, who
+/// generate them as incomes of [books], in one of its open [activities] of the year.
+typedef YearDues = ({
+  ScoutYear year,
+  DuesRates rates,
+  int? ratesFrom,
+  bool canEdit,
+  Section? books,
+  List<({int id, String name})> activities,
+  List<ComptaCategory> categories,
+  List<DuesFamily> families,
+});

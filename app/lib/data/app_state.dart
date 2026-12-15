@@ -876,6 +876,76 @@ class AppState extends ChangeNotifier {
     }),
   );
 
+  /// The scout years, whether the member is of the unit staff, who reads the dues, and whether
+  /// their account is linked to a member.
+  Future<({List<ScoutYear> years, bool unitStaff, bool linked})>
+  duesYears() async {
+    final data = await _call(() => api.get('/api/dues')) as Map;
+    return (
+      years: [
+        for (final y in data['years'] as List)
+          ScoutYear.fromJson(y as Map<String, dynamic>),
+      ],
+      unitStaff: data['unitStaff'] == true,
+      linked: data['linked'] == true,
+    );
+  }
+
+  Future<YearDues> dues(int yearId) async {
+    final data = await _call(() => api.get('/api/dues/years/$yearId')) as Map;
+    final rates = data['rates'] as Map;
+    final books = data['books'] as Map<String, dynamic>?;
+    return (
+      year: ScoutYear.fromJson(data['year'] as Map<String, dynamic>),
+      rates: (
+        one: rates['one'] as int,
+        two: rates['two'] as int,
+        three: rates['three'] as int,
+        leader: rates['leader'] as int,
+      ),
+      ratesFrom: data['ratesFrom'] as int?,
+      canEdit: data['canEdit'] == true,
+      books: books == null ? null : Section.fromJson(books),
+      activities: [
+        for (final a in (data['activities'] as List).cast<Map>())
+          (id: a['id'] as int, name: a['name'] as String),
+      ],
+      categories: [
+        for (final c in data['categories'] as List)
+          ComptaCategory.fromJson(c as Map<String, dynamic>),
+      ],
+      families: [
+        for (final f in data['families'] as List)
+          DuesFamily.fromJson(f as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  Future<void> setDuesRates(int yearId, DuesRates rates) => _call(
+    () => api.patch('/api/dues/years/$yearId/rates', {
+      'one': rates.one,
+      'two': rates.two,
+      'three': rates.three,
+      'leader': rates.leader,
+    }),
+  );
+
+  /// The dues of [personIds] become incomes of the unit staff's books in [activityId], dated today;
+  /// [categoryId] null for « Autre ».
+  Future<void> generateDues(
+    int yearId, {
+    required int activityId,
+    required int? categoryId,
+    required List<int> personIds,
+  }) => _call(
+    () => api.post('/api/dues/years/$yearId/generate', {
+      'date': isoDate(DateTime.now()),
+      'activityId': activityId,
+      'categoryId': categoryId,
+      'personIds': personIds,
+    }),
+  );
+
   Future<List<ScoutYear>> scoutYears() async {
     final data = await _call(() => api.get('/api/admin/years')) as Map;
     return [

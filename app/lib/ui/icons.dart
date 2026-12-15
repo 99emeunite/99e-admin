@@ -83,6 +83,10 @@ abstract final class DuoIcons {
     IconData(0xe8f7, fontFamily: _font),
     IconData(0xe8f6, fontFamily: _font),
   );
+  static const handCoins = DuoIconData(
+    IconData(0xea8d, fontFamily: _font),
+    IconData(0xea8c, fontFamily: _font),
+  );
   static const house = DuoIconData(
     IconData(0xe2c3, fontFamily: _font),
     IconData(0xe2c2, fontFamily: _font),

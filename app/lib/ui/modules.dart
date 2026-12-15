@@ -8,6 +8,7 @@ import 'compta/common_activities_screen.dart';
 import 'compta/compta_screen.dart';
 import 'compta/counterparty_screen.dart';
 import 'compta/families_screen.dart';
+import 'dues/dues_screen.dart';
 import 'icons.dart';
 import 'members/delegates_screen.dart';
 import 'members/members_screen.dart';
@@ -98,6 +99,13 @@ final modules = <Module>[
             SectionScreen(sectionId: int.parse(route.pathParameters['id']!)),
       ),
     },
+  ),
+  (
+    path: '/dues',
+    icon: DuoIcons.handCoins,
+    name: 'Cotisations',
+    page: const DuesScreen(),
+    pages: {},
   ),
   (
     path: '/sales',
