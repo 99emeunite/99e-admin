@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'books_test.dart' show baloo, books, entry, raksha;
 import 'support.dart';
@@ -18,6 +19,8 @@ const _preview = {
   'subject': 'Rappel de paiement : Mowgli (Meute)',
   'text':
       'Bonjour,\n\nSauf erreur de notre part, il reste à régler au nom de Mowgli (Meute, année scoute 2026-2027) :\n\n- 06/12/2026 · Camp · Camp de Mowgli : 770,00 €\n\nBien à vous,\nBaloo\n',
+  'qr':
+      'BCD\n002\n1\nSCT\n\nMeute Fleur Rouge\nBE62510007547061\nEUR770.00\n\n\nMowgli',
 };
 
 final _sent = [
@@ -96,6 +99,16 @@ void main() {
         find.text((_preview['text'] as String).trimRight()),
         findsOneWidget,
       );
+      expect(
+        tester.widget<QrImageView>(find.byType(QrImageView)).semanticsLabel,
+        'QR code de paiement',
+      );
+      expect(
+        find.text(
+          'L’e-mail montre aussi ce QR code de paiement, du montant restant dû.',
+        ),
+        findsOneWidget,
+      );
       final checked = [
         for (final c in tester.widgetList<CheckboxListTile>(
           find.byType(CheckboxListTile),
@@ -157,6 +170,20 @@ void main() {
       );
       expect(send().onPressed, isNull);
       expect(server.bodiesOf('POST $_path'), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'the reminder of a section without a bank account shows no QR code',
+    (tester) async {
+      final server = _server(
+        () => _reminder(preview: {..._preview, 'qr': null}),
+      );
+      await pumpApp(tester, server, user: baloo, location: _debtorPage);
+      await tester.tap(find.text('Envoyer un rappel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rappel de paiement : Mowgli (Meute)'), findsOneWidget);
+      expect(find.byType(QrImageView), findsNothing);
     },
   );
 

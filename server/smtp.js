@@ -30,8 +30,33 @@ function mailbox({ name, address }) {
   return `${ascii(shown) ? `"${shown.replace(/["\\]/g, '\\$&')}"` : encoded(shown)} <${address}>`;
 }
 
-// The message as the server takes it after DATA. Its lines are base64: none starts with a dot.
-function compose({ from, to, replyTo, subject, text }) {
+const crlf = (text) => Buffer.from(text.replace(/\r?\n/g, CRLF));
+const part = (type, bytes, headers = []) => [`Content-Type: ${type}`, 'Content-Transfer-Encoding: base64', ...headers, '', ...bytes.toString('base64').match(/.{1,76}/g)];
+
+// The text alone, or beside it the page a mail reader shows instead, with the images it draws.
+function body({ text, html, images = [] }) {
+  const plain = part('text/plain; charset=utf-8', crlf(text));
+  if (!html) return plain;
+  const [either, page] = [crypto.randomUUID(), crypto.randomUUID()];
+  return [
+    `Content-Type: multipart/alternative; boundary="${either}"`,
+    '',
+    `--${either}`,
+    ...plain,
+    `--${either}`,
+    `Content-Type: multipart/related; boundary="${page}"`,
+    '',
+    `--${page}`,
+    ...part('text/html; charset=utf-8', crlf(html)),
+    ...images.flatMap((i) => [`--${page}`, ...part('image/png', i.png, [`Content-ID: <${i.cid}>`, `Content-Disposition: inline; filename="${i.name}"`])]),
+    `--${page}--`,
+    `--${either}--`,
+  ];
+}
+
+// The message as the server takes it after DATA. None of its lines starts with a dot: they are
+// headers, base64, or the dashes of a boundary.
+function compose({ from, to, replyTo, subject, ...content }) {
   const title = oneLine(subject);
   return [
     `From: ${mailbox(from)}`,
@@ -41,10 +66,7 @@ function compose({ from, to, replyTo, subject, text }) {
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomUUID()}@${from.address.split('@')[1]}>`,
     'MIME-Version: 1.0',
-    'Content-Type: text/plain; charset=utf-8',
-    'Content-Transfer-Encoding: base64',
-    '',
-    ...Buffer.from(text.replace(/\r?\n/g, CRLF)).toString('base64').match(/.{1,76}/g),
+    ...body(content),
   ].join(CRLF);
 }
 
@@ -99,7 +121,8 @@ function converse(socket) {
 /**
  * Sends a message { from: { name, address }, to: [address], subject, text }, whose answers go to
  * replyTo ({ name, address }) if it has one, through the SMTP server at [host]:[port], signed in as
- * [user] if given. Port 465 speaks TLS from its first byte
+ * [user] if given. With html, a mail reader shows that page instead of the text, and in it each
+ * of images ({ cid, name, png }) where the page says « cid:… ». Port 465 speaks TLS from its first byte
  * ([tlsFromStart]); on another the connection starts plain and upgrades when the server offers it.
  * [trust] adds to the TLS options: the tests' certificate authority. It gives up on a server silent
  * for [timeoutMs]: less than the application's wait for an answer (20 s), which then reads why.

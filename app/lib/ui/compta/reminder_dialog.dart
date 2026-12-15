@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
@@ -114,6 +115,24 @@ class _ReminderDialogState extends State<ReminderDialog> {
                 child: SelectableText(preview.text.trimRight()),
               ),
             ),
+            if (preview.qr case final qr?) ...[
+              const SizedBox(height: 16),
+              Center(
+                // Dark on light whatever the theme, as in the e-mail.
+                child: QrImageView(
+                  data: qr,
+                  size: 200,
+                  backgroundColor: Colors.white,
+                  semanticsLabel: 'QR code de paiement',
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'L’e-mail montre aussi ce QR code de paiement, du montant restant dû.',
+                textAlign: TextAlign.center,
+                style: small,
+              ),
+            ],
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(_error!, style: TextStyle(color: theme.colorScheme.error)),

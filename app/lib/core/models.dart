@@ -718,8 +718,9 @@ typedef DebtorReminder = ({
   bool mail,
   List<ReminderRecipient> recipients,
 
-  /// The e-mail as it would leave now; null once nothing is due.
-  ({String subject, String text})? preview,
+  /// The e-mail as it would leave now; null once nothing is due. [qr] is what its payment QR code
+  /// says, null when the section has no bank account to pay into.
+  ({String subject, String text, String? qr})? preview,
 
   /// Those already sent, the latest first.
   List<SentReminder> sent,

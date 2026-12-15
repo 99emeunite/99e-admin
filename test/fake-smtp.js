@@ -5,22 +5,49 @@ import tls from 'node:tls';
 // Encoded words that follow each other are one text: the fold between them is not part of it.
 const decodeWords = (value) => value.replace(/=\?UTF-8\?B\?([^?]*)\?=(\r\n )?/g, (_, word) => Buffer.from(word, 'base64').toString());
 
-function read(lines) {
-  const [head, body] = lines.join('\r\n').split('\r\n\r\n');
+// A message, or one of its parts: its headers and what follows them.
+function open(raw) {
+  const end = raw.indexOf('\r\n\r\n');
   const headers = Object.fromEntries(
-    decodeWords(head)
+    decodeWords(raw.slice(0, end))
       .replace(/\r\n /g, ' ')
       .split('\r\n')
       .map((h) => [h.slice(0, h.indexOf(': ')), h.slice(h.indexOf(': ') + 2)]),
   );
-  return { headers, subject: headers.Subject, text: Buffer.from(body, 'base64').toString() };
+  return { headers, content: raw.slice(end + 4) };
+}
+
+// Its parts that are no group of parts themselves, decoded.
+function leaves(raw) {
+  const { headers, content } = open(raw);
+  const boundary = /boundary="([^"]+)"/.exec(headers['Content-Type'])?.[1];
+  if (!boundary) return [{ headers, bytes: Buffer.from(content, 'base64') }];
+  return content
+    .split(`--${boundary}`)
+    .slice(1, -1)
+    .flatMap((part) => leaves(part.slice(2, -2)));
+}
+
+function read(lines) {
+  const raw = lines.join('\r\n');
+  const { headers } = open(raw);
+  const parts = leaves(raw);
+  const of = (type) => parts.filter((p) => p.headers['Content-Type'].startsWith(type));
+  return {
+    headers,
+    subject: headers.Subject,
+    text: of('text/plain')[0].bytes.toString(),
+    html: of('text/html')[0]?.bytes.toString() ?? null,
+    images: of('image/').map((p) => ({ cid: p.headers['Content-ID'], disposition: p.headers['Content-Disposition'], png: p.bytes })),
+  };
 }
 
 /**
  * [users]: the password of each user; with any, a message is taken after signing in only.
  * [keys]: { key, cert }, offered as STARTTLS, or spoken from the first byte with [tlsFromStart].
  * [refused]: the recipients the server does not take.
- * Its [messages] are { from, to, headers, subject, text, user, encrypted }; [commands] is every
+ * Its [messages] are { from, to, headers, subject, text, html, images, user, encrypted }, html null
+ * and images empty for a message of text alone; [commands] is every
  * line it received before a message's, with whether the connection was encrypted by then.
  */
 export async function fakeSmtp({ users = null, keys = null, tlsFromStart = false, refused = [] } = {}) {

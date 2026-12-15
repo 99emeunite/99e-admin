@@ -116,7 +116,7 @@ admin.example.be {
 
 ## E-mails
 
-Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Deux e-mails existent : l'e-mail d'essai du mode admin, et le rappel qu'un comptable envoie à un débiteur depuis sa page (onglet « Tiers »), après l'avoir lu et avoir coché ses destinataires ; les réponses arrivent chez le comptable. Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
+Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Deux e-mails existent : l'e-mail d'essai du mode admin, et le rappel qu'un comptable envoie à un débiteur depuis sa page (onglet « Tiers »), après l'avoir lu et avoir coché ses destinataires ; les réponses arrivent chez le comptable. Quand la section a un compte bancaire dont le titulaire est connu, le rappel porte un QR code de paiement du montant dû, que le serveur dessine lui-même (`server/qr.js`). Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
 
 `docker compose up` lance ce Mailpit ; avec `npm start` :
 

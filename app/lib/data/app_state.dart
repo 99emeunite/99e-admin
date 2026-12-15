@@ -560,6 +560,7 @@ class AppState extends ChangeNotifier {
           : (
               subject: preview['subject'] as String,
               text: preview['text'] as String,
+              qr: preview['qr'] as String?,
             ),
       sent: [
         for (final s in data['sent'] as List)

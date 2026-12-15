@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { line, csv, contact, mowgli } from './desk-file.js';
 import { UNIT, startUnit } from './unit.js';
 import { fakeSmtp } from './fake-smtp.js';
+import { qrPng } from '../server/qr.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -80,8 +81,27 @@ Bien à vous,
 Baloo
 `;
 
+// The payment QR code of the whole amount, to the meute's account, as a banking app reads it.
+const QR = ['BCD', '002', '1', 'SCT', '', 'Meute Fleur Rouge', 'BE68539007547034', 'EUR1235.00', '', '', 'Mowgli Jungle'].join('\n');
+
+const HTML = `<!DOCTYPE html>
+<html lang="fr">
+<body style="font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.5; color: #011831;">
+<p>Bonjour,</p>
+<p>Sauf erreur de notre part, il reste à régler au nom de Mowgli Jungle (MEUTE FLEUR ROUGE, année scoute 2026-2027) :</p>
+<ul><li>02/11/2026 · Camp : 35,00\u00a0€</li><li>01/07/2027 · Camp · Participation au camp : 1\u00a0200,00\u00a0€</li></ul>
+<p><strong>Total : 1\u00a0235,00\u00a0€</strong></p>
+<p>Vous pouvez verser ce montant sur le compte BE68 5390 0754 7034, au nom de « Meute Fleur Rouge », avec « Mowgli Jungle » en communication.</p>
+<p>Ou scannez ce QR code avec l’application de votre banque : le virement est prérempli.</p>
+<p><img src="cid:qr@paiement" width="240" height="240" alt="QR code de paiement"></p>
+<p>Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.</p>
+<p>Bien à vous,<br>Baloo</p>
+</body>
+</html>
+`;
+
 describe('Compta: a reminder to a debtor', () => {
-  test('a treasurer reads the e-mail before sending it: what the debtor still owes, the oldest first, the section’s account, and whom it may go to', async () => {
+  test('a treasurer reads the e-mail before sending it: what the debtor still owes, the oldest first, the section’s account with its payment QR code, and whom it may go to', async () => {
     const { reminder } = await start();
     const { status, data } = await reminder();
     assert.equal(status, 200);
@@ -91,7 +111,7 @@ describe('Compta: a reminder to a debtor', () => {
         { kind: null, name: 'Mowgli Jungle', email: 'mowgli@example.be' },
         { kind: 'Père', name: 'Shere Jungle', email: 'shere@example.be' },
       ],
-      preview: { subject: 'Rappel de paiement : Mowgli Jungle (MEUTE FLEUR ROUGE)', text: TEXT },
+      preview: { subject: 'Rappel de paiement : Mowgli Jungle (MEUTE FLEUR ROUGE)', text: TEXT, qr: QR },
       sent: [],
     });
   });
@@ -112,6 +132,13 @@ describe('Compta: a reminder to a debtor', () => {
         ],
       ],
     );
+    const [{ html, images }] = smtp.messages;
+    assert.equal(html, HTML.replaceAll('\n', '\r\n'));
+    assert.deepEqual(
+      images.map((i) => [i.cid, i.disposition]),
+      [['<qr@paiement>', 'inline; filename="qr-paiement.png"']],
+    );
+    assert.ok(images[0].png.equals(qrPng(QR)), 'the QR code of the amount due, to the section’s account');
     const { sentAt, ...shown } = sent.data;
     assert.deepEqual(shown, { to: ['mowgli@example.be', 'shere@example.be'], sentBy: 'Baloo' });
     assert.deepEqual((await reminder()).data.sent, [sent.data]);
@@ -120,11 +147,31 @@ describe('Compta: a reminder to a debtor', () => {
     assert.deepEqual((await reminder()).data.sent.map((s) => s.to), [['shere@example.be'], ['mowgli@example.be', 'shere@example.be']]);
   });
 
-  test('without a bank account whose holder is known, the e-mail names none; a single income due has no total', async () => {
-    const { call, tokens, camping, reminder } = await start({ account: false });
+  test('without a bank account whose holder is known, the e-mail names none and has no QR code; a single income due has no total', async () => {
+    const { smtp, call, tokens, camping, reminder, send } = await start({ account: false });
     await call(`/api/compta/entries/${camping.id}/repaid`, { method: 'PATCH', token: tokens.Baloo, body: { repaidOn: '2027-07-02' } });
+    const { preview } = (await reminder()).data;
+    assert.equal(preview.qr, null);
+    await send(['mowgli@example.be']);
+    const [{ text, html, images }] = smtp.messages;
+    assert.equal(text, preview.text.replaceAll('\n', '\r\n'));
+    assert.deepEqual(images, []);
     assert.equal(
-      (await reminder()).data.preview.text,
+      html.replaceAll('\r\n', '\n'),
+      `<!DOCTYPE html>
+<html lang="fr">
+<body style="font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.5; color: #011831;">
+<p>Bonjour,</p>
+<p>Sauf erreur de notre part, il reste à régler au nom de Mowgli Jungle (MEUTE FLEUR ROUGE, année scoute 2026-2027) :</p>
+<ul><li>02/11/2026 · Camp : 35,00\u00a0€</li></ul>
+<p>Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.</p>
+<p>Bien à vous,<br>Baloo</p>
+</body>
+</html>
+`,
+    );
+    assert.equal(
+      preview.text,
       `Bonjour,
 
 Sauf erreur de notre part, il reste à régler au nom de Mowgli Jungle (MEUTE FLEUR ROUGE, année scoute 2026-2027) :
@@ -153,6 +200,27 @@ Baloo
     const { data } = await call(path(town.id), { token: tokens.Baloo });
     assert.deepEqual(data.recipients, [{ kind: null, name: 'Commune de Molenbeek', email: 'subsides@molenbeek.example' }]);
     assert.match(data.preview.text, /au nom de Commune de Molenbeek \(MEUTE FLEUR ROUGE, année scoute 2026-2027\) :\n\n- 01\/07\/2027 · Camp · Subside : 1 200,00 €\n\nVous pouvez/);
+  });
+
+  test('a name with accents or signs is written as it is in the e-mail, and in the letters a bank takes in the QR code’s communication', async () => {
+    const { smtp, call, tokens, sections, camping, path } = await start();
+    const shop = (
+      await call('/api/compta/counterparties', {
+        method: 'POST',
+        token: tokens.Baloo,
+        body: { kind: 'income', personId: null, name: 'Hôtel <Éléphant> & Cie', email: 'hotel@example.be', iban: null },
+      })
+    ).data;
+    const { id, sectionId, kind, counterpartyName, batchId, receipts, ...fields } = camping;
+    await call(`/api/compta/sections/${sections.louveteaux}/entries`, { method: 'POST', token: tokens.Baloo, body: { kind: 'income', ...fields, counterpartyId: shop.id, description: 'Location <tentes>' } });
+    const { preview } = (await call(path(shop.id), { token: tokens.Baloo })).data;
+    assert.equal(preview.qr.split('\n').at(-1), 'Hotel Elephant Cie');
+    assert.match(preview.text, /au nom de Hôtel <Éléphant> & Cie \(/);
+    await call(path(shop.id), { method: 'POST', token: tokens.Baloo, body: { to: ['hotel@example.be'] } });
+    const [{ html }] = smtp.messages;
+    assert.match(html, /au nom de Hôtel &lt;Éléphant&gt; &amp; Cie \(/);
+    assert.match(html, /<li>01\/07\/2027 · Camp · Location &lt;tentes&gt; : 1\u00a0200,00\u00a0€<\/li>/);
+    assert.match(html, /avec « Hôtel &lt;Éléphant&gt; &amp; Cie » en communication/);
   });
 
   test('a reminder goes only to an address of the debtor or of their contacts, and to one at least', async () => {

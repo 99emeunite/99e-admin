@@ -44,15 +44,16 @@ export function createMailer(db, { smtp, from, onlyTo }) {
   /**
    * Sends one e-mail to all of [to] and records it, sent or not; [sentBy] is the account that asked.
    * Its answers go to [replyTo] ({ name, address }) if given, else to the server's own address.
+   * [html] and [images] are the page a mail reader shows instead of [text] (smtp.js).
    */
-  async function send({ kind, to, replyTo, subject, text, sentBy }) {
+  async function send({ kind, to, replyTo, subject, text, html, images, sentBy }) {
     if (!smtp) throw new HttpError(409, 'mail_off');
     if (![...to, ...(replyTo ? [replyTo.address] : [])].every((a) => ADDRESS.test(a))) throw new HttpError(400, 'invalid', { field: 'email' });
     const refused = to.filter((a) => !mayReceive(a));
     if (refused.length) throw new HttpError(409, 'mail_tests_only', { emails: refused });
     let error = null;
     try {
-      await deliver({ from: sender, to, replyTo, subject, text });
+      await deliver({ from: sender, to, replyTo, subject, text, html, images });
     } catch (err) {
       console.error(`E-mail not sent: ${err.message}`);
       error = err.message;

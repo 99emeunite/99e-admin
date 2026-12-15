@@ -693,7 +693,8 @@ export function addComptaRoutes(r, db, mailer) {
 
   // What a debtor still owes the section for the year, as its treasurer writes it to them, and whom
   // it may be sent to: the debtor's own address and, for a member, those of the contacts Desk gives
-  // them. No e-mail once nothing is due.
+  // them. No e-mail once nothing is due. Its payment QR code is for the section's default account,
+  // when a payer's bank can check its holder.
   const reminderOf = (ctx) => {
     const sectionId = readId(ctx);
     const yearId = readId(ctx, 'yearId');
@@ -744,7 +745,8 @@ export function addComptaRoutes(r, db, mailer) {
   const REMINDER = '/api/compta/sections/:id/years/:yearId/counterparties/:counterpartyId/reminder';
   r.add('GET', REMINDER, (ctx) => {
     const { recipients, email, sent } = reminderOf(ctx);
-    return { mail: mailer.setup !== null, recipients, preview: email, sent };
+    // The QR code as its text: the application draws it, as the Ventes'.
+    return { mail: mailer.setup !== null, recipients, preview: email && { subject: email.subject, text: email.text, qr: email.qr }, sent };
   });
   r.add('POST', REMINDER, async (ctx) => {
     const { of, recipients, email } = reminderOf(ctx);
@@ -754,7 +756,8 @@ export function addComptaRoutes(r, db, mailer) {
     if (!(Array.isArray(to) && to.length > 0 && to.every((a) => offered.has(a)) && new Set(to).size === to.length)) {
       throw new HttpError(400, 'invalid', { field: 'to' });
     }
-    const sent = await mailer.send({ kind: 'reminder', to, replyTo: { name: ctx.user.name, address: ctx.user.email }, ...email, sentBy: ctx.user.id });
+    const { subject, text, html, images } = email;
+    const sent = await mailer.send({ kind: 'reminder', to, replyTo: { name: ctx.user.name, address: ctx.user.email }, subject, text, html, images, sentBy: ctx.user.id });
     db.prepare('INSERT INTO reminders (email_id, section_id, scout_year_id, counterparty_id) VALUES (?, ?, ?, ?)').run(sent.id, ...of);
     return { status: 201, body: { sentAt: sent.sentAt, to: sent.to, sentBy: sent.sentBy } };
   });
