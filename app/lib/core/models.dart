@@ -481,6 +481,7 @@ class Activity {
     required this.yearId,
     required this.name,
     required this.common,
+    required this.closed,
     required this.sectionIds,
     required this.canEdit,
   });
@@ -490,6 +491,7 @@ class Activity {
     yearId: j['yearId'] as int,
     name: j['name'] as String,
     common: j['common'] as bool,
+    closed: j['closed'] as bool,
     sectionIds: [for (final s in j['sectionIds'] as List) s as int],
     canEdit: j['canEdit'] as bool,
   );
@@ -500,9 +502,13 @@ class Activity {
 
   /// Entered by the unit staff's treasurers for the sections they chose.
   final bool common;
+
+  /// Its expenses and income no longer change, but for the day their debtors and creditors are
+  /// repaid; none is added to it.
+  final bool closed;
   final List<int> sectionIds;
 
-  /// The member may rename or delete it.
+  /// The member may rename, close or delete it.
   final bool canEdit;
 }
 
@@ -732,6 +738,12 @@ typedef SectionBooks = ({
   /// What the cash held before the section's first operation recorded.
   int cashOpeningBalance,
 });
+
+/// The activities of [books] an expense or an income may be entered in.
+List<Activity> openActivities(SectionBooks books) => [
+  for (final a in books.activities)
+    if (!a.closed) a,
+];
 
 /// Of some entries, in cents: the income their debtors still owe, and the expenses still to repay
 /// their creditors.

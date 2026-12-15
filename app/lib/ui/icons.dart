@@ -99,6 +99,10 @@ abstract final class DuoIcons {
     IconData(0xe2e5, fontFamily: _font),
     IconData(0xe2e4, fontFamily: _font),
   );
+  static const lock = DuoIconData(
+    IconData(0xe2fb, fontFamily: _font),
+    IconData(0xe2fa, fontFamily: _font),
+  );
   static const magnifyingGlass = DuoIconData(
     IconData(0xe30d, fontFamily: _font),
     IconData(0xe30c, fontFamily: _font),

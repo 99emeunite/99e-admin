@@ -7,8 +7,8 @@ import '../scope.dart';
 import 'entry_dialog.dart';
 
 /// Lets a treasurer enter an expense or an income in [books], [activity]'s if given, or change or
-/// delete [entry]; true once done. A new expense entered from [receipt] starts from what it says
-/// and is linked to it.
+/// delete [entry], only its repayment date if its activity is closed; true once done. A new expense
+/// entered from [receipt] starts from what it says and is linked to it.
 Future<bool> editEntry(
   BuildContext context,
   SectionBooks books,
@@ -18,12 +18,22 @@ Future<bool> editEntry(
   ({int id, ReceiptFields fields})? receipt,
 }) async {
   final app = context.readApp;
+  final closedIn = entry == null
+      ? null
+      : books.activities
+            .where((a) => a.id == entry.fields.activityId && a.closed)
+            .firstOrNull;
   final saved = await showDialog<bool>(
     context: context,
     builder: (_) => EntryDialog(
       kind: kind,
       entry: entry,
-      activities: activity == null ? books.activities : [activity],
+      closed: closedIn != null,
+      activities: closedIn != null
+          ? [closedIn]
+          : activity == null
+          ? openActivities(books)
+          : [activity],
       categories: books.categories,
       bankAccounts: books.bankAccounts,
       counterparties: books.counterparties,
@@ -36,12 +46,16 @@ Future<bool> editEntry(
               fields,
               receiptId: receipt?.id,
             )
+          : closedIn != null
+          ? (fields) => app.updateRepaidOn(entry.id, fields.repaidOn)
           : (fields) => app.updateEntry(entry.id, fields),
       saveForMembers: entry == null && kind == CategoryKind.income
           ? (fields, personIds) =>
                 app.addMemberIncomes(books.section.id, fields, personIds)
           : null,
-      delete: entry == null ? null : () => app.deleteEntry(entry.id),
+      delete: entry == null || closedIn != null
+          ? null
+          : () => app.deleteEntry(entry.id),
     ),
   );
   return saved == true;

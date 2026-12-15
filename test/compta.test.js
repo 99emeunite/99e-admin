@@ -212,7 +212,7 @@ describe('Compta: activities by scout year and section', () => {
     await designate('louveteaux', 'Baloo');
     const made = await forSection('Baloo', 'louveteaux', '  Week-end de meute ');
     assert.equal(made.status, 201);
-    assert.deepEqual(made.data, { id: made.data.id, yearId: year.id, name: 'Week-end de meute', common: false, sectionIds: [sections.louveteaux] });
+    assert.deepEqual(made.data, { id: made.data.id, yearId: year.id, name: 'Week-end de meute', common: false, closed: false, sectionIds: [sections.louveteaux] });
 
     assert.deepEqual(await listed('Baloo'), [['Week-end de meute', false, true]]);
     assert.deepEqual(await listed('Raksha'), [['Week-end de meute', false, false]]);
@@ -911,6 +911,74 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual([changed.data.kind, changed.data.amount], ['expense', 500]);
     assert.equal((await call(`/api/compta/entries/${id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
     assert.deepEqual((await books('Baloo')).data.entries, []);
+  });
+
+  test('a closed activity takes no new expense or income, and its entries are neither changed nor deleted; reopened, it takes them again', async () => {
+    const { call, enter, books, expense, camp, sections, tokens, year, people } = await withBooks();
+    const mowgli = (await people('louveteaux')).find((p) => p.firstName === 'Mowgli');
+    const { id } = (await enter('Baloo', expense)).data;
+    const other = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: year.id, name: 'Hike' } })).data;
+    const close = (closed, who = 'Baloo') => call(`/api/compta/activities/${camp.id}/closed`, { method: 'PATCH', token: tokens[who], body: { closed } });
+
+    const closed = await close(true);
+    assert.deepEqual([closed.status, closed.data], [200, { ...camp, closed: true }]);
+    assert.deepEqual((await books('Raksha')).data.activities.map((a) => [a.name, a.closed]), [['Camp', true], ['Hike', false]]);
+    const refused = (r) => [r.status, r.data.error];
+    const { kind, ...fields } = expense;
+    assert.deepEqual(refused(await enter('Baloo', expense)), [409, 'activity_closed']);
+    assert.deepEqual(
+      refused(await call(`/api/compta/sections/${sections.louveteaux}/member-incomes`, { method: 'POST', token: tokens.Baloo, body: { ...fields, personIds: [mowgli.id] } })),
+      [409, 'activity_closed'],
+    );
+    assert.deepEqual(refused(await call(`/api/compta/entries/${id}`, { method: 'PATCH', token: tokens.Baloo, body: { ...expense, amount: 500, categories: [{ categoryId: null, amount: 500 }] } })), [409, 'activity_closed']);
+    assert.deepEqual(refused(await call(`/api/compta/entries/${id}`, { method: 'PATCH', token: tokens.Baloo, body: { ...expense, activityId: other.id } })), [409, 'activity_closed'], 'not out of it');
+    assert.deepEqual(refused(await call(`/api/compta/entries/${id}`, { method: 'DELETE', token: tokens.Baloo })), [409, 'activity_closed']);
+    const elsewhere = (await enter('Baloo', { ...expense, activityId: other.id })).data;
+    assert.deepEqual(refused(await call(`/api/compta/entries/${elsewhere.id}`, { method: 'PATCH', token: tokens.Baloo, body: expense })), [409, 'activity_closed'], 'nor into it');
+    assert.deepEqual((await books('Baloo')).data.entries.map((e) => [e.id, e.amount, e.activityId]), [[elsewhere.id, 4250, other.id], [id, 4250, camp.id]]);
+
+    assert.deepEqual((await close(false)).data.closed, false);
+    assert.equal((await call(`/api/compta/entries/${id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
+    assert.equal((await enter('Baloo', expense)).status, 201);
+  });
+
+  test('the debtors and creditors of a closed activity’s entries are still noted repaid, and not repaid', async () => {
+    const { call, enter, books, expense, camp, tokens } = await withBooks();
+    const creditor = (await call('/api/compta/counterparties', {
+      method: 'POST',
+      token: tokens.Baloo,
+      body: { kind: 'expense', personId: null, name: 'Boulangerie Dupont', email: null, iban: null },
+    })).data;
+    const advanced = (await enter('Baloo', { ...expense, counterpartyId: creditor.id })).data;
+    const paid = (await enter('Baloo', expense)).data;
+    await call(`/api/compta/activities/${camp.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
+    // As the app sends it.
+    const repaid = (entry, repaidOn, who = 'Baloo') => call(`/api/compta/entries/${entry.id}/repaid`, { method: 'PATCH', token: tokens[who], body: { repaidOn } });
+
+    const done = await repaid(advanced, '2026-10-10');
+    assert.deepEqual([done.status, done.data], [200, { ...advanced, repaidOn: '2026-10-10' }]);
+    assert.equal((await books('Raksha')).data.entries.find((e) => e.id === advanced.id).repaidOn, '2026-10-10');
+    assert.equal((await repaid(advanced, null)).data.repaidOn, null);
+
+    assert.equal((await repaid(advanced, '2026-10-10', 'Raksha')).status, 403);
+    assert.deepEqual((await repaid(paid, '2026-10-10')).data, { error: 'invalid', field: 'repaidOn' }, 'no creditor to repay');
+    assert.deepEqual((await repaid(advanced, '10/10/2026')).data, { error: 'invalid', field: 'repaidOn' });
+  });
+
+  test('only who changes an activity closes or reopens it: a section’s treasurer its own, a unit staff treasurer a common one', async () => {
+    const { call, camp, sections, tokens, year } = await withBooks();
+    const close = (activity, who, closed = true) => call(`/api/compta/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens[who], body: { closed } });
+    for (const who of ['Raksha', 'Hathi', 'Kaa']) assert.equal((await close(camp, who)).status, 403, who);
+    assert.deepEqual((await close(camp, 'Baloo', 'yes')).data, { error: 'invalid', field: 'closed' });
+
+    const common = (await call('/api/compta/activities', {
+      method: 'POST',
+      token: tokens.Hathi,
+      body: { yearId: year.id, name: 'Souper d’unité', sectionIds: [sections.louveteaux, sections.staff] },
+    })).data;
+    assert.equal((await close(common, 'Baloo')).status, 403);
+    assert.equal((await close(common, 'Hathi')).data.closed, true);
+    assert.equal((await close(common, 'Hathi', false)).data.closed, false);
   });
 
   test('an activity, a category or a section with entries is not deleted, nor a section taken from a common activity it has entries in', async () => {

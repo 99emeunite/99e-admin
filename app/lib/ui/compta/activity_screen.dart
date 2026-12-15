@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -13,7 +14,8 @@ import 'edit_buttons.dart';
 import 'entries.dart';
 
 /// An activity of a section's scout year: its income, expenses and balance, how they split among the
-/// categories, and its expenses and income, the latest first, which its treasurers enter.
+/// categories, and its expenses and income, the latest first, which its treasurers enter until they
+/// close it.
 class ActivityScreen extends StatefulWidget {
   const ActivityScreen({
     super.key,
@@ -86,6 +88,26 @@ class _ActivityScreenState extends State<ActivityScreen> {
     }
   }
 
+  Future<void> _close(Activity activity, {required bool closed}) async {
+    if (closed &&
+        !await confirm(
+          context,
+          title: 'Clôturer l’activité ${activity.name} ?',
+          message:
+              'Plus aucune dépense ni recette n’y sera ajoutée, modifiée ou supprimée${activity.common ? ', dans aucune de ses sections' : ''} : seules les dates de remboursement de ses débiteurs et de ses créditeurs pourront encore être notées. Vous pourrez la rouvrir.',
+          action: 'Clôturer',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    try {
+      await context.readApp.closeActivity(activity.id, closed: closed);
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _edit(
     SectionBooks books,
     CategoryKind kind, {
@@ -153,11 +175,37 @@ class _ActivityScreenState extends State<ActivityScreen> {
               balanceOf(entries),
               outstanding: outstandingOf(entries),
             ),
-            if (books.canWrite) ...[
-              const SizedBox(height: 16),
-              EntryButtons(
-                enter: (kind) => _edit(books, kind, activity: activity),
-              ),
+            if (activity.closed)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const DuoIcon(DuoIcons.lock),
+                title: const Text('Activité clôturée'),
+                subtitle: const Text(
+                  'Ses dépenses et recettes ne changent plus, sauf les dates de remboursement de ses débiteurs et de ses créditeurs.',
+                ),
+                trailing: activity.canEdit
+                    ? TextButton(
+                        onPressed: () => _close(activity, closed: false),
+                        child: const Text('Rouvrir'),
+                      )
+                    : null,
+              )
+            else ...[
+              if (books.canWrite) ...[
+                const SizedBox(height: 16),
+                EntryButtons(
+                  enter: (kind) => _edit(books, kind, activity: activity),
+                ),
+              ],
+              if (activity.canEdit)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    icon: const DuoIcon(DuoIcons.lock),
+                    label: const Text('Clôturer l’activité'),
+                    onPressed: () => _close(activity, closed: true),
+                  ),
+                ),
             ],
             CategoryBreakdown(books: books, entries: entries),
             Padding(

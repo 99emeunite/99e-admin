@@ -413,6 +413,11 @@ const MIGRATIONS = [
   CREATE INDEX sale_lines_sale ON sale_lines(sale_id);
   CREATE INDEX sale_lines_article ON sale_lines(article_id);
   `,
+  // v29. A treasurer closes an activity once its books are done: no entry of it is entered, changed
+  // or deleted any more, but for the day its debtors and creditors are repaid (compta.js).
+  `
+  ALTER TABLE activities ADD COLUMN closed INTEGER NOT NULL DEFAULT 0 CHECK (closed IN (0, 1));
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

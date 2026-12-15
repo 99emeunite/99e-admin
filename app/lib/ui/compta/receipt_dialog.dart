@@ -388,7 +388,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             TextButton.icon(
               icon: const Icon(LineIcons.plus),
               label: const Text('Créer une dépense'),
-              onPressed: _busy || mistyped || widget.books.activities.isEmpty
+              onPressed:
+                  _busy || mistyped || openActivities(widget.books).isEmpty
                   ? null
                   : _createExpense,
             ),

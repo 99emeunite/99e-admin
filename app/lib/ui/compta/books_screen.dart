@@ -145,7 +145,7 @@ class _BooksScreenState extends State<BooksScreen> {
                       balanceOf(books.entries),
                       outstanding: outstandingOf(books.entries),
                     ),
-                    if (books.canWrite && books.activities.isNotEmpty) ...[
+                    if (books.canWrite && openActivities(books).isNotEmpty) ...[
                       const SizedBox(height: 16),
                       EntryButtons(enter: (kind) => _edit(books, kind)),
                     ],
@@ -161,12 +161,17 @@ class _BooksScreenState extends State<BooksScreen> {
                       if (books.activities.isEmpty)
                         Text(
                           'Ajoutez d’abord une activité à ${books.section.name} pour ${books.year.label}, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
+                        )
+                      else if (openActivities(books).isEmpty)
+                        Text(
+                          'Les activités de ${books.section.name} en ${books.year.label} sont toutes clôturées : ajoutez-en une, ou rouvrez-en une, pour y entrer une dépense ou une recette.',
                         ),
-                      if (books.activities.isNotEmpty ||
+                      if (openActivities(books).isNotEmpty ||
                           books.bankAccounts.isNotEmpty) ...[
-                        if (books.activities.isEmpty) const SizedBox(height: 8),
+                        if (openActivities(books).isEmpty)
+                          const SizedBox(height: 8),
                         EntryButtons(
-                          enter: books.activities.isEmpty
+                          enter: openActivities(books).isEmpty
                               ? null
                               : (kind) => _edit(books, kind),
                           // From or to one of its accounts at least.

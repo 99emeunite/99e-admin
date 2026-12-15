@@ -426,6 +426,10 @@ class AppState extends ChangeNotifier {
         }),
       );
 
+  Future<void> closeActivity(int id, {required bool closed}) => _call(
+    () => api.patch('/api/compta/activities/$id/closed', {'closed': closed}),
+  );
+
   Future<void> deleteActivity(int id) =>
       _call(() => api.delete('/api/compta/activities/$id'));
 
@@ -548,6 +552,13 @@ class AppState extends ChangeNotifier {
 
   Future<void> updateEntry(int id, EntryFields f) =>
       _call(() => api.patch('/api/compta/entries/$id', _entryBody(f)));
+
+  /// All an entry of a closed activity may still change.
+  Future<void> updateRepaidOn(int id, DateTime? repaidOn) => _call(
+    () => api.patch('/api/compta/entries/$id/repaid', {
+      'repaidOn': repaidOn == null ? null : isoDate(repaidOn),
+    }),
+  );
 
   /// [personId] for one of the unit's members.
   Future<Counterparty> addCounterparty({

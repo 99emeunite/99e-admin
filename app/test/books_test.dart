@@ -1626,6 +1626,163 @@ void main() {
   );
 
   testWidgets(
+    'a section’s treasurer closes an activity on its page, once confirmed: it takes no more expense or income and is read as closed among the section’s activities, until they reopen it',
+    (tester) async {
+      var closed = false;
+      Map<String, dynamic> camp() =>
+          activity(5, 1, 'Camp', [1], canEdit: true, closed: closed);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(canWrite: true, activities: [camp()])),
+        'PATCH /api/compta/activities/5/closed': (body) {
+          closed = body['closed'] as bool;
+          return (200, camp());
+        },
+      });
+      await openTab(tester, server, baloo, 'Activités');
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouvelle dépense'), findsOneWidget);
+
+      await tester.tap(find.text('Clôturer l’activité'));
+      await tester.pumpAndSettle();
+      expect(find.text('Clôturer l’activité Camp ?'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, 'Clôturer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/activities/5/closed'), [
+        {'closed': true},
+      ]);
+      expect(find.text('Activité clôturée'), findsOneWidget);
+      expect(find.text('Nouvelle dépense'), findsNothing);
+      expect(find.text('Clôturer l’activité'), findsNothing);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Clôturée\n+${euros(0)} · −${euros(0)}'),
+        findsOneWidget,
+      );
+      expect(find.text('Nouvelle dépense'), findsNothing);
+      await tester.tap(find.text('Opérations'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Les activités de Meute en 2026-2027 sont toutes clôturées : ajoutez-en une, ou rouvrez-en une, pour y entrer une dépense ou une recette.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Nouvelle dépense'), findsNothing);
+
+      await tester.tap(find.text('Activités'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rouvrir'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/activities/5/closed').last, {
+        'closed': false,
+      });
+      expect(find.text('Activité clôturée'), findsNothing);
+      expect(find.text('Nouvelle dépense'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an expense of a closed activity shows all it says, and its treasurer changes only the day its creditor was repaid, nor deletes it',
+    (tester) async {
+      var entries = [
+        entry(9, 'expense', '2026-10-03', 1250, 'Bricolage', creditor: raksha),
+      ];
+      final server = books(
+        canWrite: true,
+        activities: [
+          activity(5, 1, 'Camp', [1], closed: true),
+        ],
+        entries: () => entries,
+        bankAccounts: accounts,
+        counterparties: [raksha],
+        more: {
+          'PATCH /api/compta/entries/9/repaid': (body) {
+            entries = [
+              entry(
+                9,
+                'expense',
+                '2026-10-03',
+                1250,
+                'Bricolage',
+                creditor: raksha,
+                repaidOn: body['repaidOn'] as String?,
+              ),
+            ];
+            return (200, entries.first);
+          },
+        },
+      );
+      await openTab(tester, server, baloo, 'Opérations');
+      await tester.tap(find.text('Bricolage'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'L’activité Camp est clôturée : seule la date de remboursement peut encore changer.',
+        ),
+        findsOneWidget,
+      );
+      for (final field in ['Montant', 'Description']) {
+        expect(
+          tester
+              .widget<TextField>(find.widgetWithText(TextField, field))
+              .enabled,
+          isFalse,
+          reason: field,
+        );
+      }
+      expect(find.text('Répartir sur une autre catégorie'), findsNothing);
+      expect(find.byTooltip('Aucun créditeur'), findsNothing);
+      expect(find.text('Supprimer la dépense'), findsNothing);
+
+      await tester.ensureVisible(find.text('Pas encore remboursé'));
+      await tester.tap(find.text('Pas encore remboursé'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('10'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/compta/entries/9/repaid'), [
+        {'repaidOn': '2026-10-10'},
+      ]);
+      expect(server.bodiesOf('PATCH /api/compta/entries/9'), isEmpty);
+      expect(
+        find.textContaining(
+          'Avancée par Raksha · remboursée le 10/10/2026 en espèces',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('a new expense is entered in an activity not closed only', (
+    tester,
+  ) async {
+    final server = books(
+      canWrite: true,
+      activities: [
+        activity(5, 1, 'Camp', [1], closed: true),
+        activity(6, 1, 'Hike d’hiver', [1]),
+      ],
+      entries: () => [],
+    );
+    await openTab(tester, server, baloo, 'Opérations');
+    await tester.tap(find.text('Nouvelle dépense'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hike d’hiver'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hike d’hiver'), findsWidgets);
+    expect(find.text('Camp'), findsNothing);
+  });
+
+  testWidgets(
     'a common activity is read beside the section’s own, with nothing saying it is common, and changed by no one on its page, a unit staff treasurer included',
     (tester) async {
       final server = FakeServer({

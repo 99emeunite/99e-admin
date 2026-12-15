@@ -27,11 +27,13 @@ class _Line {
 /// A new one starts from what the receipt [from] says: its date, its amount, its name.
 /// [categories] are the unit's, of every kind; [bankAccounts] the section's. With
 /// [saveForMembers], a new income may be due by several of the section's [members], one each.
+/// The entry of a [closed] activity shows all it says, and only its repayment date changes.
 class EntryDialog extends StatefulWidget {
   const EntryDialog({
     super.key,
     required this.kind,
     this.entry,
+    this.closed = false,
     required this.activities,
     required this.categories,
     required this.bankAccounts,
@@ -45,6 +47,7 @@ class EntryDialog extends StatefulWidget {
 
   final CategoryKind kind;
   final Entry? entry;
+  final bool closed;
   final List<Activity> activities;
   final List<ComptaCategory> categories;
   final List<BankAccount> bankAccounts;
@@ -303,7 +306,9 @@ class _EntryDialogState extends State<EntryDialog> {
           isExpanded: true,
           decoration: const InputDecoration(labelText: 'Catégorie'),
           items: _choices(line),
-          onChanged: (id) => setState(() => line.categoryId = id!),
+          onChanged: widget.closed
+              ? null
+              : (id) => setState(() => line.categoryId = id!),
         ),
       ),
       if (_lines.length > 1) ...[
@@ -312,6 +317,7 @@ class _EntryDialogState extends State<EntryDialog> {
           flex: 2,
           child: TextField(
             controller: line.amount,
+            enabled: !widget.closed,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(
               labelText: 'Montant',
@@ -320,17 +326,18 @@ class _EntryDialogState extends State<EntryDialog> {
             onChanged: (_) => setState(() {}),
           ),
         ),
-        IconButton(
-          tooltip: 'Retirer cette catégorie',
-          icon: const Icon(LineIcons.x),
-          onPressed: () {
-            setState(() => _lines.remove(line));
-            // Its field lets go of it in the frame that removes it.
-            WidgetsBinding.instance.addPostFrameCallback(
-              (_) => line.amount.dispose(),
-            );
-          },
-        ),
+        if (!widget.closed)
+          IconButton(
+            tooltip: 'Retirer cette catégorie',
+            icon: const Icon(LineIcons.x),
+            onPressed: () {
+              setState(() => _lines.remove(line));
+              // Its field lets go of it in the frame that removes it.
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => line.amount.dispose(),
+              );
+            },
+          ),
       ],
     ],
   );
@@ -384,18 +391,29 @@ class _EntryDialogState extends State<EntryDialog> {
             }
           : null,
       children: [
+        if (widget.closed)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const DuoIcon(DuoIcons.lock),
+            title: Text(
+              'L’activité ${widget.activities.single.name} est clôturée : seule la date de remboursement peut encore changer.',
+            ),
+          ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const DuoIcon(DuoIcons.calendarBlank),
           title: Text(frDate(_date)),
           subtitle: const Text('Date'),
-          onTap: () async {
-            final picked = await _pick(_date);
-            if (picked != null) setState(() => _date = picked);
-          },
+          onTap: widget.closed
+              ? null
+              : () async {
+                  final picked = await _pick(_date);
+                  if (picked != null) setState(() => _date = picked);
+                },
         ),
         TextField(
           controller: _amount,
+          enabled: !widget.closed,
           autofocus: widget.entry == null,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
@@ -413,7 +431,9 @@ class _EntryDialogState extends State<EntryDialog> {
             for (final a in widget.activities)
               DropdownMenuItem(value: a.id, child: Text(a.name)),
           ],
-          onChanged: (id) => setState(() => _activityId = id),
+          onChanged: widget.closed
+              ? null
+              : (id) => setState(() => _activityId = id),
         ),
         const SizedBox(height: 16),
         Text('Catégories', style: theme.textTheme.titleSmall),
@@ -428,7 +448,7 @@ class _EntryDialogState extends State<EntryDialog> {
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),
-        if (unused.isNotEmpty)
+        if (unused.isNotEmpty && !widget.closed)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -444,6 +464,7 @@ class _EntryDialogState extends State<EntryDialog> {
           ),
         TextField(
           controller: _description,
+          enabled: !widget.closed,
           maxLength: 200,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(labelText: 'Description'),
@@ -493,8 +514,8 @@ class _EntryDialogState extends State<EntryDialog> {
                   ? 'Créditeur : qui l’a avancée, à rembourser (facultatif)'
                   : 'Débiteur : qui la doit à la section (facultatif)',
             ),
-            onTap: _pickCounterparty,
-            trailing: counterpartyId == null
+            onTap: widget.closed ? null : _pickCounterparty,
+            trailing: counterpartyId == null || widget.closed
                 ? null
                 : IconButton(
                     tooltip: 'Aucun ${counterpartyRole(widget.kind)}',
@@ -547,7 +568,9 @@ class _EntryDialogState extends State<EntryDialog> {
             for (final a in widget.bankAccounts)
               DropdownMenuItem(value: a.id, child: Text(a.name)),
           ],
-          onChanged: (id) => setState(() => _accountId = id!),
+          onChanged: widget.closed
+              ? null
+              : (id) => setState(() => _accountId = id!),
         ),
         if (_error != null) ...[
           const SizedBox(height: 8),

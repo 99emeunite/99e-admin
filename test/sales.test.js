@@ -263,6 +263,17 @@ describe('Ventes: into the books', () => {
     }
   });
 
+  test('a closed activity is not offered for the sales, nor takes them', async () => {
+    const s = await withShop();
+    const { call, tokens, sell, paid, shop, calendar } = s;
+    const { activity, validate } = await withBooks(s);
+    const sale = (await paid((await sell([{ articleId: calendar.id, quantity: 1 }])).data, true)).data;
+    await call(`/api/compta/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
+    assert.deepEqual((await shop('Baloo')).data.activities, []);
+    const refused = await validate({ saleIds: [sale.id], activityId: activity.id, categoryId: null });
+    assert.deepEqual([refused.status, refused.data.error], [409, 'activity_closed']);
+  });
+
   test('an income deleted from the books puts its sale back among those to validate', async () => {
     const s = await withShop();
     const { call, tokens, sell, paid, shop, calendar } = s;

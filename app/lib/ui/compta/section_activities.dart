@@ -50,6 +50,7 @@ class SectionActivities extends StatelessWidget {
       title: Text(activity.name),
       subtitle: Text(
         [
+          if (activity.closed) 'Clôturée',
           '+${euros(income)} · −${euros(expenses)}',
           if (due != 0 || toRepay != 0)
             'Bilan actuel : ${euros(solde - due + toRepay)}, espéré : ${euros(solde)}',
