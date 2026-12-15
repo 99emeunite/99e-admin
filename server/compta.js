@@ -598,6 +598,8 @@ export function addComptaRoutes(r, db, mailer) {
       year: scoutYearJson(year),
       canWrite,
       unitTreasurer: rights.unitTreasurer,
+      // Who reads every section, and someone's entries in each.
+      unitStaff: rights.unitStaff,
       driveLinked: driveLinked(),
       activities: activities()
         .filter((a) => a.yearId === yearId && a.sectionIds.includes(sectionId))
@@ -618,26 +620,23 @@ export function addComptaRoutes(r, db, mailer) {
       ...balancesOf(sectionId, year),
     };
   });
+  // Entries of any section, each with its section's and its activity's names.
+  const named = (list) => {
+    const sectionName = new Map(db.prepare('SELECT id, name FROM sections').all().map((s) => [s.id, s.name]));
+    const activityName = new Map(activities().map((a) => [a.id, a.name]));
+    return list.map((e) => ({ ...e, sectionName: sectionName.get(e.sectionId), activityName: activityName.get(e.activityId) }));
+  };
   // Who owes what across the sections: the unit staff's, who read them all.
   r.add('GET', '/api/compta/years/:yearId/families', (ctx) => {
     if (!comptaRights(db, ctx.user.id).unitStaff) throw new HttpError(403, 'forbidden');
     const yearId = readId(ctx, 'yearId');
     const year = db.prepare('SELECT id, start_year, is_current FROM scout_years WHERE id = ?').get(yearId);
     if (!year) throw new HttpError(404, 'not_found');
-    const sectionName = new Map(db.prepare('SELECT id, name FROM sections').all().map((s) => [s.id, s.name]));
-    const activityName = new Map(activities().map((a) => [a.id, a.name]));
     return {
       year: scoutYearJson(year),
       families: listFamilies(db).map((f) => ({
         ...f,
-        members: f.members.map((m) => ({
-          ...m,
-          entries: entries('cr.person_id = ? AND a.scout_year_id = ?', m.id, yearId).map((e) => ({
-            ...e,
-            sectionName: sectionName.get(e.sectionId),
-            activityName: activityName.get(e.activityId),
-          })),
-        })),
+        members: f.members.map((m) => ({ ...m, entries: named(entries('cr.person_id = ? AND a.scout_year_id = ?', m.id, yearId)) })),
       })),
     };
   });
@@ -647,6 +646,16 @@ export function addComptaRoutes(r, db, mailer) {
       .prepare(`SELECT p.id, p.kind, p.person_id, p.name, p.email, p.iban FROM counterparties cr JOIN counterparties p ON ${SAME_PARTY} WHERE cr.id = ? ORDER BY p.id`)
       .all(counterpartyId);
   const OF_PARTY = 'e.counterparty_id IN (SELECT value FROM json_each(?))';
+  // A person's income and expenses of the year in every section the user reads: the unit staff's
+  // treasurers see what they owe, or are owed, across the unit.
+  r.add('GET', '/api/compta/years/:yearId/counterparties/:counterpartyId/entries', (ctx) => {
+    const yearId = readId(ctx, 'yearId');
+    const party = partyOf(readId(ctx, 'counterpartyId'));
+    if (!db.prepare('SELECT 1 FROM scout_years WHERE id = ?').get(yearId) || party.length === 0) throw new HttpError(404, 'not_found');
+    const rights = comptaRights(db, ctx.user.id);
+    const all = entries(`a.scout_year_id = ? AND ${OF_PARTY}`, yearId, JSON.stringify(party.map((c) => c.id)));
+    return { entries: named(all.filter((e) => rights.reads(e.sectionId))) };
+  });
   r.add('POST', '/api/compta/sections/:id/entries', (ctx) => {
     const sectionId = readId(ctx);
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');

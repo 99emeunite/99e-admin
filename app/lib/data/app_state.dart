@@ -485,6 +485,7 @@ class AppState extends ChangeNotifier {
       year: ScoutYear.fromJson(data['year'] as Map<String, dynamic>),
       canWrite: data['canWrite'] == true,
       unitTreasurer: data['unitTreasurer'] == true,
+      unitStaff: data['unitStaff'] == true,
       driveLinked: data['driveLinked'] == true,
       activities: [
         for (final a in data['activities'] as List)
@@ -521,6 +522,22 @@ class AppState extends ChangeNotifier {
       balancesOn: DateTime.parse(data['balancesOn'] as String),
       cashOpeningBalance: data['cashOpeningBalance'] as int,
     );
+  }
+
+  /// The income and expenses of the scout year [yearId] of the person [counterpartyId] stands for,
+  /// in every section the user reads, the latest first.
+  Future<List<UnitEntry>> partyEntries(int yearId, int counterpartyId) async {
+    final data =
+        await _call(
+              () => api.get(
+                '/api/compta/years/$yearId/counterparties/$counterpartyId/entries',
+              ),
+            )
+            as Map;
+    return [
+      for (final e in (data['entries'] as List).cast<Map<String, dynamic>>())
+        unitEntryFromJson(e),
+    ];
   }
 
   String _reminderPath(int sectionId, int yearId, int counterpartyId) =>

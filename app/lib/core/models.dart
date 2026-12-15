@@ -825,6 +825,9 @@ typedef SectionBooks = ({
   bool canWrite,
   bool unitTreasurer,
 
+  /// Who reads every section's books.
+  bool unitStaff,
+
   /// False while no Drive is linked to put a receipt in.
   bool driveLinked,
   List<Activity> activities,

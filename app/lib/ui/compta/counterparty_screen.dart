@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
 import '../icons.dart';
@@ -11,7 +12,8 @@ import 'reminder_dialog.dart';
 
 /// Someone's income and expenses of a section's scout year, once whether they owe it, are owed or
 /// both: what they owe and are owed, and those entries, the latest first, which its treasurers
-/// change and send them a reminder of. Any of their counterparties stands for them.
+/// change and send them a reminder of. The unit staff also sees theirs of the other sections. Any of
+/// their counterparties stands for them.
 class CounterpartyScreen extends StatefulWidget {
   const CounterpartyScreen({
     super.key,
@@ -33,6 +35,9 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
 
   /// For the section's treasurers; null for anyone else.
   Reminder? _reminder;
+
+  /// Of the other sections, for the unit staff; empty for anyone else.
+  List<UnitEntry> _elsewhere = const [];
   Object? _error;
 
   @override
@@ -52,10 +57,17 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
               widget.counterpartyId,
             )
           : null;
+      final elsewhere = got.unitStaff
+          ? await app.partyEntries(widget.yearId, widget.counterpartyId)
+          : const <UnitEntry>[];
       if (!mounted) return;
       setState(() {
         _books = got;
         _reminder = reminder;
+        _elsewhere = [
+          for (final e in elsewhere)
+            if (e.sectionId != widget.sectionId) e,
+        ];
         _error = null;
       });
     } catch (e) {
@@ -109,6 +121,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
     }
     final owes = balance.income.count > 0;
     final owed = balance.expenses.count > 0;
+    final elsewhere = outstandingOf(_elsewhere.map((e) => e.entry));
     return Scaffold(
       appBar: AppBar(
         title: Column(
@@ -214,6 +227,39 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
                 withActivity: true,
                 onTap: books.canWrite ? () => _edit(books, e) : null,
               ),
+            if (_elsewhere.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.only(top: 24, bottom: 8),
+                child: Text(
+                  'Dans les autres sections',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.secondary,
+                  ),
+                ),
+              ),
+              Figures([
+                (
+                  label: 'À recevoir',
+                  cents: elsewhere.due,
+                  negativeShown: false,
+                ),
+                (
+                  label: 'À rembourser',
+                  cents: elsewhere.toRepay,
+                  negativeShown: false,
+                ),
+              ]),
+              for (final e in _elsewhere)
+                UnitEntryTile(
+                  e,
+                  onTap: () async {
+                    await context.push(
+                      '/compta/sections/${e.sectionId}/years/${widget.yearId}/counterparties/${widget.counterpartyId}',
+                    );
+                    await _load();
+                  },
+                ),
+            ],
           ],
         ),
       ),

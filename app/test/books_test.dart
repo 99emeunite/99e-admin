@@ -85,6 +85,7 @@ final accounts = [
 Map<String, dynamic> page({
   bool canWrite = false,
   bool unitTreasurer = false,
+  bool unitStaff = false,
   List<Map<String, dynamic>>? activities,
   List<Map<String, dynamic>> bankAccounts = const [],
   List<Map<String, dynamic>> counterparties = const [],
@@ -99,6 +100,7 @@ Map<String, dynamic> page({
   'year': {'id': 1, 'startYear': 2026, 'current': true},
   'canWrite': canWrite,
   'unitTreasurer': unitTreasurer,
+  'unitStaff': unitStaff,
   'driveLinked': driveLinked,
   'activities':
       activities ??
@@ -1560,6 +1562,12 @@ void main() {
       expect(find.text('Cotisation de Mowgli'), findsOneWidget);
       expect(find.text('Bois du feu de camp'), findsOneWidget);
       expect(find.text('Acompte terrain'), findsNothing);
+      expect(find.text('Dans les autres sections'), findsNothing);
+      expect(
+        server.requests.where((r) => r.route.endsWith('/6/entries')),
+        isEmpty,
+        reason: 'outside the unit staff, no other section is read',
+      );
 
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
@@ -1591,6 +1599,99 @@ void main() {
       );
       expect(find.text('Créditeur · Meute · 2026-2027'), findsOneWidget);
       expect(find.text('Acompte terrain'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the unit staff sees on someone’s page their income and expenses of the other sections too, which open on that section’s page',
+    (tester) async {
+      final mowgli = {'id': 6, 'name': 'Mowgli'};
+      final cotisation = entry(
+        20,
+        'income',
+        '2026-10-01',
+        4000,
+        'Cotisation',
+        creditor: mowgli,
+      );
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta/sections/1/years/1/entries': (_) =>
+            (200, page(unitStaff: true, entries: [cotisation])),
+        'GET /api/compta/years/1/counterparties/6/entries': (_) => (
+          200,
+          {
+            'entries': [
+              {
+                ...entry(
+                  31,
+                  'expense',
+                  '2026-11-03',
+                  2500,
+                  'Bois',
+                  creditor: {'id': 8, 'partyId': 6, 'name': 'Mowgli'},
+                ),
+                'sectionId': 2,
+                'sectionName': 'Troupe',
+                'activityName': 'Hike',
+              },
+              {
+                ...entry(
+                  30,
+                  'income',
+                  '2026-10-20',
+                  12000,
+                  'Hike',
+                  creditor: mowgli,
+                ),
+                'sectionId': 2,
+                'sectionName': 'Troupe',
+                'activityName': 'Hike',
+              },
+              {...cotisation, 'sectionName': 'Meute', 'activityName': 'Camp'},
+            ],
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: hathi,
+        location: '/compta/sections/1/years/1/counterparties/6',
+      );
+      expect(find.text('Dans les autres sections'), findsOneWidget);
+      expect(find.text('Cotisation'), findsOneWidget, reason: 'once');
+      expect(
+        find.text('03/11/2026 · Hike · Troupe\nAvancée, à rembourser'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('20/10/2026 · Hike · Troupe\nDue, pas encore reçue'),
+        findsOneWidget,
+      );
+      for (final (label, amount) in [
+        ('À recevoir', 12000),
+        ('À rembourser', 2500),
+      ]) {
+        expect(
+          find.descendant(
+            of: find
+                .ancestor(of: find.text(label), matching: find.byType(Column))
+                .first,
+            matching: find.text(euros(amount)),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+
+      await tester.scrollUntilVisible(find.text('Bois'), 200);
+      await tester.tap(find.text('Bois'));
+      await tester.pumpAndSettle();
+      expect(
+        server.requests.map((r) => r.route),
+        contains('GET /api/compta/sections/2/years/1/entries'),
+      );
     },
   );
 

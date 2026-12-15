@@ -895,6 +895,41 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual(party, { Camp: creditor.id, Bricolage: creditor.id, Pain: shop.id, Location: shop.id, Subside: town.id, Courses: null });
   });
 
+  test('a person’s income and expenses of the year in every section one reads: across the unit for the unit staff, in their own for a section’s treasurer', async () => {
+    const { call, tokens, admin, books, expense, people, sections, year } = await withBooks();
+    assert.deepEqual([(await books('Hathi')).data.unitStaff, (await books('Baloo')).data.unitStaff], [true, false]);
+    const mowgliId = (await people('louveteaux')).find((p) => p.firstName === 'Mowgli').id;
+    const charge = async (branch, who, description) => {
+      const activity = (
+        await call(`/api/compta/sections/${sections[branch]}/activities`, { method: 'POST', token: tokens[who], body: { yearId: year.id, name: 'Souper' } })
+      ).data;
+      // As the app sends it.
+      const { kind, ...fields } = expense;
+      const body = { ...fields, activityId: activity.id, amount: 4000, categories: [{ categoryId: null, amount: 4000 }], description, personIds: [mowgliId] };
+      return (await call(`/api/compta/sections/${sections[branch]}/member-incomes`, { method: 'POST', token: tokens[who], body })).data.entries[0];
+    };
+    const camp = await charge('louveteaux', 'Baloo', 'Souper de la meute');
+    await charge('staff', 'Hathi', 'Souper d’unité');
+    const read = (who, counterpartyId = camp.counterpartyId, yearId = year.id) =>
+      call(`/api/compta/years/${yearId}/counterparties/${counterpartyId}/entries`, { token: tokens[who] });
+
+    const unit = await read('Hathi');
+    assert.equal(unit.status, 200);
+    assert.deepEqual(
+      unit.data.entries.map((e) => [e.description, e.sectionName, e.activityName, e.partyId]),
+      [
+        ['Souper d’unité', 'Staff d’unité', 'Souper', camp.counterpartyId],
+        ['Souper de la meute', 'MEUTE FLEUR ROUGE', 'Souper', camp.counterpartyId],
+      ],
+    );
+    assert.deepEqual((await read('Baloo')).data.entries.map((e) => e.description), ['Souper de la meute']);
+    assert.deepEqual((await read('Kaa')).data.entries, []);
+    assert.equal((await read('Hathi', 9999)).status, 404);
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    assert.deepEqual((await read('Hathi', camp.counterpartyId, next.id)).data.entries, []);
+    assert.equal((await read('Hathi', camp.counterpartyId, 999)).status, 404);
+  });
+
   test('an income goes in the income categories, may have a debtor but no creditor, and the section’s books of the year list both, the latest first', async () => {
     const { call, tokens, enter, books, expense, dues, food } = await withBooks();
     await enter('Baloo', expense);
