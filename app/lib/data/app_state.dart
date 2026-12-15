@@ -375,12 +375,16 @@ class AppState extends ChangeNotifier {
         }),
       );
 
-  Future<void> addActivity(int sectionId, int yearId, String name) => _call(
-    () => api.post('/api/compta/sections/$sectionId/activities', {
-      'yearId': yearId,
-      'name': name,
-    }),
-  );
+  /// The new activity's id.
+  Future<int> addActivity(int sectionId, int yearId, String name) async =>
+      ((await _call(
+                () => api.post('/api/compta/sections/$sectionId/activities', {
+                  'yearId': yearId,
+                  'name': name,
+                }),
+              ))
+              as Map)['id']
+          as int;
 
   Future<void> addCommonActivity(
     int yearId,

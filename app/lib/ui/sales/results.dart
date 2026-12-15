@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../compta/activity_dialog.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
@@ -37,8 +38,8 @@ class _ResultsTabState extends State<ResultsTab> {
       builder: (_) =>
           ValidateDialog(shop: widget.shop, year: year, sales: sales),
     );
-    if (validated != true) return;
-    setState(_unchecked.clear);
+    if (validated == true) setState(_unchecked.clear);
+    // An activity may have been added, even when no sale was validated.
     await widget.onChanged();
   }
 
@@ -250,7 +251,7 @@ class ValidateDialog extends StatefulWidget {
 class _ValidateDialogState extends State<ValidateDialog> {
   late final _activities = [
     for (final a in widget.shop.activities)
-      if (a.yearId == widget.year.id) a,
+      if (a.yearId == widget.year.id) (id: a.id, name: a.name),
   ];
   late int? _activityId = _activities.length == 1
       ? _activities.single.id
@@ -258,6 +259,27 @@ class _ValidateDialogState extends State<ValidateDialog> {
   var _categoryId = _other;
   var _busy = false;
   String? _error;
+
+  Future<void> _addActivity() async {
+    final section = widget.shop.section;
+    final year = widget.year;
+    final app = context.readApp;
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => ActivityDialog(
+        title: 'Nouvelle activité de ${section.name}',
+        year: year,
+        save: (name, _) async {
+          final id = await app.addActivity(section.id, year.id, name);
+          if (!mounted) return;
+          setState(() {
+            _activities.add((id: id, name: name));
+            _activityId = id;
+          });
+        },
+      ),
+    );
+  }
 
   Future<void> _save(int activityId) async {
     setState(() {
@@ -303,11 +325,12 @@ class _ValidateDialogState extends State<ValidateDialog> {
           const SizedBox(height: 8),
           if (_activities.isEmpty)
             Text(
-              'Ajoutez d’abord une activité à ${widget.shop.section.name} pour ${widget.year.label}, dans la Compta : chaque recette est celle d’une activité.',
-              style: TextStyle(color: theme.colorScheme.error),
+              '${widget.shop.section.name} n’a encore aucune activité en ${widget.year.label} : chaque recette est celle d’une activité.',
             )
           else
             DropdownButtonFormField<int>(
+              // Built again to select the activity just added.
+              key: ValueKey(_activities.length),
               initialValue: activityId,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Activité'),
@@ -317,6 +340,14 @@ class _ValidateDialogState extends State<ValidateDialog> {
               ],
               onChanged: (id) => setState(() => _activityId = id),
             ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(LineIcons.plus),
+              label: const Text('Nouvelle activité'),
+              onPressed: _busy ? null : _addActivity,
+            ),
+          ),
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(
             initialValue: _categoryId,

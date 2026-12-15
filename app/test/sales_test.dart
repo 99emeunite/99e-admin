@@ -546,5 +546,95 @@ void main() {
         expect(find.text('Valider 1 vente · ${euros(350)}'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'a treasurer adds the activity the sales are for while validating them, and validates several at once in it and one category',
+      (tester) async {
+        var sales = [
+          sale(13, [(calendar, 2)]),
+          sale(12, [(waffles, 1)], cash: true),
+        ];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (
+            200,
+            shop(
+              canValidate: true,
+              sales: sales,
+              activities: [
+                {'id': 31, 'yearId': 2, 'name': 'Camp'},
+              ],
+              categories: [
+                {'id': 20, 'kind': 'income', 'name': 'Ventes'},
+              ],
+            ),
+          ),
+          'POST /api/compta/sections/1/activities': (body) => (
+            201,
+            {
+              'id': 33,
+              ...body,
+              'common': false,
+              'sectionIds': [1],
+            },
+          ),
+          'POST /api/sales/sections/1/validate': (_) {
+            sales = [
+              sale(13, [(calendar, 2)], entryId: 50),
+              sale(12, [(waffles, 1)], cash: true, entryId: 51),
+            ];
+            return (200, {'sales': []});
+          },
+        });
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Ventes'));
+        await tester.pumpAndSettle();
+        final validate = find.text('Valider 2 ventes · ${euros(2350)}');
+        await tester.scrollUntilVisible(
+          validate,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(validate);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Meute n’a encore aucune activité en ${scoutYearLabel(current)} : chaque recette est celle d’une activité.',
+          ),
+          findsOneWidget,
+        );
+        final save = find.widgetWithText(FilledButton, 'Valider');
+        expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+        await tester.tap(find.text('Nouvelle activité'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Nom'),
+          'Vente de calendriers',
+        );
+        await tester.pump();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/compta/sections/1/activities'), [
+          {'yearId': 1, 'name': 'Vente de calendriers'},
+        ]);
+        expect(find.text('Vente de calendriers'), findsOneWidget);
+
+        await tester.tap(find.text('Autre'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ventes').last);
+        await tester.pumpAndSettle();
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/sales/sections/1/validate'), [
+          {
+            'saleIds': [13, 12],
+            'activityId': 33,
+            'categoryId': 20,
+          },
+        ]);
+        expect(find.text('À valider'), findsNothing);
+      },
+    );
   });
 }
