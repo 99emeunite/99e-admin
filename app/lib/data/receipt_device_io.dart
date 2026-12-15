@@ -11,7 +11,7 @@ import 'receipt_device.dart';
 // the iOS project does not carry ML Kit's model yet (see the README).
 final ReadText? readText = Platform.isAndroid ? _readText : null;
 const PdfPages? pdfPages = null;
-final ScanPhotos? scanPhotos = Platform.isAndroid ? _scanPhotos : null;
+final TakePhotos? takePhotos = Platform.isAndroid ? _scanPhotos : null;
 
 /// ML Kit's text recognition (Latin script), on the phone, offline.
 Future<String> _readText(Uint8List photo) async {

@@ -19,4 +19,4 @@ Future<List<Uint8List>> pdfPages(Uint8List pdf) async => [
 ];
 
 /// A phone's browser offers its camera among the files to choose.
-const ScanPhotos? scanPhotos = null;
+const TakePhotos? takePhotos = null;

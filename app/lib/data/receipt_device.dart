@@ -11,7 +11,7 @@ typedef ReadText = Future<String> Function(Uint8List photo);
 typedef PdfPages = Future<List<Uint8List>> Function(Uint8List pdf);
 
 /// Photographs receipts, one photo each; none if the member gives up.
-typedef ScanPhotos = Future<List<Uint8List>> Function();
+typedef TakePhotos = Future<List<Uint8List>> Function();
 
 /// How this device reads a photo, without sending it anywhere; null where it cannot.
 final ReadText? deviceReadText = device.readText;
@@ -20,4 +20,4 @@ final ReadText? deviceReadText = device.readText;
 const PdfPages? devicePdfPages = device.pdfPages;
 
 /// The device's own scanner of documents; null where photos are chosen among its files.
-final ScanPhotos? deviceScanPhotos = device.scanPhotos;
+final TakePhotos? deviceTakePhotos = device.takePhotos;

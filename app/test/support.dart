@@ -154,6 +154,7 @@ Future<AppState> pumpApp(
   ReadText? readText,
   PdfPages? pdfPages,
   PickDriveFolder? pickDriveFolder,
+  TakePhotos? takePhotos,
   String location = '/',
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -167,6 +168,7 @@ Future<AppState> pumpApp(
     readText: readText,
     pdfPages: pdfPages,
     pickDriveFolder: pickDriveFolder,
+    takePhotos: takePhotos,
     httpClient: server.client,
   );
   await tester.runAsync(state.init);

@@ -28,6 +28,7 @@ class AppState extends ChangeNotifier {
     this.readText,
     this.pdfPages,
     this.pickDriveFolder,
+    this.takePhotos,
     http.Client? httpClient,
   }) : api = Api(baseUrl: serverUrl, client: httpClient);
 
@@ -52,6 +53,9 @@ class AppState extends ChangeNotifier {
 
   /// Null where Google's folder picker cannot open.
   final PickDriveFolder? pickDriveFolder;
+
+  /// The device's scanner of documents; null where photos are chosen among its files.
+  final TakePhotos? takePhotos;
   final Api api;
   late final SharedPreferences _prefs;
 
@@ -652,21 +656,26 @@ class AppState extends ChangeNotifier {
 
   /// [file] is a photo as [shrink] gives it, or a PDF; with what the device read on it, [reading],
   /// it waits for a treasurer to check it.
-  Future<void> addReceipt(
+  Future<Receipt> addReceipt(
     int sectionId,
     Uint8List file, [
     ReceiptReading? reading,
-  ]) => _call(
-    () => api.post('/api/compta/sections/$sectionId/receipts', {
-      'file': base64Encode(file),
-      ..._receiptBody(
-        reading == null
-            ? (name: null, date: null, amount: null)
-            : reading.fields,
-      ),
-      'toReview': reading != null,
-      'otherAmounts': reading == null ? const <int>[] : reading.otherAmounts,
-    }, Api.uploadTimeout),
+  ]) async => Receipt.fromJson(
+    await _call(
+          () => api.post('/api/compta/sections/$sectionId/receipts', {
+            'file': base64Encode(file),
+            ..._receiptBody(
+              reading == null
+                  ? (name: null, date: null, amount: null)
+                  : reading.fields,
+            ),
+            'toReview': reading != null,
+            'otherAmounts': reading == null
+                ? const <int>[]
+                : reading.otherAmounts,
+          }, Api.uploadTimeout),
+        )
+        as Map<String, dynamic>,
   );
 
   Future<void> updateReceipt(int id, ReceiptFields fields) =>
