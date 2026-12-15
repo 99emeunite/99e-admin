@@ -159,7 +159,7 @@ Chaque version suit un **pipeline de déploiement** (comme le recommande *Contin
 
 | Étape | Lancée | Workflow | Ce qu'elle fait |
 | --- | --- | --- | --- |
-| 1. Commit | à chaque push sur `main` | Deliver | les tests (serveur, application, analyse) ; l'image Docker construite une fois, en parallèle (`ghcr.io/xdeclercq/admin-scouts:<sha>`, elle connaît son commit) |
+| 1. Commit | à chaque push sur `main` | Deliver | les tests (serveur, application, analyse) ; l'image Docker construite une fois, en parallèle (`ghcr.io/xdeclercq/admin-scouts:<sha>`, elle connaît son commit) ; l'application web y est compilée sur le runner, par la commande du `Dockerfile` |
 | 2. Recette (web) | juste après, automatiquement | Deliver | cette image déployée en qa ; le serveur doit répondre avec ce commit ; les tests de recette (`test/acceptance`) tournent contre lui. L'image reçoit alors le tag `qa-<sha>` |
 | 3. qa, web et Android | à la main : vous choisissez la version que reçoivent les testeurs | *Deploy to qa* (`deploy-qa.yml`) | le web comme à l'étape 2 (sauté si qa tourne déjà cette version) ; puis, sauf si l'entrée `android` est désactivée, les APK qa et prod construits ensemble depuis ce commit, celui de qa envoyé au groupe Firebase `qa` |
 | 4. Mise en production | à la main : c'est l'approbation | *Promote to prod* (`promote.yml`) | la même image (même digest `sha256`) déployée en prod, après un instantané du volume (sauté si prod la tourne déjà) ; sauf si l'entrée `android` est désactivée, l'APK prod construit avec celui testé, envoyé au groupe Firebase `membres` |

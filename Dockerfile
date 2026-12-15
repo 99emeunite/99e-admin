@@ -1,4 +1,7 @@
 # 1. Build the Flutter web app.
+# The pipeline compiles it on its runner instead, with the same command, and gives its app/build as
+# the build context "web" (deliver.yml): that folder then stands for this stage, whose 2 GB image
+# its image build never fetches. Hence --output /web: where that folder has the compiled app.
 ARG FLUTTER_IMAGE=ghcr.io/cirruslabs/flutter:stable
 FROM ${FLUTTER_IMAGE} AS web
 WORKDIR /src
@@ -7,7 +10,7 @@ RUN flutter pub get
 COPY app ./
 # --wasm: Chrome and Edge get the app compiled to WebAssembly, which starts twice as fast on a phone;
 # Flutter's loader gives the others (Safari, Firefox, older browsers) the JavaScript build, built alongside.
-RUN flutter build web --release --wasm --no-web-resources-cdn
+RUN flutter build web --release --wasm --no-web-resources-cdn --output /web
 
 # 2. What the web app reads receipts with, in the browser: npm packages locked in
 # ocr/package-lock.json, served with the app since its page loads nothing from elsewhere.
@@ -33,7 +36,7 @@ WORKDIR /srv
 # The server last: a change to it alone rebuilds no layer above, so its build fetches neither
 # stage (Flutter's image is 2 GB).
 COPY --from=ocr /ocr ./app/build/web/ocr
-COPY --from=web /src/build/web ./app/build/web
+COPY --from=web /web ./app/build/web
 COPY package.json ./
 COPY server ./server
 COPY scripts ./scripts
