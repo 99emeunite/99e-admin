@@ -3,10 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
+import '../person_picker.dart';
 import '../scope.dart';
 import '../shell.dart';
-import '../person_picker.dart';
 
 class InvitesScreen extends StatefulWidget {
   const InvitesScreen({super.key});
@@ -104,7 +105,7 @@ class _InvitesScreenState extends State<InvitesScreen> {
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
               onPressed: _busy ? null : _create,
-              icon: const Icon(Icons.add),
+              icon: const Icon(LineIcons.plus),
               label: const Text('Nouvelle invitation'),
             ),
           ),
@@ -130,20 +131,20 @@ class _InvitesScreenState extends State<InvitesScreen> {
                       children: [
                         IconButton(
                           tooltip: 'Copier',
-                          icon: const Icon(Icons.copy),
+                          icon: const DuoIcon(DuoIcons.copy),
                           onPressed: () =>
                               Clipboard.setData(ClipboardData(text: i.spaced)),
                         ),
                         IconButton(
                           tooltip: 'Prolonger de 14 jours',
-                          icon: const Icon(Icons.update),
+                          icon: const DuoIcon(DuoIcons.clockClockwise),
                           onPressed: _busy
                               ? null
                               : () => _run(() => app.extendInvite(i.code)),
                         ),
                         IconButton(
                           tooltip: 'Supprimer',
-                          icon: const Icon(Icons.delete_outline),
+                          icon: const DuoIcon(DuoIcons.trash),
                           onPressed: _busy
                               ? null
                               : () => _run(() => app.deleteInvite(i.code)),

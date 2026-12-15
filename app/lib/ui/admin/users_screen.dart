@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -161,6 +162,7 @@ class _UsersScreenState extends State<UsersScreen> {
                 children: [
                   if (m.user.id != me)
                     PopupMenuButton<_Action>(
+                      icon: const Icon(LineIcons.dotsThreeVertical),
                       tooltip: 'Actions',
                       onSelected: (a) => _act(m.user, a),
                       itemBuilder: (_) => [

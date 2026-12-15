@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -100,7 +101,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       for (final c in categories)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.label_outline),
+          leading: const DuoIcon(DuoIcons.tag),
           title: Text(c.name),
           trailing: _unitTreasurer
               ? editButtons(c.name, () => _edit(kind, c), () => _delete(c))
@@ -110,7 +111,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            icon: const Icon(Icons.add),
+            icon: const Icon(LineIcons.plus),
             label: Text('Ajouter une catégorie de ${_plural(kind)}'),
             onPressed: () => _edit(kind),
           ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'dashed_border.dart';
+import 'icons.dart';
 import 'modules.dart';
 import 'scope.dart';
 import 'shell.dart';
@@ -50,16 +52,18 @@ class _ModuleTile extends StatelessWidget {
           child: Column(
             children: [
               DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(16),
+                decoration: ShapeDecoration(
+                  shape: DashedBorder(
+                    side: BorderSide(color: scheme.outline, width: 2),
+                    radius: 32,
+                  ),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Icon(
+                  child: DuoIcon(
                     module.icon,
                     size: 32,
-                    color: scheme.onPrimaryContainer,
+                    color: scheme.onSurface,
                   ),
                 ),
               ),

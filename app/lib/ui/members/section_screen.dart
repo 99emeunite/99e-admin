@@ -6,6 +6,7 @@ import '../../core/models.dart';
 import '../admin/invites_screen.dart';
 import '../branch_logo.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -103,12 +104,12 @@ class _SectionScreenState extends State<SectionScreen> {
           if (section != null && (context.app.user?.isAdmin ?? false)) ...[
             IconButton(
               tooltip: 'Modifier',
-              icon: const Icon(Icons.edit_outlined),
+              icon: const DuoIcon(DuoIcons.pencilSimple),
               onPressed: _edit,
             ),
             IconButton(
               tooltip: 'Supprimer',
-              icon: const Icon(Icons.delete_outline),
+              icon: const DuoIcon(DuoIcons.trash),
               onPressed: _delete,
             ),
           ],
@@ -179,14 +180,12 @@ class _SectionScreenState extends State<SectionScreen> {
                             if (p.treasurer)
                               const Tooltip(
                                 message: 'Comptable de la section',
-                                child: Icon(
-                                  Icons.account_balance_wallet_outlined,
-                                ),
+                                child: DuoIcon(DuoIcons.wallet),
                               ),
                             if (p.userName != null)
                               Tooltip(
                                 message: 'Compte : ${p.userName}',
-                                child: const Icon(Icons.account_circle),
+                                child: const DuoIcon(DuoIcons.userCircle),
                               ),
                           ],
                         ),
@@ -361,14 +360,14 @@ class PersonDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = person;
     final admin = context.app.user?.isAdmin ?? false;
-    Widget row(IconData icon, String text, {bool copy = false}) => ListTile(
+    Widget row(DuoIconData icon, String text, {bool copy = false}) => ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(icon),
+      leading: DuoIcon(icon),
       title: SelectableText(text),
       trailing: copy
           ? IconButton(
               tooltip: 'Copier',
-              icon: const Icon(Icons.copy),
+              icon: const DuoIcon(DuoIcons.copy),
               onPressed: () => Clipboard.setData(ClipboardData(text: text)),
             )
           : null,
@@ -380,33 +379,35 @@ class PersonDialog extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (p.totem != null) row(Icons.pets, 'Totem : ${p.totem}'),
+          if (p.totem != null) row(DuoIcons.pawPrint, 'Totem : ${p.totem}'),
           if (p.cubTotem case final cub?)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.forest_outlined),
+              leading: const DuoIcon(DuoIcons.tree),
               title: Text('Totem louveteau : ${cub.name ?? 'à définir'}'),
               trailing: cub.fixed || !admin
                   ? null
                   : IconButton(
                       tooltip: 'Modifier le totem louveteau',
-                      icon: const Icon(Icons.edit_outlined),
+                      icon: const DuoIcon(DuoIcons.pencilSimple),
                       onPressed: () => _nameCub(context),
                     ),
             ),
-          if (p.birthDate != null)
-            row(Icons.cake_outlined, _born(p.birthDate!)),
-          if (p.email != null) row(Icons.mail_outline, p.email!, copy: true),
-          if (p.mobile != null) row(Icons.smartphone, p.mobile!, copy: true),
-          if (p.phone != null) row(Icons.phone_outlined, p.phone!, copy: true),
-          if (p.address != null) row(Icons.home_outlined, p.address!),
+          if (p.birthDate != null) row(DuoIcons.cake, _born(p.birthDate!)),
+          if (p.email != null)
+            row(DuoIcons.envelopeSimple, p.email!, copy: true),
+          if (p.mobile != null)
+            row(DuoIcons.deviceMobile, p.mobile!, copy: true),
+          if (p.phone != null) row(DuoIcons.phone, p.phone!, copy: true),
+          if (p.address != null) row(DuoIcons.house, p.address!),
           for (final c in p.contacts) ...[
             const Divider(),
             Text(c.title, style: Theme.of(context).textTheme.titleSmall),
-            if (c.email != null) row(Icons.mail_outline, c.email!, copy: true),
-            if (c.mobile != null) row(Icons.smartphone, c.mobile!, copy: true),
-            if (c.phone != null)
-              row(Icons.phone_outlined, c.phone!, copy: true),
+            if (c.email != null)
+              row(DuoIcons.envelopeSimple, c.email!, copy: true),
+            if (c.mobile != null)
+              row(DuoIcons.deviceMobile, c.mobile!, copy: true),
+            if (c.phone != null) row(DuoIcons.phone, c.phone!, copy: true),
           ],
           if (p.family.isNotEmpty) ...[
             const Divider(),
@@ -417,7 +418,7 @@ class PersonDialog extends StatelessWidget {
             for (final f in p.family)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.family_restroom),
+                leading: const DuoIcon(DuoIcons.usersFour),
                 title: Text(f.name),
                 subtitle: Text(f.sections.join(', ')),
               ),
@@ -427,7 +428,7 @@ class PersonDialog extends StatelessWidget {
               when admin && p.functions.any((f) => f != _led))
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              secondary: const Icon(Icons.account_balance_wallet_outlined),
+              secondary: const DuoIcon(DuoIcons.wallet),
               title: const Text('Comptable de la section'),
               subtitle: p.userName == null
                   ? const Text('Sans compte relié, la Compta lui reste fermée.')
@@ -438,7 +439,7 @@ class PersonDialog extends StatelessWidget {
           else if (p.treasurer)
             const ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: Icon(Icons.account_balance_wallet_outlined),
+              leading: DuoIcon(DuoIcons.wallet),
               title: Text('Comptable de la section'),
             ),
           if (p.userName == null)

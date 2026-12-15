@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'icons.dart';
+
 /// True when the person confirmed [action].
 Future<bool> confirm(
   BuildContext context, {
@@ -84,7 +86,7 @@ class ScreenDialog extends StatelessWidget {
       appBar: AppBar(
         leading: IconButton(
           tooltip: 'Annuler',
-          icon: const Icon(Icons.close),
+          icon: const Icon(LineIcons.x),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(title),

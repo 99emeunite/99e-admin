@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../person_picker.dart';
 import '../scope.dart';
@@ -84,14 +85,14 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
             TextField(
               decoration: const InputDecoration(
                 labelText: 'Rechercher',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: DuoIcon(DuoIcons.magnifyingGlass),
               ),
               onChanged: (v) => setState(() => _query = v),
             ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                icon: const Icon(Icons.person_add_outlined),
+                icon: const DuoIcon(DuoIcons.userPlus),
                 label: Text('Nouveau ${counterpartyRole(widget.kind)}'),
                 onPressed: () async {
                   final added = await _edit();
@@ -117,7 +118,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
                             subtitle: Text(_details(c)),
                             trailing: IconButton(
                               tooltip: 'Modifier ${c.name}',
-                              icon: const Icon(Icons.edit_outlined),
+                              icon: const DuoIcon(DuoIcons.pencilSimple),
                               onPressed: () => _edit(c),
                             ),
                             onTap: () => Navigator.pop(context, c),
@@ -262,7 +263,7 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
           if (_member)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.person_search_outlined),
+              leading: const DuoIcon(DuoIcons.userList),
               title: Text(_person?.name ?? 'Choisir un membre'),
               subtitle: _person == null
                   ? null

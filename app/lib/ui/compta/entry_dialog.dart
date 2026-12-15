@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import 'counterparty_dialog.dart';
 
@@ -287,7 +288,7 @@ class _EntryDialogState extends State<EntryDialog> {
         ),
         IconButton(
           tooltip: 'Retirer cette catégorie',
-          icon: const Icon(Icons.close),
+          icon: const Icon(LineIcons.x),
           onPressed: () {
             setState(() => _lines.remove(line));
             // Its field lets go of it in the frame that removes it.
@@ -351,7 +352,7 @@ class _EntryDialogState extends State<EntryDialog> {
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event),
+          leading: const DuoIcon(DuoIcons.calendarBlank),
           title: Text(frDate(_date)),
           subtitle: const Text('Date'),
           onTap: () async {
@@ -397,7 +398,7 @@ class _EntryDialogState extends State<EntryDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const Icon(Icons.add),
+              icon: const Icon(LineIcons.plus),
               label: const Text('Répartir sur une autre catégorie'),
               onPressed: () => setState(() {
                 if (_lines.length == 1 && total != null) {
@@ -454,7 +455,7 @@ class _EntryDialogState extends State<EntryDialog> {
         ] else if (!_canChargeMembers || _dueBy == _DueBy.debtor)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.person_outline),
+            leading: const DuoIcon(DuoIcons.user),
             title: Text(
               counterparty?.name ??
                   (_expense ? 'Payée par la section' : 'Aucun débiteur'),
@@ -469,7 +470,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 ? null
                 : IconButton(
                     tooltip: 'Aucun ${counterpartyRole(widget.kind)}',
-                    icon: const Icon(Icons.clear),
+                    icon: const Icon(LineIcons.x),
                     onPressed: () => setState(() {
                       _counterpartyId = null;
                       _repaidOn = null;
@@ -479,7 +480,7 @@ class _EntryDialogState extends State<EntryDialog> {
         if (counterpartyId != null)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.event_available),
+            leading: const DuoIcon(DuoIcons.calendarCheck),
             title: Text(
               _repaidOn == null
                   ? 'Pas encore remboursé'
@@ -494,7 +495,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 ? null
                 : IconButton(
                     tooltip: 'Pas encore remboursé',
-                    icon: const Icon(Icons.clear),
+                    icon: const Icon(LineIcons.x),
                     onPressed: () => setState(() => _repaidOn = null),
                   ),
           ),
@@ -529,7 +530,7 @@ class _EntryDialogState extends State<EntryDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const Icon(Icons.delete_outline),
+              icon: const DuoIcon(DuoIcons.trash),
               label: Text(
                 _expense ? 'Supprimer la dépense' : 'Supprimer la recette',
               ),

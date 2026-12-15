@@ -41,7 +41,7 @@ class CategoryBreakdown extends StatelessWidget {
         child: Text(
           title,
           style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.primary,
+            color: theme.colorScheme.secondary,
           ),
         ),
       ),
@@ -112,7 +112,7 @@ class _CategoryShare extends StatelessWidget {
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary,
+                  color: theme.colorScheme.secondary,
                   borderRadius: BorderRadius.circular(4),
                 ),
               ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -164,13 +165,13 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen> {
                       runSpacing: 8,
                       children: [
                         FilledButton.tonalIcon(
-                          icon: const Icon(Icons.add),
+                          icon: const Icon(LineIcons.plus),
                           label: const Text('Nouvelle activité commune'),
                           onPressed: () => _edit(year),
                         ),
                         if (previous != null && _of(previous).isNotEmpty)
                           OutlinedButton.icon(
-                            icon: const Icon(Icons.content_copy),
+                            icon: const DuoIcon(DuoIcons.copy),
                             label: Text(
                               'Recopier les activités communes de ${previous.label}',
                             ),
@@ -185,7 +186,7 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen> {
                   for (final a in _of(year))
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.diversity_3_outlined),
+                      leading: const DuoIcon(DuoIcons.circlesThree),
                       title: Text(a.name),
                       subtitle: Text(
                         [

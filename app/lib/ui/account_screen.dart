@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'icons.dart';
 import 'messages.dart';
 import 'scope.dart';
 import 'shell.dart';
@@ -151,7 +152,7 @@ class _AccountScreenState extends State<AccountScreen> {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: _busy ? null : app.logout,
-            icon: const Icon(Icons.logout),
+            icon: const DuoIcon(DuoIcons.signOut),
             label: const Text('Se déconnecter'),
           ),
         ),

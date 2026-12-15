@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 
 /// What [balance]'s debtor still owes the section, or what it still owes their creditor.
@@ -34,7 +35,7 @@ class SectionCounterparties extends StatelessWidget {
           child: Text(
             '${income ? 'Débiteurs' : 'Créditeurs'} · ${euros(remaining)} ${income ? 'à recevoir' : 'à rembourser'}',
             style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.primary,
+              color: theme.colorScheme.secondary,
             ),
           ),
         ),
@@ -50,7 +51,7 @@ class SectionCounterparties extends StatelessWidget {
         for (final b in balances)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.person_outline),
+            leading: const DuoIcon(DuoIcons.user),
             title: Text(b.name),
             subtitle: Text(
               '${b.count} ${income ? (b.count == 1 ? 'recette' : 'recettes') : (b.count == 1 ? 'dépense' : 'dépenses')} · ${euros(b.repaid)} ${income ? 'reçus' : 'remboursés'} sur ${euros(b.total)}',
@@ -62,7 +63,7 @@ class SectionCounterparties extends StatelessWidget {
                   remainingOf(b) == 0 ? 'Réglé' : euros(remainingOf(b)),
                   style: theme.textTheme.titleSmall,
                 ),
-                const Icon(Icons.chevron_right),
+                const Icon(LineIcons.caretRight),
               ],
             ),
             onTap: () => context.push(

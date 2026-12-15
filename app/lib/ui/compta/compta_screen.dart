@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
 import '../branch_logo.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -109,7 +110,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
                       ],
                     ),
                   ),
-                  if (year != null) const Icon(Icons.chevron_right),
+                  if (year != null) const Icon(LineIcons.caretRight),
                 ],
               ),
               if (year != null) ...[
@@ -126,7 +127,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
                       children: [
                         Expanded(
                           child: FilledButton.icon(
-                            icon: const Icon(Icons.remove),
+                            icon: const Icon(LineIcons.minus),
                             label: const Text('Dépense'),
                             onPressed: () =>
                                 _enter(c, year, CategoryKind.expense),
@@ -135,7 +136,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: FilledButton.icon(
-                            icon: const Icon(Icons.add),
+                            icon: const Icon(LineIcons.plus),
                             label: const Text('Recette'),
                             onPressed: () =>
                                 _enter(c, year, CategoryKind.income),
@@ -164,7 +165,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
       child: Text(
         text,
         style: theme.textTheme.titleSmall?.copyWith(
-          color: theme.colorScheme.primary,
+          color: theme.colorScheme.secondary,
         ),
       ),
     );
@@ -200,7 +201,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton.icon(
-                  icon: const Icon(Icons.link),
+                  icon: const DuoIcon(DuoIcons.link),
                   label: const Text('Relier mon compte à un membre'),
                   onPressed: () => context.go('/admin/users'),
                 ),
@@ -229,6 +230,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
                   ),
                 ),
                 PopupMenuButton<String>(
+                  icon: const Icon(LineIcons.dotsThreeVertical),
                   tooltip: 'Catégories, activités communes et familles',
                   onSelected: context.go,
                   itemBuilder: (_) => [

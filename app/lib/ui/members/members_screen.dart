@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
 import '../branch_logo.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -137,7 +138,7 @@ class _MembersScreenState extends State<MembersScreen> {
       leading: BranchLogo(s.branch),
       title: Text(s.name),
       subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const Icon(LineIcons.caretRight),
       onTap: () => _open(s),
     );
     return RefreshIndicator(
@@ -176,12 +177,12 @@ class _MembersScreenState extends State<MembersScreen> {
                   if (admin)
                     FilledButton.icon(
                       onPressed: _create,
-                      icon: const Icon(Icons.add),
+                      icon: const Icon(LineIcons.plus),
                       label: const Text('Nouvelle section'),
                     ),
                   OutlinedButton.icon(
                     onPressed: _busy ? null : _importDesk,
-                    icon: const Icon(Icons.upload_file),
+                    icon: const DuoIcon(DuoIcons.fileArrowUp),
                     label: const Text('Importer de Desk'),
                   ),
                 ],
@@ -208,7 +209,7 @@ class _MembersScreenState extends State<MembersScreen> {
                 leading: const DelegatesLogo(),
                 title: const Text('Délégués'),
                 subtitle: Text(membersText(delegates)),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(LineIcons.caretRight),
                 onTap: _openDelegates,
               ),
           ],
@@ -432,7 +433,7 @@ class _SectionDialogState extends State<_SectionDialog> {
               selectedTileColor: scheme.secondaryContainer,
               leading: BranchLogo(b, size: 40),
               title: Text(b.label),
-              trailing: b == _branch ? const Icon(Icons.check) : null,
+              trailing: b == _branch ? const Icon(LineIcons.check) : null,
               onTap: () => setState(() => _branch = b),
             ),
           if (_error != null) ...[

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'transfer_dialog.dart';
@@ -52,7 +53,7 @@ class TransferTile extends StatelessWidget {
     final label = transferLabel(transfer.kind);
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.swap_horiz),
+      leading: const DuoIcon(DuoIcons.arrowsLeftRight),
       title: Text(f.description ?? label),
       subtitle: Text(
         [

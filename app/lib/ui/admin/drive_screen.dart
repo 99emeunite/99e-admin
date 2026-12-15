@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_info.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -124,12 +125,12 @@ class _DriveScreenState extends State<DriveScreen> {
           else ...[
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.add_to_drive_outlined),
+              leading: const DuoIcon(DuoIcons.googleDriveLogo),
               title: Text('Drive de ${drive.email}'),
               subtitle: Text('Relié le ${frDate(drive.linkedAt)}'),
               trailing: IconButton(
                 tooltip: 'Délier',
-                icon: const Icon(Icons.link_off),
+                icon: const DuoIcon(DuoIcons.linkBreak),
                 onPressed: _unlink,
               ),
             ),
@@ -141,7 +142,7 @@ class _DriveScreenState extends State<DriveScreen> {
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
                   onPressed: _busy ? null : _choose,
-                  icon: const Icon(Icons.drive_file_move_outlined),
+                  icon: const DuoIcon(DuoIcons.folderOpen),
                   label: const Text('Choisir le dossier'),
                 ),
               ),
@@ -153,7 +154,7 @@ class _DriveScreenState extends State<DriveScreen> {
               alignment: Alignment.centerLeft,
               child: FilledButton.icon(
                 onPressed: _busy ? null : _link,
-                icon: const Icon(Icons.link),
+                icon: const DuoIcon(DuoIcons.link),
                 label: Text(
                   drive == null
                       ? 'Relier un Google Drive'

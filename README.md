@@ -32,6 +32,7 @@ scripts/   mise en place de Fly, mot de passe oublié
 | | |
 | --- | --- |
 | Application | Flutter. Pages et adresses dans `app/lib/ui/router.dart` (go_router). La session est gardée sur l'appareil (shared_preferences). |
+| Apparence | Le thème est dans `app/lib/ui/theme.dart` : le bleu marine du logo (`#011831`) sert d'encre sur fond blanc, et de fond dans le thème sombre, avec un bleu roi pour l'accent ; les cartes et les puces ont un contour en pointillés, comme la corde du logo. Les polices Barlow et Barlow Semi Condensed (licence OFL) et les icônes Phosphor (licence MIT) sont embarquées dans `app/assets/fonts/`, avec leurs licences. Une icône s'ajoute dans `app/lib/ui/icons.dart`, par les codes de ses glyphes dans la police. |
 | Serveur | Node.js ≥ 22.13 : `node:http`, SQLite par `node:sqlite`, scrypt. Il sert aussi l'application web compilée. |
 | Authentification | Mot de passe ou Google (le serveur vérifie l'ID token de Google) ; jeton valable 90 jours après sa dernière utilisation. Un mot de passe compte au moins 8 caractères et n'est pas un [mot de passe courant](#mots-de-passe-courants). |
 | Base de données | Un fichier SQLite (`/data/admin-scouts.db` sur Fly, sur un volume). Le schéma évolue par migrations numérotées dans `server/db.js`, jamais modifiées une fois déployées. |

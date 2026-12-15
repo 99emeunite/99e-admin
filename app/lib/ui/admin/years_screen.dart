@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -83,7 +84,7 @@ class _YearsScreenState extends State<YearsScreen> {
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
               onPressed: _create,
-              icon: const Icon(Icons.add),
+              icon: const Icon(LineIcons.plus),
               label: const Text('Nouvelle année scoute'),
             ),
           ),
@@ -97,12 +98,12 @@ class _YearsScreenState extends State<YearsScreen> {
           for (final y in years)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.date_range_outlined),
+              leading: const DuoIcon(DuoIcons.calendarDots),
               title: Text('Année scoute ${y.label}'),
               subtitle: Text(activitiesText(y.activities!)),
               trailing: IconButton(
                 tooltip: 'Supprimer ${y.label}',
-                icon: const Icon(Icons.delete_outline),
+                icon: const DuoIcon(DuoIcons.trash),
                 onPressed: () => _delete(y),
               ),
             ),
@@ -157,7 +158,7 @@ class _YearDialogState extends State<_YearDialog> {
             children: [
               IconButton(
                 tooltip: 'Année précédente',
-                icon: const Icon(Icons.chevron_left),
+                icon: const Icon(LineIcons.caretLeft),
                 onPressed: () => setState(() => _startYear--),
               ),
               Expanded(
@@ -169,7 +170,7 @@ class _YearDialogState extends State<_YearDialog> {
               ),
               IconButton(
                 tooltip: 'Année suivante',
-                icon: const Icon(Icons.chevron_right),
+                icon: const Icon(LineIcons.caretRight),
                 onPressed: () => setState(() => _startYear++),
               ),
             ],

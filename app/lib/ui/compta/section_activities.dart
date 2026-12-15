@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'activity_dialog.dart';
@@ -43,7 +44,9 @@ class SectionActivities extends StatelessWidget {
     final solde = income - expenses;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(activity.common ? Icons.diversity_3_outlined : Icons.event),
+      leading: DuoIcon(
+        activity.common ? DuoIcons.circlesThree : DuoIcons.calendarBlank,
+      ),
       title: Text(activity.name),
       subtitle: Text(
         [
@@ -61,7 +64,7 @@ class SectionActivities extends StatelessWidget {
               color: solde < 0 ? theme.colorScheme.error : null,
             ),
           ),
-          const Icon(Icons.chevron_right),
+          const Icon(LineIcons.caretRight),
         ],
       ),
       onTap: () => context.push(
@@ -86,7 +89,7 @@ class SectionActivities extends StatelessWidget {
               _ => '$count activités',
             },
             style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.primary,
+              color: theme.colorScheme.secondary,
             ),
           ),
         ),
@@ -95,7 +98,7 @@ class SectionActivities extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const Icon(Icons.add),
+              icon: const Icon(LineIcons.plus),
               label: Text('Ajouter une activité à ${books.section.name}'),
               onPressed: () => _add(context),
             ),

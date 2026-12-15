@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -123,7 +124,7 @@ class _FamiliesScreenState extends State<FamiliesScreen> {
                   for (final f in sorted)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.family_restroom),
+                      leading: const DuoIcon(DuoIcons.usersFour),
                       title: Text(f.name),
                       subtitle: Text(
                         [
@@ -139,7 +140,7 @@ class _FamiliesScreenState extends State<FamiliesScreen> {
                         children: [
                           if (_balanceText(f.entries) case final text?)
                             Text(text, style: theme.textTheme.titleSmall),
-                          const Icon(Icons.chevron_right),
+                          const Icon(LineIcons.caretRight),
                         ],
                       ),
                       onTap: () => _open(
@@ -210,9 +211,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
     };
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        expense ? Icons.remove_circle_outline : Icons.add_circle_outline,
-      ),
+      leading: DuoIcon(expense ? DuoIcons.minusCircle : DuoIcons.plusCircle),
       title: Text(f.description),
       subtitle: Text(
         '${frDate(f.date)} · ${e.activity} · ${e.section}\n$status',
@@ -265,7 +264,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                                 Text(
                                   m.name,
                                   style: theme.textTheme.titleSmall?.copyWith(
-                                    color: theme.colorScheme.primary,
+                                    color: theme.colorScheme.secondary,
                                   ),
                                 ),
                                 Text(

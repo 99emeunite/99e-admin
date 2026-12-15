@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'entry_dialog.dart';
@@ -61,19 +62,19 @@ class EntryButtons extends StatelessWidget {
     children: [
       if (enter case final enter?) ...[
         FilledButton.tonalIcon(
-          icon: const Icon(Icons.remove),
+          icon: const Icon(LineIcons.minus),
           label: const Text('Nouvelle dépense'),
           onPressed: () => enter(CategoryKind.expense),
         ),
         FilledButton.tonalIcon(
-          icon: const Icon(Icons.add),
+          icon: const Icon(LineIcons.plus),
           label: const Text('Nouvelle recette'),
           onPressed: () => enter(CategoryKind.income),
         ),
       ],
       if (transfer case final transfer?)
         FilledButton.tonalIcon(
-          icon: const Icon(Icons.swap_horiz),
+          icon: const DuoIcon(DuoIcons.arrowsLeftRight),
           label: const Text('Dépôt ou retrait'),
           onPressed: transfer,
         ),
@@ -136,9 +137,7 @@ class EntryTile extends StatelessWidget {
     final expense = entry.kind == CategoryKind.expense;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        expense ? Icons.remove_circle_outline : Icons.add_circle_outline,
-      ),
+      leading: DuoIcon(expense ? DuoIcons.minusCircle : DuoIcons.plusCircle),
       title: Text(f.description),
       subtitle: Text(
         [
@@ -154,8 +153,8 @@ class EntryTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (entry.receipts > 0)
-            const Icon(
-              Icons.attach_file,
+            const DuoIcon(
+              DuoIcons.paperclip,
               size: 18,
               semanticLabel: 'Avec ticket',
             ),
@@ -254,7 +253,7 @@ class _EntryBatchState extends State<EntryBatch> {
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.add_circle_outline),
+          leading: const DuoIcon(DuoIcons.plusCircle),
           title: Text(first.fields.description),
           subtitle: Text(
             [
@@ -275,7 +274,7 @@ class _EntryBatchState extends State<EntryBatch> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text('+${euros(total)}', style: titleSmall),
-              Icon(_open ? Icons.expand_less : Icons.expand_more),
+              Icon(_open ? LineIcons.caretUp : LineIcons.caretDown),
             ],
           ),
           onTap: () => setState(() => _open = !_open),

@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'section_screen.dart';
 import 'members_screen.dart';
+import 'section_screen.dart';
 
 /// The délégués and suppléants délégués, grouped by role, each with the sections they lead.
 class DelegatesScreen extends StatefulWidget {
@@ -93,7 +94,7 @@ class _DelegatesScreenState extends State<DelegatesScreen> {
                             ? null
                             : Tooltip(
                                 message: 'Compte : ${person.userName}',
-                                child: const Icon(Icons.account_circle),
+                                child: const DuoIcon(DuoIcons.userCircle),
                               ),
                         onTap: () => _show(person),
                       ),
@@ -121,8 +122,8 @@ class DelegatesLogo extends StatelessWidget {
         color: scheme.secondaryContainer,
         borderRadius: BorderRadius.circular(size / 6),
       ),
-      child: Icon(
-        Icons.how_to_vote_outlined,
+      child: DuoIcon(
+        DuoIcons.identificationBadge,
         color: scheme.onSecondaryContainer,
       ),
     );

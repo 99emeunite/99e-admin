@@ -123,7 +123,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
                   final n => '$n opérations',
                 },
                 style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
+                  color: theme.colorScheme.secondary,
                 ),
               ),
             ),

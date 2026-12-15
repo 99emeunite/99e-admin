@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 
 /// « Dépôt », « Retrait », « Transfert ».
@@ -180,7 +181,7 @@ class _TransferDialogState extends State<TransferDialog> {
         }, style: theme.textTheme.bodySmall),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event),
+          leading: const DuoIcon(DuoIcons.calendarBlank),
           title: Text(frDate(_date)),
           subtitle: const Text('Date'),
           onTap: () async {
@@ -241,7 +242,7 @@ class _TransferDialogState extends State<TransferDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const Icon(Icons.delete_outline),
+              icon: const DuoIcon(DuoIcons.trash),
               label: Text('Supprimer le $label'),
               onPressed: _busy ? null : _delete,
             ),

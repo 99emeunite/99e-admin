@@ -8,6 +8,7 @@ import 'compta/common_activities_screen.dart';
 import 'compta/compta_screen.dart';
 import 'compta/counterparty_screen.dart';
 import 'compta/families_screen.dart';
+import 'icons.dart';
 import 'members/delegates_screen.dart';
 import 'members/members_screen.dart';
 import 'members/section_screen.dart';
@@ -25,7 +26,7 @@ class ModulePage {
 /// [pages]: by their path under the module's.
 typedef Module = ({
   String path,
-  IconData icon,
+  DuoIconData icon,
   String name,
   Widget page,
   Map<String, ModulePage> pages,
@@ -35,7 +36,7 @@ typedef Module = ({
 final modules = <Module>[
   (
     path: '/compta',
-    icon: Icons.account_balance_wallet_outlined,
+    icon: DuoIcons.wallet,
     name: 'Compta',
     page: const ComptaScreen(),
     pages: {
@@ -85,7 +86,7 @@ final modules = <Module>[
   ),
   (
     path: '/members',
-    icon: Icons.groups_outlined,
+    icon: DuoIcons.usersThree,
     name: 'Membres',
     page: const MembersScreen(),
     pages: {

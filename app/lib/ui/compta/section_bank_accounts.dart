@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'bank_account_dialog.dart';
@@ -113,7 +114,7 @@ class SectionBankAccounts extends StatelessWidget {
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: const Icon(Icons.payments_outlined),
+        leading: const DuoIcon(DuoIcons.money),
         title: _title(context, 'Caisse', null),
         subtitle: Text(
           cashOpeningBalance == 0
@@ -123,7 +124,7 @@ class SectionBankAccounts extends StatelessWidget {
         trailing: unitTreasurer
             ? IconButton(
                 tooltip: 'Modifier le solde initial de la caisse',
-                icon: const Icon(Icons.edit_outlined),
+                icon: const DuoIcon(DuoIcons.pencilSimple),
                 onPressed: () => _editCash(context),
               )
             : null,
@@ -136,7 +137,7 @@ class SectionBankAccounts extends StatelessWidget {
       for (final a in accounts)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.account_balance_outlined),
+          leading: const DuoIcon(DuoIcons.bank),
           title: _title(
             context,
             a.isDefault ? '${a.name} (par défaut)' : a.name,
@@ -157,7 +158,7 @@ class SectionBankAccounts extends StatelessWidget {
                     if (!a.isDefault)
                       IconButton(
                         tooltip: 'Choisir ${a.name} par défaut',
-                        icon: const Icon(Icons.star_border),
+                        icon: const DuoIcon(DuoIcons.star),
                         onPressed: () => _setDefault(context, a),
                       ),
                     editButtons(
@@ -173,7 +174,7 @@ class SectionBankAccounts extends StatelessWidget {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            icon: const Icon(Icons.add),
+            icon: const Icon(LineIcons.plus),
             label: Text('Ajouter un compte à ${section.name}'),
             onPressed: () => _edit(context),
           ),

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/models.dart';
 import '../core/search.dart';
 import 'dialogs.dart';
+import 'icons.dart';
 
 sealed class PersonChoice {}
 
@@ -70,7 +71,7 @@ class _PersonPickerState extends State<PersonPicker> {
             TextField(
               decoration: const InputDecoration(
                 labelText: 'Rechercher',
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: DuoIcon(DuoIcons.magnifyingGlass),
               ),
               onChanged: (v) => setState(() => _query = v),
             ),
@@ -99,7 +100,7 @@ class _PersonPickerState extends State<PersonPicker> {
                               ].join(' · '),
                             ),
                             trailing: p.id == widget.selectedId
-                                ? const Icon(Icons.check)
+                                ? const Icon(LineIcons.check)
                                 : null,
                             onTap: () =>
                                 Navigator.pop(context, PickedPerson(p)),

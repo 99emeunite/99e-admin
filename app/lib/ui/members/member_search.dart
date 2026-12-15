@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/search.dart';
+import '../icons.dart';
 import '../messages.dart';
 
 /// Whether [p]'s card holds every word of [query] in its fields: their name, their totem and their
@@ -53,12 +54,12 @@ class MemberSearchField extends StatelessWidget {
     controller: controller,
     decoration: InputDecoration(
       labelText: 'Rechercher un membre',
-      prefixIcon: const Icon(Icons.search),
+      prefixIcon: const DuoIcon(DuoIcons.magnifyingGlass),
       suffixIcon: controller.text.isEmpty
           ? null
           : IconButton(
               tooltip: 'Effacer',
-              icon: const Icon(Icons.clear),
+              icon: const Icon(LineIcons.x),
               onPressed: () {
                 controller.clear();
                 onChanged();

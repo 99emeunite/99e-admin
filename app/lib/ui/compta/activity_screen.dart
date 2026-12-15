@@ -169,7 +169,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
                   final n => '$n opérations',
                 },
                 style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
+                  color: theme.colorScheme.secondary,
                 ),
               ),
             ),

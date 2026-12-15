@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../data/api.dart';
 import '../dialogs.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'entries.dart';
@@ -206,7 +207,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                 children: [
                   IconButton(
                     tooltip: 'Page précédente',
-                    icon: const Icon(Icons.chevron_left),
+                    icon: const Icon(LineIcons.caretLeft),
                     onPressed: _page == 0
                         ? null
                         : () => setState(() => _page--),
@@ -214,7 +215,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                   Text('Page ${_page + 1} sur ${pages.length}'),
                   IconButton(
                     tooltip: 'Page suivante',
-                    icon: const Icon(Icons.chevron_right),
+                    icon: const Icon(LineIcons.caretRight),
                     onPressed: _page == pages.length - 1
                         ? null
                         : () => setState(() => _page++),
@@ -232,13 +233,13 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         dense: true,
-        leading: const Icon(Icons.remove_circle_outline),
+        leading: const DuoIcon(DuoIcons.minusCircle),
         title: Text(e.description),
         subtitle: Text('${frDate(e.date)} · ${euros(e.amount)}'),
         trailing: canWrite
             ? IconButton(
                 tooltip: 'Délier « ${e.description} »',
-                icon: const Icon(Icons.link_off),
+                icon: const DuoIcon(DuoIcons.linkBreak),
                 onPressed: _busy ? null : () => _unlink(e),
               )
             : null,
@@ -249,7 +250,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final heading = theme.textTheme.titleSmall?.copyWith(
-      color: theme.colorScheme.primary,
+      color: theme.colorScheme.secondary,
     );
     if (!widget.books.canWrite) {
       return ScreenDialog(
@@ -306,7 +307,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
             padding: const EdgeInsets.only(bottom: 16),
             child: Text(
               'Lu sur la photo : vérifiez le nom, la date et le montant, puis enregistrez.',
-              style: TextStyle(color: theme.colorScheme.primary),
+              style: TextStyle(color: theme.colorScheme.secondary),
             ),
           ),
         TextField(
@@ -320,7 +321,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.event),
+          leading: const DuoIcon(DuoIcons.calendarBlank),
           title: Text(date == null ? 'Sans date' : frDate(date)),
           subtitle: const Text('Date'),
           onTap: () async {
@@ -336,7 +337,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
               ? null
               : IconButton(
                   tooltip: 'Sans date',
-                  icon: const Icon(Icons.clear),
+                  icon: const Icon(LineIcons.x),
                   onPressed: () => setState(() => _date = null),
                 ),
         ),
@@ -385,14 +386,14 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           spacing: 8,
           children: [
             TextButton.icon(
-              icon: const Icon(Icons.add),
+              icon: const Icon(LineIcons.plus),
               label: const Text('Créer une dépense'),
               onPressed: _busy || mistyped || widget.books.activities.isEmpty
                   ? null
                   : _createExpense,
             ),
             TextButton.icon(
-              icon: const Icon(Icons.link),
+              icon: const DuoIcon(DuoIcons.link),
               label: const Text('Lier à une dépense'),
               onPressed: _busy ? null : _linkExpense,
             ),
@@ -406,7 +407,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            icon: const Icon(Icons.delete_outline),
+            icon: const DuoIcon(DuoIcons.trash),
             label: const Text('Supprimer le ticket'),
             onPressed: _busy ? null : _delete,
           ),

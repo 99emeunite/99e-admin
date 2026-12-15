@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../../core/receipt_reading.dart';
 import '../../data/receipt_device.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -143,7 +144,7 @@ class _SectionReceiptsState extends State<SectionReceipts> {
     final expenses = receipt.expenses.length;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: const Icon(Icons.receipt_long_outlined),
+      leading: const DuoIcon(DuoIcons.receipt),
       title: Text(f.name ?? 'Ticket sans nom'),
       subtitle: Text(
         [
@@ -193,7 +194,7 @@ class _SectionReceiptsState extends State<SectionReceipts> {
               runSpacing: 8,
               children: [
                 FilledButton.tonalIcon(
-                  icon: const Icon(Icons.add_a_photo_outlined),
+                  icon: const DuoIcon(DuoIcons.camera),
                   label: const Text('Ajouter des tickets'),
                   onPressed: sending == null
                       ? () => _add(app.filePick.photos)
@@ -201,7 +202,7 @@ class _SectionReceiptsState extends State<SectionReceipts> {
                 ),
                 if (pdfPages != null)
                   OutlinedButton.icon(
-                    icon: const Icon(Icons.picture_as_pdf_outlined),
+                    icon: const DuoIcon(DuoIcons.filePdf),
                     label: const Text('Importer des PDF'),
                     onPressed: sending == null
                         ? () => _add(app.filePick.pdfs, pdfPages: pdfPages)

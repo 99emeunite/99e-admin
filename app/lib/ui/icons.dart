@@ -1,0 +1,245 @@
+import 'package:flutter/material.dart';
+
+/// An icon of Phosphor's duotone set, by the code points of its two glyphs in the font: its line
+/// and, under it, the shape its wash fills.
+class DuoIconData {
+  const DuoIconData(this.line, this.wash);
+
+  final IconData line;
+  final IconData wash;
+}
+
+const _font = 'PhosphorDuotone';
+
+/// The icons the application draws. The code points are those of phosphor_flutter 2.1.0's
+/// PhosphorIconsDuotone, whose own classes no longer compile: they extend IconData, final since
+/// Flutter 3.44.
+abstract final class DuoIcons {
+  static const arrowLeft = DuoIconData(
+    IconData(0xe059, fontFamily: _font),
+    IconData(0xe058, fontFamily: _font),
+  );
+  static const arrowsLeftRight = DuoIconData(
+    IconData(0xe0a1, fontFamily: _font),
+    IconData(0xe0a0, fontFamily: _font),
+  );
+  static const bank = DuoIconData(
+    IconData(0xe0b5, fontFamily: _font),
+    IconData(0xe0b4, fontFamily: _font),
+  );
+  static const cake = DuoIconData(
+    IconData(0xe781, fontFamily: _font),
+    IconData(0xe780, fontFamily: _font),
+  );
+  static const calendarBlank = DuoIconData(
+    IconData(0xe10b, fontFamily: _font),
+    IconData(0xe10a, fontFamily: _font),
+  );
+  static const calendarCheck = DuoIconData(
+    IconData(0xe713, fontFamily: _font),
+    IconData(0xe712, fontFamily: _font),
+  );
+  static const calendarDots = DuoIconData(
+    IconData(0xe7b5, fontFamily: _font),
+    IconData(0xe7b4, fontFamily: _font),
+  );
+  static const camera = DuoIconData(
+    IconData(0xe10f, fontFamily: _font),
+    IconData(0xe10e, fontFamily: _font),
+  );
+  static const circlesThree = DuoIconData(
+    IconData(0xe193, fontFamily: _font),
+    IconData(0xe192, fontFamily: _font),
+  );
+  static const clockClockwise = DuoIconData(
+    IconData(0xe19f, fontFamily: _font),
+    IconData(0xe19e, fontFamily: _font),
+  );
+  static const copy = DuoIconData(
+    IconData(0xe1cb, fontFamily: _font),
+    IconData(0xe1ca, fontFamily: _font),
+  );
+  static const deviceMobile = DuoIconData(
+    IconData(0xe1e1, fontFamily: _font),
+    IconData(0xe1e0, fontFamily: _font),
+  );
+  static const envelopeSimple = DuoIconData(
+    IconData(0xe219, fontFamily: _font),
+    IconData(0xe218, fontFamily: _font),
+  );
+  static const fileArrowUp = DuoIconData(
+    IconData(0xe61f, fontFamily: _font),
+    IconData(0xe61e, fontFamily: _font),
+  );
+  static const filePdf = DuoIconData(
+    IconData(0xe703, fontFamily: _font),
+    IconData(0xe702, fontFamily: _font),
+  );
+  static const folderOpen = DuoIconData(
+    IconData(0xe257, fontFamily: _font),
+    IconData(0xe256, fontFamily: _font),
+  );
+  static const googleDriveLogo = DuoIconData(
+    IconData(0xe8f7, fontFamily: _font),
+    IconData(0xe8f6, fontFamily: _font),
+  );
+  static const house = DuoIconData(
+    IconData(0xe2c3, fontFamily: _font),
+    IconData(0xe2c2, fontFamily: _font),
+  );
+  static const identificationBadge = DuoIconData(
+    IconData(0xe6f7, fontFamily: _font),
+    IconData(0xe6f6, fontFamily: _font),
+  );
+  static const link = DuoIconData(
+    IconData(0xe2e3, fontFamily: _font),
+    IconData(0xe2e2, fontFamily: _font),
+  );
+  static const linkBreak = DuoIconData(
+    IconData(0xe2e5, fontFamily: _font),
+    IconData(0xe2e4, fontFamily: _font),
+  );
+  static const magnifyingGlass = DuoIconData(
+    IconData(0xe30d, fontFamily: _font),
+    IconData(0xe30c, fontFamily: _font),
+  );
+  static const minusCircle = DuoIconData(
+    IconData(0xe32d, fontFamily: _font),
+    IconData(0xe32c, fontFamily: _font),
+  );
+  static const money = DuoIconData(
+    IconData(0xe589, fontFamily: _font),
+    IconData(0xe588, fontFamily: _font),
+  );
+  static const paperclip = DuoIconData(
+    IconData(0xe39b, fontFamily: _font),
+    IconData(0xe39a, fontFamily: _font),
+  );
+  static const pawPrint = DuoIconData(
+    IconData(0xe649, fontFamily: _font),
+    IconData(0xe648, fontFamily: _font),
+  );
+  static const pencilSimple = DuoIconData(
+    IconData(0xe3b5, fontFamily: _font),
+    IconData(0xe3b4, fontFamily: _font),
+  );
+  static const phone = DuoIconData(
+    IconData(0xe3b9, fontFamily: _font),
+    IconData(0xe3b8, fontFamily: _font),
+  );
+  static const plusCircle = DuoIconData(
+    IconData(0xe3d7, fontFamily: _font),
+    IconData(0xe3d6, fontFamily: _font),
+  );
+  static const receipt = DuoIconData(
+    IconData(0xe3f1, fontFamily: _font),
+    IconData(0xe3ec, fontFamily: _font),
+  );
+  static const shieldCheck = DuoIconData(
+    IconData(0xe40f, fontFamily: _font),
+    IconData(0xe40c, fontFamily: _font),
+  );
+  static const signOut = DuoIconData(
+    IconData(0xe42b, fontFamily: _font),
+    IconData(0xe42a, fontFamily: _font),
+  );
+  static const squaresFour = DuoIconData(
+    IconData(0xe465, fontFamily: _font),
+    IconData(0xe464, fontFamily: _font),
+  );
+  static const star = DuoIconData(
+    IconData(0xe46b, fontFamily: _font),
+    IconData(0xe46a, fontFamily: _font),
+  );
+  static const tag = DuoIconData(
+    IconData(0xe479, fontFamily: _font),
+    IconData(0xe478, fontFamily: _font),
+  );
+  static const trash = DuoIconData(
+    IconData(0xe4a7, fontFamily: _font),
+    IconData(0xe4a6, fontFamily: _font),
+  );
+  static const tree = DuoIconData(
+    IconData(0xe6db, fontFamily: _font),
+    IconData(0xe6da, fontFamily: _font),
+  );
+  static const user = DuoIconData(
+    IconData(0xe4c3, fontFamily: _font),
+    IconData(0xe4c2, fontFamily: _font),
+  );
+  static const userCircle = DuoIconData(
+    IconData(0xe4c5, fontFamily: _font),
+    IconData(0xe4c4, fontFamily: _font),
+  );
+  static const userList = DuoIconData(
+    IconData(0xe73d, fontFamily: _font),
+    IconData(0xe73c, fontFamily: _font),
+  );
+  static const userPlus = DuoIconData(
+    IconData(0xe4d1, fontFamily: _font),
+    IconData(0xe4d0, fontFamily: _font),
+  );
+  static const users = DuoIconData(
+    IconData(0xe4d7, fontFamily: _font),
+    IconData(0xe4d6, fontFamily: _font),
+  );
+  static const usersFour = DuoIconData(
+    IconData(0xe68d, fontFamily: _font),
+    IconData(0xe68c, fontFamily: _font),
+  );
+  static const usersThree = DuoIconData(
+    IconData(0xe68f, fontFamily: _font),
+    IconData(0xe68e, fontFamily: _font),
+  );
+  static const wallet = DuoIconData(
+    IconData(0xe68b, fontFamily: _font),
+    IconData(0xe68a, fontFamily: _font),
+  );
+}
+
+/// Phosphor's regular icons, for the signs a wash would blur: an [Icon] draws them.
+abstract final class LineIcons {
+  static const caretDown = IconData(0xe136, fontFamily: 'Phosphor');
+  static const caretLeft = IconData(0xe138, fontFamily: 'Phosphor');
+  static const caretRight = IconData(0xe13a, fontFamily: 'Phosphor');
+  static const caretUp = IconData(0xe13c, fontFamily: 'Phosphor');
+  static const check = IconData(0xe182, fontFamily: 'Phosphor');
+  static const dotsThreeVertical = IconData(0xe208, fontFamily: 'Phosphor');
+  static const minus = IconData(0xe32a, fontFamily: 'Phosphor');
+  static const plus = IconData(0xe3d4, fontFamily: 'Phosphor');
+  static const x = IconData(0xe4f6, fontFamily: 'Phosphor');
+}
+
+/// A two-tone icon: its line in the colour an icon has there, its fill in a wash of the theme's
+/// royal blue, or in the line's colour when [filled], for a button that is on.
+class DuoIcon extends StatelessWidget {
+  const DuoIcon(
+    this.icon, {
+    super.key,
+    this.size,
+    this.color,
+    this.semanticLabel,
+    this.filled = false,
+  });
+
+  final DuoIconData icon;
+  final double? size;
+  final Color? color;
+  final String? semanticLabel;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    alignment: Alignment.center,
+    children: [
+      Icon(
+        icon.wash,
+        size: size,
+        color: filled
+            ? color
+            : Theme.of(context).colorScheme.secondary.withValues(alpha: 0.25),
+      ),
+      Icon(icon.line, size: size, color: color, semanticLabel: semanticLabel),
+    ],
+  );
+}

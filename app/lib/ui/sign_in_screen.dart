@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/app_info.dart';
 import '../data/api.dart';
 import '../data/app_state.dart';
+import 'branch_logo.dart';
 import 'messages.dart';
 import 'scope.dart';
 
@@ -162,10 +163,12 @@ class _SignInScreenState extends State<SignInScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        const Center(child: UnitLogo(size: 104)),
+        const SizedBox(height: 16),
         Text(
           appName,
           style: theme.textTheme.titleMedium?.copyWith(
-            color: theme.colorScheme.primary,
+            color: theme.colorScheme.secondary,
           ),
           textAlign: TextAlign.center,
         ),

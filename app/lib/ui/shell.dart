@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/app_info.dart';
+import 'branch_logo.dart';
+import 'icons.dart';
 import 'modules.dart';
 import 'scope.dart';
 
-typedef _Destination = ({String path, IconData icon, String label});
+typedef _Destination = ({String path, DuoIconData icon, String label});
 
 /// Where each mode was left, so that the admin mode button comes back to it.
 class ModeMemory {
@@ -35,10 +37,10 @@ class Shell extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         leading: location == '/'
-            ? null
+            ? const Center(child: UnitLogo(size: 36))
             : IconButton(
                 tooltip: 'Modules',
-                icon: const Icon(Icons.apps),
+                icon: const DuoIcon(DuoIcons.squaresFour),
                 onPressed: () => context.go('/'),
               ),
         title: Text(
@@ -50,8 +52,8 @@ class Shell extends StatelessWidget {
           IconButton(
             tooltip: 'Mon compte',
             isSelected: location == '/account',
-            icon: const Icon(Icons.person_outline),
-            selectedIcon: const Icon(Icons.person),
+            icon: const DuoIcon(DuoIcons.user),
+            selectedIcon: const DuoIcon(DuoIcons.user, filled: true),
             onPressed: () => context.go('/account'),
           ),
         ],
@@ -76,10 +78,14 @@ class AdminShell extends StatelessWidget {
   final Widget child;
 
   static const List<_Destination> _destinations = [
-    (path: '/admin/users', icon: Icons.group_outlined, label: 'Utilisateurs'),
-    (path: '/admin/invites', icon: Icons.mail_outline, label: 'Invitations'),
-    (path: '/admin/years', icon: Icons.date_range_outlined, label: 'Années'),
-    (path: '/admin/drive', icon: Icons.add_to_drive_outlined, label: 'Drive'),
+    (path: '/admin/users', icon: DuoIcons.users, label: 'Utilisateurs'),
+    (
+      path: '/admin/invites',
+      icon: DuoIcons.envelopeSimple,
+      label: 'Invitations',
+    ),
+    (path: '/admin/years', icon: DuoIcons.calendarDots, label: 'Années'),
+    (path: '/admin/drive', icon: DuoIcons.googleDriveLogo, label: 'Drive'),
   ];
 
   @override
@@ -108,7 +114,7 @@ class AdminShell extends StatelessWidget {
                   destinations: [
                     for (final d in _destinations)
                       NavigationRailDestination(
-                        icon: Icon(d.icon),
+                        icon: DuoIcon(d.icon),
                         label: Text(d.label),
                       ),
                   ],
@@ -125,7 +131,7 @@ class AdminShell extends StatelessWidget {
               onDestinationSelected: go,
               destinations: [
                 for (final d in _destinations)
-                  NavigationDestination(icon: Icon(d.icon), label: d.label),
+                  NavigationDestination(icon: DuoIcon(d.icon), label: d.label),
               ],
             ),
     );
@@ -144,8 +150,8 @@ class _AdminModeButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     tooltip: on ? 'Quitter le mode admin' : 'Passer en mode admin',
     isSelected: on,
-    icon: const Icon(Icons.admin_panel_settings_outlined),
-    selectedIcon: const Icon(Icons.admin_panel_settings),
+    icon: const DuoIcon(DuoIcons.shieldCheck),
+    selectedIcon: const DuoIcon(DuoIcons.shieldCheck, filled: true),
     onPressed: () =>
         context.go(on ? memory.usual ?? '/' : memory.admin ?? '/admin/users'),
   );
