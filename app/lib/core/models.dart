@@ -795,6 +795,9 @@ typedef SectionBooks = ({
   ScoutYear year,
   bool canWrite,
   bool unitTreasurer,
+
+  /// False while no Drive is linked to put a receipt in.
+  bool driveLinked,
   List<Activity> activities,
   List<ComptaCategory> categories,
   List<BankAccount> bankAccounts,

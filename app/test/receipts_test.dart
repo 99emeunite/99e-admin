@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-import 'books_test.dart' show baloo, entry, page, today;
+import 'books_test.dart' show baloo, books, entry, page, today;
 import 'support.dart';
 
 /// A photo as a phone takes it, wider than what is stored.
@@ -76,7 +76,7 @@ void main() {
       });
       final files = FakeFilePick(
         [],
-        photoPicks: [
+        receiptPicks: [
           [],
           [camera, Uint8List.fromList('notes'.codeUnits), camera],
         ],
@@ -85,11 +85,11 @@ void main() {
       expect(find.text('Aucun ticket en 2026-2027.'), findsOneWidget);
 
       // The picker closed without a photo: nothing is sent.
-      await tester.tap(find.text('Ajouter des tickets'));
+      await tester.tap(find.text('Nouveau ticket'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('POST /api/compta/sections/1/receipts'), isEmpty);
 
-      await tester.tap(find.text('Ajouter des tickets'));
+      await tester.tap(find.text('Nouveau ticket'));
       await tester.pumpAndSettle();
       final sent = server.bodiesOf('POST /api/compta/sections/1/receipts');
       expect(sent, hasLength(2));
@@ -143,7 +143,7 @@ void main() {
       final read = <int>[];
       final files = FakeFilePick(
         [],
-        photoPicks: [
+        receiptPicks: [
           [camera],
           [camera, camera],
         ],
@@ -160,7 +160,7 @@ void main() {
         },
       );
 
-      await tester.tap(find.text('Ajouter des tickets'));
+      await tester.tap(find.text('Nouveau ticket'));
       await tester.pumpAndSettle();
       // The photo is read as the camera took it, not as it is stored.
       expect(read, [camera.length]);
@@ -173,10 +173,7 @@ void main() {
         'toReview': true,
         'otherAmounts': [4520, 3020, 235],
       });
-      expect(find.text('03/11/2026 · À vérifier'), findsOneWidget);
-
-      await tester.tap(find.text('COLRUYT'));
-      await tester.pumpAndSettle();
+      // A single receipt opens, for the treasurer to check it.
       expect(find.textContaining('Lu sur la photo'), findsOneWidget);
       await tester.ensureVisible(find.text('45,20 €'));
       await tester.tap(find.text('45,20 €'));
@@ -191,7 +188,7 @@ void main() {
       ]);
       expect(find.text('03/11/2026 · À lier'), findsOneWidget);
 
-      await tester.tap(find.text('Ajouter des tickets'));
+      await tester.tap(find.text('Nouveau ticket'));
       await tester.pumpAndSettle();
       // The first reading failed: the second photo is not tried.
       expect(read, hasLength(2));
@@ -212,6 +209,10 @@ void main() {
         ],
       );
       expect(find.text('Sans date · À compléter'), findsNWidgets(2));
+      expect(find.text('2 tickets ajoutés, à vérifier.'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('2 tickets ajoutés, à vérifier.'), findsOneWidget);
     },
   );
 
@@ -238,15 +239,16 @@ void main() {
         },
       });
       final drawn = <int>[];
+      final files = FakeFilePick(
+        [],
+        receiptPicks: [
+          [invoice],
+        ],
+      );
       await pumpReceipts(
         tester,
         server,
-        files: FakeFilePick(
-          [],
-          pdfPicks: [
-            [invoice],
-          ],
-        ),
+        files: files,
         pdfPages: (pdf) async {
           drawn.add(pdf.length);
           return [first, second];
@@ -256,8 +258,9 @@ void main() {
             : 'TENTE 2 PLACES 129,90\nTOTAL TVAC 129,90',
       );
 
-      await tester.tap(find.text('Importer des PDF'));
+      await tester.tap(find.text('Nouveau ticket'));
       await tester.pumpAndSettle();
+      expect(files.pdfsAsked, [true]);
       expect(server.bodiesOf('POST /api/compta/sections/1/receipts'), [
         {
           'file': base64Encode(invoice),
@@ -268,10 +271,6 @@ void main() {
           'otherAmounts': <int>[],
         },
       ]);
-      expect(find.text('05/10/2026 · À vérifier'), findsOneWidget);
-
-      await tester.tap(find.text('DECATHLON'));
-      await tester.pumpAndSettle();
       expect(drawn, [invoice.length, invoice.length]);
       expect(find.bySemanticsLabel('Page 1 du ticket'), findsOneWidget);
       expect(find.text('Page 1 sur 2'), findsOneWidget);
@@ -306,9 +305,11 @@ void main() {
           },
         ),
       });
-      await pumpReceipts(tester, server);
-      expect(find.text('Ajouter des tickets'), findsOneWidget);
-      expect(find.text('Importer des PDF'), findsNothing);
+      final files = FakeFilePick([], receiptPicks: [<Uint8List>[]]);
+      await pumpReceipts(tester, server, files: files);
+      await tester.tap(find.text('Nouveau ticket'));
+      await tester.pumpAndSettle();
+      expect(files.pdfsAsked, [false]);
 
       await tester.tap(find.text('Decathlon'));
       await tester.pumpAndSettle();
@@ -624,7 +625,7 @@ void main() {
             (404, {'error': 'receipt_file_gone'}),
       });
       await pumpReceipts(tester, server);
-      expect(find.text('Ajouter des tickets'), findsNothing);
+      expect(find.text('Nouveau ticket'), findsNothing);
 
       await tester.tap(find.text('Colruyt'));
       await tester.pumpAndSettle();
@@ -665,7 +666,152 @@ void main() {
         find.textContaining('un administrateur en relie un dans le mode admin'),
         findsOneWidget,
       );
-      expect(find.text('Ajouter des tickets'), findsNothing);
+      expect(find.text('Nouveau ticket'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'from the Compta, a treasurer photographs a receipt: it is read, goes to their section, and opens for them to check it and create its expense',
+    (tester) async {
+      var receipts = <Map<String, dynamic>>[];
+      final server = books(
+        canWrite: true,
+        entries: () => [],
+        more: {
+          'POST /api/compta/sections/1/receipts': (body) {
+            final added = {...receipt(1), ...body}..remove('file');
+            receipts = [added];
+            return (201, added);
+          },
+          'GET /api/compta/receipts/1/file': (_) => (200, camera),
+          'GET $receiptsPath': (_) => (
+            200,
+            {'canWrite': true, 'driveLinked': true, 'receipts': receipts},
+          ),
+        },
+      );
+      var shots = 0;
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta',
+        takePhotos: () async {
+          shots++;
+          return [camera];
+        },
+        readText: (_) async => 'COLRUYT\nTOTAL TVAC 42,50\n03/11/2026 14:32',
+      );
+      await tester.tap(find.text('Ticket'));
+      await tester.pumpAndSettle();
+      expect(shots, 1);
+      final sent = server.bodiesOf('POST /api/compta/sections/1/receipts');
+      expect([sent.single['name'], sent.single['amount']], ['COLRUYT', 4250]);
+      expect(find.textContaining('Lu sur la photo'), findsOneWidget);
+      expect(find.text('Créer une dépense'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'its chevron offers the files instead of the camera; several receipts added are told, and listed on the section’s « Tickets » tab',
+    (tester) async {
+      var receipts = <Map<String, dynamic>>[];
+      final server = books(
+        canWrite: true,
+        entries: () => [],
+        more: {
+          'POST /api/compta/sections/1/receipts': (body) {
+            receipts = [receipt(receipts.length + 1), ...receipts];
+            return (201, receipts.first);
+          },
+          'GET $receiptsPath': (_) => (
+            200,
+            {'canWrite': true, 'driveLinked': true, 'receipts': receipts},
+          ),
+        },
+      );
+      final files = FakeFilePick(
+        [],
+        receiptPicks: [
+          [camera, camera],
+        ],
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        files: files,
+        location: '/compta',
+        takePhotos: () async => fail('the camera is not opened'),
+      );
+      await tester.tap(find.byTooltip('Photo ou fichier'));
+      await tester.pumpAndSettle();
+      expect(find.text('Prendre une photo'), findsOneWidget);
+      await tester.tap(find.text('Importer un fichier'));
+      await tester.pumpAndSettle();
+      expect(
+        server.bodiesOf('POST /api/compta/sections/1/receipts'),
+        hasLength(2),
+      );
+      expect(find.text('2 tickets ajoutés, à vérifier.'), findsOneWidget);
+
+      await tester.tap(find.text('Voir'));
+      await tester.pumpAndSettle();
+      expect(find.text('Meute · 2026-2027'), findsOneWidget);
+      expect(find.text('Sans date · À compléter'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets(
+    'on the section’s page « Nouveau ticket » stands beside the other buttons, even before any activity; while no Drive is linked it says who links one and opens no camera',
+    (tester) async {
+      final server = books(
+        canWrite: true,
+        entries: () => [],
+        activities: [],
+        driveLinked: false,
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta/sections/1/years/1',
+        takePhotos: () async => fail('the camera is not opened'),
+      );
+      expect(find.text('Nouvelle dépense'), findsNothing);
+      await tester.tap(find.text('Nouveau ticket'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Aucun Google Drive n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'a camera the browser does not open is told, the files offered instead',
+    (tester) async {
+      final server = books(canWrite: true, entries: () => []);
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta/sections/1/years/1',
+        takePhotos: () async =>
+            throw const CameraUnavailable(CameraTrouble.denied),
+      );
+      expect(find.text('Nouvelle dépense'), findsOneWidget);
+      await tester.tap(find.text('Nouveau ticket'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Le navigateur n’a pas donné accès à la caméra : autorisez-la pour ce site, ou importez plutôt un fichier.',
+        ),
+        findsOneWidget,
+      );
+      expect(server.bodiesOf('POST /api/compta/sections/1/receipts'), isEmpty);
     },
   );
 }

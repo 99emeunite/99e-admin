@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'add_receipts.dart';
 import 'balance_figures.dart';
 import 'category_breakdown.dart';
 import 'entries.dart';
@@ -18,10 +19,20 @@ import 'transfers.dart';
 /// and income; how these split among the categories; its receipts; its bank accounts; its debtors
 /// and creditors.
 class BooksScreen extends StatefulWidget {
-  const BooksScreen({super.key, required this.sectionId, required this.yearId});
+  const BooksScreen({
+    super.key,
+    required this.sectionId,
+    required this.yearId,
+    this.receipts = false,
+  });
 
   final int sectionId;
   final int yearId;
+
+  /// Opens on the « Tickets » tab.
+  final bool receipts;
+
+  static const receiptsTab = 2;
 
   @override
   State<BooksScreen> createState() => _BooksScreenState();
@@ -73,6 +84,23 @@ class _BooksScreenState extends State<BooksScreen> {
     if (await editTransfer(context, books, transfer: transfer)) await _load();
   }
 
+  Future<void> _addReceipts(
+    SectionBooks books,
+    ReceiptSource source,
+    TabController tabs,
+  ) async {
+    if (await newReceipts(
+      context,
+      sectionId: books.section.id,
+      driveLinked: books.driveLinked,
+      books: () async => books,
+      source: source,
+      listed: () => tabs.animateTo(BooksScreen.receiptsTab),
+    )) {
+      await _load();
+    }
+  }
+
   /// Its deposits, withdrawals and transfers, which belong to no activity, the latest first.
   List<Widget> _transfers(SectionBooks books) {
     if (books.transfers.isEmpty) return const [];
@@ -107,6 +135,7 @@ class _BooksScreenState extends State<BooksScreen> {
     final narrow = MediaQuery.sizeOf(context).width < 600;
     return DefaultTabController(
       length: 5,
+      initialIndex: widget.receipts ? BooksScreen.receiptsTab : 0,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
@@ -141,18 +170,23 @@ class _BooksScreenState extends State<BooksScreen> {
                       balanceOf(books.entries),
                       outstanding: outstandingOf(books.entries),
                     ),
-                    if (books.canWrite &&
-                        (openActivities(books).isNotEmpty ||
-                            books.bankAccounts.isNotEmpty)) ...[
+                    if (books.canWrite) ...[
                       const SizedBox(height: 16),
-                      EntryButtons(
-                        enter: openActivities(books).isEmpty
-                            ? null
-                            : (kind) => _edit(books, kind),
-                        // From or to one of its accounts at least.
-                        transfer: books.bankAccounts.isEmpty
-                            ? null
-                            : () => _transfer(books),
+                      Builder(
+                        builder: (context) => EntryButtons(
+                          enter: openActivities(books).isEmpty
+                              ? null
+                              : (kind) => _edit(books, kind),
+                          // From or to one of its accounts at least.
+                          transfer: books.bankAccounts.isEmpty
+                              ? null
+                              : () => _transfer(books),
+                          addReceipt: (source) => _addReceipts(
+                            books,
+                            source,
+                            DefaultTabController.of(context),
+                          ),
+                        ),
                       ),
                     ],
                     SectionActivities(books: books, onChanged: _load),

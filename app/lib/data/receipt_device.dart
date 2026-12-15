@@ -10,8 +10,27 @@ typedef ReadText = Future<String> Function(Uint8List photo);
 /// Draws the first pages of a PDF, each as a JPEG image.
 typedef PdfPages = Future<List<Uint8List>> Function(Uint8List pdf);
 
-/// Photographs receipts, one photo each; none if the member gives up.
+/// Photographs receipts, one photo each; none if the member gives up. Throws [CameraUnavailable]
+/// when the camera does not open.
 typedef TakePhotos = Future<List<Uint8List>> Function();
+
+enum CameraTrouble {
+  /// The member, or the browser, did not let the app use it.
+  denied,
+  missing,
+
+  /// Another application holds it, or the browser offers none to this page.
+  failed,
+}
+
+class CameraUnavailable implements Exception {
+  const CameraUnavailable(this.trouble);
+
+  final CameraTrouble trouble;
+
+  @override
+  String toString() => 'CameraUnavailable(${trouble.name})';
+}
 
 /// How this device reads a photo, without sending it anywhere; null where it cannot.
 final ReadText? deviceReadText = device.readText;
@@ -19,5 +38,6 @@ final ReadText? deviceReadText = device.readText;
 /// Null where the device cannot draw a PDF: it then neither adds nor shows one.
 const PdfPages? devicePdfPages = device.pdfPages;
 
-/// The device's own scanner of documents; null where photos are chosen among its files.
+/// The device's own scanner of documents, or the browser's camera; null where photos are chosen
+/// among its files.
 final TakePhotos? deviceTakePhotos = device.takePhotos;

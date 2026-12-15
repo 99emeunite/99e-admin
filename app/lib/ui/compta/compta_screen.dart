@@ -7,6 +7,7 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'add_receipts.dart';
 import 'balance_figures.dart';
 import 'entries.dart';
 
@@ -26,6 +27,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
   var _unitTreasurer = false;
   var _unitStaff = false;
   var _linked = false;
+  var _driveLinked = false;
   int? _yearId;
   Object? _error;
 
@@ -46,6 +48,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
         _unitTreasurer = got.unitTreasurer;
         _unitStaff = got.unitStaff;
         _linked = got.linked;
+        _driveLinked = got.driveLinked;
         if (!got.years.any((y) => y.id == _yearId)) {
           _yearId = got.years.where((y) => y.current).firstOrNull?.id;
         }
@@ -70,9 +73,33 @@ class _ComptaScreenState extends State<ComptaScreen> {
     }
   }
 
-  Future<void> _open(ComptaSection c, ScoutYear year) async {
-    await context.push('/compta/sections/${c.section.id}/years/${year.id}');
+  Future<void> _open(
+    ComptaSection c,
+    ScoutYear year, {
+    bool receipts = false,
+  }) async {
+    await context.push(
+      '/compta/sections/${c.section.id}/years/${year.id}${receipts ? '?tab=receipts' : ''}',
+    );
     await _load();
+  }
+
+  Future<void> _addReceipts(
+    ComptaSection c,
+    ScoutYear year,
+    ReceiptSource source,
+  ) async {
+    final app = context.readApp;
+    if (await newReceipts(
+      context,
+      sectionId: c.section.id,
+      driveLinked: _driveLinked,
+      books: () => app.books(c.section.id, year.id),
+      source: source,
+      listed: () => _open(c, year, receipts: true),
+    )) {
+      await _load();
+    }
   }
 
   Widget _card(ComptaSection c, ScoutYear? year) {
@@ -119,32 +146,54 @@ class _ComptaScreenState extends State<ComptaScreen> {
                         a.yearId == year.id &&
                         a.sectionIds.contains(c.section.id),
                   ))
-                    Row(
-                      children: [
-                        Expanded(
-                          child: FilledButton.icon(
-                            icon: const Icon(LineIcons.minus),
-                            label: const Text('Dépense'),
-                            onPressed: () =>
-                                _enter(c, year, CategoryKind.expense),
+                    // Three labels do not fit across a phone: the receipt's goes below.
+                    LayoutBuilder(
+                      builder: (context, space) {
+                        final entries = [
+                          Expanded(
+                            child: FilledButton.icon(
+                              icon: const Icon(LineIcons.minus),
+                              label: const Text('Dépense'),
+                              onPressed: () =>
+                                  _enter(c, year, CategoryKind.expense),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: FilledButton.icon(
-                            icon: const Icon(LineIcons.plus),
-                            label: const Text('Recette'),
-                            onPressed: () =>
-                                _enter(c, year, CategoryKind.income),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton.icon(
+                              icon: const Icon(LineIcons.plus),
+                              label: const Text('Recette'),
+                              onPressed: () =>
+                                  _enter(c, year, CategoryKind.income),
+                            ),
                           ),
-                        ),
-                      ],
+                        ];
+                        final receipt = _receiptButton(c, year);
+                        return space.maxWidth < 480
+                            ? Column(
+                                children: [
+                                  Row(children: entries),
+                                  const SizedBox(height: 8),
+                                  receipt,
+                                ],
+                              )
+                            : Row(
+                                children: [
+                                  ...entries,
+                                  const SizedBox(width: 8),
+                                  SizedBox(width: 150, child: receipt),
+                                ],
+                              );
+                      },
                     )
-                  else
+                  else ...[
                     Text(
                       'Ajoutez d’abord une activité à ${c.section.name} pour ${year.label}, dans l’onglet « Activités » de la section : chaque dépense ou recette est celle d’une activité.',
                       style: theme.textTheme.bodySmall,
                     ),
+                    const SizedBox(height: 12),
+                    _receiptButton(c, year),
+                  ],
                 ],
               ],
             ],
@@ -153,6 +202,13 @@ class _ComptaScreenState extends State<ComptaScreen> {
       ),
     );
   }
+
+  Widget _receiptButton(ComptaSection c, ScoutYear year) => ReceiptButton(
+    label: 'Ticket',
+    filled: true,
+    expand: true,
+    onAdd: (source) => _addReceipts(c, year, source),
+  );
 
   Widget _heading(String text) {
     final theme = Theme.of(context);

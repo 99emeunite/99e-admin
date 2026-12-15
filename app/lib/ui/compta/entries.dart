@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
+import 'add_receipts.dart';
 import 'entry_dialog.dart';
 
 /// Lets a treasurer enter an expense or an income in [books], [activity]'s if given, or change or
@@ -68,10 +69,16 @@ Future<bool> editEntry(
 /// A treasurer's buttons to enter an expense or an income, unless [enter] is null, and a deposit,
 /// a withdrawal or a transfer, if [transfer] is given.
 class EntryButtons extends StatelessWidget {
-  const EntryButtons({super.key, required this.enter, this.transfer});
+  const EntryButtons({
+    super.key,
+    required this.enter,
+    this.transfer,
+    this.addReceipt,
+  });
 
   final void Function(CategoryKind kind)? enter;
   final VoidCallback? transfer;
+  final void Function(ReceiptSource source)? addReceipt;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -96,6 +103,8 @@ class EntryButtons extends StatelessWidget {
           label: const Text('Dépôt ou retrait'),
           onPressed: transfer,
         ),
+      if (addReceipt case final addReceipt?)
+        ReceiptButton(label: 'Nouveau ticket', onAdd: addReceipt),
     ],
   );
 }

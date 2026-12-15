@@ -6,11 +6,9 @@ abstract class FilePick {
   /// The bytes of the CSV file chosen; null if cancelled.
   Future<Uint8List?> csv();
 
-  /// The photos chosen, in the order the device gives them; none if cancelled.
-  Future<List<Uint8List>> photos();
-
-  /// The PDF files chosen; none if cancelled.
-  Future<List<Uint8List>> pdfs();
+  /// The photos of receipts chosen, and with [pdfs] the PDF files, in the order the device gives
+  /// them; none if cancelled.
+  Future<List<Uint8List>> receipts({required bool pdfs});
 }
 
 class PluginFilePick implements FilePick {
@@ -24,17 +22,14 @@ class PluginFilePick implements FilePick {
   }
 
   @override
-  Future<List<Uint8List>> photos() async {
-    final files = await FilePicker.pickFiles(type: FileType.image);
-    return [for (final f in files) await f.readAsBytes()];
-  }
-
-  @override
-  Future<List<Uint8List>> pdfs() async {
-    final files = await FilePicker.pickFiles(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
+  Future<List<Uint8List>> receipts({required bool pdfs}) async {
+    // Without PDFs, a phone opens its photos.
+    final files = pdfs
+        ? await FilePicker.pickFiles(
+            type: FileType.custom,
+            allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+          )
+        : await FilePicker.pickFiles(type: FileType.image);
     return [for (final f in files) await f.readAsBytes()];
   }
 }

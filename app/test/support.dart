@@ -118,30 +118,24 @@ class FakeGoogleAuth implements GoogleAuth {
       driveAccessTokens[accessWindowsOpened++];
 }
 
-/// The device's file picker, answering with the next of [files], and of [photoPicks] when asked for
-/// photos.
+/// The device's file picker, answering with the next of [files], and of [receiptPicks] when asked
+/// for receipts; [pdfsAsked] tells, for each of these, whether PDFs could be chosen.
 class FakeFilePick implements FilePick {
-  FakeFilePick(
-    this.files, {
-    this.photoPicks = const [],
-    this.pdfPicks = const [],
-  });
+  FakeFilePick(this.files, {this.receiptPicks = const []});
 
   final List<Uint8List?> files;
-  final List<List<Uint8List>> photoPicks;
-  final List<List<Uint8List>> pdfPicks;
+  final List<List<Uint8List>> receiptPicks;
+  final pdfsAsked = <bool>[];
   var opened = 0;
-  var photosOpened = 0;
-  var pdfsOpened = 0;
 
   @override
   Future<Uint8List?> csv() async => files[opened++];
 
   @override
-  Future<List<Uint8List>> photos() async => photoPicks[photosOpened++];
-
-  @override
-  Future<List<Uint8List>> pdfs() async => pdfPicks[pdfsOpened++];
+  Future<List<Uint8List>> receipts({required bool pdfs}) async {
+    pdfsAsked.add(pdfs);
+    return receiptPicks[pdfsAsked.length - 1];
+  }
 }
 
 /// The app on [location], signed in as [user] when given.

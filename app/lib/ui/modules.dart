@@ -65,6 +65,7 @@ final modules = <Module>[
         (route) => BooksScreen(
           sectionId: int.parse(route.pathParameters['id']!),
           yearId: int.parse(route.pathParameters['yearId']!),
+          receipts: route.uri.queryParameters['tab'] == 'receipts',
         ),
         pages: {
           'activities/:activityId': ModulePage(

@@ -121,9 +121,12 @@ export function addComptaRoutes(r, db) {
       unitTreasurer: rights.unitTreasurer,
       unitStaff: rights.unitStaff,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
+      driveLinked: driveLinked(),
     };
   });
 
+  // A treasurer adds receipts from the Compta and from a section's page: only once their Drive is.
+  const driveLinked = () => !!db.prepare('SELECT 1 FROM drive').get();
   const ownFirst = (rights, sectionId) => (rights.writes(sectionId) ? 0 : rights.leads(sectionId) ? 1 : 2);
   const totalsOf = (sectionId) =>
     db
@@ -586,6 +589,7 @@ export function addComptaRoutes(r, db) {
       year: scoutYearJson(year),
       canWrite,
       unitTreasurer: rights.unitTreasurer,
+      driveLinked: driveLinked(),
       activities: activities()
         .filter((a) => a.yearId === yearId && a.sectionIds.includes(sectionId))
         .map((a) => ({ ...a, canEdit: mayEdit(rights, a) })),

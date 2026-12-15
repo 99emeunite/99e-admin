@@ -54,7 +54,8 @@ class AppState extends ChangeNotifier {
   /// Null where Google's folder picker cannot open.
   final PickDriveFolder? pickDriveFolder;
 
-  /// The device's scanner of documents; null where photos are chosen among its files.
+  /// The device's scanner of documents, or the browser's camera; null where photos are chosen
+  /// among its files.
   final TakePhotos? takePhotos;
   final Api api;
   late final SharedPreferences _prefs;
@@ -318,6 +319,7 @@ class AppState extends ChangeNotifier {
       bool unitTreasurer,
       bool unitStaff,
       bool linked,
+      bool driveLinked,
     })
   >
   compta() async {
@@ -338,6 +340,7 @@ class AppState extends ChangeNotifier {
       unitTreasurer: data['unitTreasurer'] == true,
       unitStaff: data['unitStaff'] == true,
       linked: data['linked'] == true,
+      driveLinked: data['driveLinked'] == true,
     );
   }
 
@@ -482,6 +485,7 @@ class AppState extends ChangeNotifier {
       year: ScoutYear.fromJson(data['year'] as Map<String, dynamic>),
       canWrite: data['canWrite'] == true,
       unitTreasurer: data['unitTreasurer'] == true,
+      driveLinked: data['driveLinked'] == true,
       activities: [
         for (final a in data['activities'] as List)
           Activity.fromJson(a as Map<String, dynamic>),

@@ -18,5 +18,21 @@ Future<List<Uint8List>> pdfPages(Uint8List pdf) async => [
   for (final page in (await _pages(pdf.toJS).toDart).toDart) page.toDart,
 ];
 
-/// A phone's browser offers its camera among the files to choose.
-const TakePhotos? takePhotos = null;
+/// The browser's camera, opened by web/camera.js: what it took, or why it did not open.
+extension type _Shots._(JSObject _) implements JSObject {
+  external JSArray<JSUint8Array> get photos;
+  external JSString? get error;
+}
+
+@JS('takeReceiptPhotos')
+external JSPromise<_Shots> _shoot();
+
+const TakePhotos takePhotos = _takePhotos;
+
+Future<List<Uint8List>> _takePhotos() async {
+  final shots = await _shoot().toDart;
+  if (shots.error case final error?) {
+    throw CameraUnavailable(CameraTrouble.values.byName(error.toDart));
+  }
+  return [for (final photo in shots.photos.toDart) photo.toDart];
+}

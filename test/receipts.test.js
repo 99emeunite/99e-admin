@@ -85,6 +85,14 @@ describe('Receipts', () => {
     assert.deepEqual(google.listed('unite@gmail.com', root), []);
   });
 
+  test('the Compta and a section’s page tell the treasurer whether a Drive is linked to add receipts to', async () => {
+    for (const linked of [true, false]) {
+      const { call, tokens, meute, yearId } = await start({ linked });
+      assert.equal((await call('/api/compta', { token: tokens.Baloo })).data.driveLinked, linked);
+      assert.equal((await call(`/api/compta/sections/${meute}/years/${yearId}/entries`, { token: tokens.Baloo })).data.driveLinked, linked);
+    }
+  });
+
   test('a receipt without a date goes to « Sans date »; a second one to the same folder, even once the section is renamed; the access to the Drive is asked from Google once', async () => {
     const { google, add, call, admin, meute, drive } = await start();
     await add('Baloo', photo('a'));

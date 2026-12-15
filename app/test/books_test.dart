@@ -92,11 +92,13 @@ Map<String, dynamic> page({
   List<Map<String, dynamic>> transfers = const [],
   List<Map<String, dynamic>>? balances,
   int cashOpeningBalance = 0,
+  bool driveLinked = true,
 }) => {
   'section': comptaSection(1, 'Meute', 'louveteaux'),
   'year': {'id': 1, 'startYear': 2026, 'current': true},
   'canWrite': canWrite,
   'unitTreasurer': unitTreasurer,
+  'driveLinked': driveLinked,
   'activities':
       activities ??
       [
@@ -128,6 +130,7 @@ FakeServer books({
   List<Map<String, dynamic>> Function()? transfers,
   List<Map<String, dynamic>> members = const [],
   Map<String, (int, Object) Function(Map<String, dynamic>)> more = const {},
+  bool driveLinked = true,
 }) => FakeServer({
   'GET /api/me': (_) => (200, {'user': baloo}),
   'GET /api/compta': (_) => (
@@ -142,12 +145,14 @@ FakeServer books({
       'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: canWrite)],
       'unitTreasurer': false,
       'linked': true,
+      'driveLinked': driveLinked,
     },
   ),
   'GET /api/compta/sections/1/years/1/entries': (_) => (
     200,
     page(
       canWrite: canWrite,
+      driveLinked: driveLinked,
       activities: activities,
       bankAccounts: bankAccounts,
       counterparties: counterparties,
