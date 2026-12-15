@@ -1,0 +1,29 @@
+# Fly.io config for qa's Mailpit: it keeps every e-mail qa sends, and delivers none.
+# - Its SMTP port (1025) is no service: only the apps of the same Fly organization reach it, by its
+#   private name (fly.qa.toml's SMTP_HOST).
+# - Its page, where the e-mails are read, asks for the password of the MP_UI_AUTH secret.
+# Set up once by scripts/fly-mail-bootstrap.sh; no workflow deploys it.
+app = "99eme-admin-mail"
+primary_region = "fra"
+
+[build]
+  image = "axllent/mailpit:v1.35.1"
+
+# Never stopped: a stopped machine is not woken by its private name, and forgets its e-mails.
+[http_service]
+  internal_port = 8025
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/livez"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

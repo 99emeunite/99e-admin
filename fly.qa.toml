@@ -1,6 +1,6 @@
 # Fly.io config for the qa environment. Keep in sync with the other file:
-# only app, auto_stop_machines, min_machines_running, GOOGLE_CLIENT_ID and DRIVE_FOLDER may differ
-# (scripts/check-fly-configs.sh).
+# only app, auto_stop_machines, min_machines_running, GOOGLE_CLIENT_ID, DRIVE_FOLDER, SMTP_HOST,
+# SMTP_PORT and MAIL_FROM may differ (scripts/check-fly-configs.sh).
 app = "99eme-admin-test"
 primary_region = "fra"
 
@@ -15,6 +15,12 @@ primary_region = "fra"
   # qa and prod may be linked to the same account.
   DRIVE_FOLDER = "99e Admin QA"
   GOOGLE_CLIENT_ID = "558783836960-7igmunllmssg577l2rd26rht8rlfejrl.apps.googleusercontent.com"
+  # Where the e-mails go. qa's go to the Mailpit of fly.mail.toml, which keeps them and delivers
+  # none: qa never writes to a member, and is given no SMTP_USER nor SMTP_PASSWORD secret. prod is
+  # given no SMTP server yet: it sends no e-mail.
+  SMTP_HOST = "99eme-admin-mail.internal"
+  SMTP_PORT = "1025"
+  MAIL_FROM = "99e Admin QA <99e-admin-qa@example.be>"
 
 [mounts]
   source = "admin_scouts_data"

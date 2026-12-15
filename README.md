@@ -125,7 +125,17 @@ docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
 SMTP_HOST=localhost SMTP_PORT=1025 MAIL_FROM="99e Admin <99e-admin@example.be>" npm start
 ```
 
-Les e-mails se lisent sur `http://localhost:8025` ; mode admin › **E-mails** en envoie un d'essai. qa et prod n'ont pas encore de serveur d'envoi.
+Les e-mails se lisent sur `http://localhost:8025` ; mode admin › **E-mails** en envoie un d'essai.
+
+**qa** envoie les siens à son propre Mailpit, l'application Fly `99eme-admin-mail` (`fly.mail.toml`), et les montre sur `https://99eme-admin-mail.fly.dev`, sous mot de passe. Trois choses l'empêchent d'écrire à un membre :
+
+- son `SMTP_HOST` est dans `fly.qa.toml`, et `scripts/check-fly-configs.sh` (lancé par *Deliver*) refuse tout autre serveur d'envoi que ce Mailpit ;
+- ce Mailpit ne remet aucun e-mail, et son port SMTP n'est joignable que par le réseau privé de Fly ;
+- qa ne reçoit ni `SMTP_USER` ni `SMTP_PASSWORD` : ne définissez aucun secret `SMTP_*` sur l'application de qa.
+
+Le Mailpit se met en place une fois (voir [Premier déploiement](#premier-déploiement)) ; aucun workflow ne le déploie. Pour passer à une autre version, changez l'image de `fly.mail.toml`, puis `flyctl deploy --config fly.mail.toml --ha=false`. Il garde les 500 derniers e-mails, jusqu'à son prochain redémarrage.
+
+**prod** n'a pas encore de serveur d'envoi : il n'envoie aucun e-mail.
 
 ## Mise en place avec le nouveau compte Google
 
@@ -198,8 +208,15 @@ Jusqu'au bout de ces étapes, la recette de *Deliver* échoue sur `main` : c'est
    Chacun crée l'application, son volume, un `SETUP_CODE` (affiché une seule fois : gardez-le) et le secret GitHub `FLY_API_TOKEN_QA` ou `FLY_API_TOKEN_PROD`.
 3. Relancez *Deliver* sur `main` (ou poussez un commit), attendez le déploiement en qa, puis créez le compte administrateur sur `https://99eme-admin-test.fly.dev` avec le code d'installation de qa.
 4. Lancez *Promote to prod* avec `rollback` activé (aucun serveur de prod ne dit encore sa version), puis faites de même sur `https://99eme-admin.fly.dev`.
+5. Créez le Mailpit de qa, dans la même organisation Fly que qa (voir [E-mails](#e-mails)) :
 
-Le nom de chaque application est la ligne `app = "…"` de `fly.qa.toml` et `fly.prod.toml` (et l'adresse de chaque saveur dans `.github/workflows/android-build.yml`). Les deux fichiers ne diffèrent que par `app`, `auto_stop_machines`, `min_machines_running` et `GOOGLE_CLIENT_ID` (`scripts/check-fly-configs.sh`).
+   ```sh
+   bash scripts/fly-mail-bootstrap.sh
+   ```
+
+   Il crée l'application, lance sa machine et affiche le mot de passe de sa page (une seule fois : gardez-le). Tant qu'il n'existe pas, les e-mails de qa ne partent pas, et la page **E-mails** de qa le dit.
+
+Le nom de chaque application est la ligne `app = "…"` de `fly.qa.toml` et `fly.prod.toml` (et l'adresse de chaque saveur dans `.github/workflows/android-build.yml`). Les deux fichiers ne diffèrent que par `app`, `auto_stop_machines`, `min_machines_running`, `GOOGLE_CLIENT_ID`, `DRIVE_FOLDER`, `SMTP_HOST`, `SMTP_PORT` et `MAIL_FROM` (`scripts/check-fly-configs.sh`).
 
 ### Restaurer la base de prod
 
