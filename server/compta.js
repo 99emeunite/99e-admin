@@ -74,6 +74,25 @@ export function insertEntry(db, sectionId, kind, e) {
   return id;
 }
 
+/**
+ * An income of the section due by each member of [incomes], its fields read as readEntry reads them:
+ * one not yet among the debtors becomes one, with their name and e-mail address from Desk. The
+ * incomes share the id of the first, for the books to show them together; their ids.
+ */
+export function insertMemberIncomes(db, sectionId, incomes) {
+  const debtorOf = db.prepare(`SELECT id FROM counterparties WHERE kind = 'income' AND person_id = ?`);
+  const addDebtor = db.prepare(
+    `INSERT INTO counterparties (kind, person_id, name, email, iban, created_at)
+     SELECT 'income', id, first_name || ' ' || last_name, email, NULL, ? FROM people WHERE id = ? RETURNING id`,
+  );
+  const made = incomes.map(({ personId, ...e }) => {
+    const debtor = debtorOf.get(personId) ?? addDebtor.get(Date.now(), personId);
+    return insertEntry(db, sectionId, 'income', { ...e, counterpartyId: debtor.id });
+  });
+  db.prepare('UPDATE entries SET batch_id = ? WHERE id IN (SELECT value FROM json_each(?))').run(made[0], JSON.stringify(made));
+  return made;
+}
+
 export function addComptaRoutes(r, db) {
   const admin = { auth: 'admin' };
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
@@ -619,8 +638,7 @@ export function addComptaRoutes(r, db) {
     });
     return { status: 201, body: entries('e.id = ?', id)[0] };
   });
-  // An income for each member chosen, due by them until they pay it: one not yet among the debtors
-  // becomes one, with their name and e-mail address from Desk.
+  // An income for each member chosen, due by them until they pay it.
   r.add('POST', '/api/compta/sections/:id/member-incomes', (ctx) => {
     const sectionId = readId(ctx);
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
@@ -631,19 +649,7 @@ export function addComptaRoutes(r, db) {
     const chosen =
       Array.isArray(personIds) && personIds.length > 0 && personIds.every((id) => members.has(id)) && new Set(personIds).size === personIds.length;
     if (!chosen) throw new HttpError(400, 'invalid', { field: 'personIds' });
-    const debtorOf = db.prepare(`SELECT id FROM counterparties WHERE kind = 'income' AND person_id = ?`);
-    const addDebtor = db.prepare(
-      `INSERT INTO counterparties (kind, person_id, name, email, iban, created_at)
-       SELECT 'income', id, first_name || ' ' || last_name, email, NULL, ? FROM people WHERE id = ? RETURNING id`,
-    );
-    const ids = tx(db, () => {
-      const made = personIds.map((personId) => {
-        const debtor = debtorOf.get(personId) ?? addDebtor.get(Date.now(), personId);
-        return insertEntry(db, sectionId, 'income', { ...e, counterpartyId: debtor.id });
-      });
-      db.prepare('UPDATE entries SET batch_id = ? WHERE id IN (SELECT value FROM json_each(?))').run(made[0], JSON.stringify(made));
-      return made;
-    });
+    const ids = tx(db, () => insertMemberIncomes(db, sectionId, personIds.map((personId) => ({ ...e, personId }))));
     return { status: 201, body: { entries: ids.map((id) => entries('e.id = ?', id)[0]) } };
   });
   r.add('PATCH', '/api/compta/entries/:id', (ctx) => {
