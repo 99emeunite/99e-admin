@@ -446,15 +446,35 @@ export function addComptaRoutes(r, db) {
         batchId: e.batch_id,
         receipts: e.receipts,
       }));
-  const membersOf = (sectionId) =>
+  // Who owes the section by default, once for each section they are in: its members, or every member
+  // of the unit for the unit staff's. Its animateurs are its creditors by default.
+  const debtorsOf = (sectionId) =>
     db
       .prepare(
-        `SELECT p.id, p.first_name, p.last_name, MAX(m.function <> ?) AS leader
-         FROM memberships m JOIN people p ON p.id = m.person_id WHERE m.section_id = ?
-         GROUP BY p.id ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
+        `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, MAX(m.function <> ?) AS leader
+         FROM memberships m JOIN people p ON p.id = m.person_id JOIN sections s ON s.id = m.section_id
+         WHERE m.section_id = ? OR (SELECT branch FROM sections WHERE id = ?) = 'staff'
+         GROUP BY p.id, s.id ORDER BY s.name COLLATE NOCASE, s.id, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
       )
-      .all(LED, sectionId)
-      .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, leader: p.leader === 1 }));
+      .all(LED, sectionId, sectionId)
+      .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
+      .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, sectionId: p.section_id, sectionName: p.section_name, leader: p.leader === 1 }));
+  // The unit's lists, and the section's debtors and creditors by default not yet in them, without an
+  // id until a treasurer chooses one (POST /api/compta/counterparties).
+  const counterpartiesOf = (sectionId) => {
+    const listed = counterparties();
+    const has = new Set(listed.map((c) => `${c.kind} ${c.personId}`));
+    const debtors = debtorsOf(sectionId);
+    const byDefault = (kind, people) =>
+      [...new Map(people.map((p) => [p.id, p])).values()]
+        .filter((p) => !has.has(`${kind} ${p.id}`))
+        .map((p) => counterpartyJson({ id: null, kind, person_id: p.id, name: p.name, email: p.email, iban: null }));
+    return [
+      ...listed,
+      ...byDefault('income', debtors),
+      ...byDefault('expense', debtors.filter((p) => p.sectionId === sectionId && p.leader)),
+    ];
+  };
   const writableEntry = (ctx) => {
     const [entry] = entries('e.id = ?', readId(ctx));
     if (!entry) throw new HttpError(404, 'not_found');
@@ -511,9 +531,9 @@ export function addComptaRoutes(r, db) {
       categories: db.prepare('SELECT id, kind, name FROM categories ORDER BY name, id').all().map(categoryJson),
       bankAccounts: bankAccountsOf(sectionId),
       // Their e-mail addresses and accounts are the treasurers' to repay them by.
-      counterparties: canWrite ? counterparties() : [],
+      counterparties: canWrite ? counterpartiesOf(sectionId) : [],
       // Those its treasurers may charge an income each.
-      members: canWrite ? membersOf(sectionId) : [],
+      members: canWrite ? debtorsOf(sectionId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
       entries: entries('e.section_id = ? AND a.scout_year_id = ?', sectionId, yearId),
       transfers: transfers(
         'section_id = ? AND date >= ? AND date < ?',
@@ -573,7 +593,7 @@ export function addComptaRoutes(r, db) {
     const e = readEntry(ctx.body, sectionId, 'income');
     if (e.counterpartyId !== null) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
     const { personIds } = ctx.body;
-    const members = new Set(membersOf(sectionId).map((m) => m.id));
+    const members = new Set(debtorsOf(sectionId).map((m) => m.id));
     const chosen =
       Array.isArray(personIds) && personIds.length > 0 && personIds.every((id) => members.has(id)) && new Set(personIds).size === personIds.length;
     if (!chosen) throw new HttpError(400, 'invalid', { field: 'personIds' });

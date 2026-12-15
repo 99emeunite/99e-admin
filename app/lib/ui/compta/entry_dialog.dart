@@ -190,12 +190,46 @@ class _EntryDialogState extends State<EntryDialog> {
         counterparties: _counterparties,
         selectedId: _counterpartyId,
         changed: (c) => setState(() {
-          _counterparties.removeWhere((x) => x.id == c.id);
+          _counterparties.removeWhere((x) => savedAs(x, c));
           _counterparties.add(c);
         }),
       ),
     );
     if (picked != null) setState(() => _counterpartyId = picked.id);
+  }
+
+  /// Section by section for the unit staff, whose debtors are the whole unit; else the animés, then
+  /// the animateurs.
+  List<(String, List<SectionMember>)> get _memberGroups {
+    final sections = {for (final m in widget.members) m.sectionName};
+    final groups = sections.length > 1
+        ? [
+            for (final section in sections)
+              (
+                section,
+                [
+                  for (final m in widget.members)
+                    if (m.sectionName == section) m,
+                ],
+              ),
+          ]
+        : [
+            for (final (name, leader) in [
+              ('Animés', false),
+              ('Animateurs', true),
+            ])
+              (
+                name,
+                [
+                  for (final m in widget.members)
+                    if (m.leader == leader) m,
+                ],
+              ),
+          ];
+    return [
+      for (final g in groups)
+        if (g.$2.isNotEmpty) g,
+    ];
   }
 
   Widget _members(String name, List<SectionMember> people) {
@@ -307,9 +341,9 @@ class _EntryDialogState extends State<EntryDialog> {
     final total = parseCents(_amount.text);
     final split = total == null ? null : _split(total);
     final counterpartyId = _counterpartyId;
-    final counterparty = _counterparties
-        .where((c) => c.id == counterpartyId)
-        .firstOrNull;
+    final counterparty = counterpartyId == null
+        ? null
+        : _counterparties.where((c) => c.id == counterpartyId).firstOrNull;
     final activityId = _activityId;
     final forMembers = _dueBy == _DueBy.members;
     final chosen = _chosen.length;
@@ -438,13 +472,7 @@ class _EntryDialogState extends State<EntryDialog> {
           const Text(
             'Une recette par membre coché, à son nom, à rembourser : vous noterez ensuite le paiement de chacun.',
           ),
-          for (final (name, leader) in [
-            ('Animés', false),
-            ('Animateurs', true),
-          ])
-            if (widget.members.where((m) => m.leader == leader).toList()
-                case final people when people.isNotEmpty)
-              _members(name, people),
+          for (final (name, people) in _memberGroups) _members(name, people),
           if (total != null && chosen > 0)
             Padding(
               padding: const EdgeInsets.only(top: 8),

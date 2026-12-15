@@ -604,7 +604,7 @@ class Counterparty {
   });
 
   factory Counterparty.fromJson(Map<String, dynamic> j) => Counterparty(
-    id: j['id'] as int,
+    id: j['id'] as int?,
     kind: CategoryKind.values.byName(j['kind'] as String),
     personId: j['personId'] as int?,
     name: j['name'] as String,
@@ -612,7 +612,9 @@ class Counterparty {
     iban: j['iban'] as String?,
   );
 
-  final int id;
+  /// Null for one of the section's members, its debtor or creditor by default, not yet in the
+  /// unit's list: choosing them adds them.
+  final int? id;
 
   /// A creditor of expenses or a debtor of incomes: two lists.
   final CategoryKind kind;
@@ -683,23 +685,26 @@ typedef BankAccountFields = ({
 /// A section's income and expenses of a scout year, in cents.
 typedef Balance = ({int income, int expenses});
 
-/// A member of a section, whom its treasurers may charge an income: an animé, or else an animateur
-/// ([leader]).
+/// One whom a section's treasurers may charge an income: a member of the section, or of any section
+/// for the unit staff's, once in each, there an animé or else an animateur ([leader]).
 class SectionMember {
   const SectionMember({
     required this.id,
     required this.name,
+    required this.sectionName,
     required this.leader,
   });
 
   factory SectionMember.fromJson(Map<String, dynamic> j) => SectionMember(
     id: j['id'] as int,
     name: j['name'] as String,
+    sectionName: j['sectionName'] as String,
     leader: j['leader'] as bool,
   );
 
   final int id;
   final String name;
+  final String sectionName;
   final bool leader;
 }
 

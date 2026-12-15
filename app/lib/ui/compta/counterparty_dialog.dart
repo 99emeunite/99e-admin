@@ -19,9 +19,14 @@ String counterpartyRole(CategoryKind kind) =>
 
 String _capitalized(String s) => s[0].toUpperCase() + s.substring(1);
 
-/// The unit's creditors, or its debtors, with a search box, each to choose or edit, and a way to add
-/// one; pops the one chosen as the creditor of an expense or the debtor of an income. [changed] hears
-/// of each counterparty added or edited.
+/// Whether [saved] is [c], or the member [c] stood for before they were in the unit's list.
+bool savedAs(Counterparty c, Counterparty saved) =>
+    c.id == null ? c.personId == saved.personId : c.id == saved.id;
+
+/// The unit's creditors, or its debtors, with the section's by default, with a search box, each to
+/// choose or edit, and a way to add one; pops the one chosen as the creditor of an expense or the
+/// debtor of an income, added to the unit's list if it was not yet. [changed] hears of each
+/// counterparty added or edited.
 class CounterpartyPicker extends StatefulWidget {
   const CounterpartyPicker({
     super.key,
@@ -43,6 +48,35 @@ class CounterpartyPicker extends StatefulWidget {
 class _CounterpartyPickerState extends State<CounterpartyPicker> {
   late final _counterparties = [...widget.counterparties];
   var _query = '';
+  String? _error;
+
+  void _saved(Counterparty saved) {
+    widget.changed(saved);
+    setState(() {
+      _counterparties.removeWhere((c) => savedAs(c, saved));
+      _counterparties.add(saved);
+    });
+  }
+
+  Future<void> _choose(Counterparty counterparty) async {
+    if (counterparty.id != null) {
+      Navigator.pop(context, counterparty);
+      return;
+    }
+    setState(() => _error = null);
+    try {
+      final saved = await context.readApp.addCounterparty(
+        kind: widget.kind,
+        personId: counterparty.personId,
+        name: counterparty.name,
+        email: counterparty.email,
+      );
+      _saved(saved);
+      if (mounted) Navigator.pop(context, saved);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    }
+  }
 
   Future<Counterparty?> _edit([Counterparty? counterparty]) async {
     final saved = await showDialog<Counterparty>(
@@ -53,12 +87,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
         takenPersonIds: {for (final c in _counterparties) ?c.personId},
       ),
     );
-    if (saved == null) return null;
-    widget.changed(saved);
-    setState(() {
-      _counterparties.removeWhere((c) => c.id == saved.id);
-      _counterparties.add(saved);
-    });
+    if (saved != null) _saved(saved);
     return saved;
   }
 
@@ -102,6 +131,11 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
                 },
               ),
             ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             Expanded(
               child: shown.isEmpty
                   ? const Padding(
@@ -113,7 +147,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
                         for (final c in shown)
                           ListTile(
                             contentPadding: EdgeInsets.zero,
-                            selected: c.id == widget.selectedId,
+                            selected: c.id != null && c.id == widget.selectedId,
                             title: Text(c.name),
                             subtitle: Text(_details(c)),
                             trailing: IconButton(
@@ -121,7 +155,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
                               icon: const DuoIcon(DuoIcons.pencilSimple),
                               onPressed: () => _edit(c),
                             ),
-                            onTap: () => Navigator.pop(context, c),
+                            onTap: () => _choose(c),
                           ),
                       ],
                     ),
@@ -134,7 +168,8 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
 }
 
 /// Adds a creditor or a debtor, one of the unit's members or someone from outside, or edits
-/// [counterparty]; pops the counterparty saved. [takenPersonIds]: the members already in its list.
+/// [counterparty], adding them if they were not yet in the unit's list; pops the counterparty saved.
+/// [takenPersonIds]: the members already in its list.
 class CounterpartyDialog extends StatefulWidget {
   const CounterpartyDialog({
     super.key,
@@ -213,15 +248,15 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
     final iban = _iban.text.trim().isEmpty ? null : _iban.text.trim();
     try {
       final saved = switch (widget.counterparty) {
-        null => await app.addCounterparty(
-          kind: widget.kind,
-          personId: _member ? _person!.id : null,
+        Counterparty(:final id?) => await app.updateCounterparty(
+          id,
           name: name,
           email: email,
           iban: iban,
         ),
-        final c => await app.updateCounterparty(
-          c.id,
+        final c => await app.addCounterparty(
+          kind: widget.kind,
+          personId: c?.personId ?? (_member ? _person!.id : null),
           name: name,
           email: email,
           iban: iban,

@@ -672,9 +672,12 @@ void main() {
         entries: () => entries,
         bankAccounts: accounts,
         members: [
-          {'id': 2, 'name': 'Baloo Ours', 'leader': true},
-          {'id': 1, 'name': 'Mowgli Jungle', 'leader': false},
-          {'id': 3, 'name': 'Shanti Village', 'leader': false},
+          for (final (id, name, leader) in [
+            (2, 'Baloo Ours', true),
+            (1, 'Mowgli Jungle', false),
+            (3, 'Shanti Village', false),
+          ])
+            {'id': id, 'name': name, 'sectionName': 'Meute', 'leader': leader},
         ],
         more: {
           'POST /api/compta/sections/1/member-incomes': (body) {
@@ -838,6 +841,129 @@ void main() {
       expect(
         find.textContaining('Due par Mowgli · à rembourser'),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'the section’s animateurs are its creditors without being added: choosing one adds them to the unit’s list, their name and e-mail address taken from Desk',
+    (tester) async {
+      final server = books(
+        canWrite: true,
+        entries: () => [],
+        counterparties: [
+          {
+            'id': null,
+            'kind': 'expense',
+            'personId': 3,
+            'name': 'Raksha Louve',
+            'email': 'raksha@example.be',
+            'iban': null,
+          },
+          {
+            'id': null,
+            'kind': 'income',
+            'personId': 1,
+            'name': 'Mowgli Jungle',
+            'email': null,
+            'iban': null,
+          },
+        ],
+        more: {
+          'POST /api/compta/counterparties': (body) =>
+              (201, {'id': 4, ...body}),
+          'POST /api/compta/sections/1/entries': (body) =>
+              (201, {'id': 9, 'sectionId': 1, 'receipts': 0, ...body}),
+        },
+      );
+      await openTab(tester, server, baloo, 'Opérations');
+      await tester.tap(find.text('Nouvelle dépense'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Montant'), '12');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description'),
+        'Bricolage',
+      );
+      await tester.ensureVisible(find.text('Payée par la section'));
+      expect(find.text('Raksha Louve'), findsNothing);
+      await tester.tap(find.text('Payée par la section'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mowgli Jungle'), findsNothing);
+      await tester.tap(find.text('Raksha Louve'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/counterparties'), [
+        {
+          'kind': 'expense',
+          'personId': 3,
+          'name': 'Raksha Louve',
+          'email': 'raksha@example.be',
+          'iban': null,
+        },
+      ]);
+      expect(find.text('Raksha Louve'), findsOneWidget);
+      expect(find.text('Remboursée depuis'), findsOneWidget);
+
+      await tester.tap(find.text('Raksha Louve'));
+      await tester.pumpAndSettle();
+      expect(find.text('Raksha Louve'), findsNWidgets(2), reason: 'once');
+      await tester.tap(find.text('Raksha Louve').last);
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/compta/counterparties'), hasLength(1));
+
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      final sent = server.bodiesOf('POST /api/compta/sections/1/entries');
+      expect(sent.single['counterpartyId'], 4);
+    },
+  );
+
+  testWidgets(
+    'the unit staff charges an income to members of any section, each section ticked on its own, its animés to start with',
+    (tester) async {
+      final server = books(
+        canWrite: true,
+        entries: () => [],
+        members: [
+          for (final (id, name, section, leader) in [
+            (1, 'Mowgli Jungle', 'Meute', false),
+            (2, 'Baloo Ours', 'Meute', true),
+            (5, 'Kaa Python', 'Troupe', true),
+            (6, 'Bagheera Panthère', 'Staff d’unité', true),
+          ])
+            {'id': id, 'name': name, 'sectionName': section, 'leader': leader},
+        ],
+        more: {
+          'POST /api/compta/sections/1/member-incomes': (body) =>
+              (201, {'entries': []}),
+        },
+      );
+      await openTab(tester, server, baloo, 'Opérations');
+      await tester.tap(find.text('Nouvelle recette'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Montant'), '40');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Description'),
+        'Cotisation',
+      );
+      await tester.ensureVisible(find.text('Des membres'));
+      await tester.tap(find.text('Des membres'));
+      await tester.pumpAndSettle();
+      expect(find.text('Animés'), findsNothing);
+      expect(find.text('Animateurs'), findsNothing);
+      expect(find.text('Meute'), findsWidgets);
+      expect(find.text('1 sur 2'), findsOneWidget);
+      expect(find.text('0 sur 1'), findsNWidgets(2));
+
+      await tester.ensureVisible(find.text('Troupe'));
+      await tester.tap(find.text('Troupe'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        server
+            .bodiesOf('POST /api/compta/sections/1/member-incomes')
+            .single['personIds'],
+        [1, 5],
       );
     },
   );
