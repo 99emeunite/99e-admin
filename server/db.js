@@ -371,6 +371,11 @@ const MIGRATIONS = [
   `
   ALTER TABLE drive ADD COLUMN folder_name TEXT NOT NULL DEFAULT '99e Admin';
   `,
+  // v27. The name of a bank account's holder, which a bank checks the IBAN of a transfer against:
+  // a payment QR code gives it. Null for the accounts recorded before, until a treasurer enters it.
+  `
+  ALTER TABLE bank_accounts ADD COLUMN holder TEXT;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

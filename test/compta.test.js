@@ -83,7 +83,7 @@ describe('Compta: who reads and who keeps which books', () => {
 });
 
 describe('Compta: bank accounts', () => {
-  const meuteAccount = { name: 'Compte de la meute', iban: 'be68 5390 0754 7034', openingBalance: 0 };
+  const meuteAccount = { name: 'Compte de la meute', holder: 'Unité scoute 99e', iban: 'be68 5390 0754 7034', openingBalance: 0 };
 
   // A section's page lists its bank accounts, whatever the scout year.
   async function withAccounts() {
@@ -104,7 +104,14 @@ describe('Compta: bank accounts', () => {
       body: meuteAccount,
     });
     assert.equal(made.status, 201);
-    assert.deepEqual(made.data, { id: made.data.id, name: 'Compte de la meute', iban: 'BE68539007547034', isDefault: true, openingBalance: 0 });
+    assert.deepEqual(made.data, {
+      id: made.data.id,
+      name: 'Compte de la meute',
+      holder: 'Unité scoute 99e',
+      iban: 'BE68539007547034',
+      isDefault: true,
+      openingBalance: 0,
+    });
 
     for (const who of ['Raksha', 'Bagheera', 'Hathi']) {
       const meute = await page(who, 'louveteaux');
@@ -116,9 +123,16 @@ describe('Compta: bank accounts', () => {
     const edited = await call(`/api/compta/bank-accounts/${made.data.id}`, {
       method: 'PATCH',
       token: tokens.Hathi,
-      body: { name: 'Meute', iban: 'BE71 0961 2345 6769', openingBalance: -2550 },
+      body: { name: 'Meute', holder: 'Meute Fleur Rouge', iban: 'BE71 0961 2345 6769', openingBalance: -2550 },
     });
-    assert.deepEqual(edited.data, { id: made.data.id, name: 'Meute', iban: 'BE71096123456769', isDefault: true, openingBalance: -2550 });
+    assert.deepEqual(edited.data, {
+      id: made.data.id,
+      name: 'Meute',
+      holder: 'Meute Fleur Rouge',
+      iban: 'BE71096123456769',
+      isDefault: true,
+      openingBalance: -2550,
+    });
     assert.equal((await call(`/api/compta/bank-accounts/${made.data.id}`, { method: 'DELETE', token: tokens.Hathi })).status, 200);
     assert.deepEqual((await page('Raksha', 'louveteaux')).bankAccounts, []);
   });
@@ -151,11 +165,22 @@ describe('Compta: bank accounts', () => {
     await designate('staff', 'Hathi');
     const add = (section, body) =>
       call(`/api/compta/sections/${sections[section]}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body });
-    const wrong = await add('louveteaux', { name: 'Meute', iban: 'BE68 5390 0754 7035', openingBalance: 0 });
+    const wrong = await add('louveteaux', { ...meuteAccount, iban: 'BE68 5390 0754 7035' });
     assert.deepEqual([wrong.status, wrong.data], [400, { error: 'invalid', field: 'iban' }]);
     await add('louveteaux', meuteAccount);
-    const again = await add('eclaireurs', { name: 'Troupe', iban: 'BE68539007547034', openingBalance: 0 });
+    const again = await add('eclaireurs', { ...meuteAccount, name: 'Troupe', iban: 'BE68539007547034' });
     assert.deepEqual([again.status, again.data.error], [409, 'iban_taken']);
+  });
+
+  test('a bank account names its holder, in 70 characters at most', async () => {
+    const { call, sections, designate, tokens } = await start();
+    await designate('staff', 'Hathi');
+    const add = (body) => call(`/api/compta/sections/${sections.louveteaux}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body });
+    for (const holder of [undefined, null, ' ', 'x'.repeat(71)]) {
+      const tried = await add({ ...meuteAccount, holder });
+      assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field: 'holder' }], String(holder));
+    }
+    assert.equal((await add({ ...meuteAccount, holder: 'x'.repeat(70) })).status, 201);
   });
 });
 
@@ -514,7 +539,7 @@ describe('Compta: a section’s expenses and income', () => {
   test('an entry is paid or received in cash or through one of its section’s bank accounts; its first account is its default until another is chosen', async () => {
     const { call, enter, books, expense, sections, tokens } = await withBooks();
     const account = async (branch, name, iban) =>
-      (await call(`/api/compta/sections/${sections[branch]}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, iban, openingBalance: 0 } })).data;
+      (await call(`/api/compta/sections/${sections[branch]}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, holder: 'Unité scoute 99e', iban, openingBalance: 0 } })).data;
     const current = await account('louveteaux', 'Compte courant', 'BE68539007547034');
     const savings = await account('louveteaux', 'Épargne', 'BE71096123456769');
     const troupe = await account('eclaireurs', 'Troupe', 'BE62510007547061');
@@ -538,7 +563,7 @@ describe('Compta: a section’s expenses and income', () => {
   test('the books give what the cash and each account hold, today or at the end of a year over, an advanced expense or a due income counting once repaid', async () => {
     const { call, enter, books, expense, dues, sections, tokens, admin } = await withBooks();
     const account = async (name, iban) =>
-      (await call(`/api/compta/sections/${sections.louveteaux}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, iban, openingBalance: 0 } })).data;
+      (await call(`/api/compta/sections/${sections.louveteaux}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, holder: 'Unité scoute 99e', iban, openingBalance: 0 } })).data;
     const current = await account('Compte courant', 'BE68539007547034');
     const camp = await account('Compte camp', 'BE71096123456769');
     const counterparty = async (kind) =>
@@ -578,7 +603,7 @@ describe('Compta: a section’s expenses and income', () => {
     await call(`/api/compta/bank-accounts/${camp.id}`, {
       method: 'PATCH',
       token: tokens.Hathi,
-      body: { name: 'Compte camp', iban: 'BE71096123456769', openingBalance: -2500 },
+      body: { name: 'Compte camp', holder: 'Unité scoute 99e', iban: 'BE71096123456769', openingBalance: -2500 },
     });
     const opened = (await books('Raksha', 'louveteaux', before.id)).data;
     assert.equal(opened.cashOpeningBalance, 15000);
@@ -599,7 +624,7 @@ describe('Compta: a section’s expenses and income', () => {
   test('a section’s treasurer deposits its cash, withdraws it or moves it between its bank accounts; the books of the scout year its date falls in list it', async () => {
     const { call, books, sections, tokens, admin } = await withBooks();
     const account = async (branch, name, iban) =>
-      (await call(`/api/compta/sections/${sections[branch]}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, iban, openingBalance: 0 } })).data;
+      (await call(`/api/compta/sections/${sections[branch]}/bank-accounts`, { method: 'POST', token: tokens.Hathi, body: { name, holder: 'Unité scoute 99e', iban, openingBalance: 0 } })).data;
     const current = await account('louveteaux', 'Compte courant', 'BE68539007547034');
     const camp = await account('louveteaux', 'Compte camp', 'BE71096123456769');
     const troupe = await account('eclaireurs', 'Troupe', 'BE62510007547061');

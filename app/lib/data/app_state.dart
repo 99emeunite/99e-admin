@@ -350,30 +350,22 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> addBankAccount(
-    int sectionId,
-    String name,
-    String iban,
-    int openingBalance,
-  ) => _call(
-    () => api.post('/api/compta/sections/$sectionId/bank-accounts', {
-      'name': name,
-      'iban': iban,
-      'openingBalance': openingBalance,
-    }),
+  Map<String, dynamic> _bankAccountBody(BankAccountFields f) => {
+    'name': f.name,
+    'holder': f.holder,
+    'iban': f.iban,
+    'openingBalance': f.openingBalance,
+  };
+
+  Future<void> addBankAccount(int sectionId, BankAccountFields f) => _call(
+    () => api.post(
+      '/api/compta/sections/$sectionId/bank-accounts',
+      _bankAccountBody(f),
+    ),
   );
 
-  Future<void> updateBankAccount(
-    int id,
-    String name,
-    String iban,
-    int openingBalance,
-  ) => _call(
-    () => api.patch('/api/compta/bank-accounts/$id', {
-      'name': name,
-      'iban': iban,
-      'openingBalance': openingBalance,
-    }),
+  Future<void> updateBankAccount(int id, BankAccountFields f) => _call(
+    () => api.patch('/api/compta/bank-accounts/$id', _bankAccountBody(f)),
   );
 
   Future<void> setCashOpeningBalance(int sectionId, int openingBalance) =>

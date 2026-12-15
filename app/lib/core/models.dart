@@ -672,6 +672,14 @@ class Transfer {
 String isoDate(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+/// A bank account as a treasurer of the unit staff enters it: its IBAN as typed.
+typedef BankAccountFields = ({
+  String name,
+  String holder,
+  String iban,
+  int openingBalance,
+});
+
 /// A section's income and expenses of a scout year, in cents.
 typedef Balance = ({int income, int expenses});
 
@@ -900,6 +908,7 @@ class BankAccount {
   const BankAccount({
     required this.id,
     required this.name,
+    required this.holder,
     required this.iban,
     required this.isDefault,
     required this.openingBalance,
@@ -908,6 +917,7 @@ class BankAccount {
   factory BankAccount.fromJson(Map<String, dynamic> j) => BankAccount(
     id: j['id'] as int,
     name: j['name'] as String,
+    holder: j['holder'] as String?,
     iban: j['iban'] as String,
     isDefault: j['isDefault'] == true,
     openingBalance: j['openingBalance'] as int,
@@ -915,6 +925,10 @@ class BankAccount {
 
   final int id;
   final String name;
+
+  /// Whom the bank knows the account by, checked against the IBAN of a transfer; null for one
+  /// recorded before it was asked, until a treasurer enters it.
+  final String? holder;
 
   /// Without spaces: BE68539007547034.
   final String iban;

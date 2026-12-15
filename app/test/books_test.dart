@@ -65,6 +65,7 @@ final accounts = [
   {
     'id': 7,
     'name': 'Compte courant',
+    'holder': 'Unité scoute 99e',
     'iban': 'BE68539007547034',
     'isDefault': false,
     'openingBalance': 0,
@@ -72,6 +73,7 @@ final accounts = [
   {
     'id': 8,
     'name': 'Compte camp',
+    'holder': 'Meute Fleur Rouge',
     'iban': 'BE62510007547061',
     'isDefault': true,
     'openingBalance': 0,
@@ -866,6 +868,7 @@ void main() {
       expect(find.text('Compte courant'), findsOneWidget);
       expect(find.text('BE68 5390 0754 7034'), findsOneWidget);
       expect(find.text('Compte camp (par défaut)'), findsOneWidget);
+      expect(find.text('Titulaire : Meute Fleur Rouge'), findsOneWidget);
       expect(find.textContaining('Ajouter un compte'), findsNothing);
       expect(find.byTooltip('Modifier Compte courant'), findsNothing);
       expect(find.byTooltip('Choisir Compte courant par défaut'), findsNothing);
@@ -873,7 +876,7 @@ void main() {
   );
 
   testWidgets(
-    'a unit staff treasurer adds a section’s bank account under « Banque », is told when its IBAN is wrong, then edits it, what it held at first included, and deletes it',
+    'a unit staff treasurer adds a section’s bank account under « Banque », with its holder, is told when its IBAN is wrong, then edits it, what it held at first included, and deletes it',
     (tester) async {
       var accounts = <Map<String, dynamic>>[];
       final server = FakeServer({
@@ -888,6 +891,7 @@ void main() {
             {
               'id': 7,
               'name': body['name'],
+              'holder': body['holder'],
               'iban': 'BE68539007547034',
               'openingBalance': body['openingBalance'],
             },
@@ -899,6 +903,7 @@ void main() {
             {
               'id': 7,
               'name': body['name'],
+              'holder': body['holder'],
               'iban': 'BE68539007547034',
               'openingBalance': body['openingBalance'],
             },
@@ -925,6 +930,13 @@ void main() {
         'BE00 1234',
       );
       await tester.pump();
+      final save = find.widgetWithText(FilledButton, 'Enregistrer');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Titulaire'),
+        'Unité scoute 99e',
+      );
+      await tester.pump();
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(
@@ -942,6 +954,7 @@ void main() {
         server.bodiesOf('POST /api/compta/sections/1/bank-accounts').last,
         {
           'name': 'Compte courant',
+          'holder': 'Unité scoute 99e',
           'iban': 'be68 5390 0754 7034',
           'openingBalance': 0,
         },
@@ -965,6 +978,7 @@ void main() {
       expect(server.bodiesOf('PATCH /api/compta/bank-accounts/7'), [
         {
           'name': 'Compte de la meute',
+          'holder': 'Unité scoute 99e',
           'iban': 'BE68 5390 0754 7034',
           'openingBalance': 125050,
         },

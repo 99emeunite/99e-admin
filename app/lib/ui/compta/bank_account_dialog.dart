@@ -38,8 +38,7 @@ class BankAccountDialog extends StatefulWidget {
 
   final Section section;
   final BankAccount? account;
-  final Future<void> Function(String name, String iban, int openingBalance)
-  save;
+  final Future<void> Function(BankAccountFields fields) save;
 
   @override
   State<BankAccountDialog> createState() => _BankAccountDialogState();
@@ -47,6 +46,7 @@ class BankAccountDialog extends StatefulWidget {
 
 class _BankAccountDialogState extends State<BankAccountDialog> {
   late final _name = TextEditingController(text: widget.account?.name);
+  late final _holder = TextEditingController(text: widget.account?.holder);
   late final _iban = TextEditingController(text: widget.account?.spacedIban);
   late final _opening = TextEditingController(
     text: typedEuros(widget.account?.openingBalance ?? 0),
@@ -57,6 +57,7 @@ class _BankAccountDialogState extends State<BankAccountDialog> {
   @override
   void dispose() {
     _name.dispose();
+    _holder.dispose();
     _iban.dispose();
     _opening.dispose();
     super.dispose();
@@ -68,11 +69,12 @@ class _BankAccountDialogState extends State<BankAccountDialog> {
       _error = null;
     });
     try {
-      await widget.save(
-        _name.text.trim(),
-        _iban.text.trim(),
-        parseBalance(_opening.text)!,
-      );
+      await widget.save((
+        name: _name.text.trim(),
+        holder: _holder.text.trim(),
+        iban: _iban.text.trim(),
+        openingBalance: parseBalance(_opening.text)!,
+      ));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -89,6 +91,7 @@ class _BankAccountDialogState extends State<BankAccountDialog> {
     final ready =
         !_busy &&
         _name.text.trim().isNotEmpty &&
+        _holder.text.trim().isNotEmpty &&
         _iban.text.trim().isNotEmpty &&
         parseBalance(_opening.text) != null;
     return AlertDialog(
@@ -110,6 +113,18 @@ class _BankAccountDialogState extends State<BankAccountDialog> {
             decoration: const InputDecoration(
               labelText: 'Intitulé',
               hintText: 'Compte courant',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          TextField(
+            controller: _holder,
+            // A payment QR code names the beneficiary in 70 characters at most.
+            maxLength: 70,
+            textCapitalization: TextCapitalization.words,
+            decoration: const InputDecoration(
+              labelText: 'Titulaire',
+              hintText: 'Unité scoute 99e',
+              helperText: 'Le nom sous lequel la banque connaît le compte',
             ),
             onChanged: (_) => setState(() {}),
           ),

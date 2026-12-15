@@ -39,9 +39,9 @@ class SectionBankAccounts extends StatelessWidget {
       builder: (_) => BankAccountDialog(
         section: section,
         account: account,
-        save: (name, iban, opening) => account == null
-            ? app.addBankAccount(section.id, name, iban, opening)
-            : app.updateBankAccount(account.id, name, iban, opening),
+        save: (fields) => account == null
+            ? app.addBankAccount(section.id, fields)
+            : app.updateBankAccount(account.id, fields),
       ),
     );
     if (saved == true) await onChanged();
@@ -147,6 +147,11 @@ class SectionBankAccounts extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SelectableText(a.spacedIban),
+              Text(
+                a.holder == null
+                    ? 'Titulaire à indiquer'
+                    : 'Titulaire : ${a.holder}',
+              ),
               if (a.openingBalance != 0)
                 Text('Solde initial : ${euros(a.openingBalance)}'),
             ],

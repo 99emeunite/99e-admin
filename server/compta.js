@@ -37,7 +37,14 @@ export const isDate = (v) => {
 };
 export const isAmount = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_AMOUNT;
 
-const bankAccountJson = (a) => ({ id: a.id, name: a.name, iban: a.iban, isDefault: !!a.is_default, openingBalance: a.opening_balance });
+const bankAccountJson = (a) => ({
+  id: a.id,
+  name: a.name,
+  holder: a.holder,
+  iban: a.iban,
+  isDefault: !!a.is_default,
+  openingBalance: a.opening_balance,
+});
 const counterpartyJson = (c) => ({ id: c.id, kind: c.kind, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
 const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 
@@ -78,7 +85,7 @@ export function addComptaRoutes(r, db) {
 
   const bankAccountsOf = (sectionId) =>
     db
-      .prepare('SELECT id, name, iban, is_default, opening_balance FROM bank_accounts WHERE section_id = ? ORDER BY name COLLATE NOCASE, id')
+      .prepare('SELECT id, name, holder, iban, is_default, opening_balance FROM bank_accounts WHERE section_id = ? ORDER BY name COLLATE NOCASE, id')
       .all(sectionId)
       .map(bankAccountJson);
   const unitTreasurer = (ctx) => {
@@ -90,8 +97,14 @@ export function addComptaRoutes(r, db) {
     return openingBalance;
   };
   const readBankAccount = (body, id = 0) => {
-    const { name, iban: given } = body ?? {};
-    const account = { name: str(name, { min: 1, max: 80, field: 'name' }), iban: iban(given), openingBalance: readOpeningBalance(body) };
+    const { name, holder, iban: given } = body ?? {};
+    const account = {
+      name: str(name, { min: 1, max: 80, field: 'name' }),
+      // A payment QR code names the beneficiary in 70 characters at most (EPC069-12).
+      holder: str(holder, { min: 1, max: 70, field: 'holder' }),
+      iban: iban(given),
+      openingBalance: readOpeningBalance(body),
+    };
     if (db.prepare('SELECT 1 FROM bank_accounts WHERE iban = ? AND id <> ?').get(account.iban, id)) {
       throw new HttpError(409, 'iban_taken');
     }
@@ -101,23 +114,25 @@ export function addComptaRoutes(r, db) {
     unitTreasurer(ctx);
     const sectionId = readId(ctx);
     if (!db.prepare('SELECT 1 FROM sections WHERE id = ?').get(sectionId)) throw new HttpError(404, 'not_found');
-    const { name, iban, openingBalance } = readBankAccount(ctx.body);
+    const { name, holder, iban, openingBalance } = readBankAccount(ctx.body);
     const first = !db.prepare('SELECT 1 FROM bank_accounts WHERE section_id = ?').get(sectionId);
     const row = db
       .prepare(
-        `INSERT INTO bank_accounts (section_id, name, iban, is_default, opening_balance, created_at) VALUES (?, ?, ?, ?, ?, ?)
-         RETURNING id, name, iban, is_default, opening_balance`,
+        `INSERT INTO bank_accounts (section_id, name, holder, iban, is_default, opening_balance, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+         RETURNING id, name, holder, iban, is_default, opening_balance`,
       )
-      .get(sectionId, name, iban, first ? 1 : 0, openingBalance, Date.now());
+      .get(sectionId, name, holder, iban, first ? 1 : 0, openingBalance, Date.now());
     return { status: 201, body: bankAccountJson(row) };
   });
   r.add('PATCH', '/api/compta/bank-accounts/:id', (ctx) => {
     unitTreasurer(ctx);
     const id = readId(ctx);
-    const { name, iban, openingBalance } = readBankAccount(ctx.body, id);
+    const { name, holder, iban, openingBalance } = readBankAccount(ctx.body, id);
     const row = db
-      .prepare('UPDATE bank_accounts SET name = ?, iban = ?, opening_balance = ? WHERE id = ? RETURNING id, name, iban, is_default, opening_balance')
-      .get(name, iban, openingBalance, id);
+      .prepare(
+        'UPDATE bank_accounts SET name = ?, holder = ?, iban = ?, opening_balance = ? WHERE id = ? RETURNING id, name, holder, iban, is_default, opening_balance',
+      )
+      .get(name, holder, iban, openingBalance, id);
     if (!row) throw new HttpError(404, 'not_found');
     return bankAccountJson(row);
   });
