@@ -548,30 +548,29 @@ class _EntryDialogState extends State<EntryDialog> {
                     onPressed: () => setState(() => _repaidOn = null),
                   ),
           ),
-        const SizedBox(height: 8),
-        DropdownButtonFormField<int>(
-          initialValue: _accountId,
-          isExpanded: true,
-          decoration: InputDecoration(
-            labelText: switch ((
-              _expense,
-              counterpartyId != null || forMembers,
-            )) {
-              (true, false) => 'Payée depuis',
-              (true, true) => 'Remboursée depuis',
-              (false, false) => 'Reçue sur',
-              (false, true) => 'Remboursement reçu sur',
-            },
+        if ((counterpartyId == null && !forMembers) || _repaidOn != null) ...[
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            initialValue: _accountId,
+            isExpanded: true,
+            decoration: InputDecoration(
+              labelText: switch ((_expense, counterpartyId != null)) {
+                (true, false) => 'Payée depuis',
+                (true, true) => 'Remboursée depuis',
+                (false, false) => 'Reçue sur',
+                (false, true) => 'Remboursement reçu sur',
+              },
+            ),
+            items: [
+              const DropdownMenuItem(value: _cash, child: Text('Espèces')),
+              for (final a in widget.bankAccounts)
+                DropdownMenuItem(value: a.id, child: Text(a.name)),
+            ],
+            onChanged: widget.closed
+                ? null
+                : (id) => setState(() => _accountId = id!),
           ),
-          items: [
-            const DropdownMenuItem(value: _cash, child: Text('Espèces')),
-            for (final a in widget.bankAccounts)
-              DropdownMenuItem(value: a.id, child: Text(a.name)),
-          ],
-          onChanged: widget.closed
-              ? null
-              : (id) => setState(() => _accountId = id!),
-        ),
+        ],
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),

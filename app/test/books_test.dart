@@ -342,7 +342,7 @@ void main() {
       await tester.tap(find.text('Bricolage'));
       await tester.pumpAndSettle();
       expect(find.text('Modifier la dépense'), findsOneWidget);
-      expect(find.text('Remboursée depuis'), findsOneWidget);
+      expect(find.text('Remboursée depuis'), findsNothing);
       await tester.ensureVisible(find.text('Pas encore remboursé'));
       await tester.tap(find.text('Pas encore remboursé'));
       await tester.pumpAndSettle();
@@ -350,6 +350,7 @@ void main() {
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(find.text('Remboursé le 10/10/2026'), findsOneWidget);
+      expect(find.text('Remboursée depuis'), findsOneWidget);
       await tester.ensureVisible(find.text('Espèces'));
       await tester.tap(find.text('Espèces'));
       await tester.pumpAndSettle();
@@ -508,7 +509,7 @@ void main() {
         },
       ]);
       expect(find.text('Raksha Louve'), findsOneWidget);
-      expect(find.text('Remboursée depuis'), findsOneWidget);
+      expect(find.text('Payée depuis'), findsNothing);
 
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
@@ -732,6 +733,8 @@ void main() {
         find.widgetWithText(TextField, 'Montant par membre'),
         findsOneWidget,
       );
+      expect(find.text('Reçue sur'), findsNothing);
+      expect(find.text('Remboursement reçu sur'), findsNothing);
       expect(find.text('2 sur 2'), findsOneWidget);
       expect(find.text('0 sur 1'), findsOneWidget);
       expect(
@@ -788,7 +791,7 @@ void main() {
   );
 
   testWidgets(
-    'an income may have a debtor, chosen among the unit’s debtors and not its creditors, who owes it the section and says when they repaid it',
+    'an income may have a debtor, chosen among the unit’s debtors and not its creditors, who owes it the section and says when they repaid it, and on which account only once they have',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
       final mowgli = {
@@ -837,8 +840,18 @@ void main() {
       expect(find.text('Raksha'), findsNothing);
       await tester.tap(find.text('Mowgli'));
       await tester.pumpAndSettle();
-      expect(find.text('Remboursement reçu sur'), findsOneWidget);
       expect(find.text('Pas encore remboursé'), findsOneWidget);
+      expect(find.text('Reçue sur'), findsNothing);
+      expect(find.text('Remboursement reçu sur'), findsNothing);
+      await tester.ensureVisible(find.text('Pas encore remboursé'));
+      await tester.tap(find.text('Pas encore remboursé'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remboursement reçu sur'), findsOneWidget);
+      await tester.tap(find.byTooltip('Pas encore remboursé'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remboursement reçu sur'), findsNothing);
 
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
@@ -914,7 +927,7 @@ void main() {
         },
       ]);
       expect(find.text('Raksha Louve'), findsOneWidget);
-      expect(find.text('Remboursée depuis'), findsOneWidget);
+      expect(find.text('Payée depuis'), findsNothing);
 
       await tester.tap(find.text('Raksha Louve'));
       await tester.pumpAndSettle();
