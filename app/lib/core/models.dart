@@ -481,8 +481,8 @@ class Activity {
     required this.yearId,
     required this.name,
     required this.common,
-    required this.closed,
     required this.sectionIds,
+    required this.closedSectionIds,
     required this.canEdit,
   });
 
@@ -491,8 +491,8 @@ class Activity {
     yearId: j['yearId'] as int,
     name: j['name'] as String,
     common: j['common'] as bool,
-    closed: j['closed'] as bool,
     sectionIds: [for (final s in j['sectionIds'] as List) s as int],
+    closedSectionIds: [for (final s in j['closedSectionIds'] as List) s as int],
     canEdit: j['canEdit'] as bool,
   );
 
@@ -502,14 +502,16 @@ class Activity {
 
   /// Entered by the unit staff's treasurers for the sections they chose.
   final bool common;
-
-  /// Its expenses and income no longer change, but for the day their debtors and creditors are
-  /// repaid; none is added to it.
-  final bool closed;
   final List<int> sectionIds;
 
-  /// The member may rename, close or delete it.
+  /// Those of [sectionIds] whose treasurers closed it: there, its expenses and income no longer
+  /// change, but for the day their debtors and creditors are repaid, and none is added to it.
+  final List<int> closedSectionIds;
+
+  /// The member may rename or delete it.
   final bool canEdit;
+
+  bool closedIn(int sectionId) => closedSectionIds.contains(sectionId);
 }
 
 /// The keys are the server's.
@@ -742,7 +744,7 @@ typedef SectionBooks = ({
 /// The activities of [books] an expense or an income may be entered in.
 List<Activity> openActivities(SectionBooks books) => [
   for (final a in books.activities)
-    if (!a.closed) a,
+    if (!a.closedIn(books.section.id)) a,
 ];
 
 /// Of some entries, in cents: the income their debtors still owe, and the expenses still to repay

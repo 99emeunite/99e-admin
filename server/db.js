@@ -418,6 +418,14 @@ const MIGRATIONS = [
   `
   ALTER TABLE activities ADD COLUMN closed INTEGER NOT NULL DEFAULT 0 CHECK (closed IN (0, 1));
   `,
+  // v30. A common activity is only the same activity entered in each of its sections at once: each
+  // section's treasurer closes it in their section, the others' staying open. One closed before is
+  // closed in each of its sections.
+  `
+  ALTER TABLE activity_sections ADD COLUMN closed INTEGER NOT NULL DEFAULT 0 CHECK (closed IN (0, 1));
+  UPDATE activity_sections SET closed = 1 WHERE activity_id IN (SELECT id FROM activities WHERE closed = 1);
+  ALTER TABLE activities DROP COLUMN closed;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

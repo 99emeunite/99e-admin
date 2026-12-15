@@ -133,6 +133,46 @@ void main() {
     },
   );
 
+  testWidgets('a common activity says in which of its sections it is closed', (
+    tester,
+  ) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': hathi}),
+      'GET /api/compta': (_) => (
+        200,
+        {
+          'years': years,
+          'activities': [
+            activity(
+              3,
+              1,
+              'Souper d’unité',
+              [1, 2, 3],
+              common: true,
+              closedIn: [1, 3],
+            ),
+          ],
+          'sections': [
+            comptaSection(1, 'Meute', 'louveteaux'),
+            comptaSection(2, 'Troupe', 'eclaireurs'),
+            comptaSection(3, 'Staff', 'staff', canWrite: true),
+          ],
+          'unitTreasurer': true,
+          'linked': true,
+        },
+      ),
+    });
+    await pumpApp(tester, server, user: hathi, location: '/compta');
+    await tester.tap(find.byTooltip(menu));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Activités communes'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Meute, Troupe, Staff\nClôturée pour Meute, Staff'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'a unit staff treasurer copies the previous year’s common activities: they are named before, and those already there are said',
     (tester) async {

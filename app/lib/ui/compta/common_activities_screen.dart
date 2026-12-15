@@ -190,11 +190,13 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen> {
                       title: Text(a.name),
                       subtitle: Text(
                         [
-                          if (a.closed) 'Clôturée',
                           [
                             for (final s in _sections)
                               if (a.sectionIds.contains(s.id)) s.name,
                           ].join(', '),
+                          if (a.closedSectionIds.isNotEmpty)
+                            'Clôturée pour ${[for (final s in _sections)
+                              if (a.closedIn(s.id)) s.name].join(', ')}',
                         ].join('\n'),
                       ),
                       trailing: a.canEdit

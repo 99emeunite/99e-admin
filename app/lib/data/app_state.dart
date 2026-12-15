@@ -426,9 +426,14 @@ class AppState extends ChangeNotifier {
         }),
       );
 
-  Future<void> closeActivity(int id, {required bool closed}) => _call(
-    () => api.patch('/api/compta/activities/$id/closed', {'closed': closed}),
-  );
+  /// Closes, or reopens, the activity [id] in the section [sectionId] only.
+  Future<void> closeActivity(int sectionId, int id, {required bool closed}) =>
+      _call(
+        () => api.patch(
+          '/api/compta/sections/$sectionId/activities/$id/closed',
+          {'closed': closed},
+        ),
+      );
 
   Future<void> deleteActivity(int id) =>
       _call(() => api.delete('/api/compta/activities/$id'));

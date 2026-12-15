@@ -88,20 +88,31 @@ class _ActivityScreenState extends State<ActivityScreen> {
     }
   }
 
-  Future<void> _close(Activity activity, {required bool closed}) async {
+  Future<void> _close(
+    SectionBooks books,
+    Activity activity, {
+    required bool closed,
+  }) async {
     if (closed &&
         !await confirm(
           context,
           title: 'Clôturer l’activité ${activity.name} ?',
-          message:
-              'Plus aucune dépense ni recette n’y sera ajoutée, modifiée ou supprimée${activity.common ? ', dans aucune de ses sections' : ''} : seules les dates de remboursement de ses débiteurs et de ses créditeurs pourront encore être notées. Vous pourrez la rouvrir.',
+          message: [
+            'Plus aucune dépense ni recette de ${books.section.name} n’y sera ajoutée, modifiée ou supprimée : seules les dates de remboursement de ses débiteurs et de ses créditeurs pourront encore être notées. Vous pourrez la rouvrir.',
+            if (activity.common)
+              'Les autres sections de cette activité commune ne sont pas concernées.',
+          ].join(' '),
           action: 'Clôturer',
         )) {
       return;
     }
     if (!mounted) return;
     try {
-      await context.readApp.closeActivity(activity.id, closed: closed);
+      await context.readApp.closeActivity(
+        books.section.id,
+        activity.id,
+        closed: closed,
+      );
       await _load();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -175,7 +186,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
               balanceOf(entries),
               outstanding: outstandingOf(entries),
             ),
-            if (activity.closed)
+            if (activity.closedIn(books.section.id))
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const DuoIcon(DuoIcons.lock),
@@ -183,29 +194,26 @@ class _ActivityScreenState extends State<ActivityScreen> {
                 subtitle: const Text(
                   'Ses dépenses et recettes ne changent plus, sauf les dates de remboursement de ses débiteurs et de ses créditeurs.',
                 ),
-                trailing: activity.canEdit
+                trailing: books.canWrite
                     ? TextButton(
-                        onPressed: () => _close(activity, closed: false),
+                        onPressed: () => _close(books, activity, closed: false),
                         child: const Text('Rouvrir'),
                       )
                     : null,
               )
-            else ...[
-              if (books.canWrite) ...[
-                const SizedBox(height: 16),
-                EntryButtons(
-                  enter: (kind) => _edit(books, kind, activity: activity),
+            else if (books.canWrite) ...[
+              const SizedBox(height: 16),
+              EntryButtons(
+                enter: (kind) => _edit(books, kind, activity: activity),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const DuoIcon(DuoIcons.lock),
+                  label: const Text('Clôturer l’activité'),
+                  onPressed: () => _close(books, activity, closed: true),
                 ),
-              ],
-              if (activity.canEdit)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    icon: const DuoIcon(DuoIcons.lock),
-                    label: const Text('Clôturer l’activité'),
-                    onPressed: () => _close(activity, closed: true),
-                  ),
-                ),
+              ),
             ],
             CategoryBreakdown(books: books, entries: entries),
             Padding(

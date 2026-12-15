@@ -48,14 +48,14 @@ Map<String, dynamic> activity(
   List<int> sectionIds, {
   bool common = false,
   bool canEdit = false,
-  bool closed = false,
+  List<int> closedIn = const [],
 }) => {
   'id': id,
   'yearId': yearId,
   'name': name,
   'common': common,
-  'closed': closed,
   'sectionIds': sectionIds,
+  'closedSectionIds': closedIn,
   'canEdit': canEdit,
 };
 

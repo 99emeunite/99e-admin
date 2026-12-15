@@ -212,7 +212,7 @@ describe('Compta: activities by scout year and section', () => {
     await designate('louveteaux', 'Baloo');
     const made = await forSection('Baloo', 'louveteaux', '  Week-end de meute ');
     assert.equal(made.status, 201);
-    assert.deepEqual(made.data, { id: made.data.id, yearId: year.id, name: 'Week-end de meute', common: false, closed: false, sectionIds: [sections.louveteaux] });
+    assert.deepEqual(made.data, { id: made.data.id, yearId: year.id, name: 'Week-end de meute', common: false, sectionIds: [sections.louveteaux], closedSectionIds: [] });
 
     assert.deepEqual(await listed('Baloo'), [['Week-end de meute', false, true]]);
     assert.deepEqual(await listed('Raksha'), [['Week-end de meute', false, false]]);
@@ -918,11 +918,13 @@ describe('Compta: a section’s expenses and income', () => {
     const mowgli = (await people('louveteaux')).find((p) => p.firstName === 'Mowgli');
     const { id } = (await enter('Baloo', expense)).data;
     const other = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: year.id, name: 'Hike' } })).data;
-    const close = (closed, who = 'Baloo') => call(`/api/compta/activities/${camp.id}/closed`, { method: 'PATCH', token: tokens[who], body: { closed } });
+    // As the app sends it.
+    const close = (closed, who = 'Baloo') =>
+      call(`/api/compta/sections/${sections.louveteaux}/activities/${camp.id}/closed`, { method: 'PATCH', token: tokens[who], body: { closed } });
 
     const closed = await close(true);
-    assert.deepEqual([closed.status, closed.data], [200, { ...camp, closed: true }]);
-    assert.deepEqual((await books('Raksha')).data.activities.map((a) => [a.name, a.closed]), [['Camp', true], ['Hike', false]]);
+    assert.deepEqual([closed.status, closed.data], [200, { ...camp, closedSectionIds: [sections.louveteaux] }]);
+    assert.deepEqual((await books('Raksha')).data.activities.map((a) => [a.name, a.closedSectionIds]), [['Camp', [sections.louveteaux]], ['Hike', []]]);
     const refused = (r) => [r.status, r.data.error];
     const { kind, ...fields } = expense;
     assert.deepEqual(refused(await enter('Baloo', expense)), [409, 'activity_closed']);
@@ -937,13 +939,13 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual(refused(await call(`/api/compta/entries/${elsewhere.id}`, { method: 'PATCH', token: tokens.Baloo, body: expense })), [409, 'activity_closed'], 'nor into it');
     assert.deepEqual((await books('Baloo')).data.entries.map((e) => [e.id, e.amount, e.activityId]), [[elsewhere.id, 4250, other.id], [id, 4250, camp.id]]);
 
-    assert.deepEqual((await close(false)).data.closed, false);
+    assert.deepEqual((await close(false)).data.closedSectionIds, []);
     assert.equal((await call(`/api/compta/entries/${id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
     assert.equal((await enter('Baloo', expense)).status, 201);
   });
 
   test('the debtors and creditors of a closed activity’s entries are still noted repaid, and not repaid', async () => {
-    const { call, enter, books, expense, camp, tokens } = await withBooks();
+    const { call, enter, books, expense, camp, sections, tokens } = await withBooks();
     const creditor = (await call('/api/compta/counterparties', {
       method: 'POST',
       token: tokens.Baloo,
@@ -951,7 +953,7 @@ describe('Compta: a section’s expenses and income', () => {
     })).data;
     const advanced = (await enter('Baloo', { ...expense, counterpartyId: creditor.id })).data;
     const paid = (await enter('Baloo', expense)).data;
-    await call(`/api/compta/activities/${camp.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
+    await call(`/api/compta/sections/${sections.louveteaux}/activities/${camp.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
     // As the app sends it.
     const repaid = (entry, repaidOn, who = 'Baloo') => call(`/api/compta/entries/${entry.id}/repaid`, { method: 'PATCH', token: tokens[who], body: { repaidOn } });
 
@@ -965,20 +967,32 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual((await repaid(advanced, '10/10/2026')).data, { error: 'invalid', field: 'repaidOn' });
   });
 
-  test('only who changes an activity closes or reopens it: a section’s treasurer its own, a unit staff treasurer a common one', async () => {
-    const { call, camp, sections, tokens, year } = await withBooks();
-    const close = (activity, who, closed = true) => call(`/api/compta/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens[who], body: { closed } });
-    for (const who of ['Raksha', 'Hathi', 'Kaa']) assert.equal((await close(camp, who)).status, 403, who);
-    assert.deepEqual((await close(camp, 'Baloo', 'yes')).data, { error: 'invalid', field: 'closed' });
+  test('only a section’s treasurer closes or reopens an activity in it: a common one in their section only, its other sections’ staying open', async () => {
+    const { call, enter, expense, camp, sections, tokens, year } = await withBooks();
+    const close = (activity, branch, who, closed = true) =>
+      call(`/api/compta/sections/${sections[branch]}/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens[who], body: { closed } });
+    for (const who of ['Raksha', 'Hathi', 'Kaa']) assert.equal((await close(camp, 'louveteaux', who)).status, 403, who);
+    assert.deepEqual((await close(camp, 'louveteaux', 'Baloo', 'yes')).data, { error: 'invalid', field: 'closed' });
+    assert.equal((await close(camp, 'staff', 'Hathi')).status, 404, 'not one of the staff’s');
 
     const common = (await call('/api/compta/activities', {
       method: 'POST',
       token: tokens.Hathi,
       body: { yearId: year.id, name: 'Souper d’unité', sectionIds: [sections.louveteaux, sections.staff] },
     })).data;
-    assert.equal((await close(common, 'Baloo')).status, 403);
-    assert.equal((await close(common, 'Hathi')).data.closed, true);
-    assert.equal((await close(common, 'Hathi', false)).data.closed, false);
+    assert.equal((await close(common, 'louveteaux', 'Hathi')).status, 403, 'not the meute’s treasurer');
+    assert.deepEqual((await close(common, 'louveteaux', 'Baloo')).data.closedSectionIds, [sections.louveteaux]);
+    const inMeute = { ...expense, activityId: common.id };
+    assert.equal((await enter('Baloo', inMeute)).status, 409);
+    assert.equal((await enter('Hathi', inMeute, 'staff')).status, 201, 'the staff’s stays open');
+
+    const renamed = await call(`/api/compta/activities/${common.id}`, {
+      method: 'PATCH',
+      token: tokens.Hathi,
+      body: { name: 'Souper de l’unité', sectionIds: [sections.louveteaux, sections.staff, sections.eclaireurs] },
+    });
+    assert.deepEqual(renamed.data.closedSectionIds, [sections.louveteaux], 'changing its sections keeps it closed where it was');
+    assert.deepEqual((await close(common, 'louveteaux', 'Baloo', false)).data.closedSectionIds, []);
   });
 
   test('an activity, a category or a section with entries is not deleted, nor a section taken from a common activity it has entries in', async () => {
@@ -1063,4 +1077,22 @@ test('a counterparty of incomes only becomes a debtor, any other a creditor; one
   );
   assert.deepEqual(db.prepare('SELECT counterparty_id FROM entries ORDER BY id').all().map((e) => e.counterparty_id), [1, 4, 2]);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_list(entries)').all().find((k) => k.from === 'counterparty_id').table, 'counterparties');
+});
+
+test('an activity closed before is closed in each of its sections', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 29);
+  db.exec(`
+    INSERT INTO sections (id, name, branch, created_at) VALUES (1, 'Meute', 'louveteaux', 1), (2, 'Troupe', 'eclaireurs', 1);
+    INSERT INTO scout_years (id, start_year, created_at) VALUES (1, 2026, 1);
+    INSERT INTO activities (id, scout_year_id, name, common, closed, created_at) VALUES (1, 1, 'Souper', 1, 1, 1), (2, 1, 'Camp', 0, 0, 1);
+    INSERT INTO activity_sections (activity_id, section_id) VALUES (1, 1), (1, 2), (2, 1);
+  `);
+  migrate(db);
+  assert.deepEqual(
+    db.prepare('SELECT activity_id, section_id, closed FROM activity_sections ORDER BY activity_id, section_id').all().map((r) => Object.values(r)),
+    [[1, 1, 1], [1, 2, 1], [2, 1, 0]],
+  );
+  assert.equal(db.prepare('PRAGMA table_info(activities)').all().some((c) => c.name === 'closed'), false);
 });

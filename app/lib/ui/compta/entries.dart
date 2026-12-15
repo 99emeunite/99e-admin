@@ -7,7 +7,7 @@ import '../scope.dart';
 import 'entry_dialog.dart';
 
 /// Lets a treasurer enter an expense or an income in [books], [activity]'s if given, or change or
-/// delete [entry], only its repayment date if its activity is closed; true once done. A new expense
+/// delete [entry], only its repayment date if the section closed its activity; true once done. A new expense
 /// entered from [receipt] starts from what it says and is linked to it.
 Future<bool> editEntry(
   BuildContext context,
@@ -21,7 +21,11 @@ Future<bool> editEntry(
   final closedIn = entry == null
       ? null
       : books.activities
-            .where((a) => a.id == entry.fields.activityId && a.closed)
+            .where(
+              (a) =>
+                  a.id == entry.fields.activityId &&
+                  a.closedIn(books.section.id),
+            )
             .firstOrNull;
   final saved = await showDialog<bool>(
     context: context,

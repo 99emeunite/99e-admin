@@ -129,7 +129,7 @@ export function addSalesRoutes(r, db) {
         ? db
             .prepare(
               `SELECT a.id, a.scout_year_id AS yearId, a.name FROM activities a JOIN activity_sections s ON s.activity_id = a.id
-               WHERE s.section_id = ? AND NOT a.closed ORDER BY a.name COLLATE NOCASE, a.id`,
+               WHERE s.section_id = ? AND NOT s.closed ORDER BY a.name COLLATE NOCASE, a.id`,
             )
             .all(section.id)
         : [],

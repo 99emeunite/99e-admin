@@ -53,11 +53,10 @@ const splitInto = (db, entryId, categories) => {
   for (const c of categories) line.run(entryId, c.categoryId, c.amount);
 };
 
-/** The activity of the section an entry of a request's body is for, one not closed. */
+/** The activity of the section an entry of a request's body is for, one the section has not closed. */
 export function readActivityId(db, activityId, sectionId) {
   const activity =
-    Number.isInteger(activityId) &&
-    db.prepare('SELECT a.closed FROM activities a JOIN activity_sections s ON s.activity_id = a.id WHERE a.id = ? AND s.section_id = ?').get(activityId, sectionId);
+    Number.isInteger(activityId) && db.prepare('SELECT closed FROM activity_sections WHERE activity_id = ? AND section_id = ?').get(activityId, sectionId);
   if (!activity) throw new HttpError(400, 'invalid', { field: 'activityId' });
   if (activity.closed) throw new HttpError(409, 'activity_closed');
   return activityId;
@@ -202,12 +201,20 @@ export function addComptaRoutes(r, db) {
   const activities = () =>
     db
       .prepare(
-        `SELECT a.id, a.scout_year_id, a.name, a.common, a.closed, json_group_array(s.section_id) AS sections
+        `SELECT a.id, a.scout_year_id, a.name, a.common, json_group_array(s.section_id) AS sections,
+                json_group_array(s.section_id) FILTER (WHERE s.closed = 1) AS closed
          FROM activities a JOIN activity_sections s ON s.activity_id = a.id
          GROUP BY a.id ORDER BY a.name COLLATE NOCASE, a.id`,
       )
       .all()
-      .map((a) => ({ id: a.id, yearId: a.scout_year_id, name: a.name, common: !!a.common, closed: !!a.closed, sectionIds: JSON.parse(a.sections) }));
+      .map((a) => ({
+        id: a.id,
+        yearId: a.scout_year_id,
+        name: a.name,
+        common: !!a.common,
+        sectionIds: JSON.parse(a.sections),
+        closedSectionIds: JSON.parse(a.closed),
+      }));
   const mayEdit = (rights, a) => (a.common ? rights.unitTreasurer : rights.writes(a.sectionIds[0]));
   const readYear = (body, field = 'yearId') => {
     const yearId = body?.[field];
@@ -238,7 +245,7 @@ export function addComptaRoutes(r, db) {
     return name;
   };
   const listIn = (activityId, sectionIds) => {
-    const listed = db.prepare('INSERT INTO activity_sections (activity_id, section_id) VALUES (?, ?)');
+    const listed = db.prepare('INSERT OR IGNORE INTO activity_sections (activity_id, section_id) VALUES (?, ?)');
     for (const s of sectionIds) listed.run(activityId, s);
   };
   const insertActivity = (yearId, name, sectionIds, common) => {
@@ -246,7 +253,7 @@ export function addComptaRoutes(r, db) {
       .prepare('INSERT INTO activities (scout_year_id, name, common, created_at) VALUES (?, ?, ?, ?) RETURNING id')
       .get(yearId, name, common ? 1 : 0, Date.now());
     listIn(id, sectionIds);
-    return { id, yearId, name, common, closed: false, sectionIds };
+    return { id, yearId, name, common, sectionIds, closedSectionIds: [] };
   };
   const createActivity = (yearId, name, sectionIds, common) => ({
     status: 201,
@@ -295,17 +302,23 @@ export function addComptaRoutes(r, db) {
     if (left.get(activity.id, JSON.stringify(sectionIds))) throw new HttpError(409, 'activity_section_in_use');
     tx(db, () => {
       db.prepare('UPDATE activities SET name = ? WHERE id = ?').run(name, activity.id);
-      db.prepare('DELETE FROM activity_sections WHERE activity_id = ?').run(activity.id);
+      db.prepare('DELETE FROM activity_sections WHERE activity_id = ? AND section_id NOT IN (SELECT value FROM json_each(?))').run(
+        activity.id,
+        JSON.stringify(sectionIds),
+      );
       listIn(activity.id, sectionIds);
     });
-    return { ...activity, name, sectionIds };
+    return activities().find((a) => a.id === activity.id);
   });
-  r.add('PATCH', '/api/compta/activities/:id/closed', (ctx) => {
-    const activity = editableActivity(ctx);
+  r.add('PATCH', '/api/compta/sections/:id/activities/:activityId/closed', (ctx) => {
+    const sectionId = readId(ctx);
+    const activityId = readId(ctx, 'activityId');
+    if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
     const { closed } = ctx.body ?? {};
     if (typeof closed !== 'boolean') throw new HttpError(400, 'invalid', { field: 'closed' });
-    db.prepare('UPDATE activities SET closed = ? WHERE id = ?').run(closed ? 1 : 0, activity.id);
-    return { ...activity, closed };
+    const set = db.prepare('UPDATE activity_sections SET closed = ? WHERE activity_id = ? AND section_id = ?');
+    if (!set.run(closed ? 1 : 0, activityId, sectionId).changes) throw new HttpError(404, 'not_found');
+    return activities().find((a) => a.id === activityId);
   });
   r.add('DELETE', '/api/compta/activities/:id', (ctx) => {
     const { id } = editableActivity(ctx);
@@ -498,7 +511,8 @@ export function addComptaRoutes(r, db) {
   };
   const openEntry = (ctx) => {
     const entry = writableEntry(ctx);
-    if (db.prepare('SELECT closed FROM activities WHERE id = ?').get(entry.activityId).closed) throw new HttpError(409, 'activity_closed');
+    const { closed } = db.prepare('SELECT closed FROM activity_sections WHERE activity_id = ? AND section_id = ?').get(entry.activityId, entry.sectionId);
+    if (closed) throw new HttpError(409, 'activity_closed');
     return entry;
   };
 

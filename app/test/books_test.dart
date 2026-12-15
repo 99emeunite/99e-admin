@@ -1630,12 +1630,12 @@ void main() {
     (tester) async {
       var closed = false;
       Map<String, dynamic> camp() =>
-          activity(5, 1, 'Camp', [1], canEdit: true, closed: closed);
+          activity(5, 1, 'Camp', [1], closedIn: [if (closed) 1]);
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': baloo}),
         'GET /api/compta/sections/1/years/1/entries': (_) =>
             (200, page(canWrite: true, activities: [camp()])),
-        'PATCH /api/compta/activities/5/closed': (body) {
+        'PATCH /api/compta/sections/1/activities/5/closed': (body) {
           closed = body['closed'] as bool;
           return (200, camp());
         },
@@ -1650,9 +1650,12 @@ void main() {
       expect(find.text('Clôturer l’activité Camp ?'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Clôturer'));
       await tester.pumpAndSettle();
-      expect(server.bodiesOf('PATCH /api/compta/activities/5/closed'), [
-        {'closed': true},
-      ]);
+      expect(
+        server.bodiesOf('PATCH /api/compta/sections/1/activities/5/closed'),
+        [
+          {'closed': true},
+        ],
+      );
       expect(find.text('Activité clôturée'), findsOneWidget);
       expect(find.text('Nouvelle dépense'), findsNothing);
       expect(find.text('Clôturer l’activité'), findsNothing);
@@ -1680,11 +1683,53 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rouvrir'));
       await tester.pumpAndSettle();
-      expect(server.bodiesOf('PATCH /api/compta/activities/5/closed').last, {
-        'closed': false,
-      });
+      expect(
+        server
+            .bodiesOf('PATCH /api/compta/sections/1/activities/5/closed')
+            .last,
+        {'closed': false},
+      );
       expect(find.text('Activité clôturée'), findsNothing);
       expect(find.text('Nouvelle dépense'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a section’s treasurer closes a common activity in their section only, being told the other sections’ stay open',
+    (tester) async {
+      final server = books(
+        canWrite: true,
+        activities: [
+          activity(6, 1, 'Souper d’unité', [1, 2], common: true),
+        ],
+        entries: () => [],
+        more: {
+          'PATCH /api/compta/sections/1/activities/6/closed': (_) =>
+              (200, activity(6, 1, 'Souper d’unité', [1, 2], common: true)),
+        },
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta/sections/1/years/1/activities/6',
+      );
+      await tester.tap(find.text('Clôturer l’activité'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'Les autres sections de cette activité commune ne sont pas concernées.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Clôturer'));
+      await tester.pumpAndSettle();
+      expect(
+        server.bodiesOf('PATCH /api/compta/sections/1/activities/6/closed'),
+        [
+          {'closed': true},
+        ],
+      );
     },
   );
 
@@ -1697,7 +1742,7 @@ void main() {
       final server = books(
         canWrite: true,
         activities: [
-          activity(5, 1, 'Camp', [1], closed: true),
+          activity(5, 1, 'Camp', [1], closedIn: [1]),
         ],
         entries: () => entries,
         bankAccounts: accounts,
@@ -1768,7 +1813,7 @@ void main() {
     final server = books(
       canWrite: true,
       activities: [
-        activity(5, 1, 'Camp', [1], closed: true),
+        activity(5, 1, 'Camp', [1], closedIn: [1]),
         activity(6, 1, 'Hike d’hiver', [1]),
       ],
       entries: () => [],
