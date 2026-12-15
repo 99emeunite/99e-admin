@@ -7,6 +7,7 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'balance_figures.dart';
+import 'entries.dart';
 
 /// What a family, or one of its members, still owes the unit, less what the unit still owes them.
 int _balanceOf(Iterable<Entry> entries) {
@@ -200,33 +201,6 @@ class _FamilyScreenState extends State<FamilyScreen> {
     await _load();
   }
 
-  Widget _entry(FamilyEntry e) {
-    final f = e.entry.fields;
-    final expense = e.entry.kind == CategoryKind.expense;
-    final status = switch ((expense, f.repaidOn)) {
-      (false, null) => 'Due, pas encore reçue',
-      (false, final on?) => 'Reçue le ${frDate(on)}',
-      (true, null) => 'Avancée, à rembourser',
-      (true, final on?) => 'Remboursée le ${frDate(on)}',
-    };
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: DuoIcon(expense ? DuoIcons.minusCircle : DuoIcons.plusCircle),
-      title: Text(f.description),
-      subtitle: Text(
-        '${frDate(f.date)} · ${e.activity} · ${e.section}\n$status',
-      ),
-      isThreeLine: true,
-      trailing: Text(
-        expense ? euros(-f.amount) : '+${euros(f.amount)}',
-        style: Theme.of(context).textTheme.titleSmall,
-      ),
-      onTap: () => _open(
-        '/compta/sections/${e.sectionId}/years/${widget.yearId}/counterparties/${f.counterpartyId}',
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -286,7 +260,13 @@ class _FamilyScreenState extends State<FamilyScreen> {
                             'Aucune recette due ni dépense avancée en ${_year!.label}.',
                           ),
                         ),
-                      for (final e in m.entries) _entry(e),
+                      for (final e in m.entries)
+                        UnitEntryTile(
+                          e,
+                          onTap: () => _open(
+                            '/compta/sections/${e.sectionId}/years/${widget.yearId}/counterparties/${e.entry.fields.counterpartyId}',
+                          ),
+                        ),
                     ],
                   ],
                 ],

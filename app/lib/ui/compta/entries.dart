@@ -324,3 +324,38 @@ class _EntryBatchState extends State<EntryBatch> {
     );
   }
 }
+
+/// An income someone owes, or an expense they advanced, of any section: when, for what, where, and
+/// whether they repaid it or were repaid.
+class UnitEntryTile extends StatelessWidget {
+  const UnitEntryTile(this.entry, {super.key, required this.onTap});
+
+  final UnitEntry entry;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = entry.entry.fields;
+    final expense = entry.entry.kind == CategoryKind.expense;
+    final status = switch ((expense, f.repaidOn)) {
+      (false, null) => 'Due, pas encore reçue',
+      (false, final on?) => 'Reçue le ${frDate(on)}',
+      (true, null) => 'Avancée, à rembourser',
+      (true, final on?) => 'Remboursée le ${frDate(on)}',
+    };
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: DuoIcon(expense ? DuoIcons.minusCircle : DuoIcons.plusCircle),
+      title: Text(f.description),
+      subtitle: Text(
+        '${frDate(f.date)} · ${entry.activity} · ${entry.section}\n$status',
+      ),
+      isThreeLine: true,
+      trailing: Text(
+        expense ? euros(-f.amount) : '+${euros(f.amount)}',
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      onTap: onTap,
+    );
+  }
+}

@@ -859,13 +859,21 @@ Outstanding outstandingOf(Iterable<Entry> entries) {
   return (due: due, toRepay: toRepay);
 }
 
-/// An income a family member owes, or an expense they advanced, of any section.
-typedef FamilyEntry = ({
+/// An income someone owes, or an expense they advanced, of any section, with its section's and its
+/// activity's names.
+typedef UnitEntry = ({
   Entry entry,
   int sectionId,
   String section,
   String activity,
 });
+
+UnitEntry unitEntryFromJson(Map<String, dynamic> j) => (
+  entry: Entry.fromJson(j),
+  sectionId: j['sectionId'] as int,
+  section: j['sectionName'] as String,
+  activity: j['activityName'] as String,
+);
 
 /// A member of one of the unit's families, with the income they owe and the expenses they advanced
 /// in a scout year.
@@ -885,12 +893,7 @@ class FamilyMember {
     sections: [for (final s in j['sections'] as List) s as String],
     entries: [
       for (final e in (j['entries'] as List).cast<Map<String, dynamic>>())
-        (
-          entry: Entry.fromJson(e),
-          sectionId: e['sectionId'] as int,
-          section: e['sectionName'] as String,
-          activity: e['activityName'] as String,
-        ),
+        unitEntryFromJson(e),
     ],
   );
 
@@ -900,7 +903,7 @@ class FamilyMember {
   final List<String> sections;
 
   /// The latest first.
-  final List<FamilyEntry> entries;
+  final List<UnitEntry> entries;
 
   String get name => '$firstName $lastName';
 }
