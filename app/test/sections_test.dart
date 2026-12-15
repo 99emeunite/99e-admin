@@ -1089,7 +1089,7 @@ void main() {
   );
 
   testWidgets(
-    'a search lists, in place of the sections, the members whose card holds each word typed, in any field: their name, either totem, their e-mail address, a phone however typed, a contact; whatever the accents, the case or the words’ order. One found opens on their card',
+    'a search lists, in place of the sections, the members whose card holds each word typed, in any field but the address: their name, either totem, their e-mail address, a phone however typed, a contact; whatever the accents, the case or the words’ order. One found opens on their card',
     (tester) async {
       final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
@@ -1177,9 +1177,14 @@ void main() {
       expect(find.text('Sections'), findsNothing);
       expect(find.text('Louveteaux · 3 membres'), findsNothing);
 
-      // Everyone's phone and street.
-      await search('0470123456 loups');
+      // Everyone's phone.
+      await search('0470123456');
       expect(find.byType(ListTile), findsNWidgets(3));
+      // Everyone's street and town: an address is not searched.
+      for (final typed in ['loups', '1080', 'Molenbeek']) {
+        await search(typed);
+        expect(find.byType(ListTile), findsNothing, reason: typed);
+      }
       await search('Bagheera');
       expect(find.text('Aucun membre ne correspond.'), findsOneWidget);
 

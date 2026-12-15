@@ -5,8 +5,8 @@ import '../../core/search.dart';
 import '../messages.dart';
 
 /// Whether [p]'s card holds every word of [query] in its fields: their name, their totem and their
-/// louveteau totem, their birth date, their e-mail address, their phones, their address, and who
-/// each of their contacts is, with their e-mail address and phones.
+/// louveteau totem, their birth date, their e-mail address, their phones, and who each of their
+/// contacts is, with their e-mail address and phones. Not their address.
 bool cardMatches(Person p, String query) => matches(
   [
     p.name,
@@ -16,7 +16,6 @@ bool cardMatches(Person p, String query) => matches(
     p.email,
     ..._asTyped(p.mobile),
     ..._asTyped(p.phone),
-    p.address,
     for (final c in p.contacts) ...[
       c.title,
       c.email,
