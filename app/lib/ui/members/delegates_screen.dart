@@ -16,7 +16,7 @@ class DelegatesScreen extends StatefulWidget {
 }
 
 class _DelegatesScreenState extends State<DelegatesScreen> {
-  List<({Person person, List<String> sections})>? _delegates;
+  List<PersonInSections>? _delegates;
   Object? _error;
 
   @override

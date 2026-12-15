@@ -2,17 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
-import '../../core/search.dart';
 import '../branch_logo.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'delegates_screen.dart';
+import 'member_search.dart';
 import 'section_screen.dart';
 
 /// The sections whose members the member may read: their own for an animateur, every one for the
 /// unit staff and for an administrator, with the délégués. A search lists, in their place, the
-/// members of these sections it finds.
+/// members of these sections whose card holds what is typed.
 class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key});
 
@@ -65,18 +65,12 @@ class _MembersScreenState extends State<MembersScreen> {
     await _load();
   }
 
-  Future<void> _show(PersonSummary found) async {
-    try {
-      final person = await context.readApp.person(found.id);
-      if (!mounted) return;
-      final changed = await showDialog<bool>(
-        context: context,
-        builder: (_) => PersonDialog(person),
-      );
-      if (changed == true) await _load();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
+  Future<void> _show(Person person) async {
+    final changed = await showDialog<bool>(
+      context: context,
+      builder: (_) => PersonDialog(person),
+    );
+    if (changed == true) await _load();
   }
 
   /// The file is read twice by the server: first to show what the import would do, then, once
@@ -135,8 +129,8 @@ class _MembersScreenState extends State<MembersScreen> {
     final none = registry.sections.isEmpty && !registry.canImport;
     final searching = _search.text.trim().isNotEmpty;
     final found = [
-      for (final p in registry.people)
-        if (matches('${p.name} ${p.totem ?? ''}', _search.text)) p,
+      for (final m in registry.people)
+        if (cardMatches(m.person, _search.text)) m,
     ];
     Widget section(Section s, String subtitle) => ListTile(
       contentPadding: EdgeInsets.zero,
@@ -157,35 +151,21 @@ class _MembersScreenState extends State<MembersScreen> {
                   : 'Votre compte n’est relié à aucun membre de l’unité, l’application ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
             )
           else if (registry.people.isNotEmpty) ...[
-            TextField(
-              controller: _search,
-              decoration: InputDecoration(
-                labelText: 'Rechercher un membre',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: searching
-                    ? IconButton(
-                        tooltip: 'Effacer',
-                        icon: const Icon(Icons.clear),
-                        onPressed: () => setState(_search.clear),
-                      )
-                    : null,
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
+            MemberSearchField(_search, onChanged: () => setState(() {})),
             const SizedBox(height: 16),
           ],
           if (searching) ...[
             if (found.isEmpty) const Text('Aucun membre ne correspond.'),
-            for (final p in found)
+            for (final (:person, :sections) in found)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: NameWithTotem(p.name, p.totem),
+                title: NameWithTotem(person.name, _totems(person)),
                 subtitle: Text(
-                  p.sections.isEmpty
+                  sections.isEmpty
                       ? 'Dans aucune section'
-                      : p.sections.join(', '),
+                      : sections.join(', '),
                 ),
-                onTap: () => _show(p),
+                onTap: () => _show(person),
               ),
           ] else if (!none) ...[
             if (registry.canImport)
@@ -236,6 +216,12 @@ class _MembersScreenState extends State<MembersScreen> {
       ),
     );
   }
+}
+
+/// A member's totem, then their louveteau totem: a search finds a meute's animateur by either.
+String? _totems(Person p) {
+  final both = [p.totem, p.cubTotem?.name].nonNulls;
+  return both.isEmpty ? null : both.join(' · ');
 }
 
 /// « Dans Desk : BALADINS GOONIES (BH099B1) »; null for a section Desk does not know.

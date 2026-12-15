@@ -1089,25 +1089,8 @@ void main() {
   );
 
   testWidgets(
-    'a search lists, in place of the sections, the members whose name or totem holds each word typed, whatever its accents, its case or their order, each with their sections; one opens on their card',
+    'a search lists, in place of the sections, the members whose card holds each word typed, in any field: their name, either totem, their e-mail address, a phone however typed, a contact; whatever the accents, the case or the words’ order. One found opens on their card',
     (tester) async {
-      Map<String, dynamic> listed(
-        int id,
-        String first,
-        String last,
-        List<String> sections, {
-        String? totem,
-      }) => {
-        'id': id,
-        'firstName': first,
-        'lastName': last,
-        'email': null,
-        'totem': totem,
-        'sections': sections,
-        'leader': false,
-        'invited': false,
-        'user': null,
-      };
       final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': baloo}),
@@ -1120,47 +1103,97 @@ void main() {
             delegates: null,
             canImport: false,
             people: [
-              listed(1, 'Hathi', 'Éléphant', ['Meute', 'Équipe']),
-              listed(2, 'Baloo', 'Ours', ['Meute'], totem: 'Ours brun'),
-              listed(3, 'Mowgli', 'Jungle', ['Meute']),
+              {
+                ...person(1, 'Hathi', 'Éléphant', ['Scout']),
+                'sections': ['Meute', 'Équipe'],
+              },
+              {
+                ...person(
+                  2,
+                  'Baloo',
+                  'Ours',
+                  ['Animateur responsable'],
+                  totem: 'Ours brun',
+                  cubTotem: {'name': 'Akela', 'fixed': true},
+                ),
+                'sections': ['Meute'],
+              },
+              {
+                ...person(
+                  3,
+                  'Mowgli',
+                  'Jungle',
+                  ['Scout'],
+                  contacts: [
+                    {
+                      'kind': 'Père',
+                      'lastName': 'Khan',
+                      'firstName': 'Shere',
+                      'email': 'tigre@example.be',
+                      'phone': null,
+                      'mobile': '+32 470 99 88 77',
+                    },
+                  ],
+                ),
+                'sections': ['Meute'],
+              },
             ],
           ),
-        ),
-        'GET /api/members/people/1': (_) => (
-          200,
-          person(1, 'Hathi', 'Éléphant', ['Scout', "Animateur d'unité"]),
         ),
       });
       await pumpApp(tester, server, user: baloo, location: '/members');
       expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
       expect(find.textContaining('Hathi'), findsNothing);
 
-      await tester.enterText(field('Rechercher un membre'), 'BRUN balo');
-      await tester.pump();
-      expect(find.text('Baloo Ours · Ours brun'), findsOneWidget);
-      expect(find.textContaining('Mowgli'), findsNothing);
+      Future<void> search(String typed) async {
+        await tester.enterText(field('Rechercher un membre'), typed);
+        await tester.pump();
+      }
+
+      const hathi = 'Hathi Éléphant';
+      const akela = 'Baloo Ours · Ours brun · Akela';
+      const mowgli = 'Mowgli Jungle';
+      for (final (typed, found) in [
+        ('BRUN balo', akela),
+        ('akéla', akela),
+        ('elephant', hathi),
+        ('hathi@example', hathi),
+        ('shere khan', mowgli),
+        ('père', mowgli),
+        ('tigre@', mowgli),
+        ('0470998877', mowgli),
+        ('+32470998877', mowgli),
+        ('99 88 77', mowgli),
+      ]) {
+        await search(typed);
+        for (final name in [hathi, akela, mowgli]) {
+          expect(
+            find.text(name),
+            name == found ? findsOneWidget : findsNothing,
+            reason: '« $typed » for $name',
+          );
+        }
+      }
       expect(find.text('Sections'), findsNothing);
       expect(find.text('Louveteaux · 3 membres'), findsNothing);
 
-      await tester.enterText(field('Rechercher un membre'), 'Shere');
-      await tester.pump();
+      // Everyone's phone and street.
+      await search('0470123456 loups');
+      expect(find.byType(ListTile), findsNWidgets(3));
+      await search('Bagheera');
       expect(find.text('Aucun membre ne correspond.'), findsOneWidget);
 
-      await tester.enterText(field('Rechercher un membre'), 'elephant');
-      await tester.pump();
+      await search('elephant');
       expect(
         find.descendant(
-          of: find.widgetWithText(ListTile, 'Hathi Éléphant'),
+          of: find.widgetWithText(ListTile, hathi),
           matching: find.text('Meute, Équipe'),
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Hathi Éléphant'));
+      await tester.tap(find.text(hathi));
       await tester.pumpAndSettle();
-      expect(
-        find.widgetWithText(AlertDialog, 'Hathi Éléphant'),
-        findsOneWidget,
-      );
+      expect(find.widgetWithText(AlertDialog, hathi), findsOneWidget);
       expect(find.text('hathi@example.be'), findsOneWidget);
       await tester.tap(find.text('Fermer'));
       await tester.pumpAndSettle();
