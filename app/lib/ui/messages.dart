@@ -90,6 +90,11 @@ String errorText(Object error) {
     'sale_paid' => 'Cette vente est déjà payée.',
     'sale_validated' =>
       'Cette vente est déjà dans la comptabilité de la section : supprimez-y la recette d’abord.',
+    'mail_off' => 'Ce serveur n’envoie pas d’e-mails.',
+    'mail_tests_only' =>
+      'Ce serveur n’écrit qu’à ses adresses de test : ${(error.data['emails'] as List).join(', ')} n’en est pas.',
+    'mail_unavailable' =>
+      'L’e-mail n’est pas parti : le serveur d’envoi l’a refusé ou ne répond pas.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',

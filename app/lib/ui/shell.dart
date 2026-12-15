@@ -63,8 +63,8 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// The admin mode: accounts, invites, scout years and the Drive, under a bar of its own colour, at the bottom on a phone, at
-/// the side on a wider screen.
+/// The admin mode: accounts, invites, scout years, the Drive and the e-mails, under a bar of its own
+/// colour, at the bottom on a phone, at the side on a wider screen.
 class AdminShell extends StatelessWidget {
   const AdminShell({
     super.key,
@@ -86,6 +86,7 @@ class AdminShell extends StatelessWidget {
     ),
     (path: '/admin/years', icon: DuoIcons.calendarDots, label: 'Années'),
     (path: '/admin/drive', icon: DuoIcons.googleDriveLogo, label: 'Drive'),
+    (path: '/admin/mail', icon: DuoIcons.paperPlaneTilt, label: 'E-mails'),
   ];
 
   @override

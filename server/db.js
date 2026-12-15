@@ -503,6 +503,20 @@ const MIGRATIONS = [
   );
   CREATE INDEX dues_person ON dues(person_id);
   `,
+  // v35. Every e-mail the server was asked to send, to its recipients (a JSON list of addresses):
+  // error is what the SMTP server answered, null once it took the message.
+  `
+  CREATE TABLE emails (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    recipients TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    sent_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    sent_at INTEGER NOT NULL,
+    error TEXT
+  );
+  CREATE INDEX emails_sent_by ON emails(sent_by);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

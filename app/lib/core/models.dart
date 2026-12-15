@@ -377,6 +377,68 @@ class DriveLink {
   String get folderUrl => 'https://drive.google.com/drive/folders/$folderId';
 }
 
+/// Where the server sends its e-mails.
+class MailSetup {
+  const MailSetup({
+    required this.host,
+    required this.port,
+    required this.user,
+    required this.from,
+    required this.onlyTo,
+  });
+
+  factory MailSetup.fromJson(Map<String, dynamic> j) => MailSetup(
+    host: j['host'] as String,
+    port: j['port'] as int,
+    user: j['user'] as String?,
+    from: j['from'] as String,
+    onlyTo: (j['onlyTo'] as List).cast<String>(),
+  );
+
+  /// Of its SMTP server.
+  final String host;
+  final int port;
+
+  /// Whom it signs in as there, null when it does not.
+  final String? user;
+
+  /// In whose name the e-mails leave: « `99e Admin <compta@example.be>` ».
+  final String from;
+
+  /// The only ones who may receive an e-mail, each an address or the « @domain » of several;
+  /// empty when anyone may.
+  final List<String> onlyTo;
+}
+
+/// An e-mail the server was asked to send.
+class SentEmail {
+  const SentEmail({
+    required this.to,
+    required this.subject,
+    required this.sentBy,
+    required this.sentAt,
+    required this.error,
+  });
+
+  factory SentEmail.fromJson(Map<String, dynamic> j) => SentEmail(
+    to: (j['to'] as List).cast<String>(),
+    subject: j['subject'] as String,
+    sentBy: j['sentBy'] as String?,
+    sentAt: DateTime.fromMillisecondsSinceEpoch(j['sentAt'] as int),
+    error: j['error'] as String?,
+  );
+
+  final List<String> to;
+  final String subject;
+
+  /// The name of the account that asked for it, null once that account is deleted.
+  final String? sentBy;
+  final DateTime sentAt;
+
+  /// What the SMTP server answered instead of taking it; null when it left.
+  final String? error;
+}
+
 /// What is known of a receipt, each null until entered: the name of the place, the date, the
 /// amount in cents.
 typedef ReceiptFields = ({String? name, DateTime? date, int? amount});

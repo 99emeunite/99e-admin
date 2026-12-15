@@ -12,6 +12,7 @@ import { createDrive, addDriveRoutes } from './drive.js';
 import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { addDuesRoutes } from './dues.js';
+import { createMailer, addMailRoutes } from './mail.js';
 import { createGoogleVerifier, fetchGoogleKeys } from './google.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,6 +65,12 @@ export function createApp({ db, config = {} }) {
     googleToken: globalThis.fetch,
     googleDrive: globalThis.fetch,
     driveFolder: '99e Admin',
+    smtpHost: null,
+    smtpPort: 587,
+    smtpUser: null,
+    smtpPassword: null,
+    mailFrom: null,
+    mailOnlyTo: [],
     webDir: path.join(ROOT, 'app', 'build', 'web'),
     ...config,
   };
@@ -347,6 +354,12 @@ export function createApp({ db, config = {} }) {
   addReceiptRoutes(r, db, drive);
   addSalesRoutes(r, db);
   addDuesRoutes(r, db);
+  const mailer = createMailer(db, {
+    smtp: cfg.smtpHost ? { host: cfg.smtpHost, port: cfg.smtpPort, user: cfg.smtpUser, password: cfg.smtpPassword } : null,
+    from: cfg.mailFrom,
+    onlyTo: cfg.mailOnlyTo,
+  });
+  addMailRoutes(r, mailer);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).
   const PUBLIC_BODY_LIMIT = 16 * 1024;

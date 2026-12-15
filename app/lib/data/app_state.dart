@@ -736,6 +736,23 @@ class AppState extends ChangeNotifier {
 
   Future<void> unlinkDrive() => _call(() => api.delete('/api/admin/drive'));
 
+  /// Where the server sends its e-mails, null when it sends none, and the latest it was asked to
+  /// send, the last first.
+  Future<({MailSetup? setup, List<SentEmail> emails})> mail() async {
+    final data = await _call(() => api.get('/api/admin/mail')) as Map;
+    final setup = data['mail'] as Map<String, dynamic>?;
+    return (
+      setup: setup == null ? null : MailSetup.fromJson(setup),
+      emails: [
+        for (final e in data['emails'] as List)
+          SentEmail.fromJson(e as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  /// Sends the administrator an e-mail at their own address.
+  Future<void> sendTestEmail() => _call(() => api.post('/api/admin/mail/test'));
+
   /// The sections whose sales the member reads, those they lead first, and whether their account
   /// is linked to a member.
   Future<({List<SalesSection> sections, bool linked})> salesSections() async {

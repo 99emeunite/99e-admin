@@ -119,6 +119,10 @@ abstract final class DuoIcons {
     IconData(0xe589, fontFamily: _font),
     IconData(0xe588, fontFamily: _font),
   );
+  static const paperPlaneTilt = DuoIconData(
+    IconData(0xe399, fontFamily: _font),
+    IconData(0xe398, fontFamily: _font),
+  );
   static const paperclip = DuoIconData(
     IconData(0xe39b, fontFamily: _font),
     IconData(0xe39a, fontFamily: _font),

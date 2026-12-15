@@ -15,8 +15,20 @@ services:
       # GOOGLE_API_KEY: "…"
       # The app's folder in the Google Drive of the receipts (default « 99e Admin »):
       # DRIVE_FOLDER: "99e Admin"
+      # E-mails go to the Mailpit below, which delivers none (see README).
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAIL_FROM: "99e Admin <99e-admin@example.be>"
     volumes:
       - admin-scouts-data:/data
+
+  # Keeps every e-mail the app sends, to read at http://localhost:8025: from this machine only, as
+  # the page asks for no password.
+  mailpit:
+    image: axllent/mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8025:8025"
 
 volumes:
   admin-scouts-data:
