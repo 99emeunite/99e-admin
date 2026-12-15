@@ -354,7 +354,7 @@ void main() {
       await tester.ensureVisible(find.text('Espèces'));
       await tester.tap(find.text('Espèces'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Compte courant').last);
+      await tester.tap(find.text('Compte courant (BE68 5390 0754 7034)').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
@@ -382,13 +382,23 @@ void main() {
   );
 
   testWidgets(
-    'a new expense is paid from the section’s default account unless the treasurer chooses cash',
+    'a new expense is paid from the section’s default account unless the treasurer chooses cash, each account offered as « Compte » with its IBAN',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
       final server = books(
         canWrite: true,
         entries: () => entries,
-        bankAccounts: accounts,
+        bankAccounts: [
+          ...accounts,
+          {
+            'id': 9,
+            'name': '99e Unité',
+            'holder': 'Unité scoute 99e',
+            'iban': 'BE71096123456769',
+            'isDefault': false,
+            'openingBalance': 0,
+          },
+        ],
         more: {
           'POST /api/compta/sections/1/entries': (body) {
             entries = [
@@ -409,7 +419,7 @@ void main() {
         await tester.tap(find.text('Nouvelle dépense'));
         await tester.pumpAndSettle();
         expect(find.text('Payée depuis'), findsOneWidget);
-        expect(find.text('Compte camp'), findsOneWidget);
+        expect(find.text('Compte camp (BE62 5100 0754 7061)'), findsOneWidget);
         await tester.enterText(find.widgetWithText(TextField, 'Montant'), '5');
         await tester.enterText(
           find.widgetWithText(TextField, 'Description'),
@@ -417,9 +427,19 @@ void main() {
         );
         await tester.pump();
         if (cash) {
-          await tester.ensureVisible(find.text('Compte camp'));
-          await tester.tap(find.text('Compte camp'));
+          await tester.ensureVisible(
+            find.text('Compte camp (BE62 5100 0754 7061)'),
+          );
+          await tester.tap(find.text('Compte camp (BE62 5100 0754 7061)'));
           await tester.pumpAndSettle();
+          expect(
+            find.text('Compte 99e Unité (BE71 0961 2345 6769)'),
+            findsWidgets,
+          );
+          expect(
+            find.text('Compte courant (BE68 5390 0754 7034)'),
+            findsWidgets,
+          );
           await tester.tap(find.text('Espèces').last);
           await tester.pumpAndSettle();
         }
@@ -2096,7 +2116,11 @@ void main() {
         await tester.tap(find.text('Dépôt ou retrait'));
         await tester.pumpAndSettle();
         expect(find.text('Nouveau dépôt'), findsOneWidget);
-        expect(find.text('Compte camp'), findsOneWidget, reason: 'its default');
+        expect(
+          find.text('Compte camp (BE62 5100 0754 7061)'),
+          findsOneWidget,
+          reason: 'its default',
+        );
         await tester.enterText(
           find.widgetWithText(TextField, 'Montant'),
           '120',
@@ -2159,7 +2183,10 @@ void main() {
         await tester.tap(find.text('Retrait'));
         await tester.pumpAndSettle();
         expect(find.text('Modifier le retrait'), findsOneWidget);
-        expect(find.text('Compte courant'), findsOneWidget);
+        expect(
+          find.text('Compte courant (BE68 5390 0754 7034)'),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Enregistrer'));
         await tester.pumpAndSettle();
         expect(server.bodiesOf('PATCH /api/compta/transfers/3'), [
@@ -2177,9 +2204,11 @@ void main() {
         await tester.tap(find.text('Transfert'));
         await tester.pumpAndSettle();
         await tester.enterText(find.widgetWithText(TextField, 'Montant'), '30');
-        await tester.tap(find.text('Compte courant').last);
+        await tester.tap(
+          find.text('Compte courant (BE68 5390 0754 7034)').last,
+        );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Compte camp').last);
+        await tester.tap(find.text('Compte camp (BE62 5100 0754 7061)').last);
         await tester.pumpAndSettle();
         expect(
           find.text('Choisissez deux comptes différents.'),
@@ -2192,9 +2221,11 @@ void main() {
           isEmpty,
         );
 
-        await tester.tap(find.text('Compte camp').last);
+        await tester.tap(find.text('Compte camp (BE62 5100 0754 7061)').last);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Compte courant').last);
+        await tester.tap(
+          find.text('Compte courant (BE68 5390 0754 7034)').last,
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Enregistrer'));
         await tester.pumpAndSettle();

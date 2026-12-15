@@ -5,6 +5,7 @@ import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import 'counterparty_dialog.dart';
+import 'section_bank_accounts.dart';
 
 // Ids start at 1: a dropdown cannot select null, so 0 stands for « Autre » among the categories and
 // for cash among the bank accounts, both sent as null.
@@ -564,7 +565,7 @@ class _EntryDialogState extends State<EntryDialog> {
             items: [
               const DropdownMenuItem(value: _cash, child: Text('Espèces')),
               for (final a in widget.bankAccounts)
-                DropdownMenuItem(value: a.id, child: Text(a.name)),
+                DropdownMenuItem(value: a.id, child: Text(accountChoice(a))),
             ],
             onChanged: widget.closed
                 ? null

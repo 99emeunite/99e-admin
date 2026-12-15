@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import 'section_bank_accounts.dart';
 
 /// « Dépôt », « Retrait », « Transfert ».
 String transferLabel(TransferKind kind) => switch (kind) {
@@ -122,7 +123,7 @@ class _TransferDialogState extends State<TransferDialog> {
           decoration: InputDecoration(labelText: label),
           items: [
             for (final a in widget.bankAccounts)
-              DropdownMenuItem(value: a.id, child: Text(a.name)),
+              DropdownMenuItem(value: a.id, child: Text(accountChoice(a))),
           ],
           onChanged: (id) => setState(() => changed(id!)),
         ),
