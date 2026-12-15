@@ -6,18 +6,45 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 
-/// The reminder to [debtor] as it will leave, and whom to send it to; pops the addresses it was
-/// sent to. [reminder] has a preview. [send] sends it to the addresses chosen.
+/// Shows a treasurer the reminder to [name], whose counterparty in [books] is [counterpartyId], as
+/// it will leave, and sends it to the addresses they choose; true once sent. [reminder] has a
+/// preview.
+Future<bool> remind(
+  BuildContext context,
+  SectionBooks books,
+  int counterpartyId,
+  String name,
+  Reminder reminder,
+) async {
+  final app = context.readApp;
+  final to = await showDialog<List<String>>(
+    context: context,
+    builder: (_) => ReminderDialog(
+      name: name,
+      reminder: reminder,
+      send: (to) =>
+          app.sendReminder(books.section.id, books.year.id, counterpartyId, to),
+    ),
+  );
+  if (to == null || !context.mounted) return false;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text('Récapitulatif envoyé à ${to.join(', ')}.')),
+  );
+  return true;
+}
+
+/// The reminder to [name] as it will leave, and whom to send it to; pops the addresses it was sent
+/// to. [reminder] has a preview. [send] sends it to the addresses chosen.
 class ReminderDialog extends StatefulWidget {
   const ReminderDialog({
     super.key,
-    required this.debtor,
+    required this.name,
     required this.reminder,
     required this.send,
   });
 
-  final String debtor;
-  final DebtorReminder reminder;
+  final String name;
+  final Reminder reminder;
   final Future<void> Function(List<String> to) send;
 
   @override
@@ -25,7 +52,7 @@ class ReminderDialog extends StatefulWidget {
 }
 
 class _ReminderDialogState extends State<ReminderDialog> {
-  // The debtor's own address at first: a contact is written to when the treasurer chooses so.
+  // Their own addresses at first: a contact is written to when the treasurer chooses so.
   late final _to = {
     for (final r in widget.reminder.recipients)
       if (r.kind == null) r.email,
@@ -62,7 +89,7 @@ class _ReminderDialogState extends State<ReminderDialog> {
     final recipients = widget.reminder.recipients;
     final preview = widget.reminder.preview!;
     return ScreenDialog(
-      title: 'Rappel à ${widget.debtor}',
+      title: 'Récapitulatif à ${widget.name}',
       actions: [
         FilledButton(
           onPressed: _busy || _to.isEmpty ? null : _send,
@@ -79,7 +106,7 @@ class _ReminderDialogState extends State<ReminderDialog> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'Aucune adresse e-mail n’est connue pour ${widget.debtor} : ajoutez-la par « Modifier le débiteur », depuis une de ses recettes.',
+                  'Aucune adresse e-mail n’est connue pour ${widget.name} : ajoutez-la depuis une de ses opérations, en modifiant le débiteur ou le créditeur.',
                 ),
               ),
             for (final r in recipients)

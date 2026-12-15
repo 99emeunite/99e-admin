@@ -431,7 +431,7 @@ describe('Compta: a section’s expenses and income', () => {
     const made = await enter('Baloo', expense);
     assert.equal(made.status, 201);
     const { kind, ...fields } = expense;
-    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null, batchId: null, receipts: 0 };
+    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null, partyId: null, batchId: null, receipts: 0 };
     assert.deepEqual(made.data, entry);
 
     for (const who of ['Baloo', 'Raksha', 'Hathi']) {
@@ -867,6 +867,32 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual((await families('Hathi', next.id)).data.families[0].members.map((m) => m.entries), [[], [], []]);
     assert.equal((await families('Hathi', 999)).status, 404);
     for (const who of ['Baloo', 'Raksha', 'Kaa', 'Mowgli']) assert.equal((await families(who)).status, 403, who);
+  });
+
+  test('a member who owes the section and advanced it an expense is one person in its books, as is someone from outside the unit under one name whatever its case', async () => {
+    const { call, tokens, enter, expense, books, people, sections } = await withBooks();
+    const raksha = (await people('louveteaux')).find((p) => p.firstName === 'Raksha');
+    const add = async (body) => (await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body })).data;
+    const creditor = await add({ kind: 'expense', personId: raksha.id, name: 'Raksha Louve', email: null, iban: null });
+    const shop = await add({ kind: 'expense', personId: null, name: 'Boulangerie Dupont', email: null, iban: null });
+    const shopOwing = await add({ kind: 'income', personId: null, name: 'boulangerie dupont', email: null, iban: null });
+    const town = await add({ kind: 'income', personId: null, name: 'Commune', email: null, iban: null });
+    // As the app sends them.
+    const { kind, ...fields } = expense;
+    const income = { ...fields, kind: 'income', amount: 3500, categories: [{ categoryId: null, amount: 3500 }] };
+    await call(`/api/compta/sections/${sections.louveteaux}/member-incomes`, {
+      method: 'POST',
+      token: tokens.Baloo,
+      body: { ...fields, amount: 3500, categories: [{ categoryId: null, amount: 3500 }], description: 'Camp', personIds: [raksha.id] },
+    });
+    await enter('Baloo', { ...expense, counterpartyId: creditor.id, description: 'Bricolage' });
+    await enter('Baloo', { ...expense, counterpartyId: shop.id, description: 'Pain' });
+    await enter('Baloo', { ...income, counterpartyId: shopOwing.id, description: 'Location' });
+    await enter('Baloo', { ...income, counterpartyId: town.id, description: 'Subside' });
+    await enter('Baloo', { ...expense, description: 'Courses' });
+
+    const party = Object.fromEntries((await books('Raksha')).data.entries.map((e) => [e.description, e.partyId]));
+    assert.deepEqual(party, { Camp: creditor.id, Bricolage: creditor.id, Pain: shop.id, Location: shop.id, Subside: town.id, Courses: null });
   });
 
   test('an income goes in the income categories, may have a debtor but no creditor, and the section’s books of the year list both, the latest first', async () => {

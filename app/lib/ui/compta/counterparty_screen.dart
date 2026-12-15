@@ -8,10 +8,10 @@ import '../shell.dart';
 import 'balance_figures.dart';
 import 'entries.dart';
 import 'reminder_dialog.dart';
-import 'section_counterparties.dart';
 
-/// A debtor's income, or a creditor's expenses, of a section's scout year: what they owe or are
-/// owed, and those entries, the latest first, which its treasurers change.
+/// Someone's income and expenses of a section's scout year, once whether they owe it, are owed or
+/// both: what they owe and are owed, and those entries, the latest first, which its treasurers
+/// change and send them a reminder of. Any of their counterparties stands for them.
 class CounterpartyScreen extends StatefulWidget {
   const CounterpartyScreen({
     super.key,
@@ -31,8 +31,8 @@ class CounterpartyScreen extends StatefulWidget {
 class _CounterpartyScreenState extends State<CounterpartyScreen> {
   SectionBooks? _books;
 
-  /// Of a debtor, for the section's treasurers; null for anyone else.
-  DebtorReminder? _reminder;
+  /// For the section's treasurers; null for anyone else.
+  Reminder? _reminder;
   Object? _error;
 
   @override
@@ -45,12 +45,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
     final app = context.readApp;
     try {
       final got = await app.books(widget.sectionId, widget.yearId);
-      final debtor = got.entries.any(
-        (e) =>
-            e.fields.counterpartyId == widget.counterpartyId &&
-            e.kind == CategoryKind.income,
-      );
-      final reminder = got.canWrite && debtor
+      final reminder = got.canWrite && _partyIn(got) != null
           ? await app.reminder(
               widget.sectionId,
               widget.yearId,
@@ -68,32 +63,21 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
     }
   }
 
+  /// The person [CounterpartyScreen.counterpartyId] is, as [books] know them; null without an entry
+  /// of theirs.
+  int? _partyIn(SectionBooks books) => books.entries
+      .where(
+        (e) =>
+            e.fields.counterpartyId == widget.counterpartyId ||
+            e.partyId == widget.counterpartyId,
+      )
+      .firstOrNull
+      ?.partyId;
+
   Future<void> _edit(SectionBooks books, Entry entry) async {
     if (await editEntry(context, books, entry.kind, entry: entry)) {
       await _load();
     }
-  }
-
-  Future<void> _remind(String debtor, DebtorReminder reminder) async {
-    final app = context.readApp;
-    final to = await showDialog<List<String>>(
-      context: context,
-      builder: (_) => ReminderDialog(
-        debtor: debtor,
-        reminder: reminder,
-        send: (to) => app.sendReminder(
-          widget.sectionId,
-          widget.yearId,
-          widget.counterpartyId,
-          to,
-        ),
-      ),
-    );
-    if (to == null || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Rappel envoyé à ${to.join(', ')}.')),
-    );
-    await _load();
   }
 
   @override
@@ -101,11 +85,12 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
     final theme = Theme.of(context);
     final books = _books;
     final reminder = _reminder;
+    final party = books == null ? null : _partyIn(books);
     final entries = [
       for (final e in books?.entries ?? const <Entry>[])
-        if (e.fields.counterpartyId == widget.counterpartyId) e,
+        if (party != null && e.partyId == party) e,
     ];
-    final balance = counterpartyBalancesOf(entries).firstOrNull;
+    final balance = partyBalancesOf(entries).firstOrNull;
     if (books == null || balance == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Créditeur ou débiteur')),
@@ -122,7 +107,8 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
             : PageBody(children: [Text(errorText(_error!))]),
       );
     }
-    final income = balance.kind == CategoryKind.income;
+    final owes = balance.income.count > 0;
+    final owed = balance.expenses.count > 0;
     return Scaffold(
       appBar: AppBar(
         title: Column(
@@ -130,7 +116,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
           children: [
             Text(balance.name),
             Text(
-              '${income ? 'Débiteur' : 'Créditeur'} · ${books.section.name} · ${books.year.label}',
+              '${owes ? (owed ? 'Débiteur et créditeur' : 'Débiteur') : 'Créditeur'} · ${books.section.name} · ${books.year.label}',
               style: theme.textTheme.bodySmall,
             ),
           ],
@@ -140,23 +126,43 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
         onRefresh: _load,
         child: PageBody(
           children: [
-            Figures([
-              (
-                label: income ? 'Dû' : 'Avancé',
-                cents: balance.total,
-                negativeShown: false,
-              ),
-              (
-                label: income ? 'Reçu' : 'Remboursé',
-                cents: balance.repaid,
-                negativeShown: false,
-              ),
-              (
-                label: income ? 'Reste dû' : 'Reste à rembourser',
-                cents: remainingOf(balance),
-                negativeShown: false,
-              ),
-            ]),
+            if (owes)
+              Figures([
+                (
+                  label: 'Dû',
+                  cents: balance.income.total,
+                  negativeShown: false,
+                ),
+                (
+                  label: 'Reçu',
+                  cents: balance.income.repaid,
+                  negativeShown: false,
+                ),
+                (
+                  label: 'Reste dû',
+                  cents: remainingOf(balance.income),
+                  negativeShown: false,
+                ),
+              ]),
+            if (owes && owed) const SizedBox(height: 12),
+            if (owed)
+              Figures([
+                (
+                  label: 'Avancé',
+                  cents: balance.expenses.total,
+                  negativeShown: false,
+                ),
+                (
+                  label: 'Remboursé',
+                  cents: balance.expenses.repaid,
+                  negativeShown: false,
+                ),
+                (
+                  label: 'Reste à rembourser',
+                  cents: remainingOf(balance.expenses),
+                  negativeShown: false,
+                ),
+              ]),
             if (reminder != null) ...[
               if (reminder.mail && reminder.preview != null)
                 Padding(
@@ -164,9 +170,19 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: OutlinedButton.icon(
-                      onPressed: () => _remind(balance.name, reminder),
+                      onPressed: () async {
+                        if (await remind(
+                          context,
+                          books,
+                          widget.counterpartyId,
+                          balance.name,
+                          reminder,
+                        )) {
+                          await _load();
+                        }
+                      },
                       icon: const DuoIcon(DuoIcons.paperPlaneTilt),
-                      label: const Text('Envoyer un rappel'),
+                      label: const Text('Envoyer un récapitulatif'),
                     ),
                   ),
                 ),
@@ -174,7 +190,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    'Rappel envoyé le ${frDate(s.sentAt)} à ${s.to.join(', ')}, par ${s.sentBy ?? 'un compte supprimé'}',
+                    'Récapitulatif envoyé le ${frDate(s.sentAt)} à ${s.to.join(', ')}, par ${s.sentBy ?? 'un compte supprimé'}',
                     style: theme.textTheme.bodySmall,
                   ),
                 ),

@@ -2,84 +2,148 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../../core/search.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../scope.dart';
+import 'balance_figures.dart';
+import 'reminder_dialog.dart';
 
-/// What [balance]'s debtor still owes the section, or what it still owes their creditor.
-int remainingOf(CounterpartyBalance balance) => balance.total - balance.repaid;
+String _tally(Tally t, CategoryKind kind) => switch (kind) {
+  CategoryKind.income =>
+    '${t.count} ${t.count == 1 ? 'recette' : 'recettes'} · ${euros(t.repaid)} reçus sur ${euros(t.total)}',
+  CategoryKind.expense =>
+    '${t.count} ${t.count == 1 ? 'dépense' : 'dépenses'} · ${euros(t.repaid)} remboursés sur ${euros(t.total)}',
+};
 
-/// The debtors of a section's income of a scout year and the creditors of its expenses, each with
-/// what they owe or are owed, which open on their page.
-class SectionCounterparties extends StatelessWidget {
+/// Who owes a section income of a scout year or advanced it expenses, once each whether they owe
+/// it, are owed or both, the most outstanding first: what they still owe less what they are owed,
+/// which a treasurer sends them from here, and their page.
+class SectionCounterparties extends StatefulWidget {
   const SectionCounterparties({super.key, required this.books});
 
   final SectionBooks books;
 
-  Widget _group(BuildContext context, CategoryKind kind) {
+  @override
+  State<SectionCounterparties> createState() => _SectionCounterpartiesState();
+}
+
+class _SectionCounterpartiesState extends State<SectionCounterparties> {
+  var _query = '';
+
+  Future<void> _remind(PartyBalance b) async {
+    final books = widget.books;
+    final messenger = ScaffoldMessenger.of(context);
+    final Reminder reminder;
+    try {
+      reminder = await context.readApp.reminder(
+        books.section.id,
+        books.year.id,
+        b.partyId,
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
+      return;
+    }
+    if (!mounted) return;
+    if (!reminder.mail || reminder.preview == null) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            reminder.mail
+                ? 'Tout est réglé avec ${b.name} : aucun récapitulatif à envoyer.'
+                : 'Ce serveur n’envoie pas d’e-mails.',
+          ),
+        ),
+      );
+      return;
+    }
+    await remind(context, books, b.partyId, b.name, reminder);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final income = kind == CategoryKind.income;
-    final balances =
-        counterpartyBalancesOf(books.entries.where((e) => e.kind == kind))
-          ..sort((a, b) {
-            final byRemaining = remainingOf(b).compareTo(remainingOf(a));
-            return byRemaining != 0
-                ? byRemaining
-                : a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          });
-    final remaining = balances.fold(0, (sum, b) => sum + remainingOf(b));
+    final books = widget.books;
+    final all = partyBalancesOf(books.entries);
+    int owing(PartyBalance b) =>
+        remainingOf(b.income) + remainingOf(b.expenses);
+    final shown =
+        [
+          for (final b in all)
+            if (matches(b.name, _query)) b,
+        ]..sort((a, b) {
+          final byOwing = owing(b).compareTo(owing(a));
+          return byOwing != 0
+              ? byOwing
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+        });
+    final (:due, :toRepay) = outstandingOf(books.entries);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: Text(
-            '${income ? 'Débiteurs' : 'Créditeurs'} · ${euros(remaining)} ${income ? 'à recevoir' : 'à rembourser'}',
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.secondary,
-            ),
-          ),
-        ),
-        if (balances.isEmpty)
+        Figures([
+          (label: 'À recevoir', cents: due, negativeShown: false),
+          (label: 'À rembourser', cents: toRepay, negativeShown: false),
+        ]),
+        if (all.isEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+            padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
-              income
-                  ? 'Aucune recette due par un débiteur en ${books.year.label}.'
-                  : 'Aucune dépense avancée par un créditeur en ${books.year.label}.',
+              'Aucune recette due ni dépense avancée par un tiers en ${books.year.label}.',
             ),
+          )
+        else ...[
+          const SizedBox(height: 16),
+          TextField(
+            decoration: const InputDecoration(
+              labelText: 'Rechercher un tiers',
+              prefixIcon: DuoIcon(DuoIcons.magnifyingGlass),
+            ),
+            onChanged: (v) => setState(() => _query = v),
           ),
-        for (final b in balances)
+          if (shown.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text('Aucun tiers ne correspond à cette recherche.'),
+            ),
+        ],
+        for (final b in shown)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const DuoIcon(DuoIcons.user),
             title: Text(b.name),
             subtitle: Text(
-              '${b.count} ${income ? (b.count == 1 ? 'recette' : 'recettes') : (b.count == 1 ? 'dépense' : 'dépenses')} · ${euros(b.repaid)} ${income ? 'reçus' : 'remboursés'} sur ${euros(b.total)}',
+              [
+                if (b.income.count > 0) _tally(b.income, CategoryKind.income),
+                if (b.expenses.count > 0)
+                  _tally(b.expenses, CategoryKind.expense),
+              ].join('\n'),
             ),
+            isThreeLine: b.income.count > 0 && b.expenses.count > 0,
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  remainingOf(b) == 0 ? 'Réglé' : euros(remainingOf(b)),
+                  owing(b) == 0
+                      ? 'Réglé'
+                      : euros(remainingOf(b.income) - remainingOf(b.expenses)),
                   style: theme.textTheme.titleSmall,
                 ),
+                if (books.canWrite && owing(b) > 0)
+                  IconButton(
+                    tooltip: 'Envoyer un récapitulatif',
+                    icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+                    onPressed: () => _remind(b),
+                  ),
                 const Icon(LineIcons.caretRight),
               ],
             ),
             onTap: () => context.push(
-              '/compta/sections/${books.section.id}/years/${books.year.id}/counterparties/${b.counterpartyId}',
+              '/compta/sections/${books.section.id}/years/${books.year.id}/counterparties/${b.partyId}',
             ),
           ),
       ],
     );
   }
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _group(context, CategoryKind.income),
-      _group(context, CategoryKind.expense),
-    ],
-  );
 }

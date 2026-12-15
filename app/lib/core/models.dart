@@ -631,6 +631,7 @@ class Entry {
     required this.kind,
     required this.fields,
     this.counterpartyName,
+    this.partyId,
     this.batchId,
     required this.receipts,
   });
@@ -654,6 +655,7 @@ class Entry {
       bankAccountId: j['bankAccountId'] as int?,
     ),
     counterpartyName: j['counterpartyName'] as String?,
+    partyId: j['partyId'] as int?,
     batchId: j['batchId'] as int?,
     receipts: j['receipts'] as int,
   );
@@ -662,6 +664,10 @@ class Entry {
   final CategoryKind kind;
   final EntryFields fields;
   final String? counterpartyName;
+
+  /// The first counterparty of the person its counterparty is: a member who owes the section and
+  /// advanced it an expense is one person, as is someone from outside the unit under one name.
+  final int? partyId;
 
   /// Shared by the incomes charged at once to members of the section.
   final int? batchId;
@@ -705,21 +711,23 @@ class Counterparty {
   final String? iban;
 }
 
-/// Whom a reminder may be sent to: the debtor at their own address ([kind] null), or one of the
-/// contacts Desk gives a member, [kind] then Desk's word for them (« Père », « Mère », « Autre »).
+/// Whom a reminder may be sent to: the debtor or the creditor at their own address ([kind] null), or
+/// one of the contacts Desk gives a member, [kind] then Desk's word for them (« Père », « Mère »,
+/// « Autre »).
 typedef ReminderRecipient = ({String? kind, String name, String email});
 
 /// A reminder sent; [sentBy] is null once the account that sent it is deleted.
 typedef SentReminder = ({DateTime sentAt, List<String> to, String? sentBy});
 
-/// The e-mail that tells a debtor what they still owe a section for a scout year.
-typedef DebtorReminder = ({
+/// The e-mail that tells someone what they still owe a section for a scout year, and what it still
+/// owes them.
+typedef Reminder = ({
   /// False on a server that sends no e-mail.
   bool mail,
   List<ReminderRecipient> recipients,
 
-  /// The e-mail as it would leave now; null once nothing is due. [qr] is what its payment QR code
-  /// says, null when the section has no bank account to pay into.
+  /// The e-mail as it would leave now; null once all is settled. [qr] is what its payment QR code
+  /// says, null when nothing is due or the section has no bank account to pay into.
   ({String subject, String text, String? qr})? preview,
 
   /// Those already sent, the latest first.
@@ -935,41 +943,56 @@ class Family {
   ];
 }
 
-/// A creditor's or a debtor's part in some entries, in cents: [total] the amount of their [count]
-/// entries, [repaid] what of it they have repaid, or been repaid.
-typedef CounterpartyBalance = ({
-  int counterpartyId,
+/// Someone's part in some entries of one kind, in cents: [total] the amount of [count] of them,
+/// [repaid] what of it they have repaid, or been repaid.
+typedef Tally = ({int count, int total, int repaid});
+
+const _noTally = (count: 0, total: 0, repaid: 0);
+
+/// What a debtor still owes, or a creditor is still owed.
+int remainingOf(Tally tally) => tally.total - tally.repaid;
+
+/// Someone in some entries, once whether they owe the section income, advanced it expenses or both:
+/// [income] the incomes they owe, [expenses] the expenses they advanced.
+typedef PartyBalance = ({
+  int partyId,
   String name,
-  CategoryKind kind,
-  int count,
-  int total,
-  int repaid,
+  Tally income,
+  Tally expenses,
 });
 
-/// Those of [entries] with a creditor or a debtor, by counterparty, in the order first met.
-List<CounterpartyBalance> counterpartyBalancesOf(Iterable<Entry> entries) {
-  final balances = <int, CounterpartyBalance>{};
+/// Those of [entries] with a creditor or a debtor, by person, in the order first met.
+List<PartyBalance> partyBalancesOf(Iterable<Entry> entries) {
+  final balances = <int, PartyBalance>{};
   for (final e in entries) {
-    final id = e.fields.counterpartyId;
+    final id = e.partyId;
     if (id == null) continue;
     final b =
         balances[id] ??
         (
-          counterpartyId: id,
+          partyId: id,
           name: e.counterpartyName!,
-          kind: e.kind,
-          count: 0,
-          total: 0,
-          repaid: 0,
+          income: _noTally,
+          expenses: _noTally,
         );
-    balances[id] = (
-      counterpartyId: id,
-      name: b.name,
-      kind: b.kind,
-      count: b.count + 1,
-      total: b.total + e.fields.amount,
-      repaid: b.repaid + (e.fields.repaidOn == null ? 0 : e.fields.amount),
+    Tally plus(Tally t) => (
+      count: t.count + 1,
+      total: t.total + e.fields.amount,
+      repaid: t.repaid + (e.fields.repaidOn == null ? 0 : e.fields.amount),
     );
+    balances[id] = e.kind == CategoryKind.income
+        ? (
+            partyId: id,
+            name: b.name,
+            income: plus(b.income),
+            expenses: b.expenses,
+          )
+        : (
+            partyId: id,
+            name: b.name,
+            income: b.income,
+            expenses: plus(b.expenses),
+          );
   }
   return [...balances.values];
 }

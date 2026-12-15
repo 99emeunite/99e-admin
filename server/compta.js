@@ -50,6 +50,10 @@ const bankAccountJson = (a) => ({
 const counterpartyJson = (c) => ({ id: c.id, kind: c.kind, personId: c.person_id, name: c.name, email: c.email, iban: c.iban });
 const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 
+// Whether the counterparties p and cr are one person's: a member is once among the debtors and once
+// among the creditors, someone from outside the unit is in each list under the same name.
+const SAME_PARTY = '(p.person_id = cr.person_id OR (p.person_id IS NULL AND cr.person_id IS NULL AND p.name = cr.name COLLATE NOCASE))';
+
 const splitInto = (db, entryId, categories) => {
   const line = db.prepare('INSERT INTO entry_categories (entry_id, category_id, amount) VALUES (?, ?, ?)');
   for (const c of categories) line.run(entryId, c.categoryId, c.amount);
@@ -479,10 +483,12 @@ export function addComptaRoutes(r, db, mailer) {
       bankAccountId,
     };
   };
+  // The party of an entry is the first of its person's counterparties, for the books to show them once.
   const entries = (where, ...args) =>
     db
       .prepare(
         `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.counterparty_id, cr.name AS counterparty_name,
+                (SELECT MIN(p.id) FROM counterparties p WHERE ${SAME_PARTY}) AS party_id,
                 e.repaid_on, e.bank_account_id, e.batch_id, (SELECT COUNT(*) FROM entry_receipts r WHERE r.entry_id = e.id) AS receipts,
                 json_group_array(json_object('categoryId', c.category_id, 'amount', c.amount) ORDER BY c.rowid) AS categories
          FROM entries e JOIN entry_categories c ON c.entry_id = e.id JOIN activities a ON a.id = e.activity_id
@@ -501,6 +507,7 @@ export function addComptaRoutes(r, db, mailer) {
         description: e.description,
         counterpartyId: e.counterparty_id,
         counterpartyName: e.counterparty_name,
+        partyId: e.party_id,
         repaidOn: e.repaid_on,
         bankAccountId: e.bank_account_id,
         batchId: e.batch_id,
@@ -634,6 +641,12 @@ export function addComptaRoutes(r, db, mailer) {
       })),
     };
   });
+  // Every counterparty of the person a counterparty is, the first first.
+  const partyOf = (counterpartyId) =>
+    db
+      .prepare(`SELECT p.id, p.kind, p.person_id, p.name, p.email, p.iban FROM counterparties cr JOIN counterparties p ON ${SAME_PARTY} WHERE cr.id = ? ORDER BY p.id`)
+      .all(counterpartyId);
+  const OF_PARTY = 'e.counterparty_id IN (SELECT value FROM json_each(?))';
   r.add('POST', '/api/compta/sections/:id/entries', (ctx) => {
     const sectionId = readId(ctx);
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
@@ -691,54 +704,61 @@ export function addComptaRoutes(r, db, mailer) {
     return { ok: true };
   });
 
-  // What a debtor still owes the section for the year, as its treasurer writes it to them, and whom
-  // it may be sent to: the debtor's own address and, for a member, those of the contacts Desk gives
-  // them. No e-mail once nothing is due. Its payment QR code is for the section's default account,
-  // when a payer's bank can check its holder.
+  // Where someone stands with the section for the year, as its treasurer writes it to them: the
+  // income they still owe and the expenses still to repay them, as a debtor and as a creditor. Whom
+  // it may be sent to: their own addresses and, for a member, those of the contacts Desk gives them.
+  // No e-mail once all is settled. Its payment QR code is for the section's default account, when a
+  // payer's bank can check its holder.
   const reminderOf = (ctx) => {
     const sectionId = readId(ctx);
     const yearId = readId(ctx, 'yearId');
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
     const year = db.prepare('SELECT start_year FROM scout_years WHERE id = ?').get(yearId);
-    const debtor = db.prepare(`SELECT id, person_id, name, email FROM counterparties WHERE id = ? AND kind = 'income'`).get(readId(ctx, 'counterpartyId'));
-    if (!year || !debtor) throw new HttpError(404, 'not_found');
-    const of = [sectionId, yearId, debtor.id];
+    const counterpartyId = readId(ctx, 'counterpartyId');
+    const party = partyOf(counterpartyId);
+    if (!year || party.length === 0) throw new HttpError(404, 'not_found');
+    const ids = JSON.stringify(party.map((c) => c.id));
     const activityName = new Map(activities().map((a) => [a.id, a.name]));
-    const due = entries('e.section_id = ? AND a.scout_year_id = ? AND e.counterparty_id = ? AND e.repaid_on IS NULL', ...of)
+    const outstanding = entries(`e.section_id = ? AND a.scout_year_id = ? AND ${OF_PARTY} AND e.repaid_on IS NULL`, sectionId, yearId, ids)
       .reverse()
-      .map((e) => ({ date: e.date, amount: e.amount, description: e.description, activity: activityName.get(e.activityId) }));
+      .map((e) => ({ kind: e.kind, date: e.date, amount: e.amount, description: e.description, activity: activityName.get(e.activityId) }));
+    const due = outstanding.filter((e) => e.kind === 'income');
+    const owed = outstanding.filter((e) => e.kind === 'expense');
+    const personId = party[0].person_id;
     const known = db
       .prepare(
         `SELECT NULL AS kind, first_name, last_name, email, 0 AS place FROM people WHERE id = ?
          UNION ALL SELECT kind, first_name, last_name, email, id FROM contacts WHERE person_id = ? ORDER BY place`,
       )
-      .all(debtor.person_id, debtor.person_id)
+      .all(personId, personId)
       .map((c) => ({ kind: c.kind, name: [c.first_name, c.last_name].filter(Boolean).join(' '), email: c.email }));
     const recipients = new Map();
-    for (const c of [{ kind: null, name: debtor.name, email: debtor.email }, ...known]) {
+    for (const c of [...party.map((c) => ({ kind: null, name: c.name, email: c.email })), ...known]) {
       if (c.email && ADDRESS.test(c.email) && !recipients.has(c.email.toLowerCase())) recipients.set(c.email.toLowerCase(), c);
     }
     const account = bankAccountsOf(sectionId).find((a) => a.isDefault && a.holder);
     return {
-      of,
+      of: [sectionId, yearId, counterpartyId],
       recipients: [...recipients.values()],
       email:
-        due.length > 0
+        outstanding.length > 0
           ? reminderEmail({
-              debtor: debtor.name,
+              name: party.find((c) => c.id === counterpartyId).name,
               section: db.prepare('SELECT name FROM sections WHERE id = ?').get(sectionId).name,
               year: `${year.start_year}-${year.start_year + 1}`,
               due,
+              owed,
               account,
+              iban: party.find((c) => c.kind === 'expense' && c.iban)?.iban,
               treasurer: ctx.user.name,
             })
           : null,
       sent: db
         .prepare(
           `SELECT e.sent_at, e.recipients, u.name FROM reminders r JOIN emails e ON e.id = r.email_id LEFT JOIN users u ON u.id = e.sent_by
-           WHERE r.section_id = ? AND r.scout_year_id = ? AND r.counterparty_id = ? ORDER BY e.id DESC`,
+           WHERE r.section_id = ? AND r.scout_year_id = ? AND r.counterparty_id IN (SELECT value FROM json_each(?)) ORDER BY e.id DESC`,
         )
-        .all(...of)
+        .all(sectionId, yearId, ids)
         .map((e) => ({ sentAt: e.sent_at, to: JSON.parse(e.recipients), sentBy: e.name })),
     };
   };

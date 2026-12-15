@@ -186,6 +186,92 @@ Baloo
     );
   });
 
+  test('a creditor is told what the section still owes them, to be repaid into their account once the treasurer knows it', async () => {
+    const { smtp, call, tokens, sections, camping, path } = await start();
+    const raksha = (await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body: { kind: 'expense', personId: null, name: 'Raksha Louve', email: 'raksha@example.be', iban: null } })).data;
+    // As the app sends them.
+    const advance = (date, amount, description) =>
+      call(`/api/compta/sections/${sections.louveteaux}/entries`, {
+        method: 'POST',
+        token: tokens.Baloo,
+        body: { kind: 'expense', date, amount, activityId: camping.activityId, categories: [{ categoryId: null, amount }], description, counterpartyId: raksha.id, repaidOn: null, bankAccountId: null },
+      });
+    await advance('2026-11-10', 4500, 'Bricolage');
+    await advance('2026-10-01', 2000, 'Timbres');
+    const repaid = (await advance('2026-09-15', 900, 'Craies')).data;
+    await call(`/api/compta/entries/${repaid.id}/repaid`, { method: 'PATCH', token: tokens.Baloo, body: { repaidOn: '2026-09-20' } });
+
+    const { data } = await call(path(raksha.id), { token: tokens.Baloo });
+    assert.deepEqual(data.recipients, [{ kind: null, name: 'Raksha Louve', email: 'raksha@example.be' }]);
+    assert.deepEqual(data.preview, {
+      subject: 'Remboursement : Raksha Louve (MEUTE FLEUR ROUGE)',
+      text: `Bonjour,
+
+Sauf erreur de notre part, MEUTE FLEUR ROUGE doit encore rembourser ces dépenses, avancées par Raksha Louve (année scoute 2026-2027) :
+
+- 01/10/2026 · Camp · Timbres : 20,00 €
+- 10/11/2026 · Camp · Bricolage : 45,00 €
+
+Total : 65,00 €
+
+Pour recevoir ce remboursement, répondez à cet e-mail avec le numéro du compte où le verser.
+
+Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.
+
+Bien à vous,
+Baloo
+`,
+      qr: null,
+    });
+
+    await call(`/api/compta/counterparties/${raksha.id}`, { method: 'PATCH', token: tokens.Baloo, body: { name: 'Raksha Louve', email: 'raksha@example.be', iban: 'BE71 0961 2345 6769' } });
+    assert.equal((await call(path(raksha.id), { method: 'POST', token: tokens.Baloo, body: { to: ['raksha@example.be'] } })).status, 201);
+    const [{ subject, text, images }] = smtp.messages;
+    assert.equal(subject, 'Remboursement : Raksha Louve (MEUTE FLEUR ROUGE)');
+    assert.match(text, /\r\n\r\nLe remboursement sera versé sur le compte BE71 0961 2345 6769\.\r\n\r\n/);
+    assert.deepEqual(images, []);
+  });
+
+  test('a member who owes the section and advanced it an expense gets one e-mail with both, whose QR code is of what they owe; it is listed whichever of their counterparties it was sent from', async () => {
+    const { smtp, call, tokens, sections, people, camping, path, reminder } = await start();
+    const mowgliId = (await people('louveteaux')).find((p) => p.firstName === 'Mowgli').id;
+    const creditor = (await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body: { kind: 'expense', personId: mowgliId, name: 'Mowgli Jungle', email: null, iban: null } })).data;
+    // As the app sends it.
+    await call(`/api/compta/sections/${sections.louveteaux}/entries`, {
+      method: 'POST',
+      token: tokens.Baloo,
+      body: { kind: 'expense', date: '2026-12-01', amount: 2000, activityId: camping.activityId, categories: [{ categoryId: null, amount: 2000 }], description: 'Bois', counterpartyId: creditor.id, repaidOn: null, bankAccountId: null },
+    });
+
+    const { data } = await reminder();
+    assert.equal(data.preview.subject, 'Récapitulatif : Mowgli Jungle (MEUTE FLEUR ROUGE)');
+    assert.equal(data.preview.qr, QR);
+    assert.equal(
+      data.preview.text,
+      TEXT.replace(
+        '\n\nSi vous avez payé',
+        `
+
+De son côté, MEUTE FLEUR ROUGE doit encore rembourser ces dépenses, avancées par Mowgli Jungle :
+
+- 01/12/2026 · Camp · Bois : 20,00 €
+
+Pour recevoir ce remboursement, répondez à cet e-mail avec le numéro du compte où le verser.
+
+Si vous avez payé`,
+      ),
+    );
+    assert.deepEqual(data.recipients.map((r) => r.email), ['mowgli@example.be', 'shere@example.be']);
+    const fromCreditor = (await call(path(creditor.id), { token: tokens.Baloo })).data;
+    assert.deepEqual(fromCreditor.preview, data.preview);
+
+    const sent = await call(path(creditor.id), { method: 'POST', token: tokens.Baloo, body: { to: ['mowgli@example.be'] } });
+    assert.equal(sent.status, 201);
+    assert.ok(smtp.messages[0].images[0].png.equals(qrPng(QR)), 'the QR code of what Mowgli owes, not less what he is owed');
+    assert.match(smtp.messages[0].html, /<p>De son côté, MEUTE FLEUR ROUGE doit encore rembourser ces dépenses, avancées par Mowgli Jungle :<\/p>\r\n<ul><li>01\/12\/2026 · Camp · Bois : 20,00\u00a0€<\/li><\/ul>/);
+    assert.deepEqual((await reminder()).data.sent, [sent.data]);
+  });
+
   test('a debtor from outside the unit is written to at the address the treasurer gave them', async () => {
     const { call, tokens, sections, camping, path } = await start();
     const town = (
@@ -195,7 +281,7 @@ Baloo
         body: { kind: 'income', personId: null, name: 'Commune de Molenbeek', email: 'subsides@molenbeek.example', iban: null },
       })
     ).data;
-    const { id, sectionId, kind, counterpartyName, batchId, receipts, ...fields } = camping;
+    const { id, sectionId, kind, counterpartyName, partyId, batchId, receipts, ...fields } = camping;
     await call(`/api/compta/sections/${sections.louveteaux}/entries`, { method: 'POST', token: tokens.Baloo, body: { kind: 'income', ...fields, counterpartyId: town.id, description: 'Subside' } });
     const { data } = await call(path(town.id), { token: tokens.Baloo });
     assert.deepEqual(data.recipients, [{ kind: null, name: 'Commune de Molenbeek', email: 'subsides@molenbeek.example' }]);
@@ -211,7 +297,7 @@ Baloo
         body: { kind: 'income', personId: null, name: 'Hôtel <Éléphant> & Cie', email: 'hotel@example.be', iban: null },
       })
     ).data;
-    const { id, sectionId, kind, counterpartyName, batchId, receipts, ...fields } = camping;
+    const { id, sectionId, kind, counterpartyName, partyId, batchId, receipts, ...fields } = camping;
     await call(`/api/compta/sections/${sections.louveteaux}/entries`, { method: 'POST', token: tokens.Baloo, body: { kind: 'income', ...fields, counterpartyId: shop.id, description: 'Location <tentes>' } });
     const { preview } = (await call(path(shop.id), { token: tokens.Baloo })).data;
     assert.equal(preview.qr.split('\n').at(-1), 'Hotel Elephant Cie');
@@ -255,12 +341,8 @@ Baloo
     assert.deepEqual(smtp.messages, []);
   });
 
-  test('a creditor, or a debtor or a year the server does not know, has no reminder', async () => {
+  test('a counterparty or a year the server does not know has no reminder', async () => {
     const { call, tokens, sections, year, camping, path } = await start();
-    const creditor = (
-      await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body: { kind: 'expense', personId: null, name: 'Colruyt', email: 'caisse@colruyt.example', iban: null } })
-    ).data;
-    assert.equal((await call(path(creditor.id), { token: tokens.Baloo })).status, 404);
     assert.equal((await call(path(9999), { token: tokens.Baloo })).status, 404);
     const otherYear = `/api/compta/sections/${sections.louveteaux}/years/${year.id + 50}/counterparties/${camping.counterpartyId}/reminder`;
     assert.equal((await call(otherYear, { token: tokens.Baloo })).status, 404);

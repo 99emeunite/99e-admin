@@ -7,7 +7,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | Module | |
 | --- | --- |
 | **Membres** | Le registre importé de Desk, par section et par fonction, avec les contacts, les familles et une recherche. |
-| **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, rappel par e-mail de ce qu'un débiteur doit encore, tickets de caisse scannés, lus et rangés dans un Google Drive. |
+| **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, généré en recettes du staff d'unité. |
 | **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), le Google Drive des tickets et les e-mails envoyés. |
@@ -116,7 +116,7 @@ admin.example.be {
 
 ## E-mails
 
-Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Deux e-mails existent : l'e-mail d'essai du mode admin, et le rappel qu'un comptable envoie à un débiteur depuis sa page (onglet « Tiers »), après l'avoir lu et avoir coché ses destinataires ; les réponses arrivent chez le comptable. Quand la section a un compte bancaire dont le titulaire est connu, le rappel porte un QR code de paiement du montant dû, que le serveur dessine lui-même (`server/qr.js`). Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
+Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Deux e-mails existent : l'e-mail d'essai du mode admin, et le récapitulatif qu'un comptable envoie à un tiers depuis l'onglet « Tiers » ou depuis sa page, après l'avoir lu et avoir coché ses destinataires : ce que le tiers doit encore à la section et ce qu'elle lui doit encore ; les réponses arrivent chez le comptable. Quand le tiers doit quelque chose et que la section a un compte bancaire dont le titulaire est connu, le récapitulatif porte un QR code de paiement du montant dû, que le serveur dessine lui-même (`server/qr.js`). Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
 
 `docker compose up` lance ce Mailpit ; avec `npm start` :
 

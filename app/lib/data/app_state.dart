@@ -532,8 +532,9 @@ class AppState extends ChangeNotifier {
     sentBy: j['sentBy'] as String?,
   );
 
-  /// What a treasurer may write to a debtor of the section about the scout year.
-  Future<DebtorReminder> reminder(
+  /// What a treasurer may write to a debtor or a creditor of the section about the scout year, any
+  /// of their counterparties standing for them.
+  Future<Reminder> reminder(
     int sectionId,
     int yearId,
     int counterpartyId,
@@ -569,7 +570,7 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// Sends the debtor's reminder to the addresses of [to], among those it may go to.
+  /// Sends the reminder to the addresses of [to], among those it may go to.
   Future<void> sendReminder(
     int sectionId,
     int yearId,

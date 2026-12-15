@@ -46,6 +46,7 @@ Map<String, dynamic> entry(
   'description': description,
   'counterpartyId': creditor?['id'],
   'counterpartyName': creditor?['name'],
+  'partyId': creditor?['partyId'] ?? creditor?['id'],
   'repaidOn': repaidOn,
   'bankAccountId': bankAccountId,
   'receipts': receipts,
@@ -1408,13 +1409,22 @@ void main() {
   );
 
   testWidgets(
-    'under « Tiers », a section’s debtors and creditors of the year each say what they owe or are owed, the most first, and open on their own income or expenses',
+    'under « Tiers », each person is listed once whether they owe the section, are owed or both, the most outstanding first; a search finds them, and they open on their own income and expenses',
     (tester) async {
       final mowgli = {'id': 6, 'name': 'Mowgli'};
+      final mowgliOwed = {'id': 8, 'partyId': 6, 'name': 'Mowgli'};
       final kaa = {'id': 9, 'name': 'Kaa'};
       final server = books(
         canWrite: false,
         entries: () => [
+          entry(
+            16,
+            'expense',
+            '2026-12-07',
+            10000,
+            'Bois du feu de camp',
+            creditor: mowgliOwed,
+          ),
           entry(
             15,
             'income',
@@ -1462,42 +1472,9 @@ void main() {
         ],
       );
       await openTab(tester, server, baloo, 'Tiers');
-      expect(
-        find.text('Débiteurs · ${euros(77000)} à recevoir'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('2 recettes · ${euros(3000)} reçus sur ${euros(80000)}'),
-        findsOneWidget,
-      );
-      expect(find.text(euros(77000)), findsOneWidget);
-      expect(
-        find.text('Créditeurs · ${euros(40000)} à rembourser'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('2 dépenses · ${euros(5000)} remboursés sur ${euros(45000)}'),
-        findsOneWidget,
-      );
-      expect(
-        find.text('1 dépense · ${euros(2000)} remboursés sur ${euros(2000)}'),
-        findsOneWidget,
-      );
-      expect(find.text('Réglé'), findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Raksha')).dy <
-            tester.getTopLeft(find.text('Kaa')).dy,
-        isTrue,
-        reason: 'the one owed the most first',
-      );
-
-      await tester.tap(find.text('Mowgli'));
-      await tester.pumpAndSettle();
-      expect(find.text('Débiteur · Meute · 2026-2027'), findsOneWidget);
       for (final (label, amount) in [
-        ('Dû', 80000),
-        ('Reçu', 3000),
-        ('Reste dû', 77000),
+        ('À recevoir', 77000),
+        ('À rembourser', 50000),
       ]) {
         expect(
           find.descendant(
@@ -1510,19 +1487,115 @@ void main() {
           reason: label,
         );
       }
-      expect(find.text('2 opérations'), findsOneWidget);
+      expect(find.text('Mowgli'), findsOneWidget);
+      expect(
+        find.text(
+          '2 recettes · ${euros(3000)} reçus sur ${euros(80000)}\n1 dépense · ${euros(0)} remboursés sur ${euros(10000)}',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text(euros(67000)), findsOneWidget);
+      expect(
+        find.text('2 dépenses · ${euros(5000)} remboursés sur ${euros(45000)}'),
+        findsOneWidget,
+      );
+      expect(find.text(euros(-40000)), findsOneWidget);
+      expect(
+        find.text('1 dépense · ${euros(2000)} remboursés sur ${euros(2000)}'),
+        findsOneWidget,
+      );
+      expect(find.text('Réglé'), findsOneWidget);
+      final tops = [
+        for (final name in ['Mowgli', 'Raksha', 'Kaa'])
+          tester.getTopLeft(find.text(name)).dy,
+      ];
+      expect(tops, orderedEquals([...tops]..sort()), reason: 'the most first');
+      expect(
+        find.byTooltip('Envoyer un récapitulatif'),
+        findsNothing,
+        reason: 'for its treasurers only',
+      );
+
+      await tester.enterText(find.byType(TextField), 'raks');
+      await tester.pumpAndSettle();
+      expect(find.text('Raksha'), findsOneWidget);
+      expect(find.text('Mowgli'), findsNothing);
+      expect(find.text('Kaa'), findsNothing);
+      await tester.enterText(find.byType(TextField), 'Bagheera');
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Aucun tiers ne correspond à cette recherche.'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'mowgli');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Mowgli'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Débiteur et créditeur · Meute · 2026-2027'),
+        findsOneWidget,
+      );
+      for (final (label, amount) in [
+        ('Dû', 80000),
+        ('Reçu', 3000),
+        ('Reste dû', 77000),
+        ('Avancé', 10000),
+        ('Remboursé', 0),
+        ('Reste à rembourser', 10000),
+      ]) {
+        expect(
+          find.descendant(
+            of: find
+                .ancestor(of: find.text(label), matching: find.byType(Column))
+                .first,
+            matching: find.text(euros(amount)),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+      expect(find.text('3 opérations'), findsOneWidget);
       expect(find.text('Camp de Mowgli'), findsOneWidget);
       expect(find.text('Cotisation de Mowgli'), findsOneWidget);
+      expect(find.text('Bois du feu de camp'), findsOneWidget);
       expect(find.text('Acompte terrain'), findsNothing);
 
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
-      expect(find.text('Raksha'), findsOneWidget);
+      expect(find.text('Mowgli'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'a section with no debtor nor creditor of the year says so under « Tiers »',
+    'the page of someone listed by another of their counterparties is theirs all the same',
+    (tester) async {
+      final server = books(
+        canWrite: false,
+        entries: () => [
+          entry(
+            12,
+            'expense',
+            '2026-12-03',
+            40000,
+            'Acompte terrain',
+            creditor: {'id': 7, 'partyId': 4, 'name': 'Raksha'},
+          ),
+        ],
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/compta/sections/1/years/1/counterparties/4',
+      );
+      expect(find.text('Créditeur · Meute · 2026-2027'), findsOneWidget);
+      expect(find.text('Acompte terrain'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a section with no debtor nor creditor of the year says so under « Tiers », with nothing to search',
     (tester) async {
       await openTab(
         tester,
@@ -1531,13 +1604,12 @@ void main() {
         'Tiers',
       );
       expect(
-        find.text('Aucune recette due par un débiteur en 2026-2027.'),
+        find.text(
+          'Aucune recette due ni dépense avancée par un tiers en 2026-2027.',
+        ),
         findsOneWidget,
       );
-      expect(
-        find.text('Aucune dépense avancée par un créditeur en 2026-2027.'),
-        findsOneWidget,
-      );
+      expect(find.byType(TextField), findsNothing);
     },
   );
 
