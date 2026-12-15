@@ -13,9 +13,10 @@ import 'section_counterparties.dart';
 import 'section_receipts.dart';
 import 'transfers.dart';
 
-/// A section's page for a scout year, under tabs: its activities that year, each with its balance;
-/// its expenses and income and its transfers, the latest first, which its treasurers enter; how
-/// they split among the categories; its receipts; its bank accounts; its debtors and creditors.
+/// A section's page for a scout year, under tabs: its activities that year, each with its balance,
+/// and its deposits, withdrawals and transfers, which its treasurers enter there with its expenses
+/// and income; how these split among the categories; its receipts; its bank accounts; its debtors
+/// and creditors.
 class BooksScreen extends StatefulWidget {
   const BooksScreen({super.key, required this.sectionId, required this.yearId});
 
@@ -72,31 +73,27 @@ class _BooksScreenState extends State<BooksScreen> {
     if (await editTransfer(context, books, transfer: transfer)) await _load();
   }
 
-  /// The latest first; on one day, the expenses and income before the transfers.
-  List<Widget> _operations(SectionBooks books) {
-    final tiles = [
-      ...entryTiles(
-        books,
-        books.entries,
-        withActivity: true,
-        edit: books.canWrite ? (e) => _edit(books, e.kind, e) : null,
-      ),
-      for (final t in books.transfers)
-        (
-          date: t.fields.date,
-          tile: TransferTile(
-            books: books,
-            transfer: t,
-            onTap: books.canWrite ? () => _transfer(books, t) : null,
+  /// Its deposits, withdrawals and transfers, which belong to no activity, the latest first.
+  List<Widget> _transfers(SectionBooks books) {
+    if (books.transfers.isEmpty) return const [];
+    final theme = Theme.of(context);
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: Text(
+          'Dépôts et retraits',
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.secondary,
           ),
         ),
+      ),
+      for (final t in books.transfers)
+        TransferTile(
+          books: books,
+          transfer: t,
+          onTap: books.canWrite ? () => _transfer(books, t) : null,
+        ),
     ];
-    final order = tiles.indexed.toList()
-      ..sort((a, b) {
-        final byDate = b.$2.date.compareTo(a.$2.date);
-        return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
-      });
-    return [for (final (_, t) in order) t.tile];
   }
 
   Widget _tab(List<Widget> children) => RefreshIndicator(
@@ -109,7 +106,7 @@ class _BooksScreenState extends State<BooksScreen> {
     final books = _books;
     final narrow = MediaQuery.sizeOf(context).width < 600;
     return DefaultTabController(
-      length: 6,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: Text(
@@ -117,7 +114,7 @@ class _BooksScreenState extends State<BooksScreen> {
                 ? 'Dépenses et recettes'
                 : '${books.section.name} · ${books.year.label}',
           ),
-          // Six names do not fit across a phone at the width a sixth of it leaves each.
+          // Five names do not fit across a phone at the width a fifth of it leaves each.
           bottom: TabBar(
             isScrollable: narrow,
             tabAlignment: narrow ? TabAlignment.start : null,
@@ -126,7 +123,6 @@ class _BooksScreenState extends State<BooksScreen> {
                 : null,
             tabs: const [
               Tab(text: 'Activités'),
-              Tab(text: 'Opérations'),
               Tab(text: 'Catégories'),
               Tab(text: 'Tickets'),
               Tab(text: 'Banque'),
@@ -145,46 +141,22 @@ class _BooksScreenState extends State<BooksScreen> {
                       balanceOf(books.entries),
                       outstanding: outstandingOf(books.entries),
                     ),
-                    if (books.canWrite && openActivities(books).isNotEmpty) ...[
+                    if (books.canWrite &&
+                        (openActivities(books).isNotEmpty ||
+                            books.bankAccounts.isNotEmpty)) ...[
                       const SizedBox(height: 16),
-                      EntryButtons(enter: (kind) => _edit(books, kind)),
+                      EntryButtons(
+                        enter: openActivities(books).isEmpty
+                            ? null
+                            : (kind) => _edit(books, kind),
+                        // From or to one of its accounts at least.
+                        transfer: books.bankAccounts.isEmpty
+                            ? null
+                            : () => _transfer(books),
+                      ),
                     ],
                     SectionActivities(books: books, onChanged: _load),
-                  ]),
-                  _tab([
-                    BalanceFigures(
-                      balanceOf(books.entries),
-                      outstanding: outstandingOf(books.entries),
-                    ),
-                    if (books.canWrite) ...[
-                      const SizedBox(height: 16),
-                      if (books.activities.isEmpty)
-                        Text(
-                          'Ajoutez d’abord une activité à ${books.section.name} pour ${books.year.label}, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
-                        )
-                      else if (openActivities(books).isEmpty)
-                        Text(
-                          'Les activités de ${books.section.name} en ${books.year.label} sont toutes clôturées : ajoutez-en une, ou rouvrez-en une, pour y entrer une dépense ou une recette.',
-                        ),
-                      if (openActivities(books).isNotEmpty ||
-                          books.bankAccounts.isNotEmpty) ...[
-                        if (openActivities(books).isEmpty)
-                          const SizedBox(height: 8),
-                        EntryButtons(
-                          enter: openActivities(books).isEmpty
-                              ? null
-                              : (kind) => _edit(books, kind),
-                          // From or to one of its accounts at least.
-                          transfer: books.bankAccounts.isEmpty
-                              ? null
-                              : () => _transfer(books),
-                        ),
-                      ],
-                    ],
-                    const SizedBox(height: 16),
-                    if (books.entries.isEmpty && books.transfers.isEmpty)
-                      Text('Aucune opération en ${books.year.label}.'),
-                    ..._operations(books),
+                    ..._transfers(books),
                   ]),
                   _tab([
                     BalanceFigures(balanceOf(books.entries)),

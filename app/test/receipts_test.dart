@@ -502,7 +502,9 @@ void main() {
       await tester.tap(find.byTooltip('Annuler'));
       await tester.pumpAndSettle();
       expect(find.text('03/11/2026 · 1 dépense'), findsOneWidget);
-      await tester.tap(find.text('Opérations'));
+      await tester.tap(find.text('Activités'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Camp'));
       await tester.pumpAndSettle();
       // The tile is read as one: its description, the icon's label, its amount.
       expect(find.bySemanticsLabel(RegExp('Avec ticket')), findsOneWidget);

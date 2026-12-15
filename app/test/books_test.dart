@@ -176,6 +176,18 @@ Future<void> openTab(
   await tester.pumpAndSettle();
 }
 
+/// The page of the meute's « Camp » as [user] opens it.
+Future<void> openCamp(
+  WidgetTester tester,
+  FakeServer server,
+  Map<String, dynamic> user,
+) => pumpApp(
+  tester,
+  server,
+  user: user,
+  location: '/compta/sections/1/years/1/activities/5',
+);
+
 void main() {
   testWidgets(
     'a section’s treasurer opens its books of the year from the Compta and enters an expense, under « Autre » unless they choose a category',
@@ -197,9 +209,6 @@ void main() {
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
       expect(find.text('Meute · 2026-2027'), findsOneWidget);
-      await tester.tap(find.text('Opérations'));
-      await tester.pumpAndSettle();
-      expect(find.text('Aucune opération en 2026-2027.'), findsOneWidget);
 
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
@@ -228,9 +237,11 @@ void main() {
         },
       ]);
       expect(find.byType(FormDialog), findsNothing);
+      expect(find.text('+0,00 € · −42,50 €'), findsOneWidget);
+      await tester.tap(find.text('Camp'));
+      await tester.pumpAndSettle();
       expect(find.text('Courses du samedi'), findsOneWidget);
-      expect(find.text('−42,50 €'), findsNWidgets(2));
-      expect(find.textContaining('Camp\nAutre'), findsOneWidget);
+      expect(find.textContaining(' · Autre\n'), findsOneWidget);
     },
   );
 
@@ -245,7 +256,7 @@ void main() {
               (201, {'id': 9, 'sectionId': 1, 'receipts': 0, ...body}),
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Montant'), '100');
@@ -317,7 +328,7 @@ void main() {
           },
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       expect(
         find.textContaining('Avancée par Raksha · à rembourser'),
         findsOneWidget,
@@ -387,7 +398,7 @@ void main() {
           },
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       Future<void> enter(String description, {bool cash = false}) async {
         await tester.tap(find.text('Nouvelle dépense'));
         await tester.pumpAndSettle();
@@ -454,7 +465,7 @@ void main() {
               (201, {'id': 9, 'sectionId': 1, 'receipts': 0, ...body}),
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Montant'), '12');
@@ -514,7 +525,7 @@ void main() {
         'POST /api/compta/counterparties': (body) => (201, {'id': 5, ...body}),
       },
     );
-    await openTab(tester, server, baloo, 'Opérations');
+    await openCamp(tester, server, baloo);
     await tester.tap(find.text('Nouvelle dépense'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Payée par la section'));
@@ -555,7 +566,7 @@ void main() {
         },
       },
     );
-    await openTab(tester, server, baloo, 'Opérations');
+    await openCamp(tester, server, baloo);
     expect(find.text('+40,00 €'), findsOneWidget);
     await tester.tap(find.text('Cotisation'));
     await tester.pumpAndSettle();
@@ -567,7 +578,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(server.bodiesOf('DELETE /api/compta/entries/9'), hasLength(1));
     expect(find.byType(FormDialog), findsNothing);
-    expect(find.text('Aucune opération en 2026-2027.'), findsOneWidget);
+    expect(find.text('Aucune dépense ni recette'), findsOneWidget);
   });
 
   testWidgets(
@@ -599,9 +610,10 @@ void main() {
           ),
         ],
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       expect(find.text('−42,50 €'), findsOneWidget);
-      expect(find.text('120,00 €'), findsOneWidget);
+      // The income and its one category.
+      expect(find.text('120,00 €'), findsNWidgets(2));
       expect(find.text('77,50 €'), findsOneWidget);
       expect(
         find.textContaining('Nourriture / boissons 30,00 € · Autre 12,50 €'),
@@ -615,16 +627,12 @@ void main() {
   );
 
   testWidgets(
-    'a treasurer whose section has no activity that year is told to add one first',
+    'a treasurer whose section has no activity that year enters no expense, but adds an activity',
     (tester) async {
       final server = books(canWrite: true, entries: () => [], activities: []);
-      await openTab(tester, server, baloo, 'Opérations');
-      expect(
-        find.text(
-          'Ajoutez d’abord une activité à Meute pour 2026-2027, dans l’onglet « Activités » : chaque dépense ou recette est celle d’une activité.',
-        ),
-        findsOneWidget,
-      );
+      await openTab(tester, server, baloo, 'Activités');
+      expect(find.text('Aucune activité'), findsOneWidget);
+      expect(find.text('Ajouter une activité à Meute'), findsOneWidget);
       expect(find.text('Nouvelle dépense'), findsNothing);
     },
   );
@@ -636,7 +644,7 @@ void main() {
       tester.view.physicalSize = Size(400 * dpr, 800 * dpr);
       addTearDown(tester.view.resetPhysicalSize);
       final server = books(canWrite: true, entries: () => []);
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
       final description = find.widgetWithText(TextField, 'Description');
@@ -697,7 +705,7 @@ void main() {
           },
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       await tester.tap(find.text('Nouvelle recette'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Montant'), '35');
@@ -806,7 +814,7 @@ void main() {
           },
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       await tester.tap(find.text('Nouvelle recette'));
       await tester.pumpAndSettle();
       expect(find.text('Reçue sur'), findsOneWidget);
@@ -876,7 +884,7 @@ void main() {
               (201, {'id': 9, 'sectionId': 1, 'receipts': 0, ...body}),
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       await tester.tap(find.text('Nouvelle dépense'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Montant'), '12');
@@ -937,7 +945,7 @@ void main() {
               (201, {'entries': []}),
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       await tester.tap(find.text('Nouvelle recette'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Montant'), '40');
@@ -1667,18 +1675,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Nouvelle dépense'), findsNothing);
-      await tester.tap(find.text('Opérations'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text(
-          'Les activités de Meute en 2026-2027 sont toutes clôturées : ajoutez-en une, ou rouvrez-en une, pour y entrer une dépense ou une recette.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Nouvelle dépense'), findsNothing);
 
-      await tester.tap(find.text('Activités'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Camp'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rouvrir'));
@@ -1764,7 +1761,7 @@ void main() {
           },
         },
       );
-      await openTab(tester, server, baloo, 'Opérations');
+      await openCamp(tester, server, baloo);
       await tester.tap(find.text('Bricolage'));
       await tester.pumpAndSettle();
       expect(
@@ -1818,13 +1815,19 @@ void main() {
       ],
       entries: () => [],
     );
-    await openTab(tester, server, baloo, 'Opérations');
+    await openTab(tester, server, baloo, 'Activités');
     await tester.tap(find.text('Nouvelle dépense'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Hike d’hiver'));
+    final dialog = find.byType(FormDialog);
+    await tester.tap(
+      find.descendant(of: dialog, matching: find.text('Hike d’hiver')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Hike d’hiver'), findsWidgets);
-    expect(find.text('Camp'), findsNothing);
+    expect(
+      find.descendant(of: dialog, matching: find.text('Camp')),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -2050,12 +2053,12 @@ void main() {
     };
 
     testWidgets(
-      'a section’s treasurer deposits its cash on its default account, the deposit listed among its operations by date',
+      'a section’s treasurer deposits its cash on its default account beside its activities, the deposit listed among its deposits and withdrawals, the latest first',
       (tester) async {
         var transfers = [transfer(3, '2026-09-20', 5000, 7, null)];
         final server = books(
           canWrite: true,
-          entries: () => [entry(9, 'expense', '2026-10-03', 1250, 'Bricolage')],
+          entries: () => [],
           bankAccounts: accounts,
           transfers: () => transfers,
           more: {
@@ -2068,7 +2071,7 @@ void main() {
             },
           },
         );
-        await openTab(tester, server, baloo, 'Opérations');
+        await openTab(tester, server, baloo, 'Activités');
         expect(find.text('Retrait'), findsOneWidget);
         expect(find.textContaining('Compte courant → Caisse'), findsOneWidget);
 
@@ -2106,11 +2109,9 @@ void main() {
           find.textContaining('Dépôt · Caisse → Compte camp'),
           findsOneWidget,
         );
-        final expense = find.text('Bricolage');
-        final withdrawal = find.text('Retrait');
         expect(
-          tester.getTopLeft(deposit).dy < tester.getTopLeft(expense).dy &&
-              tester.getTopLeft(expense).dy < tester.getTopLeft(withdrawal).dy,
+          tester.getTopLeft(deposit).dy <
+              tester.getTopLeft(find.text('Retrait')).dy,
           isTrue,
           reason: 'the latest first',
         );
@@ -2133,7 +2134,7 @@ void main() {
             'DELETE /api/compta/transfers/3': (_) => (200, {'ok': true}),
           },
         );
-        await openTab(tester, server, baloo, 'Opérations');
+        await openTab(tester, server, baloo, 'Activités');
         await tester.tap(find.text('Dépôt'));
         await tester.pumpAndSettle();
         expect(find.text('Modifier le dépôt'), findsOneWidget);
@@ -2209,7 +2210,7 @@ void main() {
         tester,
         books(canWrite: true, entries: () => []),
         baloo,
-        'Opérations',
+        'Activités',
       );
       expect(find.text('Nouvelle dépense'), findsOneWidget);
       expect(find.text('Dépôt ou retrait'), findsNothing);
@@ -2227,7 +2228,7 @@ void main() {
             bankAccounts: [accounts.first],
           ),
           baloo,
-          'Opérations',
+          'Activités',
         );
         expect(find.text('Nouvelle dépense'), findsNothing);
         await tester.tap(find.text('Dépôt ou retrait'));
