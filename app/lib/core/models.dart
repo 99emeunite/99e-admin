@@ -1099,8 +1099,15 @@ class Article {
 }
 
 /// What a sale sold of one article, at its name and price then; [articleId] null once the article
-/// is deleted.
-typedef SaleLine = ({int? articleId, String name, int price, int quantity});
+/// is deleted. [entryId] is the income of the section it went into, once validated.
+typedef SaleLine = ({
+  int id,
+  int? articleId,
+  String name,
+  int price,
+  int quantity,
+  int? entryId,
+});
 
 class Sale {
   const Sale({
@@ -1111,7 +1118,6 @@ class Sale {
     required this.description,
     required this.bankAccountId,
     required this.paid,
-    required this.entryId,
     required this.seller,
     required this.qr,
   });
@@ -1123,16 +1129,17 @@ class Sale {
     lines: [
       for (final l in (j['lines'] as List).cast<Map<String, dynamic>>())
         (
+          id: l['id'] as int,
           articleId: l['articleId'] as int?,
           name: l['name'] as String,
           price: l['price'] as int,
           quantity: l['quantity'] as int,
+          entryId: l['entryId'] as int?,
         ),
     ],
     description: j['description'] as String,
     bankAccountId: j['bankAccountId'] as int?,
     paid: j['paid'] as bool,
-    entryId: j['entryId'] as int?,
     seller: j['seller'] as String?,
     qr: j['qr'] as String?,
   );
@@ -1150,17 +1157,17 @@ class Sale {
   final int? bankAccountId;
   final bool paid;
 
-  /// The income it became in the section's books.
-  final int? entryId;
-
   /// The name of the account that sold it; null once that account is deleted.
   final String? seller;
 
   /// What its payment QR code says, while it waits to be paid to an account whose holder is known.
   final String? qr;
 
-  /// Paid, and not yet an income of the section.
-  bool get toValidate => paid && entryId == null;
+  /// Each of its lines is in an income of the section.
+  bool get inBooks => lines.every((l) => l.entryId != null);
+
+  /// Paid, and not yet wholly in incomes of the section.
+  bool get toValidate => paid && !inBooks;
 }
 
 /// A section in the Ventes: whether the member sells there, as one of its animateurs, and makes its

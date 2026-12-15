@@ -1,5 +1,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { migrate } from '../server/db.js';
 import { startUnit } from './unit.js';
 
 const servers = [];
@@ -93,13 +95,12 @@ describe('Ventes: selling', () => {
       date: '2026-12-12',
       amount: 3700,
       lines: [
-        { articleId: calendar.id, name: 'Calendrier', price: 1000, quantity: 3 },
-        { articleId: waffles.id, name: 'Gaufres', price: 350, quantity: 2 },
+        { id: made.data.lines[0].id, articleId: calendar.id, name: 'Calendrier', price: 1000, quantity: 3, entryId: null },
+        { id: made.data.lines[1].id, articleId: waffles.id, name: 'Gaufres', price: 350, quantity: 2, entryId: null },
       ],
       description: `Vente ${id} : 3 × Calendrier, 2 × Gaufres`,
       bankAccountId: account.id,
       paid: false,
-      entryId: null,
       seller: 'Raksha',
       qr: ['BCD', '002', '1', 'SCT', '', 'Unité scoute 99e', 'BE68539007547034', 'EUR37.00', '', '', `Vente ${id} : 3 x Calendrier, 2 x Gaufres`].join('\n'),
     });
@@ -185,8 +186,8 @@ describe('Ventes: selling', () => {
     await call(`/api/sales/articles/${waffles.id}`, { method: 'DELETE', token: tokens.Raksha });
     const [kept] = (await shop('Raksha')).data.sales;
     assert.deepEqual(kept.lines, [
-      { articleId: calendar.id, name: 'Calendrier', price: 1000, quantity: 2 },
-      { articleId: null, name: 'Gaufres', price: 350, quantity: 1 },
+      { id: sale.lines[0].id, articleId: calendar.id, name: 'Calendrier', price: 1000, quantity: 2, entryId: null },
+      { id: sale.lines[1].id, articleId: null, name: 'Gaufres', price: 350, quantity: 1, entryId: null },
     ]);
     assert.deepEqual([kept.amount, kept.description], [2350, sale.description]);
   });
@@ -236,7 +237,7 @@ describe('Ventes: into the books', () => {
       ],
     );
     assert.deepEqual(
-      done.data.sales.map((x) => [x.id, x.entryId]).sort(),
+      done.data.sales.map((x) => [x.id, x.lines[0].entryId]).sort(),
       [[byTransfer.id, entries[1].id], [inCash.id, entries[0].id]].sort(),
     );
 
@@ -282,7 +283,7 @@ describe('Ventes: into the books', () => {
     await validate({ saleIds: [sale.id], activityId: activity.id, categoryId: null });
     const [entry] = (await books()).entries;
     assert.equal((await call(`/api/compta/entries/${entry.id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
-    assert.equal((await shop('Baloo')).data.sales[0].entryId, null);
+    assert.equal((await shop('Baloo')).data.sales[0].lines[0].entryId, null);
     assert.equal((await validate({ saleIds: [sale.id], activityId: activity.id, categoryId: null })).status, 200);
   });
 
@@ -320,4 +321,27 @@ describe('Ventes: the module', () => {
     const akela = (await call('/api/sales', { token: (await call('/api/auth/login', { method: 'POST', body: { email: 'akela@example.be', password: 'correct horse' } })).data.token })).data;
     assert.deepEqual([akela.sections, akela.linked], [[], false]);
   });
+});
+
+test('the income a sale became before is that of each of its lines', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 31);
+  db.exec(`
+    INSERT INTO sections (id, name, branch, created_at) VALUES (1, 'Meute', 'louveteaux', 1);
+    INSERT INTO scout_years (id, start_year, created_at) VALUES (1, 2026, 1);
+    INSERT INTO activities (id, scout_year_id, name, common, created_at) VALUES (1, 1, 'Calendriers', 0, 1);
+    INSERT INTO entries (id, section_id, activity_id, kind, date, amount, description, created_at) VALUES (1, 1, 1, 'income', '2026-12-12', 1350, 'Vente 1', 1);
+    INSERT INTO sales (id, section_id, date, paid, entry_id, created_at) VALUES (1, 1, '2026-12-12', 1, 1, 1), (2, 1, '2026-12-13', 1, NULL, 1);
+    INSERT INTO sale_lines (sale_id, name, price, quantity) VALUES (1, 'Calendrier', 1000, 1), (1, 'Gaufres', 350, 1), (2, 'Gaufres', 350, 2);
+  `);
+  migrate(db);
+  assert.deepEqual(
+    db.prepare('SELECT id, sale_id, name, entry_id FROM sale_lines ORDER BY id').all().map((l) => Object.values(l)),
+    [[1, 1, 'Calendrier', 1], [2, 1, 'Gaufres', 1], [3, 2, 'Gaufres', null]],
+  );
+  db.exec('DELETE FROM entries WHERE id = 1');
+  assert.deepEqual(db.prepare('SELECT entry_id FROM sale_lines WHERE sale_id = 1').all().map((l) => l.entry_id), [null, null]);
+  db.exec('DELETE FROM sales WHERE id = 2');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sale_lines').get().n, 2);
 });

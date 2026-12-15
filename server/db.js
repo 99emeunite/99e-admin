@@ -436,6 +436,41 @@ const MIGRATIONS = [
     SELECT y.id FROM scout_years y, today t ORDER BY y.start_year <= t.start_year DESC, ABS(y.start_year - t.start_year) LIMIT 1
   );
   `,
+  // v32. The income a sale became is its lines': a line has an id, and entry_id goes from the sale to
+  // each of its lines, null again with the entry.
+  `
+  CREATE TABLE sale_lines_v31 (
+    id INTEGER PRIMARY KEY,
+    sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+    article_id INTEGER REFERENCES articles(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    price INTEGER NOT NULL CHECK (price > 0),
+    quantity INTEGER NOT NULL CHECK (quantity > 0),
+    entry_id INTEGER REFERENCES entries(id) ON DELETE SET NULL
+  );
+  INSERT INTO sale_lines_v31 (sale_id, article_id, name, price, quantity, entry_id)
+    SELECT l.sale_id, l.article_id, l.name, l.price, l.quantity, s.entry_id FROM sale_lines l JOIN sales s ON s.id = l.sale_id ORDER BY l.rowid;
+  DROP TABLE sale_lines;
+  ALTER TABLE sale_lines_v31 RENAME TO sale_lines;
+  CREATE INDEX sale_lines_sale ON sale_lines(sale_id);
+  CREATE INDEX sale_lines_article ON sale_lines(article_id);
+  CREATE INDEX sale_lines_entry ON sale_lines(entry_id);
+  CREATE TABLE sales_v31 (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id),
+    date TEXT NOT NULL,
+    bank_account_id INTEGER REFERENCES bank_accounts(id),
+    paid INTEGER NOT NULL DEFAULT 0 CHECK (paid IN (0, 1)),
+    sold_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO sales_v31 (id, section_id, date, bank_account_id, paid, sold_by, created_at)
+    SELECT id, section_id, date, bank_account_id, paid, sold_by, created_at FROM sales;
+  DROP TABLE sales;
+  ALTER TABLE sales_v31 RENAME TO sales;
+  CREATE INDEX sales_section ON sales(section_id);
+  CREATE INDEX sales_bank_account ON sales(bank_account_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

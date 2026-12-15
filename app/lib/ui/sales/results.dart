@@ -69,7 +69,7 @@ class _ResultsTabState extends State<ResultsTab> {
           'Vente ${s.id}',
           ?s.seller,
           s.bankAccountId == null ? 'Espèces' : 'Virement',
-          if (s.entryId != null) 'Dans la comptabilité',
+          if (s.inBooks) 'Dans la comptabilité',
         ].join(' · '),
       ),
       trailing: Row(

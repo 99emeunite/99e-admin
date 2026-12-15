@@ -38,11 +38,13 @@ const epcAmount = (cents) => `EUR${Math.floor(cents / 100)}.${String(cents % 100
 const epc = ({ holder, iban }, amount, communication) =>
   ['BCD', '002', '1', 'SCT', '', holder, iban, epcAmount(amount), '', '', communication].join('\n');
 
+const total = (lines) => lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
+
 const articleJson = (a) => ({ id: a.id, name: a.name, price: a.price });
 
 function saleJson(s) {
   const lines = JSON.parse(s.lines);
-  const amount = lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
+  const amount = total(lines);
   const description = describe(s.id, lines);
   return {
     id: s.id,
@@ -53,7 +55,6 @@ function saleJson(s) {
     description: cut(description, DESCRIPTION),
     bankAccountId: s.bank_account_id,
     paid: s.paid === 1,
-    entryId: s.entry_id,
     seller: s.seller,
     // Only while it waits to be paid, to an account whose holder the QR code can name.
     qr: s.paid === 0 && s.holder !== null ? epc(s, amount, sepa(description)) : null,
@@ -75,8 +76,8 @@ export function addSalesRoutes(r, db) {
   const sales = (where, ...args) =>
     db
       .prepare(
-        `SELECT s.id, s.section_id, s.date, s.bank_account_id, s.paid, s.entry_id, u.name AS seller, b.holder, b.iban,
-                (SELECT json_group_array(json_object('articleId', l.article_id, 'name', l.name, 'price', l.price, 'quantity', l.quantity) ORDER BY l.rowid)
+        `SELECT s.id, s.section_id, s.date, s.bank_account_id, s.paid, u.name AS seller, b.holder, b.iban,
+                (SELECT json_group_array(json_object('id', l.id, 'articleId', l.article_id, 'name', l.name, 'price', l.price, 'quantity', l.quantity, 'entryId', l.entry_id) ORDER BY l.id)
                  FROM sale_lines l WHERE l.sale_id = s.id) AS lines
          FROM sales s LEFT JOIN users u ON u.id = s.sold_by LEFT JOIN bank_accounts b ON b.id = s.bank_account_id
          WHERE ${where} ORDER BY s.date DESC, s.id DESC`,
@@ -93,8 +94,9 @@ export function addSalesRoutes(r, db) {
   r.add('GET', '/api/sales', (ctx) => {
     const rights = comptaRights(db, ctx.user.id);
     const count = db.prepare(
-      `SELECT COUNT(*) FILTER (WHERE paid = 0) AS unpaid, COUNT(*) FILTER (WHERE paid = 1 AND entry_id IS NULL) AS to_validate
-       FROM sales WHERE section_id = ?`,
+      `SELECT COUNT(*) FILTER (WHERE paid = 0) AS unpaid,
+              COUNT(*) FILTER (WHERE paid = 1 AND EXISTS (SELECT 1 FROM sale_lines l WHERE l.sale_id = s.id AND l.entry_id IS NULL)) AS to_validate
+       FROM sales s WHERE section_id = ?`,
     );
     return {
       sections: db
@@ -186,7 +188,7 @@ export function addSalesRoutes(r, db) {
       lines.every((l) => Number.isInteger(l?.articleId) && article.get(l.articleId, sectionId) && Number.isInteger(l.quantity) && l.quantity >= 1 && l.quantity <= MAX_QUANTITY);
     if (!sold) throw new HttpError(400, 'invalid', { field: 'lines' });
     const priced = lines.map((l) => ({ ...article.get(l.articleId, sectionId), quantity: l.quantity }));
-    if (!isAmount(priced.reduce((sum, l) => sum + l.price * l.quantity, 0))) throw new HttpError(400, 'invalid', { field: 'lines' });
+    if (!isAmount(total(priced))) throw new HttpError(400, 'invalid', { field: 'lines' });
     const id = tx(db, () => {
       const { id } = db
         .prepare(
@@ -211,7 +213,7 @@ export function addSalesRoutes(r, db) {
   // Once an income, the sale goes with its entry.
   r.add('DELETE', '/api/sales/:id', (ctx) => {
     const sale = saleOf(ctx);
-    if (sale.entryId !== null) throw new HttpError(409, 'sale_validated');
+    if (sale.lines.some((l) => l.entryId !== null)) throw new HttpError(409, 'sale_validated');
     db.prepare('DELETE FROM sales WHERE id = ?').run(sale.id);
     return { ok: true };
   });
@@ -220,7 +222,12 @@ export function addSalesRoutes(r, db) {
     const { id: sectionId } = sectionOf(ctx);
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
     const { saleIds, activityId, categoryId } = ctx.body ?? {};
-    const waiting = new Map(sales('s.section_id = ? AND s.paid = 1 AND s.entry_id IS NULL', sectionId).map((s) => [s.id, s]));
+    // A sale whose income was deleted from the books has its lines to validate again.
+    const waiting = new Map(
+      sales('s.section_id = ? AND s.paid = 1', sectionId)
+        .map((s) => [s.id, { ...s, lines: s.lines.filter((l) => l.entryId === null) }])
+        .filter(([, s]) => s.lines.length),
+    );
     if (!Array.isArray(saleIds) || !saleIds.length || new Set(saleIds).size !== saleIds.length || !saleIds.every((id) => waiting.has(id))) {
       throw new HttpError(400, 'invalid', { field: 'saleIds' });
     }
@@ -229,20 +236,21 @@ export function addSalesRoutes(r, db) {
       throw new HttpError(400, 'invalid', { field: 'categoryId' });
     }
     tx(db, () => {
-      const validated = db.prepare('UPDATE sales SET entry_id = ? WHERE id = ?');
+      const validated = db.prepare('UPDATE sale_lines SET entry_id = ? WHERE id = ?');
       for (const id of saleIds) {
         const sale = waiting.get(id);
+        const amount = total(sale.lines);
         const entryId = insertEntry(db, sectionId, 'income', {
           date: sale.date,
-          amount: sale.amount,
+          amount,
           activityId,
-          categories: [{ categoryId, amount: sale.amount }],
-          description: sale.description,
+          categories: [{ categoryId, amount }],
+          description: cut(describe(sale.id, sale.lines), DESCRIPTION),
           counterpartyId: null,
           repaidOn: null,
           bankAccountId: sale.bankAccountId,
         });
-        validated.run(entryId, id);
+        for (const l of sale.lines) validated.run(entryId, l.id);
       }
     });
     return { sales: sales('s.id IN (SELECT value FROM json_each(?))', JSON.stringify(saleIds)) };

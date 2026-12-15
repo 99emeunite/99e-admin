@@ -57,18 +57,19 @@ Map<String, dynamic> sale(
     'date': date ?? today,
     'amount': amount,
     'lines': [
-      for (final (a, n) in lines)
+      for (final (i, (a, n)) in lines.indexed)
         {
+          'id': id * 10 + i,
           'articleId': a['id'],
           'name': a['name'],
           'price': a['price'],
           'quantity': n,
+          'entryId': entryId,
         },
     ],
     'description': 'Vente $id : $what',
     'bankAccountId': cash ? null : 7,
     'paid': paid,
-    'entryId': entryId,
     'seller': 'Raksha',
     'qr': !paid && withQr
         ? qrOf(id, amount, 'Vente $id : ${what.replaceAll('×', 'x')}')
