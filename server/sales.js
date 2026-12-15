@@ -1,7 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { comptaRights, insertEntry, isAmount, isDate, readActivityId } from './compta.js';
+import { comptaRights, insertEntry, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
 
 // A payment QR code's communication holds 140 characters (EPC069-12), an entry's description 200.
 const COMMUNICATION = 140;
@@ -69,12 +69,6 @@ export function addSalesRoutes(r, db) {
   // A section's animateurs sell, and keep its articles.
   const leader = (ctx, sectionId) => {
     if (!comptaRights(db, ctx.user.id).leads(sectionId)) throw new HttpError(403, 'forbidden');
-  };
-  const readCategoryId = (categoryId) => {
-    if (categoryId !== null && !(Number.isInteger(categoryId) && db.prepare(`SELECT 1 FROM categories WHERE id = ? AND kind = 'income'`).get(categoryId))) {
-      throw new HttpError(400, 'invalid', { field: 'categoryId' });
-    }
-    return categoryId;
   };
 
   // An article's activity is one of its section's, not closed, of the current year; otherwise the
@@ -176,7 +170,7 @@ export function addSalesRoutes(r, db) {
       name: str(name, { min: 1, max: 60, field: 'name' }),
       price,
       activityId: activityId === null ? null : readArticleActivityId(activityId, sectionId),
-      categoryId: readCategoryId(categoryId),
+      categoryId: readIncomeCategoryId(db, categoryId),
     };
     if (!isAmount(price)) throw new HttpError(400, 'invalid', { field: 'price' });
     if (db.prepare('SELECT 1 FROM articles WHERE section_id = ? AND name = ? AND id <> ?').get(sectionId, article.name, id)) {
@@ -302,7 +296,7 @@ export function addSalesRoutes(r, db) {
     }
     for (const { activityId, categoryId } of chosen.values()) {
       readActivityId(db, activityId, sectionId);
-      readCategoryId(categoryId);
+      readIncomeCategoryId(db, categoryId);
     }
     tx(db, () => {
       const validated = db.prepare('UPDATE sale_lines SET entry_id = ? WHERE id = ?');

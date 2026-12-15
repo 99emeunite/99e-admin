@@ -62,6 +62,14 @@ export function readActivityId(db, activityId, sectionId) {
   return activityId;
 }
 
+/** An income category of a request's body, or null for « Autre ». */
+export function readIncomeCategoryId(db, categoryId) {
+  if (categoryId !== null && !(Number.isInteger(categoryId) && db.prepare(`SELECT 1 FROM categories WHERE id = ? AND kind = 'income'`).get(categoryId))) {
+    throw new HttpError(400, 'invalid', { field: 'categoryId' });
+  }
+  return categoryId;
+}
+
 /** An expense or an income of the section, its fields read as readEntry reads them; its id. */
 export function insertEntry(db, sectionId, kind, e) {
   const { id } = db
