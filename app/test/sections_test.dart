@@ -1204,4 +1204,82 @@ void main() {
       expect(find.textContaining('Hathi'), findsNothing);
     },
   );
+
+  testWidgets(
+    'a section’s page has the same search: it keeps the members whose card holds what is typed, under their functions, a meute’s animateur found by their louveteau totem',
+    (tester) async {
+      final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/members/sections/3': (_) => (
+          200,
+          {
+            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
+            'people': [
+              person(
+                1,
+                'Mowgli',
+                'Jungle',
+                ['Scout'],
+                contacts: [
+                  {
+                    'kind': 'Mère',
+                    'lastName': 'Louve',
+                    'firstName': 'Raksha',
+                    'email': null,
+                    'phone': '02 412 34 56',
+                    'mobile': null,
+                  },
+                ],
+              ),
+              person(2, 'Akru', 'Aigle', ['Scout']),
+              person(
+                4,
+                'Baloo',
+                'Ours',
+                ['Animateur responsable'],
+                totem: 'Ours brun',
+                cubTotem: {'name': 'Akela', 'fixed': true},
+              ),
+            ],
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        location: '/members/sections/3',
+      );
+      expect(find.text('Animés (2)'), findsOneWidget);
+
+      Future<void> search(String typed) async {
+        await tester.enterText(field('Rechercher un membre'), typed);
+        await tester.pump();
+      }
+
+      await search('akela');
+      expect(find.text('Baloo Ours · Akela'), findsOneWidget);
+      expect(find.text('Animateur responsable (1)'), findsOneWidget);
+      expect(find.textContaining('Animés'), findsNothing);
+      expect(find.text('Mowgli Jungle'), findsNothing);
+
+      for (final typed in ['raksha', '024123456', 'jungle MOW']) {
+        await search(typed);
+        expect(find.text('Animés (1)'), findsOneWidget, reason: typed);
+        expect(find.text('Mowgli Jungle'), findsOneWidget, reason: typed);
+        expect(find.text('Akru Aigle'), findsNothing, reason: typed);
+        expect(find.textContaining('Baloo'), findsNothing, reason: typed);
+      }
+      // The section still counts all its members.
+      expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
+
+      await search('Bagheera');
+      expect(find.text('Aucun membre ne correspond.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Effacer'));
+      await tester.pump();
+      expect(find.text('Animés (2)'), findsOneWidget);
+      expect(find.text('Baloo Ours · Akela'), findsOneWidget);
+    },
+  );
 }

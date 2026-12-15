@@ -9,6 +9,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'member_search.dart';
 import 'members_screen.dart';
 
 /// A section and its members, as Desk lists them, grouped by function.
@@ -25,11 +26,18 @@ class _SectionScreenState extends State<SectionScreen> {
   Section? _section;
   List<Person>? _people;
   Object? _error;
+  final _search = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -70,6 +78,11 @@ class _SectionScreenState extends State<SectionScreen> {
       if (mounted) showError(context, e);
     }
   }
+
+  List<Person> _found(List<Person> people) => [
+    for (final p in people)
+      if (cardMatches(p, _search.text)) p,
+  ];
 
   Future<void> _show(Person person) async {
     final changed = await showDialog<bool>(
@@ -130,14 +143,22 @@ class _SectionScreenState extends State<SectionScreen> {
                       ),
                     ],
                   ),
-                  if (people.isEmpty) ...[
-                    const SizedBox(height: 16),
+                  const SizedBox(height: 16),
+                  if (people.isEmpty)
                     const Text(
                       'Desk ne compte encore personne dans cette section.',
+                    )
+                  else
+                    MemberSearchField(
+                      _search,
+                      onChanged: () => setState(() {}),
                     ),
+                  if (people.isNotEmpty && _found(people).isEmpty) ...[
+                    const SizedBox(height: 16),
+                    const Text('Aucun membre ne correspond.'),
                   ],
                   for (final (function, members) in byFunction(
-                    people,
+                    _found(people),
                     (p) => p.functions,
                   )) ...[
                     const SizedBox(height: 16),
