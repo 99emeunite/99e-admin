@@ -30,11 +30,13 @@ ENV NODE_ENV=production \
     REVISION=${REVISION}
 
 WORKDIR /srv
+# The server last: a change to it alone rebuilds no layer above, so its build fetches neither
+# stage (Flutter's image is 2 GB).
+COPY --from=ocr /ocr ./app/build/web/ocr
+COPY --from=web /src/build/web ./app/build/web
 COPY package.json ./
 COPY server ./server
 COPY scripts ./scripts
-COPY --from=web /src/build/web ./app/build/web
-COPY --from=ocr /ocr ./app/build/web/ocr
 
 RUN mkdir -p /data && chown node:node /data
 USER node
