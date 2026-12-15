@@ -385,7 +385,7 @@ void main() {
   );
 
   testWidgets(
-    'a new expense is paid from the section’s default account unless the treasurer chooses cash, each account offered as « Compte » with its IBAN',
+    'a new expense is paid from the section’s default account unless the treasurer chooses another or cash, each account offered as « Compte » with its IBAN and shown as « Compte » on the expense',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
       final server = books(
@@ -418,7 +418,7 @@ void main() {
         },
       );
       await openCamp(tester, server, baloo);
-      Future<void> enter(String description, {bool cash = false}) async {
+      Future<void> enter(String description, {String? from}) async {
         await tester.tap(find.text('Nouvelle dépense'));
         await tester.pumpAndSettle();
         expect(find.text('Payée depuis'), findsOneWidget);
@@ -429,7 +429,7 @@ void main() {
           description,
         );
         await tester.pump();
-        if (cash) {
+        if (from != null) {
           await tester.ensureVisible(
             find.text('Compte camp (BE62 5100 0754 7061)'),
           );
@@ -443,7 +443,7 @@ void main() {
             find.text('Compte courant (BE68 5390 0754 7034)'),
             findsWidgets,
           );
-          await tester.tap(find.text('Espèces').last);
+          await tester.tap(find.text(from).last);
           await tester.pumpAndSettle();
         }
         await tester.tap(find.text('Enregistrer'));
@@ -451,15 +451,17 @@ void main() {
       }
 
       await enter('Timbres');
-      await enter('Pain', cash: true);
+      await enter('Pain', from: 'Espèces');
+      await enter('Cordes', from: 'Compte 99e Unité (BE71 0961 2345 6769)');
       expect(
         server
             .bodiesOf('POST /api/compta/sections/1/entries')
             .map((b) => b['bankAccountId']),
-        [8, null],
+        [8, null, 9],
       );
       expect(find.textContaining('Payée sur Compte camp'), findsOneWidget);
       expect(find.textContaining('Payée en espèces'), findsOneWidget);
+      expect(find.textContaining('Payée sur Compte 99e Unité'), findsOneWidget);
     },
   );
 

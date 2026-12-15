@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
+import 'section_bank_accounts.dart';
 import 'transfer_dialog.dart';
 
 /// Lets a treasurer enter a deposit, a withdrawal or a transfer in [books], or change or delete
@@ -45,7 +46,9 @@ class TransferTile extends StatelessWidget {
 
   String _place(int? bankAccountId) => bankAccountId == null
       ? 'Caisse'
-      : books.bankAccounts.firstWhere((a) => a.id == bankAccountId).name;
+      : accountName(
+          books.bankAccounts.firstWhere((a) => a.id == bankAccountId),
+        );
 
   @override
   Widget build(BuildContext context) {

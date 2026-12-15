@@ -6,6 +6,7 @@ import '../messages.dart';
 import '../scope.dart';
 import 'add_receipts.dart';
 import 'entry_dialog.dart';
+import 'section_bank_accounts.dart';
 
 /// Lets a treasurer enter an expense or an income in [books], [activity]'s if given, or change or
 /// delete [entry], only its repayment date if the section closed its activity; true once done. A new expense
@@ -120,10 +121,10 @@ String _categoriesText(SectionBooks books, List<EntryLine> lines) =>
           .map((l) => '${categoryName(books, l.categoryId)} ${euros(l.amount)}')
           .join(' · ');
 
-/// « en espèces », « sur Compte courant ».
+/// « en espèces », « sur Compte 99e Unité ».
 String _where(SectionBooks books, int? bankAccountId) => bankAccountId == null
     ? 'en espèces'
-    : 'sur ${books.bankAccounts.firstWhere((a) => a.id == bankAccountId).name}';
+    : 'sur ${accountName(books.bankAccounts.firstWhere((a) => a.id == bankAccountId))}';
 
 /// « à rembourser », « remboursée le 05/12/2026 sur Compte courant ».
 String _repayment(SectionBooks books, EntryFields f) => f.repaidOn == null

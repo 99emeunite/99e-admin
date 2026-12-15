@@ -8,14 +8,12 @@ import '../scope.dart';
 import 'bank_account_dialog.dart';
 import 'edit_buttons.dart';
 
-/// « Compte 99e Unité (BE68 5390 0754 7034) », as a treasurer picks it; « Compte courant (…) », not
-/// « Compte Compte courant ».
-String accountChoice(BankAccount a) {
-  final name = a.name.toLowerCase().startsWith('compte ')
-      ? a.name
-      : 'Compte ${a.name}';
-  return '$name (${a.spacedIban})';
-}
+/// « Compte 99e Unité »; « Compte courant », not « Compte Compte courant ».
+String accountName(BankAccount a) =>
+    a.name.toLowerCase().startsWith('compte ') ? a.name : 'Compte ${a.name}';
+
+/// « Compte 99e Unité (BE68 5390 0754 7034) », as a treasurer picks it.
+String accountChoice(BankAccount a) => '${accountName(a)} (${a.spacedIban})';
 
 /// A section's cash and bank accounts, each with what it holds on [balancesOn]; the unit staff's
 /// treasurers record the accounts, and what each and the cash held at first.
