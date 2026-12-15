@@ -471,6 +471,19 @@ const MIGRATIONS = [
   CREATE INDEX sales_section ON sales(section_id);
   CREATE INDEX sales_bank_account ON sales(bank_account_id);
   `,
+  // v33. An article may have an activity and an income category, which each line of a sale takes
+  // when it is made, for a treasurer to validate it into by default: an activity of the article's
+  // section, open, of the current year (sales.js). category_id null is « Autre ».
+  `
+  ALTER TABLE articles ADD COLUMN activity_id INTEGER REFERENCES activities(id) ON DELETE SET NULL;
+  ALTER TABLE articles ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL;
+  CREATE INDEX articles_activity ON articles(activity_id);
+  CREATE INDEX articles_category ON articles(category_id);
+  ALTER TABLE sale_lines ADD COLUMN activity_id INTEGER REFERENCES activities(id) ON DELETE SET NULL;
+  ALTER TABLE sale_lines ADD COLUMN category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL;
+  CREATE INDEX sale_lines_activity ON sale_lines(activity_id);
+  CREATE INDEX sale_lines_category ON sale_lines(category_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

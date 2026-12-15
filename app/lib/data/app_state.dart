@@ -783,6 +783,7 @@ class AppState extends ChangeNotifier {
             id: a['id'] as int,
             yearId: a['yearId'] as int,
             name: a['name'] as String,
+            closed: a['closed'] as bool,
           ),
       ],
       categories: [
@@ -792,15 +793,47 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> addArticle(int sectionId, String name, int price) => _call(
+  /// [activityId] null for none, [categoryId] null for « Autre ».
+  Future<void> addArticle(
+    int sectionId,
+    String name,
+    int price,
+    int? activityId,
+    int? categoryId,
+  ) => _call(
     () => api.post('/api/sales/sections/$sectionId/articles', {
       'name': name,
       'price': price,
+      'activityId': activityId,
+      'categoryId': categoryId,
     }),
   );
 
-  Future<void> updateArticle(int id, String name, int price) => _call(
-    () => api.patch('/api/sales/articles/$id', {'name': name, 'price': price}),
+  Future<void> updateArticle(
+    int id,
+    String name,
+    int price,
+    int? activityId,
+    int? categoryId,
+  ) => _call(
+    () => api.patch('/api/sales/articles/$id', {
+      'name': name,
+      'price': price,
+      'activityId': activityId,
+      'categoryId': categoryId,
+    }),
+  );
+
+  /// Each of [articleIds] into the activity [activityId].
+  Future<void> moveArticles(
+    int sectionId,
+    List<int> articleIds,
+    int activityId,
+  ) => _call(
+    () => api.post('/api/sales/sections/$sectionId/articles/activity', {
+      'articleIds': articleIds,
+      'activityId': activityId,
+    }),
   );
 
   Future<void> deleteArticle(int id) =>
@@ -828,18 +861,18 @@ class AppState extends ChangeNotifier {
 
   Future<void> cancelSale(int id) => _call(() => api.delete('/api/sales/$id'));
 
-  /// Each of [saleIds] becomes an income of the section in [activityId] and [categoryId], null for
-  /// « Autre ».
+  /// The sales of [lines] become incomes of the section, one per activity: each line goes into the
+  /// activity and the category (null for « Autre ») given for its id.
   Future<void> validateSales(
     int sectionId,
-    List<int> saleIds,
-    int activityId,
-    int? categoryId,
+    Map<int, ({int activityId, int? categoryId})> lines,
   ) => _call(
     () => api.post('/api/sales/sections/$sectionId/validate', {
-      'saleIds': saleIds,
-      'activityId': activityId,
-      'categoryId': categoryId,
+      'lines': [
+        for (final MapEntry(key: id, value: (:activityId, :categoryId))
+            in lines.entries)
+          {'id': id, 'activityId': activityId, 'categoryId': categoryId},
+      ],
     }),
   );
 

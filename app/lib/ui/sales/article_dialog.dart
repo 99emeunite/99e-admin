@@ -3,18 +3,50 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../messages.dart';
 
-/// Adds an article to [section], or edits [article]; pops true once saved.
+// A dropdown cannot select null: 0 stands for no activity, and for « Autre », sent as null.
+const _none = 0;
+
+/// The activities an article of [shop] may have: its section's, open, of the current year.
+List<SalesActivity> articleActivities(Shop shop) {
+  final current = shop.years.where((y) => y.current).firstOrNull;
+  return [
+    for (final a in shop.activities)
+      if (a.yearId == current?.id && !a.closed) a,
+  ];
+}
+
+/// Why [article]'s activity is no longer one it may have.
+String activityIssueText(Shop shop, Article article) {
+  final activity = shop.activities
+      .where((a) => a.id == article.activityId)
+      .firstOrNull;
+  return switch (article.activityIssue!) {
+    ActivityIssue.closed => 'son activité, « ${activity!.name} », est clôturée',
+    ActivityIssue.otherYear =>
+      'son activité, « ${activity!.name} », est de ${shop.years.firstWhere((y) => y.id == activity.yearId).label}, pas de l’année en cours',
+    ActivityIssue.notListed =>
+      'son activité n’est plus une activité de ${shop.section.name}',
+  };
+}
+
+/// Adds an article to [shop]'s section, or edits [article]; pops true once saved.
 class ArticleDialog extends StatefulWidget {
   const ArticleDialog({
     super.key,
-    required this.section,
+    required this.shop,
     this.article,
     required this.save,
   });
 
-  final Section section;
+  final Shop shop;
   final Article? article;
-  final Future<void> Function(String name, int price) save;
+  final Future<void> Function(
+    String name,
+    int price,
+    int? activityId,
+    int? categoryId,
+  )
+  save;
 
   @override
   State<ArticleDialog> createState() => _ArticleDialogState();
@@ -28,6 +60,13 @@ class _ArticleDialogState extends State<ArticleDialog> {
       final price => typedEuros(price),
     },
   );
+  late final _activities = articleActivities(widget.shop);
+  // An activity it may no longer have is to choose again.
+  late var _activityId = switch (widget.article) {
+    Article(activityIssue: null, activityId: final int id) => id,
+    _ => _none,
+  };
+  late var _categoryId = widget.article?.categoryId ?? _none;
   var _busy = false;
   String? _error;
 
@@ -44,7 +83,12 @@ class _ArticleDialogState extends State<ArticleDialog> {
       _error = null;
     });
     try {
-      await widget.save(_name.text.trim(), parseCents(_price.text)!);
+      await widget.save(
+        _name.text.trim(),
+        parseCents(_price.text)!,
+        _activityId == _none ? null : _activityId,
+        _categoryId == _none ? null : _categoryId,
+      );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -58,14 +102,16 @@ class _ArticleDialogState extends State<ArticleDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final article = widget.article;
     final ready =
         !_busy &&
         _name.text.trim().isNotEmpty &&
         parseCents(_price.text) != null;
     return AlertDialog(
       title: Text(
-        widget.article == null
-            ? 'Nouvel article de ${widget.section.name}'
+        article == null
+            ? 'Nouvel article de ${widget.shop.section.name}'
             : 'Modifier l’article',
       ),
       scrollable: true,
@@ -75,7 +121,7 @@ class _ArticleDialogState extends State<ArticleDialog> {
         children: [
           TextField(
             controller: _name,
-            autofocus: widget.article == null,
+            autofocus: article == null,
             maxLength: 60,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(
@@ -94,19 +140,52 @@ class _ArticleDialogState extends State<ArticleDialog> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => ready ? _save() : null,
           ),
-          if (widget.article != null) ...[
+          const SizedBox(height: 8),
+          if (article?.activityIssue != null) ...[
+            Text(
+              'À éditer : ${activityIssueText(widget.shop, article!)}.',
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+            const SizedBox(height: 8),
+          ],
+          DropdownButtonFormField<int>(
+            initialValue: _activityId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Activité'),
+            items: [
+              const DropdownMenuItem(value: _none, child: Text('Aucune')),
+              for (final a in _activities)
+                DropdownMenuItem(value: a.id, child: Text(a.name)),
+            ],
+            onChanged: (id) => setState(() => _activityId = id!),
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            initialValue: _categoryId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Catégorie'),
+            items: [
+              const DropdownMenuItem(value: _none, child: Text('Autre')),
+              for (final c in widget.shop.categories)
+                DropdownMenuItem(value: c.id, child: Text(c.name)),
+            ],
+            onChanged: (id) => setState(() => _categoryId = id!),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Une vente de l’article est d’office une recette de son activité (ouverte, de l’année en cours) et de sa catégorie ; le comptable peut les changer en la validant.',
+            style: theme.textTheme.bodySmall,
+          ),
+          if (article != null) ...[
             const SizedBox(height: 8),
             Text(
-              'Les ventes déjà faites gardent le nom et le prix d’alors.',
-              style: Theme.of(context).textTheme.bodySmall,
+              'Les ventes déjà faites gardent le nom, le prix, l’activité et la catégorie d’alors.',
+              style: theme.textTheme.bodySmall,
             ),
           ],
           if (_error != null) ...[
             const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
           ],
         ],
       ),

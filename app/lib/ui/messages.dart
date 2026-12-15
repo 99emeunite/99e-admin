@@ -158,6 +158,9 @@ int? parseBalance(String text) {
 /// « 1 vente », « 3 ventes ».
 String salesText(int n) => '$n vente${n > 1 ? 's' : ''}';
 
+/// « 1 article », « 3 articles ».
+String articlesText(int n) => '$n article${n > 1 ? 's' : ''}';
+
 /// « 3 activités », « Aucune activité ».
 String activitiesText(int n) =>
     n == 0 ? 'Aucune activité' : '$n activité${n > 1 ? 's' : ''}';

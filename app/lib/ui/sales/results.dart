@@ -112,6 +112,8 @@ class _ResultsTabState extends State<ResultsTab> {
     final articles = byArticle.entries.toList()
       ..sort((a, b) => (b.key.$2 * b.value).compareTo(a.key.$2 * a.value));
     int total(Iterable<Sale> of) => of.fold(0, (sum, s) => sum + s.amount);
+    int toValidate(Iterable<Sale> of) =>
+        of.fold(0, (sum, s) => sum + s.amountToValidate);
     final cash = total(sales.where((s) => s.bankAccountId == null));
     return RefreshIndicator(
       onRefresh: widget.onChanged,
@@ -147,7 +149,7 @@ class _ResultsTabState extends State<ResultsTab> {
               ),
               if (waiting.isNotEmpty)
                 Text(
-                  '${euros(total(waiting))} à valider, pas encore dans la comptabilité',
+                  '${euros(toValidate(waiting))} à valider, pas encore dans la comptabilité',
                   style: TextStyle(color: theme.colorScheme.secondary),
                 ),
               const SizedBox(height: 16),
@@ -170,7 +172,7 @@ class _ResultsTabState extends State<ResultsTab> {
               Text('À valider', style: theme.textTheme.titleSmall),
               Text(
                 shop.canValidate
-                    ? 'Chaque vente cochée devient une recette de la section, à sa date, sur le compte où elle a été payée.'
+                    ? 'Chaque vente cochée devient une recette de la section par activité de ses articles, à sa date, sur le compte où elle a été payée.'
                     : 'Un comptable de la section en fait des recettes de sa comptabilité.',
                 style: theme.textTheme.bodySmall,
               ),
@@ -201,7 +203,7 @@ class _ResultsTabState extends State<ResultsTab> {
                   child: FilledButton.icon(
                     icon: const Icon(LineIcons.check),
                     label: Text(
-                      'Valider ${salesText(chosen.length)} · ${euros(total(chosen))}',
+                      'Valider ${salesText(chosen.length)} · ${euros(toValidate(chosen))}',
                     ),
                     onPressed: chosen.isEmpty
                         ? null
@@ -225,8 +227,9 @@ class _ResultsTabState extends State<ResultsTab> {
 // A dropdown cannot select null: 0 stands for « Autre », sent as null.
 const _other = 0;
 
-/// Makes each of [sales] an income of the section in an activity of [year] and a category; pops
-/// true once done.
+/// Makes each of [sales] incomes of the section, one per activity of [year]: its lines still to
+/// validate go, by article, into the activity and the category chosen, at first the article's;
+/// pops true once done.
 class ValidateDialog extends StatefulWidget {
   const ValidateDialog({
     super.key,
@@ -246,12 +249,38 @@ class ValidateDialog extends StatefulWidget {
 class _ValidateDialogState extends State<ValidateDialog> {
   late final _activities = [
     for (final a in widget.shop.activities)
-      if (a.yearId == widget.year.id) (id: a.id, name: a.name),
+      if (a.yearId == widget.year.id && !a.closed) (id: a.id, name: a.name),
   ];
-  late int? _activityId = _activities.length == 1
-      ? _activities.single.id
-      : null;
-  var _categoryId = _other;
+
+  /// The lines of one article that have the same activity and category by default, chosen at once.
+  late final _groups = () {
+    final groups =
+        <({String name, int? activityId, int? categoryId}), List<SaleLine>>{};
+    for (final s in widget.sales) {
+      for (final l in s.lines) {
+        if (l.entryId != null) continue;
+        groups
+            .putIfAbsent((
+              name: l.name,
+              activityId: l.activityId,
+              categoryId: l.categoryId,
+            ), () => [])
+            .add(l);
+      }
+    }
+    return groups.entries.toList();
+  }();
+  late final _activityIds = [
+    for (final g in _groups)
+      _activities.any((a) => a.id == g.key.activityId)
+          ? g.key.activityId
+          : _activities.length == 1
+          ? _activities.single.id
+          : null,
+  ];
+  late final _categoryIds = [
+    for (final g in _groups) g.key.categoryId ?? _other,
+  ];
   var _busy = false;
   String? _error;
 
@@ -269,25 +298,29 @@ class _ValidateDialogState extends State<ValidateDialog> {
           if (!mounted) return;
           setState(() {
             _activities.add((id: id, name: name));
-            _activityId = id;
+            for (final (i, chosen) in _activityIds.indexed) {
+              if (chosen == null) _activityIds[i] = id;
+            }
           });
         },
       ),
     );
   }
 
-  Future<void> _save(int activityId) async {
+  Future<void> _save() async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await context.readApp.validateSales(
-        widget.shop.section.id,
-        [for (final s in widget.sales) s.id],
-        activityId,
-        _categoryId == _other ? null : _categoryId,
-      );
+      await context.readApp.validateSales(widget.shop.section.id, {
+        for (final (i, MapEntry(value: lines)) in _groups.indexed)
+          for (final l in lines)
+            l.id: (
+              activityId: _activityIds[i]!,
+              categoryId: _categoryIds[i] == _other ? null : _categoryIds[i],
+            ),
+      });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -302,9 +335,9 @@ class _ValidateDialogState extends State<ValidateDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final section = widget.shop.section;
     final n = widget.sales.length;
-    final total = widget.sales.fold(0, (sum, s) => sum + s.amount);
-    final activityId = _activityId;
+    final total = widget.sales.fold(0, (sum, s) => sum + s.amountToValidate);
     return AlertDialog(
       title: Text('Valider ${salesText(n)}'),
       scrollable: true,
@@ -314,27 +347,52 @@ class _ValidateDialogState extends State<ValidateDialog> {
         children: [
           Text(
             n > 1
-                ? '$n recettes de ${widget.shop.section.name}, ${euros(total)} en tout, chacune à la date de sa vente et sur le compte où elle a été payée.'
-                : 'Une recette de ${widget.shop.section.name} de ${euros(total)}, à la date de la vente et sur le compte où elle a été payée.',
+                ? '$n ventes de ${section.name}, ${euros(total)} en tout : chacune devient une recette par activité, à la date de la vente et sur le compte où elle a été payée.'
+                : 'Une vente de ${section.name} de ${euros(total)} : elle devient une recette par activité, à sa date et sur le compte où elle a été payée.',
           ),
           const SizedBox(height: 8),
           if (_activities.isEmpty)
             Text(
-              '${widget.shop.section.name} n’a encore aucune activité en ${widget.year.label} : chaque recette est celle d’une activité.',
+              '${section.name} n’a encore aucune activité ouverte en ${widget.year.label} : chaque recette est celle d’une activité.',
             )
           else
-            DropdownButtonFormField<int>(
-              // Built again to select the activity just added.
-              key: ValueKey(_activities.length),
-              initialValue: activityId,
-              isExpanded: true,
-              decoration: const InputDecoration(labelText: 'Activité'),
-              items: [
-                for (final a in _activities)
-                  DropdownMenuItem(value: a.id, child: Text(a.name)),
-              ],
-              onChanged: (id) => setState(() => _activityId = id),
+            Text(
+              'Chaque article va dans l’activité et la catégorie choisies, d’office les siennes.',
+              style: theme.textTheme.bodySmall,
             ),
+          for (final (i, MapEntry(key: g, value: lines))
+              in _groups.indexed) ...[
+            const SizedBox(height: 16),
+            Text(
+              '${lines.fold(0, (sum, l) => sum + l.quantity)} × ${g.name} · ${euros(lines.fold(0, (sum, l) => sum + l.price * l.quantity))}',
+              style: theme.textTheme.titleSmall,
+            ),
+            if (_activities.isNotEmpty)
+              DropdownButtonFormField<int>(
+                // Built again to select the activity just added.
+                key: ValueKey((i, _activities.length)),
+                initialValue: _activityIds[i],
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Activité'),
+                items: [
+                  for (final a in _activities)
+                    DropdownMenuItem(value: a.id, child: Text(a.name)),
+                ],
+                onChanged: (id) => setState(() => _activityIds[i] = id),
+              ),
+            DropdownButtonFormField<int>(
+              initialValue: _categoryIds[i],
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Catégorie'),
+              items: [
+                const DropdownMenuItem(value: _other, child: Text('Autre')),
+                for (final c in widget.shop.categories)
+                  DropdownMenuItem(value: c.id, child: Text(c.name)),
+              ],
+              onChanged: (id) => setState(() => _categoryIds[i] = id!),
+            ),
+          ],
+          const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -342,18 +400,6 @@ class _ValidateDialogState extends State<ValidateDialog> {
               label: const Text('Nouvelle activité'),
               onPressed: _busy ? null : _addActivity,
             ),
-          ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<int>(
-            initialValue: _categoryId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Catégorie'),
-            items: [
-              const DropdownMenuItem(value: _other, child: Text('Autre')),
-              for (final c in widget.shop.categories)
-                DropdownMenuItem(value: c.id, child: Text(c.name)),
-            ],
-            onChanged: (id) => setState(() => _categoryId = id!),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
@@ -367,9 +413,7 @@ class _ValidateDialogState extends State<ValidateDialog> {
           child: const Text('Annuler'),
         ),
         FilledButton(
-          onPressed: _busy || activityId == null
-              ? null
-              : () => _save(activityId),
+          onPressed: _busy || _activityIds.contains(null) ? null : _save,
           child: const Text('Valider'),
         ),
       ],

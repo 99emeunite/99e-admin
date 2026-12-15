@@ -19,8 +19,11 @@ async function withShop() {
     token: tokens.Hathi,
     body: { name: 'Compte de la meute', holder: 'Unité scoute 99e', iban: 'BE68 5390 0754 7034', openingBalance: 0 },
   })).data;
+  // As the app sends it: an article without an activity, in « Autre ».
   const article = async (body, who = 'Raksha', branch = 'louveteaux') =>
-    call(`/api/sales/sections/${sections[branch]}/articles`, { method: 'POST', token: tokens[who], body });
+    call(`/api/sales/sections/${sections[branch]}/articles`, { method: 'POST', token: tokens[who], body: { activityId: null, categoryId: null, ...body } });
+  const editArticle = async (id, body, who = 'Raksha') =>
+    call(`/api/sales/articles/${id}`, { method: 'PATCH', token: tokens[who], body: { activityId: null, categoryId: null, ...body } });
   const calendar = (await article({ name: 'Calendrier', price: 1000 })).data;
   const waffles = (await article({ name: 'Gaufres', price: 350 })).data;
   const shop = async (who, branch = 'louveteaux') => call(`/api/sales/sections/${sections[branch]}`, { token: tokens[who] });
@@ -28,7 +31,7 @@ async function withShop() {
   const sell = (lines, who = 'Raksha', date = '2026-12-12') =>
     call(`/api/sales/sections/${sections.louveteaux}/sales`, { method: 'POST', token: tokens[who], body: { date, lines } });
   const paid = (sale, cash, who = 'Raksha') => call(`/api/sales/${sale.id}/paid`, { method: 'POST', token: tokens[who], body: { cash } });
-  return { ...s, account, article, calendar, waffles, shop, sell, paid };
+  return { ...s, account, article, editArticle, calendar, waffles, shop, sell, paid };
 }
 
 /** The year, an activity of the meute in it and an income category, for Baloo to put the sales in. */
@@ -42,15 +45,19 @@ async function withBooks(s) {
   const category = (await s.call('/api/compta/categories', { method: 'POST', token: s.tokens.Hathi, body: { kind: 'income', name: 'Ventes' } })).data;
   const validate = (body, who = 'Baloo') =>
     s.call(`/api/sales/sections/${s.sections.louveteaux}/validate`, { method: 'POST', token: s.tokens[who], body });
+  /** Every line of [sales] into [activityId] and [categoryId], as the app sends them. */
+  const into = (sales, activityId, categoryId = null) => ({
+    lines: sales.flatMap((sale) => sale.lines.map((l) => ({ id: l.id, activityId, categoryId }))),
+  });
   const books = async () =>
     (await s.call(`/api/compta/sections/${s.sections.louveteaux}/years/${year.id}/entries`, { token: s.tokens.Baloo })).data;
-  return { year, activity, category, validate, books };
+  return { year, activity, category, validate, into, books };
 }
 
 describe('Ventes: articles', () => {
   test('a section’s animateurs list the articles it sells, by name; the unit staff reads them, and cannot change them', async () => {
-    const { call, article, shop, calendar, waffles, tokens } = await withShop();
-    assert.deepEqual(calendar, { id: calendar.id, name: 'Calendrier', price: 1000 });
+    const { call, article, editArticle, shop, calendar, waffles, tokens } = await withShop();
+    assert.deepEqual(calendar, { id: calendar.id, name: 'Calendrier', price: 1000, activityId: null, categoryId: null, activityIssue: null });
     for (const who of ['Raksha', 'Baloo', 'Bagheera']) {
       const { status, data } = await shop(who);
       assert.equal(status, 200, who);
@@ -61,12 +68,12 @@ describe('Ventes: articles', () => {
 
     for (const who of ['Bagheera', 'Kaa', 'Mowgli']) {
       assert.equal((await article({ name: 'Bougies', price: 500 }, who)).status, 403, who);
-      assert.equal((await call(`/api/sales/articles/${calendar.id}`, { method: 'PATCH', token: tokens[who], body: { name: 'Calendrier', price: 1 } })).status, 403, who);
+      assert.equal((await editArticle(calendar.id, { name: 'Calendrier', price: 1 }, who)).status, 403, who);
       assert.equal((await call(`/api/sales/articles/${calendar.id}`, { method: 'DELETE', token: tokens[who] })).status, 403, who);
     }
 
-    const edited = await call(`/api/sales/articles/${calendar.id}`, { method: 'PATCH', token: tokens.Baloo, body: { name: 'Calendrier 2027', price: 1200 } });
-    assert.deepEqual(edited.data, { id: calendar.id, name: 'Calendrier 2027', price: 1200 });
+    const edited = await editArticle(calendar.id, { name: 'Calendrier 2027', price: 1200 }, 'Baloo');
+    assert.deepEqual(edited.data, { ...calendar, name: 'Calendrier 2027', price: 1200 });
     assert.equal((await call(`/api/sales/articles/${waffles.id}`, { method: 'DELETE', token: tokens.Raksha })).status, 200);
     assert.deepEqual((await shop('Raksha')).data.articles, [edited.data]);
   });
@@ -95,8 +102,8 @@ describe('Ventes: selling', () => {
       date: '2026-12-12',
       amount: 3700,
       lines: [
-        { id: made.data.lines[0].id, articleId: calendar.id, name: 'Calendrier', price: 1000, quantity: 3, entryId: null },
-        { id: made.data.lines[1].id, articleId: waffles.id, name: 'Gaufres', price: 350, quantity: 2, entryId: null },
+        { id: made.data.lines[0].id, articleId: calendar.id, name: 'Calendrier', price: 1000, quantity: 3, activityId: null, categoryId: null, entryId: null },
+        { id: made.data.lines[1].id, articleId: waffles.id, name: 'Gaufres', price: 350, quantity: 2, activityId: null, categoryId: null, entryId: null },
       ],
       description: `Vente ${id} : 3 × Calendrier, 2 × Gaufres`,
       bankAccountId: account.id,
@@ -180,14 +187,14 @@ describe('Ventes: selling', () => {
   });
 
   test('a sale keeps the name and the price its articles had, changed or deleted since', async () => {
-    const { call, tokens, sell, shop, calendar, waffles } = await withShop();
+    const { call, tokens, sell, shop, calendar, waffles, editArticle } = await withShop();
     const sale = (await sell([{ articleId: calendar.id, quantity: 2 }, { articleId: waffles.id, quantity: 1 }])).data;
-    await call(`/api/sales/articles/${calendar.id}`, { method: 'PATCH', token: tokens.Raksha, body: { name: 'Calendrier 2027', price: 1500 } });
+    await editArticle(calendar.id, { name: 'Calendrier 2027', price: 1500 });
     await call(`/api/sales/articles/${waffles.id}`, { method: 'DELETE', token: tokens.Raksha });
     const [kept] = (await shop('Raksha')).data.sales;
     assert.deepEqual(kept.lines, [
-      { id: sale.lines[0].id, articleId: calendar.id, name: 'Calendrier', price: 1000, quantity: 2, entryId: null },
-      { id: sale.lines[1].id, articleId: null, name: 'Gaufres', price: 350, quantity: 1, entryId: null },
+      { id: sale.lines[0].id, articleId: calendar.id, name: 'Calendrier', price: 1000, quantity: 2, activityId: null, categoryId: null, entryId: null },
+      { id: sale.lines[1].id, articleId: null, name: 'Gaufres', price: 350, quantity: 1, activityId: null, categoryId: null, entryId: null },
     ]);
     assert.deepEqual([kept.amount, kept.description], [2350, sale.description]);
   });
@@ -195,12 +202,12 @@ describe('Ventes: selling', () => {
   test('an animateur cancels a sale until it is in the books', async () => {
     const s = await withShop();
     const { call, tokens, sell, paid, calendar, shop } = s;
-    const { activity, validate } = await withBooks(s);
+    const { activity, validate, into } = await withBooks(s);
     const lines = [{ articleId: calendar.id, quantity: 1 }];
     const unpaid = (await sell(lines)).data;
     const done = (await paid((await sell(lines)).data, true)).data;
     const validated = (await paid((await sell(lines)).data, true)).data;
-    await validate({ saleIds: [validated.id], activityId: activity.id, categoryId: null });
+    await validate(into([validated], activity.id));
 
     assert.equal((await call(`/api/sales/${unpaid.id}`, { method: 'DELETE', token: tokens.Kaa })).status, 403);
     assert.equal((await call(`/api/sales/${unpaid.id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
@@ -211,22 +218,118 @@ describe('Ventes: selling', () => {
   });
 });
 
+describe('Ventes: an article’s activity and category', () => {
+  test('an article may have an activity of its section, open, of the current year, and an income category, which each line of its sales takes', async () => {
+    const s = await withShop();
+    const { call, admin, tokens, sections, editArticle, shop, sell, calendar, waffles } = s;
+    const { year, activity, category } = await withBooks(s);
+    const edited = await editArticle(calendar.id, { name: 'Calendrier', price: 1000, activityId: activity.id, categoryId: category.id });
+    assert.deepEqual(edited.data, { ...calendar, activityId: activity.id, categoryId: category.id, activityIssue: null });
+    for (const who of ['Raksha', 'Bagheera']) {
+      const { data } = await shop(who);
+      assert.deepEqual(data.articles[0], edited.data, who);
+      assert.deepEqual(data.activities, [{ id: activity.id, yearId: year.id, name: 'Vente de calendriers', closed: false }], who);
+      assert.deepEqual(data.categories, [category], who);
+    }
+
+    const sale = (await sell([{ articleId: calendar.id, quantity: 1 }, { articleId: waffles.id, quantity: 1 }])).data;
+    assert.deepEqual(
+      sale.lines.map((l) => [l.name, l.activityId, l.categoryId]),
+      [['Calendrier', activity.id, category.id], ['Gaufres', null, null]],
+    );
+
+    await s.designate('eclaireurs', 'Kaa');
+    const hike = (await call(`/api/compta/sections/${sections.eclaireurs}/activities`, { method: 'POST', token: tokens.Kaa, body: { yearId: year.id, name: 'Hike' } })).data;
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    const later = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: next.id, name: 'Vente de calendriers' } })).data;
+    const closed = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: year.id, name: 'Souper' } })).data;
+    await call(`/api/compta/sections/${sections.louveteaux}/activities/${closed.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
+    const food = (await call('/api/compta/categories', { method: 'POST', token: tokens.Hathi, body: { kind: 'expense', name: 'Nourriture' } })).data;
+    for (const [field, change] of [
+      ['activityId', { activityId: hike.id }],
+      ['activityId', { activityId: later.id }],
+      ['activityId', { activityId: closed.id }],
+      ['activityId', { activityId: 999 }],
+      ['categoryId', { categoryId: food.id }],
+    ]) {
+      const tried = await editArticle(waffles.id, { name: 'Gaufres', price: 350, ...change });
+      assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field }], JSON.stringify(change));
+    }
+  });
+
+  test('an article whose activity is closed, of another year than the current one, or no longer its section’s is to edit, and its sales have no activity', async () => {
+    const s = await withShop();
+    const { call, admin, tokens, sections, editArticle, shop, sell, calendar, waffles } = s;
+    const { activity, category } = await withBooks(s);
+    await editArticle(calendar.id, { name: 'Calendrier', price: 1000, activityId: activity.id, categoryId: category.id });
+    const issues = async () => (await shop('Raksha')).data.articles.map((a) => [a.name, a.activityIssue]);
+
+    await call(`/api/compta/sections/${sections.louveteaux}/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
+    assert.deepEqual(await issues(), [['Calendrier', 'closed'], ['Gaufres', null]]);
+    const sale = (await sell([{ articleId: calendar.id, quantity: 1 }])).data;
+    assert.deepEqual(sale.lines.map((l) => [l.activityId, l.categoryId]), [[null, category.id]]);
+    await call(`/api/compta/sections/${sections.louveteaux}/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: false } });
+    assert.deepEqual(await issues(), [['Calendrier', null], ['Gaufres', null]]);
+
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    await call(`/api/admin/years/${next.id}/current`, { method: 'POST', token: admin, body: {} });
+    assert.deepEqual(await issues(), [['Calendrier', 'other_year'], ['Gaufres', null]]);
+
+    const supper = (await call('/api/compta/activities', {
+      method: 'POST',
+      token: tokens.Hathi,
+      body: { yearId: next.id, name: 'Souper d’unité', sectionIds: [sections.louveteaux, sections.staff] },
+    })).data;
+    await editArticle(waffles.id, { name: 'Gaufres', price: 350, activityId: supper.id, categoryId: null });
+    assert.deepEqual(await issues(), [['Calendrier', 'other_year'], ['Gaufres', null]]);
+    await call(`/api/compta/activities/${supper.id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Souper d’unité', sectionIds: [sections.staff] } });
+    assert.deepEqual(await issues(), [['Calendrier', 'other_year'], ['Gaufres', 'not_listed']]);
+  });
+
+  test('a section’s animateur moves several of its articles into an activity at once', async () => {
+    const s = await withShop();
+    const { call, admin, tokens, sections, editArticle, shop, article, calendar, waffles } = s;
+    const { activity } = await withBooks(s);
+    for (const [a, name, price] of [[calendar, 'Calendrier', 1000], [waffles, 'Gaufres', 350]]) {
+      await editArticle(a.id, { name, price, activityId: activity.id, categoryId: null });
+    }
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    await call(`/api/admin/years/${next.id}/current`, { method: 'POST', token: admin, body: {} });
+    const again = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: next.id, name: 'Vente de calendriers' } })).data;
+    const move = (body, who = 'Raksha') =>
+      call(`/api/sales/sections/${sections.louveteaux}/articles/activity`, { method: 'POST', token: tokens[who], body });
+
+    for (const who of ['Bagheera', 'Kaa']) assert.equal((await move({ articleIds: [calendar.id], activityId: again.id }, who)).status, 403, who);
+    const candles = (await article({ name: 'Bougies', price: 500 }, 'Kaa', 'eclaireurs')).data;
+    for (const [field, body] of [
+      ['articleIds', { articleIds: [], activityId: again.id }],
+      ['articleIds', { articleIds: [calendar.id, candles.id], activityId: again.id }],
+      ['articleIds', { articleIds: [calendar.id, calendar.id], activityId: again.id }],
+      ['activityId', { articleIds: [calendar.id], activityId: activity.id }],
+      ['activityId', { articleIds: [calendar.id], activityId: null }],
+    ]) {
+      const tried = await move(body);
+      assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field }], JSON.stringify(body));
+    }
+
+    const moved = await move({ articleIds: [calendar.id, waffles.id], activityId: again.id });
+    assert.equal(moved.status, 200);
+    assert.deepEqual(moved.data.articles.map((a) => [a.name, a.activityId, a.activityIssue]), [['Calendrier', again.id, null], ['Gaufres', again.id, null]]);
+    assert.deepEqual((await shop('Raksha')).data.articles, moved.data.articles);
+  });
+});
+
 describe('Ventes: into the books', () => {
   test('a treasurer makes the paid sales incomes of an activity, each on its day and received where it was paid', async () => {
     const s = await withShop();
     const { sell, paid, shop, calendar, waffles, account } = s;
-    const { activity, category, validate, books, year } = await withBooks(s);
+    const { activity, category, validate, into, books } = await withBooks(s);
     const byTransfer = (await paid((await sell([{ articleId: calendar.id, quantity: 3 }], 'Raksha', '2026-12-12')).data, false)).data;
     const inCash = (await paid((await sell([{ articleId: waffles.id, quantity: 2 }], 'Raksha', '2026-12-13')).data, true)).data;
     const unpaid = (await sell([{ articleId: waffles.id, quantity: 1 }])).data;
+    assert.equal((await shop('Baloo')).data.canValidate, true);
 
-    const shown = (await shop('Baloo')).data;
-    assert.equal(shown.canValidate, true);
-    assert.deepEqual(shown.activities, [{ id: activity.id, yearId: year.id, name: 'Vente de calendriers' }]);
-    assert.deepEqual(shown.categories, [{ id: category.id, kind: 'income', name: 'Ventes' }]);
-    assert.deepEqual((await shop('Raksha')).data.activities, []);
-
-    const done = await validate({ saleIds: [byTransfer.id, inCash.id], activityId: activity.id, categoryId: category.id });
+    const done = await validate(into([byTransfer, inCash], activity.id, category.id));
     assert.equal(done.status, 200);
     const { entries } = await books();
     assert.deepEqual(
@@ -241,50 +344,98 @@ describe('Ventes: into the books', () => {
       [[byTransfer.id, entries[1].id], [inCash.id, entries[0].id]].sort(),
     );
 
-    for (const saleIds of [[byTransfer.id], [unpaid.id], [], [byTransfer.id, byTransfer.id]]) {
-      const again = await validate({ saleIds, activityId: activity.id, categoryId: null });
-      assert.deepEqual([again.status, again.data], [400, { error: 'invalid', field: 'saleIds' }], JSON.stringify(saleIds));
+    const twoLines = (await paid((await sell([{ articleId: calendar.id, quantity: 1 }, { articleId: waffles.id, quantity: 1 }])).data, true)).data;
+    for (const lines of [
+      into([byTransfer], activity.id).lines,
+      into([unpaid], activity.id).lines,
+      [],
+      [...into([twoLines], activity.id).lines, ...into([twoLines], activity.id).lines],
+      into([twoLines], activity.id).lines.slice(1),
+    ]) {
+      const again = await validate({ lines });
+      assert.deepEqual([again.status, again.data], [400, { error: 'invalid', field: 'lines' }], JSON.stringify(lines));
     }
+  });
+
+  test('a sale of articles of two activities becomes an income of each, split among its lines’ categories', async () => {
+    const s = await withShop();
+    const { call, tokens, sections, article, sell, paid, calendar, waffles } = s;
+    const { year, activity, category, validate, books } = await withBooks(s);
+    const waffleSale = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: year.id, name: 'Vente de gaufres' } })).data;
+    const candles = (await article({ name: 'Bougies', price: 500 })).data;
+    const sale = (await paid((await sell([
+      { articleId: calendar.id, quantity: 3 },
+      { articleId: waffles.id, quantity: 2 },
+      { articleId: candles.id, quantity: 1 },
+    ])).data, true)).data;
+    const [calendars, waffleLine, candleLine] = sale.lines;
+    const done = await validate({
+      lines: [
+        { id: calendars.id, activityId: activity.id, categoryId: category.id },
+        { id: waffleLine.id, activityId: waffleSale.id, categoryId: null },
+        { id: candleLine.id, activityId: activity.id, categoryId: null },
+      ],
+    });
+    assert.equal(done.status, 200);
+    const { entries } = await books();
+    assert.deepEqual(
+      entries.map((e) => [e.activityId, e.amount, e.categories, e.description]).sort((a, b) => b[1] - a[1]),
+      [
+        [activity.id, 3500, [{ categoryId: category.id, amount: 3000 }, { categoryId: null, amount: 500 }], `Vente ${sale.id} : 3 × Calendrier, 1 × Bougies`],
+        [waffleSale.id, 700, [{ categoryId: null, amount: 700 }], `Vente ${sale.id} : 2 × Gaufres`],
+      ],
+    );
+    const [validated] = done.data.sales;
+    const entryOf = (activityId) => entries.find((e) => e.activityId === activityId).id;
+    assert.deepEqual(validated.lines.map((l) => l.entryId), [entryOf(activity.id), entryOf(waffleSale.id), entryOf(activity.id)]);
   });
 
   test('only the section’s treasurers make its sales incomes, in an activity of the section and an income category', async () => {
     const s = await withShop();
     const { call, sell, paid, calendar, sections, tokens } = s;
-    const { activity, validate, year } = await withBooks(s);
+    const { activity, validate, into, year } = await withBooks(s);
     const sale = (await paid((await sell([{ articleId: calendar.id, quantity: 1 }])).data, true)).data;
-    const body = { saleIds: [sale.id], activityId: activity.id, categoryId: null };
-    for (const who of ['Raksha', 'Hathi', 'Kaa']) assert.equal((await validate(body, who)).status, 403, who);
+    for (const who of ['Raksha', 'Hathi', 'Kaa']) assert.equal((await validate(into([sale], activity.id), who)).status, 403, who);
 
     await s.designate('eclaireurs', 'Kaa');
     const troupe = (await call(`/api/compta/sections/${sections.eclaireurs}/activities`, { method: 'POST', token: tokens.Kaa, body: { yearId: year.id, name: 'Hike' } })).data;
     const dues = (await call('/api/compta/categories', { method: 'POST', token: tokens.Hathi, body: { kind: 'expense', name: 'Nourriture' } })).data;
-    for (const [field, change] of [['activityId', { activityId: troupe.id }], ['categoryId', { categoryId: dues.id }]]) {
-      const tried = await validate({ ...body, ...change });
+    for (const [field, body] of [['activityId', into([sale], troupe.id)], ['activityId', into([sale], null)], ['categoryId', into([sale], activity.id, dues.id)]]) {
+      const tried = await validate(body);
       assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field }], field);
     }
   });
 
-  test('a closed activity is not offered for the sales, nor takes them', async () => {
+  test('a closed activity is listed as such, and takes no sale', async () => {
     const s = await withShop();
     const { call, tokens, sections, sell, paid, shop, calendar } = s;
-    const { activity, validate } = await withBooks(s);
+    const { activity, validate, into } = await withBooks(s);
     const sale = (await paid((await sell([{ articleId: calendar.id, quantity: 1 }])).data, true)).data;
     await call(`/api/compta/sections/${sections.louveteaux}/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
-    assert.deepEqual((await shop('Baloo')).data.activities, []);
-    const refused = await validate({ saleIds: [sale.id], activityId: activity.id, categoryId: null });
+    assert.deepEqual((await shop('Baloo')).data.activities.map((a) => [a.id, a.closed]), [[activity.id, true]]);
+    const refused = await validate(into([sale], activity.id));
     assert.deepEqual([refused.status, refused.data.error], [409, 'activity_closed']);
   });
 
-  test('an income deleted from the books puts its sale back among those to validate', async () => {
+  test('an income deleted from the books puts its lines of the sale back among those to validate', async () => {
     const s = await withShop();
-    const { call, tokens, sell, paid, shop, calendar } = s;
-    const { activity, validate, books } = await withBooks(s);
-    const sale = (await paid((await sell([{ articleId: calendar.id, quantity: 1 }])).data, true)).data;
-    await validate({ saleIds: [sale.id], activityId: activity.id, categoryId: null });
-    const [entry] = (await books()).entries;
-    assert.equal((await call(`/api/compta/entries/${entry.id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
-    assert.equal((await shop('Baloo')).data.sales[0].lines[0].entryId, null);
-    assert.equal((await validate({ saleIds: [sale.id], activityId: activity.id, categoryId: null })).status, 200);
+    const { call, tokens, sell, paid, shop, calendar, waffles } = s;
+    const { year, activity, validate, into, books } = await withBooks(s);
+    const other = (await call(`/api/compta/sections/${s.sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: year.id, name: 'Vente de gaufres' } })).data;
+    const sale = (await paid((await sell([{ articleId: calendar.id, quantity: 1 }, { articleId: waffles.id, quantity: 1 }])).data, true)).data;
+    const [calendars, waffleLine] = sale.lines;
+    await validate({ lines: [{ id: calendars.id, activityId: activity.id, categoryId: null }, { id: waffleLine.id, activityId: other.id, categoryId: null }] });
+    const gone = (await books()).entries.find((e) => e.activityId === other.id);
+    assert.equal((await call(`/api/compta/entries/${gone.id}`, { method: 'DELETE', token: tokens.Baloo })).status, 200);
+    assert.deepEqual((await shop('Baloo')).data.sales[0].lines.map((l) => l.entryId === null), [false, true]);
+    const listed = (await call('/api/sales', { token: tokens.Baloo })).data.sections[0];
+    assert.equal(listed.toValidate, 1);
+
+    assert.equal((await validate(into([sale], activity.id))).status, 400);
+    const again = await validate({ lines: [{ id: waffleLine.id, activityId: activity.id, categoryId: null }] });
+    assert.equal(again.status, 200);
+    const entries = (await books()).entries.filter((e) => e.activityId === activity.id);
+    assert.deepEqual(entries.map((e) => e.description).sort(), [`Vente ${sale.id} : 1 × Calendrier`, `Vente ${sale.id} : 1 × Gaufres`]);
   });
 
   test('a section with sales, or a bank account a sale went to, is not deleted', async () => {

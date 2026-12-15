@@ -1083,29 +1083,67 @@ class DeskImportDone {
   final String? by;
 }
 
-/// An article a section sells, at [price] cents.
+/// Why an article's activity is no longer its sales' by default, the article to edit.
+enum ActivityIssue {
+  closed('closed'),
+  otherYear('other_year'),
+  notListed('not_listed');
+
+  const ActivityIssue(this.key);
+
+  final String key;
+
+  static ActivityIssue? parse(String? key) =>
+      key == null ? null : values.firstWhere((i) => i.key == key);
+}
+
+/// An article a section sells, at [price] cents; each line of its sales takes its activity and its
+/// category, for the treasurer to validate it into by default.
 class Article {
-  const Article({required this.id, required this.name, required this.price});
+  const Article({
+    required this.id,
+    required this.name,
+    required this.price,
+    required this.activityId,
+    required this.categoryId,
+    required this.activityIssue,
+  });
 
   factory Article.fromJson(Map<String, dynamic> j) => Article(
     id: j['id'] as int,
     name: j['name'] as String,
     price: j['price'] as int,
+    activityId: j['activityId'] as int?,
+    categoryId: j['categoryId'] as int?,
+    activityIssue: ActivityIssue.parse(j['activityIssue'] as String?),
   );
 
   final int id;
   final String name;
   final int price;
+
+  /// An activity of its section, open, of the current year; null for none.
+  final int? activityId;
+
+  /// An income category; null for « Autre ».
+  final int? categoryId;
+
+  /// Its activity is no longer one it may have: the article is to edit.
+  final ActivityIssue? activityIssue;
 }
 
 /// What a sale sold of one article, at its name and price then; [articleId] null once the article
-/// is deleted. [entryId] is the income of the section it went into, once validated.
+/// is deleted. [activityId] and [categoryId] are the article's then, the treasurer's choice by
+/// default (null: none, and « Autre »). [entryId] is the income of the section it went into, once
+/// validated.
 typedef SaleLine = ({
   int id,
   int? articleId,
   String name,
   int price,
   int quantity,
+  int? activityId,
+  int? categoryId,
   int? entryId,
 });
 
@@ -1134,6 +1172,8 @@ class Sale {
           name: l['name'] as String,
           price: l['price'] as int,
           quantity: l['quantity'] as int,
+          activityId: l['activityId'] as int?,
+          categoryId: l['categoryId'] as int?,
           entryId: l['entryId'] as int?,
         ),
     ],
@@ -1168,6 +1208,11 @@ class Sale {
 
   /// Paid, and not yet wholly in incomes of the section.
   bool get toValidate => paid && !inBooks;
+
+  /// What its lines not yet in the books amount to.
+  int get amountToValidate => lines
+      .where((l) => l.entryId == null)
+      .fold(0, (sum, l) => sum + l.price * l.quantity);
 }
 
 /// A section in the Ventes: whether the member sells there, as one of its animateurs, and makes its
@@ -1199,11 +1244,12 @@ class SalesSection {
 /// The section's default account, which a sale's QR code gives.
 typedef SalesAccount = ({int id, String name, String? holder, String iban});
 
-/// An activity of the section, in a scout year, that its sales may become incomes of.
-typedef SalesActivity = ({int id, int yearId, String name});
+/// An activity of the section, in a scout year, that its articles and its sales may be of, unless
+/// closed.
+typedef SalesActivity = ({int id, int yearId, String name, bool closed});
 
-/// A section's page in the Ventes: its articles and every sale it made, the latest first; for its
-/// treasurers, its activities of every year and the unit's income categories.
+/// A section's page in the Ventes: its articles and every sale it made, the latest first; its
+/// activities of every year and the unit's income categories.
 typedef Shop = ({
   Section section,
   bool canSell,
