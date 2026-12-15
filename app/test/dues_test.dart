@@ -9,7 +9,13 @@ final hathi = userJson(id: 5, name: 'Hathi', isAdmin: false);
 final today = isoDate(DateTime.now());
 
 const year = {'id': 1, 'startYear': 2026, 'current': true};
-const rates = {'one': 12000, 'two': 11000, 'three': 10000, 'leader': 5000};
+const rates = {
+  'one': 12000,
+  'two': 11000,
+  'three': 10000,
+  'leader': 5000,
+  'route': 2500,
+};
 
 Map<String, dynamic> member(
   int id,
@@ -18,6 +24,7 @@ Map<String, dynamic> member(
   String section,
   int amount, {
   bool leader = false,
+  bool route = false,
   List<Map<String, dynamic>> dues = const [],
 }) => {
   'id': id,
@@ -25,12 +32,14 @@ Map<String, dynamic> member(
   'lastName': lastName,
   'sections': [section],
   'leader': leader,
+  'route': route,
   'amount': amount,
   'dues': dues,
 };
 
 /// Mang alone; Mowgli, Gris and Akru three of a family with Raksha, their animatrice; Chil and Rann
-/// two of another; [generated] those whose dues are incomes, by id.
+/// two of another with Ikki, their brother of the Route; [generated] those whose dues are incomes,
+/// by id.
 List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
   Map<String, dynamic> m(
     int id,
@@ -39,6 +48,7 @@ List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
     String section,
     int amount, {
     bool leader = false,
+    bool route = false,
   }) => member(
     id,
     first,
@@ -46,6 +56,7 @@ List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
     section,
     amount,
     leader: leader,
+    route: route,
     dues: [
       if (generated.contains(id))
         {'entryId': 100 + id, 'amount': amount, 'repaidOn': null},
@@ -72,6 +83,7 @@ List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
       'animes': 2,
       'members': [
         m(7, 'Chil', 'Milan', 'Troupe', 11000),
+        m(12, 'Ikki', 'Milan', 'Clan', 2500, route: true),
         m(8, 'Rann', 'Milan', 'Meute', 11000),
       ],
     },
@@ -139,11 +151,11 @@ void main() {
       });
       await pumpApp(tester, server, user: hathi, location: '/dues');
       expect(
-        find.text('7 membres n’ont pas encore de cotisation pour 2026-2027.'),
+        find.text('8 membres n’ont pas encore de cotisation pour 2026-2027.'),
         findsOneWidget,
       );
       expect(
-        find.text('Générer 7 cotisations · ${euros(69000)}'),
+        find.text('Générer 8 cotisations · ${euros(71500)}'),
         findsOneWidget,
       );
       await scrollTo(tester, find.text('Famille Jungle · Louve'));
@@ -157,16 +169,26 @@ void main() {
         findsOneWidget,
       );
       expect(find.text(euros(5000)), findsWidgets);
-
-      await scrollTo(tester, find.text('Mang Chauve-souris'), up: true);
-      await tester.tap(
-        find.descendant(
-          of: find.widgetWithText(ListTile, 'Mang Chauve-souris'),
-          matching: find.byType(Checkbox),
-        ),
+      await scrollTo(tester, find.text('Ikki Milan'));
+      expect(find.text('Route · Clan\nPas encore générée'), findsOneWidget);
+      expect(
+        find.text('Deux animés dans l’unité : ${euros(11000)} chacun'),
+        findsOneWidget,
       );
+
+      await scrollTo(
+        tester,
+        find.text('Générer 8 cotisations · ${euros(71500)}'),
+        up: true,
+      );
+      final mang = find.descendant(
+        of: find.widgetWithText(ListTile, 'Mang Chauve-souris'),
+        matching: find.byType(Checkbox),
+      );
+      await tester.ensureVisible(mang);
+      await tester.tap(mang);
       await tester.pump();
-      final button = find.text('Générer 6 cotisations · ${euros(57000)}');
+      final button = find.text('Générer 7 cotisations · ${euros(59500)}');
       await scrollTo(tester, button, up: true);
       await tester.tap(button);
       await tester.pumpAndSettle();
@@ -178,7 +200,7 @@ void main() {
           'date': today,
           'activityId': 31,
           'categoryId': 20,
-          'personIds': [11, 10, 1, 4, 7, 8],
+          'personIds': [11, 10, 1, 4, 7, 12, 8],
         },
       ]);
       await scrollTo(
@@ -228,10 +250,20 @@ void main() {
         find.widgetWithText(TextField, 'Un animateur'),
         '55',
       );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Un membre de la Route'),
+        '30',
+      );
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('PATCH /api/dues/years/1/rates'), [
-        {'one': 12000, 'two': 11000, 'three': 10000, 'leader': 5500},
+        {
+          'one': 12000,
+          'two': 11000,
+          'three': 10000,
+          'leader': 5500,
+          'route': 3000,
+        },
       ]);
       expect(find.text(euros(5500)), findsWidgets);
       expect(

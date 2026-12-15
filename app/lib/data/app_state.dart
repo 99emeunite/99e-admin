@@ -1007,6 +1007,7 @@ class AppState extends ChangeNotifier {
         two: rates['two'] as int,
         three: rates['three'] as int,
         leader: rates['leader'] as int,
+        route: rates['route'] as int,
       ),
       ratesFrom: data['ratesFrom'] as int?,
       canEdit: data['canEdit'] == true,
@@ -1032,6 +1033,7 @@ class AppState extends ChangeNotifier {
       'two': rates.two,
       'three': rates.three,
       'leader': rates.leader,
+      'route': rates.route,
     }),
   );
 

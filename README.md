@@ -9,7 +9,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | **Membres** | Le registre importé de Desk, par section et par fonction, avec les contacts, les familles et une recherche. |
 | **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
-| **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, généré en recettes du staff d'unité. |
+| **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, généré en recettes du staff d'unité. |
 | **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), le Google Drive des tickets et les e-mails envoyés. |
 
 **Import Desk** : dans [Desk](https://desk.lesscouts.be), « Export des membres avec contacts » (CSV), puis **Membres › Importer de Desk**. L'application montre ce qui change avant de l'appliquer ; le registre devient celui du fichier.

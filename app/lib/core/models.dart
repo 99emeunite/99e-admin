@@ -1379,8 +1379,9 @@ typedef Shop = ({
 });
 
 /// A scout year's dues, in cents: an animé's by how many animés their family has in the unit (three
-/// and more as three), each paying it; an animateur's.
-typedef DuesRates = ({int one, int two, int three, int leader});
+/// and more as three), each paying it; an animateur's; a member of the Route's, whatever their
+/// family, who does not count among its animés.
+typedef DuesRates = ({int one, int two, int three, int leader, int route});
 
 /// An income of the unit staff's books that a member owes for a year's dues, until [repaidOn].
 typedef Due = ({int entryId, int amount, DateTime? repaidOn});
@@ -1394,6 +1395,7 @@ class DuesMember {
     required this.lastName,
     required this.sections,
     required this.leader,
+    required this.route,
     required this.amount,
     required this.dues,
   });
@@ -1404,6 +1406,7 @@ class DuesMember {
     lastName: j['lastName'] as String,
     sections: [for (final s in j['sections'] as List) s as String],
     leader: j['leader'] as bool,
+    route: j['route'] as bool,
     amount: j['amount'] as int,
     dues: [
       for (final d in (j['dues'] as List).cast<Map<String, dynamic>>())
@@ -1424,6 +1427,9 @@ class DuesMember {
 
   /// An animateur somewhere in the unit, who pays an animateur's dues.
   final bool leader;
+
+  /// An animé of the Route, who pays its dues.
+  final bool route;
   final int amount;
   final List<Due> dues;
 
@@ -1452,7 +1458,7 @@ class DuesFamily {
   /// Null for a member alone.
   final String? key;
 
-  /// Its members who are no animateur.
+  /// Its members neither animateurs nor of the Route.
   final int animes;
 
   /// By name.

@@ -5,16 +5,24 @@ import { comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, re
 import { LED, byPerson, sectionsLed } from './desk.js';
 
 // The unit's amounts, in cents, for a year before any was entered.
-const DEFAULT_RATES = { one: 12000, two: 11000, three: 10000, leader: 5000 };
-const RATES = ['one', 'two', 'three', 'leader'];
+const DEFAULT_RATES = { one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500 };
+const RATES = ['one', 'two', 'three', 'leader', 'route'];
 
-/** What a member owes for the year: an animateur the same, an animé less the more animés their family has. */
-const amountOf = (rates, leader, animes) => (leader ? rates.leader : [rates.one, rates.two, rates.three][Math.min(animes, 3) - 1]);
+/**
+ * What a member owes for the year: an animateur and a member of the Route the same, any other animé
+ * less the more such animés their family has.
+ */
+const amountOf = (rates, m, animes) => {
+  if (m.leader) return rates.leader;
+  if (m.route) return rates.route;
+  return [rates.one, rates.two, rates.three][Math.min(animes, 3) - 1];
+};
 
 /** « Cotisation 2026-2027 : 2 animés de la famille », as the books and the debtor read it. */
-const describe = (year, leader, animes) => {
+const describe = (year, m, animes) => {
   const label = `Cotisation ${year.start_year}-${year.start_year + 1}`;
-  if (leader) return `${label} : animateur`;
+  if (m.leader) return `${label} : animateur`;
+  if (m.route) return `${label} : Route`;
   return animes > 1 ? `${label} : ${animes} animés de la famille` : label;
 };
 
@@ -37,7 +45,7 @@ export function addDuesRoutes(r, db) {
   const ratesOf = (year) => {
     const row = db
       .prepare(
-        `SELECT y.start_year, r.one, r.two, r.three, r.leader FROM dues_rates r JOIN scout_years y ON y.id = r.scout_year_id
+        `SELECT y.start_year, r.one, r.two, r.three, r.leader, r.route FROM dues_rates r JOIN scout_years y ON y.id = r.scout_year_id
          WHERE y.start_year <= ? ORDER BY y.start_year DESC LIMIT 1`,
       )
       .get(year.start_year);
@@ -59,7 +67,8 @@ export function addDuesRoutes(r, db) {
     );
     const members = db
       .prepare(
-        `SELECT p.id, p.first_name, p.last_name, p.family, json_group_array(DISTINCT s.name) AS sections, MAX(m.function <> ?) AS leader
+        `SELECT p.id, p.first_name, p.last_name, p.family, json_group_array(DISTINCT s.name) AS sections, MAX(m.function <> ?) AS leader,
+                MAX(s.branch = 'route') AS route
          FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id GROUP BY p.id`,
       )
       .all(LED)
@@ -70,15 +79,16 @@ export function addDuesRoutes(r, db) {
         lastName: p.last_name,
         sections: JSON.parse(p.sections),
         leader: p.leader === 1,
+        route: p.leader === 0 && p.route === 1,
         dues: (dues.get(p.id) ?? []).map((d) => ({ entryId: d.id, amount: d.amount, repaidOn: d.repaid_on })),
       }))
       .sort(byPerson);
     return [...Map.groupBy(members, (m) => m.family ?? m.id).values()].map((family) => {
-      const animes = family.filter((m) => !m.leader).length;
+      const animes = family.filter((m) => !m.leader && !m.route).length;
       return {
         key: family[0].family,
         animes,
-        members: family.map(({ family: _, ...m }) => ({ ...m, amount: amountOf(rates, m.leader, animes) })),
+        members: family.map(({ family: _, ...m }) => ({ ...m, amount: amountOf(rates, m, animes) })),
       };
     });
   };
@@ -126,9 +136,10 @@ export function addDuesRoutes(r, db) {
     const rates = Object.fromEntries(RATES.map((k) => [k, ctx.body?.[k]]));
     for (const k of RATES) if (!isAmount(rates[k])) throw new HttpError(400, 'invalid', { field: k });
     db.prepare(
-      `INSERT INTO dues_rates (scout_year_id, one, two, three, leader, updated_at) VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT (scout_year_id) DO UPDATE SET one = excluded.one, two = excluded.two, three = excluded.three, leader = excluded.leader, updated_at = excluded.updated_at`,
-    ).run(year.id, rates.one, rates.two, rates.three, rates.leader, Date.now());
+      `INSERT INTO dues_rates (scout_year_id, one, two, three, leader, route, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (scout_year_id) DO UPDATE SET one = excluded.one, two = excluded.two, three = excluded.three, leader = excluded.leader,
+         route = excluded.route, updated_at = excluded.updated_at`,
+    ).run(year.id, rates.one, rates.two, rates.three, rates.leader, rates.route, Date.now());
     return dues(ctx, year);
   });
 
@@ -148,7 +159,7 @@ export function addDuesRoutes(r, db) {
     const { rates, ratesFrom } = ratesOf(year);
     const due = new Map(
       familiesOf(year, rates).flatMap((f) =>
-        f.members.filter((m) => !m.dues.length).map((m) => [m.id, { amount: m.amount, description: describe(year, m.leader, f.animes) }]),
+        f.members.filter((m) => !m.dues.length).map((m) => [m.id, { amount: m.amount, description: describe(year, m, f.animes) }]),
       ),
     );
     const chosen =
@@ -157,12 +168,13 @@ export function addDuesRoutes(r, db) {
     const account = db.prepare('SELECT id FROM bank_accounts WHERE section_id = ? AND is_default').get(books.id);
     tx(db, () => {
       if (ratesFrom !== year.start_year) {
-        db.prepare('INSERT INTO dues_rates (scout_year_id, one, two, three, leader, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(
+        db.prepare('INSERT INTO dues_rates (scout_year_id, one, two, three, leader, route, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
           year.id,
           rates.one,
           rates.two,
           rates.three,
           rates.leader,
+          rates.route,
           Date.now(),
         );
       }

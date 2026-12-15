@@ -12,10 +12,11 @@ const akru = person('1000011', 'Jungle', 'Akru');
 const chil = person('1000007', 'Milan', 'Chil');
 const rann = person('1000008', 'Milan', 'Rann');
 const mang = person('1000009', 'Chauve-souris', 'Mang');
+const ikki = person('1000012', 'Milan', 'Ikki');
 
 // Mowgli, Gris and Akru are three cubs and scouts of one family, at Mowgli's address with Raksha,
-// their animatrice; Chil and Rann are two scouts of another, sharing an e-mail address; Mang is a
-// scout alone. Hathi keeps the unit staff's books.
+// their animatrice; Chil and Rann are two scouts of another, sharing an e-mail address with Ikki,
+// their brother in the clan; Mang is a scout alone. Hathi keeps the unit staff's books.
 async function withUnit() {
   const s = await startUnit(servers);
   const { call, admin, importDesk, sections, tokens, designate } = s;
@@ -27,6 +28,7 @@ async function withUnit() {
       line(akru, 'troupe', 'Scout', { Numéro: '1' }),
       line(chil, 'troupe'),
       line(rann, 'meute', 'Scout', { EMail: 'chil@example.be' }),
+      line(ikki, 'clan', 'Scout', { EMail: 'chil@example.be', Numéro: '7' }),
       line(mang, 'troupe'),
     ),
   );
@@ -55,25 +57,29 @@ async function withUnit() {
 }
 
 describe('Cotisations', () => {
-  test('the unit staff previews what each member owes for a year: 120 € for an animé alone in the unit, 110 € each for two of a family, 100 € each from three, 50 € for an animateur', async () => {
+  test('the unit staff previews what each member owes for a year: 120 € for an animé alone in the unit, 110 € each for two of a family, 100 € each from three, 50 € for an animateur, 25 € for a member of the Route, who does not count among their family’s animés', async () => {
     const { call, tokens, dues, amounts, year } = await withUnit();
     const read = await dues('Bagheera');
     assert.equal(read.status, 200);
     assert.deepEqual(read.data.year, { id: year.id, startYear: 2026, current: true });
-    assert.deepEqual(read.data.rates, { one: 12000, two: 11000, three: 10000, leader: 5000 });
+    assert.deepEqual(read.data.rates, { one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500 });
     assert.equal(read.data.ratesFrom, null, 'the unit’s amounts: none entered yet');
     // By surname, a family where its first member comes.
     assert.deepEqual(amounts(read.data), [
       ['Mang 12000'],
       ['Hathi 5000'],
       ['Akru 10000', 'Gris 10000', 'Mowgli 10000', 'Raksha 5000'],
-      ['Chil 11000', 'Rann 11000'],
+      ['Chil 11000', 'Ikki 2500', 'Rann 11000'],
       ['Baloo 5000'],
       ['Bagheera 5000'],
       ['Kaa 5000'],
     ]);
     const jungle = read.data.families[2];
     assert.equal(jungle.animes, 3);
+    const milan = read.data.families[3];
+    assert.equal(milan.animes, 2, 'Ikki is of the Route');
+    assert.deepEqual(milan.members.map((m) => [m.firstName, m.leader, m.route]), [['Chil', false, false], ['Ikki', false, true], ['Rann', false, false]]);
+    assert.equal(jungle.members.find((m) => m.firstName === 'Raksha').route, false);
     assert.equal(jungle.key, '1000001');
     assert.deepEqual(
       jungle.members.map((m) => [m.firstName, m.lastName, m.sections, m.leader, m.dues]),
@@ -103,11 +109,11 @@ describe('Cotisations', () => {
 
   test('the unit treasurer changes a year’s amounts; a year without its own has the latest year’s before it, or the unit’s', async () => {
     const { call, admin, setRates, dues, amounts, year } = await withUnit();
-    const rates = { one: 13000, two: 12000, three: 11000, leader: 6000 };
+    const rates = { one: 13000, two: 12000, three: 11000, leader: 6000, route: 3000 };
     const set = await setRates(rates);
     assert.equal(set.status, 200);
     assert.deepEqual([set.data.rates, set.data.ratesFrom], [rates, 2026]);
-    assert.deepEqual(amounts(set.data).slice(0, 4), [['Mang 13000'], ['Hathi 6000'], ['Akru 11000', 'Gris 11000', 'Mowgli 11000', 'Raksha 6000'], ['Chil 12000', 'Rann 12000']]);
+    assert.deepEqual(amounts(set.data).slice(0, 4), [['Mang 13000'], ['Hathi 6000'], ['Akru 11000', 'Gris 11000', 'Mowgli 11000', 'Raksha 6000'], ['Chil 12000', 'Ikki 3000', 'Rann 12000']]);
 
     const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
     const before = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2025 } })).data;
@@ -117,7 +123,7 @@ describe('Cotisations', () => {
     assert.equal((await dues('Hathi', year.id)).data.rates.leader, 6000, 'another year’s amounts do not change');
 
     assert.equal((await setRates(rates, 'Bagheera')).status, 403);
-    for (const field of ['one', 'two', 'three', 'leader']) {
+    for (const field of ['one', 'two', 'three', 'leader', 'route']) {
       for (const wrong of [0, -100, 12.5, '120', null]) {
         const refused = await setRates({ ...rates, [field]: wrong });
         assert.deepEqual([refused.status, refused.data.field], [400, field], `${field} ${wrong}`);
@@ -158,9 +164,14 @@ describe('Cotisations', () => {
     const again = await generate({ personIds: [idOf(read, 'Mowgli')] });
     assert.deepEqual([again.status, again.data.field], [400, 'personIds'], 'Mowgli has his due');
     const rest = made.data.families.flatMap((f) => f.members).filter((m) => !m.dues.length).map((m) => m.id);
-    assert.equal(rest.length, 6);
+    assert.equal(rest.length, 7);
     assert.equal((await generate({ personIds: rest, categoryId: null })).status, 201);
-    assert.equal((await books()).entries.length, 11);
+    const all = (await books()).entries;
+    assert.equal(all.length, 12);
+    assert.deepEqual(
+      all.filter((e) => e.counterpartyName === 'Ikki Milan').map((e) => [e.amount, e.description]),
+      [[2500, 'Cotisation 2026-2027 : Route']],
+    );
 
     // Deleted from the books, the due is to generate again.
     await call(`/api/compta/entries/${mowgliEntry.id}`, { method: 'DELETE', token: tokens.Hathi });

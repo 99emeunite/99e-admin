@@ -12,6 +12,7 @@ const UNIT = 'BH099-SCOUTS DU METTEWIE - MOLENBEEK-SAINT-JEAN';
 const SECTIONS = {
   meute: { Branche: 'Louveteaux', SECTION: 'MEUTE FLEUR ROUGE', Section: 'BH099L1' },
   troupe: { Branche: 'Eclaireurs', SECTION: 'LA TROUPE RANGERS', Section: 'BH099E1' },
+  clan: { Branche: 'Route', SECTION: 'CLAN DES CIMES', Section: 'BH099R1' },
   iama: { Branche: 'Iama locaux', SECTION: 'BH099 Clan Iama', Section: 'BH099AL1' },
   unit: { Branche: '', SECTION: '', Section: '' },
 };

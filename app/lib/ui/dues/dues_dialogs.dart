@@ -27,6 +27,7 @@ class _RatesDialogState extends State<RatesDialog> {
       widget.rates.two,
       widget.rates.three,
       widget.rates.leader,
+      widget.rates.route,
     ])
       TextEditingController(text: typedEuros(cents)),
   ];
@@ -46,7 +47,7 @@ class _RatesDialogState extends State<RatesDialog> {
       _busy = true;
       _error = null;
     });
-    final [one, two, three, leader] = [
+    final [one, two, three, leader, route] = [
       for (final f in _fields) parseCents(f.text)!,
     ];
     try {
@@ -55,6 +56,7 @@ class _RatesDialogState extends State<RatesDialog> {
         two: two,
         three: three,
         leader: leader,
+        route: route,
       ));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -76,6 +78,7 @@ class _RatesDialogState extends State<RatesDialog> {
       'Deux animés dans l’unité, chacun',
       'Trois animés et plus, chacun',
       'Un animateur',
+      'Un membre de la Route',
     ];
     return AlertDialog(
       title: Text('Cotisations de ${widget.year.label}'),
@@ -95,7 +98,7 @@ class _RatesDialogState extends State<RatesDialog> {
             ),
           const SizedBox(height: 8),
           Text(
-            'Les animés d’une famille sont ceux qui partagent dans Desk une adresse e-mail, un téléphone ou une adresse. Les cotisations déjà générées gardent leur montant.',
+            'Les animés d’une famille sont ceux qui partagent dans Desk une adresse e-mail, un téléphone ou une adresse ; un membre de la Route n’en est pas. Les cotisations déjà générées gardent leur montant.',
             style: theme.textTheme.bodySmall,
           ),
           if (_error != null) ...[

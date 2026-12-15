@@ -98,7 +98,7 @@ class _DuesScreenState extends State<DuesScreen> {
 
   Widget _rates(YearDues dues) {
     final theme = Theme.of(context);
-    final (:one, :two, :three, :leader) = dues.rates;
+    final (:one, :two, :three, :leader, :route) = dues.rates;
     Widget rate(String label, int cents) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -116,6 +116,7 @@ class _DuesScreenState extends State<DuesScreen> {
         rate('Deux animés dans l’unité, chacun', two),
         rate('Trois animés et plus, chacun', three),
         rate('Un animateur', leader),
+        rate('Un membre de la Route', route),
         if (dues.ratesFrom != dues.year.startYear)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -164,7 +165,11 @@ class _DuesScreenState extends State<DuesScreen> {
           : DuoIcon(pending ? DuoIcons.user : DuoIcons.plusCircle),
       title: Text(m.name),
       subtitle: Text(
-        '${[m.leader ? 'Animateur' : 'Animé', ...m.sections].join(' · ')}\n${_status(m)}',
+        '${[m.leader
+            ? 'Animateur'
+            : m.route
+            ? 'Route'
+            : 'Animé', ...m.sections].join(' · ')}\n${_status(m)}',
       ),
       isThreeLine: true,
       trailing: Text(
@@ -176,7 +181,7 @@ class _DuesScreenState extends State<DuesScreen> {
 
   Widget _family(YearDues dues, DuesFamily f) {
     final theme = Theme.of(context);
-    final (:one, :two, :three, leader: _) = dues.rates;
+    final (:one, :two, :three, leader: _, route: _) = dues.rates;
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(

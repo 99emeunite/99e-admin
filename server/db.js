@@ -530,6 +530,11 @@ const MIGRATIONS = [
   CREATE INDEX reminders_scout_year ON reminders(scout_year_id);
   CREATE INDEX reminders_counterparty ON reminders(counterparty_id);
   `,
+  // v37. The dues of a member of the Route, an animé of a route section who leads nowhere, in cents:
+  // one amount, whatever their family (dues.js). The years entered before have the unit's.
+  `
+  ALTER TABLE dues_rates ADD COLUMN route INTEGER NOT NULL DEFAULT 2500 CHECK (route > 0);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
