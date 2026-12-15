@@ -1,0 +1,307 @@
+import 'package:flutter/material.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import '../../core/models.dart';
+import '../dialogs.dart';
+import '../icons.dart';
+import '../messages.dart';
+import '../scope.dart';
+import '../shell.dart';
+
+/// « 3 × Calendrier ».
+String lineText(SaleLine l) => '${l.quantity} × ${l.name}';
+
+/// The articles of the section, each with how many the buyer takes, and the button that sells them;
+/// then the sales still waiting to be paid. [onChanged] once a sale is made, paid or cancelled.
+class SellTab extends StatefulWidget {
+  const SellTab({super.key, required this.shop, required this.onChanged});
+
+  final Shop shop;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<SellTab> createState() => _SellTabState();
+}
+
+class _SellTabState extends State<SellTab> {
+  /// By article id.
+  final _quantities = <int, int>{};
+  var _busy = false;
+
+  void _change(Article a, int by) => setState(() {
+    final n = (_quantities[a.id] ?? 0) + by;
+    n > 0 ? _quantities[a.id] = n : _quantities.remove(a.id);
+  });
+
+  Future<void> _sell() async {
+    setState(() => _busy = true);
+    try {
+      final sale = await context.readApp.sell(widget.shop.section.id, {
+        for (final a in widget.shop.articles) a.id: ?_quantities[a.id],
+      });
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _quantities.clear();
+      });
+      await collect(context, sale);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showError(context, e);
+    }
+    await widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final shop = widget.shop;
+    final account = shop.account;
+    final total = shop.articles.fold(
+      0,
+      (sum, a) => sum + a.price * (_quantities[a.id] ?? 0),
+    );
+    final unpaid = [
+      for (final s in shop.sales)
+        if (!s.paid) s,
+    ];
+    return RefreshIndicator(
+      onRefresh: widget.onChanged,
+      child: PageBody(
+        children: [
+          if (account == null)
+            const Text(
+              'La section n’a pas de compte bancaire : ses ventes se paient en espèces. Un comptable du staff d’unité en ajoute un dans la Compta, onglet « Banque ».',
+            )
+          else if (account.holder == null)
+            Text(
+              'Le compte « ${account.name} » n’a pas encore de titulaire : sans lui, pas de QR code, et les ventes se paient en espèces. Un comptable du staff d’unité l’indique dans la Compta, onglet « Banque ».',
+            ),
+          if (shop.articles.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'Aucun article pour l’instant : ajoutez ceux que la section vend dans l’onglet « Articles ».',
+              ),
+            ),
+          for (final a in shop.articles)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(a.name),
+              subtitle: Text(euros(a.price)),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Un de moins : ${a.name}',
+                    icon: const Icon(LineIcons.minus),
+                    onPressed: _quantities[a.id] == null
+                        ? null
+                        : () => _change(a, -1),
+                  ),
+                  SizedBox(
+                    width: 32,
+                    child: Text(
+                      '${_quantities[a.id] ?? 0}',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Un de plus : ${a.name}',
+                    icon: const Icon(LineIcons.plus),
+                    onPressed: () => _change(a, 1),
+                  ),
+                ],
+              ),
+            ),
+          if (shop.articles.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              icon: const DuoIcon(DuoIcons.qrCode),
+              label: Text(
+                total == 0 ? 'Encaisser' : 'Encaisser ${euros(total)}',
+              ),
+              onPressed: total == 0 || _busy ? null : _sell,
+            ),
+          ],
+          if (unpaid.isNotEmpty) ...[
+            const SizedBox(height: 24),
+            Text('En attente de paiement', style: theme.textTheme.titleSmall),
+            for (final s in unpaid)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const DuoIcon(DuoIcons.qrCode),
+                title: Text(s.lines.map(lineText).join(', ')),
+                subtitle: Text(
+                  '${frDate(s.date)} · Vente ${s.id}${s.seller == null ? '' : ' · ${s.seller}'}',
+                ),
+                trailing: Text(
+                  euros(s.amount),
+                  style: theme.textTheme.titleSmall,
+                ),
+                onTap: () async {
+                  await collect(context, s);
+                  await widget.onChanged();
+                },
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Shows [sale]'s payment QR code to the buyer, until the seller says it is paid, by the transfer
+/// or in cash, or cancels it; closed, it waits to be paid.
+Future<void> collect(BuildContext context, Sale sale) => showDialog<void>(
+  context: context,
+  builder: (_) => PaymentDialog(sale: sale),
+);
+
+class PaymentDialog extends StatefulWidget {
+  const PaymentDialog({super.key, required this.sale});
+
+  final Sale sale;
+
+  @override
+  State<PaymentDialog> createState() => _PaymentDialogState();
+}
+
+class _PaymentDialogState extends State<PaymentDialog> {
+  var _busy = false;
+  String? _error;
+
+  Future<void> _do(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  Future<void> _cancel() async {
+    final app = context.readApp;
+    if (await confirm(
+      context,
+      title: 'Annuler la vente ?',
+      message:
+          'La vente ${widget.sale.id} (${euros(widget.sale.amount)}) disparaîtra : l’acheteur ne doit pas la payer.',
+      action: 'Annuler la vente',
+    )) {
+      await _do(() => app.cancelSale(widget.sale.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final sale = widget.sale;
+    final qr = sale.qr;
+    final app = context.readApp;
+    return ScreenDialog(
+      title: 'Vente ${sale.id}',
+      close: 'Fermer : la vente attend son paiement',
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              euros(sale.amount),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.displaySmall,
+            ),
+            for (final l in sale.lines)
+              Text(
+                '${lineText(l)} · ${euros(l.price * l.quantity)}',
+                textAlign: TextAlign.center,
+              ),
+            const SizedBox(height: 16),
+            if (qr != null) ...[
+              Center(
+                // Dark on light whatever the theme: a banking app reads it so.
+                child: QrImageView(
+                  data: qr,
+                  size: 240,
+                  backgroundColor: Colors.white,
+                  semanticsLabel: 'QR code de paiement',
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Scannez-le avec l’application de votre banque : le virement est prérempli.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              // The holder and the IBAN, as the server writes them in the code (EPC069-12).
+              if (qr.split('\n') case [
+                _,
+                _,
+                _,
+                _,
+                _,
+                final holder,
+                final iban,
+                ...,
+              ])
+                Text(
+                  '$holder · ${spaced(iban)}\n${sale.description}',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall,
+                ),
+            ] else
+              Text(
+                sale.bankAccountId == null
+                    ? 'La section n’a pas de compte bancaire : cette vente se paie en espèces.'
+                    : 'Le compte de la section n’a pas encore de titulaire : cette vente se paie en espèces.',
+                textAlign: TextAlign.center,
+              ),
+            if (_error != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ],
+            const SizedBox(height: 24),
+            if (qr != null) ...[
+              FilledButton.icon(
+                icon: const Icon(LineIcons.check),
+                label: const Text('Virement reçu'),
+                onPressed: _busy
+                    ? null
+                    : () => _do(() => app.salePaid(sale.id, cash: false)),
+              ),
+              const SizedBox(height: 8),
+            ],
+            OutlinedButton.icon(
+              icon: const DuoIcon(DuoIcons.money),
+              label: const Text('Payé en espèces'),
+              onPressed: _busy
+                  ? null
+                  : () => _do(() => app.salePaid(sale.id, cash: true)),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _busy ? null : _cancel,
+              child: const Text('Annuler la vente'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

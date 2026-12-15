@@ -716,6 +716,113 @@ class AppState extends ChangeNotifier {
 
   Future<void> unlinkDrive() => _call(() => api.delete('/api/admin/drive'));
 
+  /// The sections whose sales the member reads, those they lead first, and whether their account
+  /// is linked to a member.
+  Future<({List<SalesSection> sections, bool linked})> salesSections() async {
+    final data = await _call(() => api.get('/api/sales')) as Map;
+    return (
+      sections: [
+        for (final s in data['sections'] as List)
+          SalesSection.fromJson(s as Map<String, dynamic>),
+      ],
+      linked: data['linked'] == true,
+    );
+  }
+
+  Future<Shop> shop(int sectionId) async {
+    final data =
+        await _call(() => api.get('/api/sales/sections/$sectionId')) as Map;
+    final account = data['account'] as Map<String, dynamic>?;
+    return (
+      section: Section.fromJson(data['section'] as Map<String, dynamic>),
+      canSell: data['canSell'] == true,
+      canValidate: data['canValidate'] == true,
+      articles: [
+        for (final a in data['articles'] as List)
+          Article.fromJson(a as Map<String, dynamic>),
+      ],
+      account: account == null
+          ? null
+          : (
+              id: account['id'] as int,
+              name: account['name'] as String,
+              holder: account['holder'] as String?,
+              iban: account['iban'] as String,
+            ),
+      sales: [
+        for (final s in data['sales'] as List)
+          Sale.fromJson(s as Map<String, dynamic>),
+      ],
+      years: [
+        for (final y in data['years'] as List)
+          ScoutYear.fromJson(y as Map<String, dynamic>),
+      ],
+      activities: [
+        for (final a in (data['activities'] as List).cast<Map>())
+          (
+            id: a['id'] as int,
+            yearId: a['yearId'] as int,
+            name: a['name'] as String,
+          ),
+      ],
+      categories: [
+        for (final c in data['categories'] as List)
+          ComptaCategory.fromJson(c as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  Future<void> addArticle(int sectionId, String name, int price) => _call(
+    () => api.post('/api/sales/sections/$sectionId/articles', {
+      'name': name,
+      'price': price,
+    }),
+  );
+
+  Future<void> updateArticle(int id, String name, int price) => _call(
+    () => api.patch('/api/sales/articles/$id', {'name': name, 'price': price}),
+  );
+
+  Future<void> deleteArticle(int id) =>
+      _call(() => api.delete('/api/sales/articles/$id'));
+
+  /// A sale of [quantities], by article id, made today: it waits to be paid.
+  Future<Sale> sell(int sectionId, Map<int, int> quantities) async =>
+      Sale.fromJson(
+        await _call(
+              () => api.post('/api/sales/sections/$sectionId/sales', {
+                'date': isoDate(DateTime.now()),
+                'lines': [
+                  for (final MapEntry(key: id, value: quantity)
+                      in quantities.entries)
+                    {'articleId': id, 'quantity': quantity},
+                ],
+              }),
+            )
+            as Map<String, dynamic>,
+      );
+
+  /// Paid by a transfer to the account of its QR code, or in [cash].
+  Future<void> salePaid(int id, {required bool cash}) =>
+      _call(() => api.post('/api/sales/$id/paid', {'cash': cash}));
+
+  Future<void> cancelSale(int id) => _call(() => api.delete('/api/sales/$id'));
+
+  /// Each of [saleIds] becomes an income of the section in [activityId] and [categoryId], null for
+  /// « Autre ».
+  Future<void> validateSales(
+    int sectionId,
+    List<int> saleIds,
+    int activityId,
+    int? categoryId,
+  ) => _call(
+    () => api.post('/api/sales/sections/$sectionId/validate', {
+      'saleIds': saleIds,
+      'activityId': activityId,
+      'categoryId': categoryId,
+    }),
+  );
+
   Future<List<ScoutYear>> scoutYears() async {
     final data = await _call(() => api.get('/api/admin/years')) as Map;
     return [

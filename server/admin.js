@@ -263,6 +263,7 @@ export function addAdminRoutes(r, db) {
         throw new HttpError(409, 'section_has_entries');
       }
       if (db.prepare('SELECT 1 FROM receipts WHERE section_id = ?').get(id)) throw new HttpError(409, 'section_has_receipts');
+      if (db.prepare('SELECT 1 FROM sales WHERE section_id = ?').get(id)) throw new HttpError(409, 'section_has_sales');
       tx(db, () => {
         if (!db.prepare('DELETE FROM sections WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
         deleteLoneActivities(db);

@@ -376,6 +376,43 @@ const MIGRATIONS = [
   `
   ALTER TABLE bank_accounts ADD COLUMN holder TEXT;
   `,
+  // v28. The Ventes. A section's animateurs list the articles it sells, and sell them: a sale's
+  // lines keep the name and the price (in cents) of each article as they were, an article deleted
+  // or changed since. A sale waits to be paid, by a transfer to the bank account its QR code gave
+  // or, its account then null, in cash; paid, it waits for a treasurer to make it an income of the
+  // section, entry_id, which goes back to null with the entry. A section or an account with sales
+  // is not deleted (admin.js, compta.js).
+  `
+  CREATE TABLE articles (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    price INTEGER NOT NULL CHECK (price > 0),
+    created_at INTEGER NOT NULL,
+    UNIQUE (section_id, name)
+  );
+  CREATE TABLE sales (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id),
+    date TEXT NOT NULL,
+    bank_account_id INTEGER REFERENCES bank_accounts(id),
+    paid INTEGER NOT NULL DEFAULT 0 CHECK (paid IN (0, 1)),
+    sold_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    entry_id INTEGER UNIQUE REFERENCES entries(id) ON DELETE SET NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX sales_section ON sales(section_id);
+  CREATE INDEX sales_bank_account ON sales(bank_account_id);
+  CREATE TABLE sale_lines (
+    sale_id INTEGER NOT NULL REFERENCES sales(id) ON DELETE CASCADE,
+    article_id INTEGER REFERENCES articles(id) ON DELETE SET NULL,
+    name TEXT NOT NULL,
+    price INTEGER NOT NULL CHECK (price > 0),
+    quantity INTEGER NOT NULL CHECK (quantity > 0)
+  );
+  CREATE INDEX sale_lines_sale ON sale_lines(sale_id);
+  CREATE INDEX sale_lines_article ON sale_lines(article_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

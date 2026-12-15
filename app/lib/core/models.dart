@@ -1054,3 +1054,129 @@ class DeskImportDone {
   /// Null once that account is deleted.
   final String? by;
 }
+
+/// An article a section sells, at [price] cents.
+class Article {
+  const Article({required this.id, required this.name, required this.price});
+
+  factory Article.fromJson(Map<String, dynamic> j) => Article(
+    id: j['id'] as int,
+    name: j['name'] as String,
+    price: j['price'] as int,
+  );
+
+  final int id;
+  final String name;
+  final int price;
+}
+
+/// What a sale sold of one article, at its name and price then; [articleId] null once the article
+/// is deleted.
+typedef SaleLine = ({int? articleId, String name, int price, int quantity});
+
+class Sale {
+  const Sale({
+    required this.id,
+    required this.date,
+    required this.amount,
+    required this.lines,
+    required this.description,
+    required this.bankAccountId,
+    required this.paid,
+    required this.entryId,
+    required this.seller,
+    required this.qr,
+  });
+
+  factory Sale.fromJson(Map<String, dynamic> j) => Sale(
+    id: j['id'] as int,
+    date: DateTime.parse(j['date'] as String),
+    amount: j['amount'] as int,
+    lines: [
+      for (final l in (j['lines'] as List).cast<Map<String, dynamic>>())
+        (
+          articleId: l['articleId'] as int?,
+          name: l['name'] as String,
+          price: l['price'] as int,
+          quantity: l['quantity'] as int,
+        ),
+    ],
+    description: j['description'] as String,
+    bankAccountId: j['bankAccountId'] as int?,
+    paid: j['paid'] as bool,
+    entryId: j['entryId'] as int?,
+    seller: j['seller'] as String?,
+    qr: j['qr'] as String?,
+  );
+
+  final int id;
+  final DateTime date;
+  final int amount;
+  final List<SaleLine> lines;
+
+  /// « Vente 12 : 3 × Calendrier, 2 × Gaufres », the description of the income it becomes.
+  final String description;
+
+  /// The account its QR code gave, and it was paid to; null when paid in cash, or when the section
+  /// had no account.
+  final int? bankAccountId;
+  final bool paid;
+
+  /// The income it became in the section's books.
+  final int? entryId;
+
+  /// The name of the account that sold it; null once that account is deleted.
+  final String? seller;
+
+  /// What its payment QR code says, while it waits to be paid to an account whose holder is known.
+  final String? qr;
+
+  /// Paid, and not yet an income of the section.
+  bool get toValidate => paid && entryId == null;
+}
+
+/// A section in the Ventes: whether the member sells there, as one of its animateurs, and makes its
+/// sales incomes, as one of its treasurers; how many of them wait to be paid and to be validated.
+class SalesSection {
+  const SalesSection({
+    required this.section,
+    required this.canSell,
+    required this.canValidate,
+    required this.unpaid,
+    required this.toValidate,
+  });
+
+  factory SalesSection.fromJson(Map<String, dynamic> j) => SalesSection(
+    section: Section.fromJson(j),
+    canSell: j['canSell'] as bool,
+    canValidate: j['canValidate'] as bool,
+    unpaid: j['unpaid'] as int,
+    toValidate: j['toValidate'] as int,
+  );
+
+  final Section section;
+  final bool canSell;
+  final bool canValidate;
+  final int unpaid;
+  final int toValidate;
+}
+
+/// The section's default account, which a sale's QR code gives.
+typedef SalesAccount = ({int id, String name, String? holder, String iban});
+
+/// An activity of the section, in a scout year, that its sales may become incomes of.
+typedef SalesActivity = ({int id, int yearId, String name});
+
+/// A section's page in the Ventes: its articles and every sale it made, the latest first; for its
+/// treasurers, its activities of every year and the unit's income categories.
+typedef Shop = ({
+  Section section,
+  bool canSell,
+  bool canValidate,
+  List<Article> articles,
+  SalesAccount? account,
+  List<Sale> sales,
+  List<ScoutYear> years,
+  List<SalesActivity> activities,
+  List<ComptaCategory> categories,
+});

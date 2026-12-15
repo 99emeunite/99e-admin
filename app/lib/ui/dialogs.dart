@@ -73,11 +73,15 @@ class ScreenDialog extends StatelessWidget {
     super.key,
     required this.title,
     this.actions = const [],
+    this.close = 'Annuler',
     required this.body,
   });
 
   final String title;
   final List<Widget> actions;
+
+  /// What closing it does.
+  final String close;
   final Widget body;
 
   @override
@@ -85,7 +89,7 @@ class ScreenDialog extends StatelessWidget {
     final page = Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Annuler',
+          tooltip: close,
           icon: const Icon(LineIcons.x),
           onPressed: () => Navigator.pop(context),
         ),

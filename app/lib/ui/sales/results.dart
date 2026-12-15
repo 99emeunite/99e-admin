@@ -1,0 +1,352 @@
+import 'package:flutter/material.dart';
+
+import '../../core/models.dart';
+import '../dialogs.dart';
+import '../icons.dart';
+import '../messages.dart';
+import '../scope.dart';
+import '../shell.dart';
+import 'sell.dart';
+
+/// What the section sold in a scout year, the sales paid in it: their total, by article, and each
+/// of them, those waiting to become incomes first, which its treasurers validate.
+class ResultsTab extends StatefulWidget {
+  const ResultsTab({super.key, required this.shop, required this.onChanged});
+
+  final Shop shop;
+  final Future<void> Function() onChanged;
+
+  @override
+  State<ResultsTab> createState() => _ResultsTabState();
+}
+
+class _ResultsTabState extends State<ResultsTab> {
+  late int? _yearId =
+      (widget.shop.years
+                  .where((y) => y.startYear == scoutYearOf(DateTime.now()))
+                  .firstOrNull ??
+              widget.shop.years.firstOrNull)
+          ?.id;
+
+  /// Among the sales to validate, those chosen; all of them until the treasurer unchecks one.
+  final _unchecked = <int>{};
+
+  Future<void> _validate(ScoutYear year, List<Sale> sales) async {
+    final validated = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          ValidateDialog(shop: widget.shop, year: year, sales: sales),
+    );
+    if (validated != true) return;
+    setState(_unchecked.clear);
+    await widget.onChanged();
+  }
+
+  Future<void> _cancel(Sale sale) async {
+    if (!await confirm(
+      context,
+      title: 'Supprimer la vente ${sale.id} ?',
+      message:
+          'Elle disparaîtra des ventes de la section, sans devenir une recette.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    try {
+      await context.readApp.cancelSale(sale.id);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+    await widget.onChanged();
+  }
+
+  Widget _sale(Sale s, {Widget? leading, Widget? trailing}) {
+    final theme = Theme.of(context);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: leading,
+      title: Text(s.lines.map(lineText).join(', ')),
+      subtitle: Text(
+        [
+          frDate(s.date),
+          'Vente ${s.id}',
+          ?s.seller,
+          s.bankAccountId == null ? 'Espèces' : 'Virement',
+          if (s.entryId != null) 'Dans la comptabilité',
+        ].join(' · '),
+      ),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(euros(s.amount), style: theme.textTheme.titleSmall),
+          ?trailing,
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final shop = widget.shop;
+    final year = shop.years.where((y) => y.id == _yearId).firstOrNull;
+    final sales = [
+      for (final s in shop.sales)
+        if (s.paid && scoutYearOf(s.date) == year?.startYear) s,
+    ];
+    final waiting = [
+      for (final s in sales)
+        if (s.toValidate) s,
+    ];
+    final chosen = [
+      for (final s in waiting)
+        if (!_unchecked.contains(s.id)) s,
+    ];
+    final byArticle = <(String, int), int>{};
+    for (final s in sales) {
+      for (final l in s.lines) {
+        byArticle.update(
+          (l.name, l.price),
+          (n) => n + l.quantity,
+          ifAbsent: () => l.quantity,
+        );
+      }
+    }
+    final articles = byArticle.entries.toList()
+      ..sort((a, b) => (b.key.$2 * b.value).compareTo(a.key.$2 * a.value));
+    int total(Iterable<Sale> of) => of.fold(0, (sum, s) => sum + s.amount);
+    final cash = total(sales.where((s) => s.bankAccountId == null));
+    return RefreshIndicator(
+      onRefresh: widget.onChanged,
+      child: PageBody(
+        children: [
+          if (year == null)
+            const Text(
+              'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
+            )
+          else ...[
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final y in shop.years)
+                  ChoiceChip(
+                    label: Text(y.label),
+                    selected: y.id == year.id,
+                    onSelected: (_) => setState(() => _yearId = y.id),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (sales.isEmpty)
+              Text('Aucune vente payée en ${year.label}.')
+            else ...[
+              Text(euros(total(sales)), style: theme.textTheme.headlineMedium),
+              Text(
+                [
+                  '${salesText(sales.length)} en ${year.label}',
+                  if (cash > 0) 'dont ${euros(cash)} en espèces',
+                ].join(', '),
+              ),
+              if (waiting.isNotEmpty)
+                Text(
+                  '${euros(total(waiting))} à valider, pas encore dans la comptabilité',
+                  style: TextStyle(color: theme.colorScheme.secondary),
+                ),
+              const SizedBox(height: 16),
+              Text('Par article', style: theme.textTheme.titleSmall),
+              for (final MapEntry(key: (name, price), value: quantity)
+                  in articles)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const DuoIcon(DuoIcons.tag),
+                  title: Text(name),
+                  subtitle: Text('$quantity × ${euros(price)}'),
+                  trailing: Text(
+                    euros(quantity * price),
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+            ],
+            if (waiting.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Text('À valider', style: theme.textTheme.titleSmall),
+              Text(
+                shop.canValidate
+                    ? 'Chaque vente cochée devient une recette de la section, à sa date, sur le compte où elle a été payée.'
+                    : 'Un comptable de la section en fait des recettes de sa comptabilité.',
+                style: theme.textTheme.bodySmall,
+              ),
+              for (final s in waiting)
+                _sale(
+                  s,
+                  leading: shop.canValidate
+                      ? Checkbox(
+                          value: !_unchecked.contains(s.id),
+                          onChanged: (on) => setState(
+                            () => on!
+                                ? _unchecked.remove(s.id)
+                                : _unchecked.add(s.id),
+                          ),
+                        )
+                      : null,
+                  trailing: shop.canSell
+                      ? IconButton(
+                          tooltip: 'Supprimer la vente ${s.id}',
+                          icon: const DuoIcon(DuoIcons.trash),
+                          onPressed: () => _cancel(s),
+                        )
+                      : null,
+                ),
+              if (shop.canValidate)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    icon: const Icon(LineIcons.check),
+                    label: Text(
+                      'Valider ${salesText(chosen.length)} · ${euros(total(chosen))}',
+                    ),
+                    onPressed: chosen.isEmpty
+                        ? null
+                        : () => _validate(year, chosen),
+                  ),
+                ),
+            ],
+            if (sales.length > waiting.length) ...[
+              const SizedBox(height: 16),
+              Text('Validées', style: theme.textTheme.titleSmall),
+              for (final s in sales)
+                if (!s.toValidate) _sale(s),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// A dropdown cannot select null: 0 stands for « Autre », sent as null.
+const _other = 0;
+
+/// Makes each of [sales] an income of the section in an activity of [year] and a category; pops
+/// true once done.
+class ValidateDialog extends StatefulWidget {
+  const ValidateDialog({
+    super.key,
+    required this.shop,
+    required this.year,
+    required this.sales,
+  });
+
+  final Shop shop;
+  final ScoutYear year;
+  final List<Sale> sales;
+
+  @override
+  State<ValidateDialog> createState() => _ValidateDialogState();
+}
+
+class _ValidateDialogState extends State<ValidateDialog> {
+  late final _activities = [
+    for (final a in widget.shop.activities)
+      if (a.yearId == widget.year.id) a,
+  ];
+  late int? _activityId = _activities.length == 1
+      ? _activities.single.id
+      : null;
+  var _categoryId = _other;
+  var _busy = false;
+  String? _error;
+
+  Future<void> _save(int activityId) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.readApp.validateSales(
+        widget.shop.section.id,
+        [for (final s in widget.sales) s.id],
+        activityId,
+        _categoryId == _other ? null : _categoryId,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final n = widget.sales.length;
+    final total = widget.sales.fold(0, (sum, s) => sum + s.amount);
+    final activityId = _activityId;
+    return AlertDialog(
+      title: Text('Valider ${salesText(n)}'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            n > 1
+                ? '$n recettes de ${widget.shop.section.name}, ${euros(total)} en tout, chacune à la date de sa vente et sur le compte où elle a été payée.'
+                : 'Une recette de ${widget.shop.section.name} de ${euros(total)}, à la date de la vente et sur le compte où elle a été payée.',
+          ),
+          const SizedBox(height: 8),
+          if (_activities.isEmpty)
+            Text(
+              'Ajoutez d’abord une activité à ${widget.shop.section.name} pour ${widget.year.label}, dans la Compta : chaque recette est celle d’une activité.',
+              style: TextStyle(color: theme.colorScheme.error),
+            )
+          else
+            DropdownButtonFormField<int>(
+              initialValue: activityId,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Activité'),
+              items: [
+                for (final a in _activities)
+                  DropdownMenuItem(value: a.id, child: Text(a.name)),
+              ],
+              onChanged: (id) => setState(() => _activityId = id),
+            ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            initialValue: _categoryId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Catégorie'),
+            items: [
+              const DropdownMenuItem(value: _other, child: Text('Autre')),
+              for (final c in widget.shop.categories)
+                DropdownMenuItem(value: c.id, child: Text(c.name)),
+            ],
+            onChanged: (id) => setState(() => _categoryId = id!),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: _busy || activityId == null
+              ? null
+              : () => _save(activityId),
+          child: const Text('Valider'),
+        ),
+      ],
+    );
+  }
+}

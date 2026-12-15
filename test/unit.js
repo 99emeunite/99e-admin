@@ -66,5 +66,5 @@ export async function startUnit(servers, config = {}) {
       body: { treasurer },
     });
   const compta = async (firstName) => (await call('/api/compta', { token: tokens[firstName] })).data;
-  return { base, call, admin, importDesk, sections, people, designate, compta, tokens };
+  return { db, base, call, admin, importDesk, sections, people, designate, compta, tokens };
 }

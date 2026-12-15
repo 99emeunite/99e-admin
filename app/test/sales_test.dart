@@ -1,0 +1,550 @@
+import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/messages.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+
+import 'support.dart';
+
+final raksha = userJson(id: 3, name: 'Raksha', isAdmin: false);
+
+/// The scout year under way, whatever day the tests run, and the next one.
+final current = scoutYearOf(DateTime.now());
+final years = [
+  {'id': 2, 'startYear': current + 1},
+  {'id': 1, 'startYear': current},
+];
+final today = isoDate(DateTime.now());
+
+const calendar = {'id': 5, 'name': 'Calendrier', 'price': 1000};
+const waffles = {'id': 6, 'name': 'Gaufres', 'price': 350};
+const meuteAccount = {
+  'id': 7,
+  'name': 'Compte de la meute',
+  'holder': 'Unité scoute 99e',
+  'iban': 'BE68539007547034',
+};
+
+String qrOf(int id, int amount, String text) => [
+  'BCD',
+  '002',
+  '1',
+  'SCT',
+  '',
+  'Unité scoute 99e',
+  'BE68539007547034',
+  'EUR${amount ~/ 100}.${(amount % 100).toString().padLeft(2, '0')}',
+  '',
+  '',
+  text,
+].join('\n');
+
+/// [lines]: (article, quantity).
+Map<String, dynamic> sale(
+  int id,
+  List<(Map<String, Object>, int)> lines, {
+  String? date,
+  bool paid = true,
+  bool cash = false,
+  int? entryId,
+  bool withQr = true,
+}) {
+  final amount = lines.fold(0, (sum, l) => sum + (l.$1['price'] as int) * l.$2);
+  final what = [for (final (a, n) in lines) '$n × ${a['name']}'].join(', ');
+  return {
+    'id': id,
+    'sectionId': 1,
+    'date': date ?? today,
+    'amount': amount,
+    'lines': [
+      for (final (a, n) in lines)
+        {
+          'articleId': a['id'],
+          'name': a['name'],
+          'price': a['price'],
+          'quantity': n,
+        },
+    ],
+    'description': 'Vente $id : $what',
+    'bankAccountId': cash ? null : 7,
+    'paid': paid,
+    'entryId': entryId,
+    'seller': 'Raksha',
+    'qr': !paid && withQr
+        ? qrOf(id, amount, 'Vente $id : ${what.replaceAll('×', 'x')}')
+        : null,
+  };
+}
+
+Map<String, dynamic> shop({
+  bool canSell = true,
+  bool canValidate = false,
+  List<Map<String, Object>> articles = const [calendar, waffles],
+  Map<String, Object?>? account = meuteAccount,
+  List<Map<String, dynamic>> sales = const [],
+  List<Map<String, dynamic>> activities = const [],
+  List<Map<String, dynamic>> categories = const [],
+}) => {
+  'section': {
+    'id': 1,
+    'name': 'Meute',
+    'branch': 'louveteaux',
+    'deskCode': null,
+    'deskName': null,
+  },
+  'canSell': canSell,
+  'canValidate': canValidate,
+  'articles': articles,
+  'account': account,
+  'sales': sales,
+  'years': years,
+  'activities': activities,
+  'categories': categories,
+};
+
+Future<void> openShop(WidgetTester tester, FakeServer server) =>
+    pumpApp(tester, server, user: raksha, location: '/sales/sections/1');
+
+void main() {
+  group('the module', () {
+    testWidgets(
+      'lists the sections whose sales a member reads, each with its sales waiting to be paid and to be validated, and opens one',
+      (tester) async {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales': (_) => (
+            200,
+            {
+              'sections': [
+                {
+                  'id': 1,
+                  'name': 'Meute',
+                  'branch': 'louveteaux',
+                  'deskCode': null,
+                  'deskName': null,
+                  'canSell': true,
+                  'canValidate': true,
+                  'unpaid': 1,
+                  'toValidate': 2,
+                },
+                {
+                  'id': 2,
+                  'name': 'Troupe',
+                  'branch': 'eclaireurs',
+                  'deskCode': null,
+                  'deskName': null,
+                  'canSell': false,
+                  'canValidate': false,
+                  'unpaid': 0,
+                  'toValidate': 0,
+                },
+              ],
+              'linked': true,
+            },
+          ),
+          'GET /api/sales/sections/1': (_) => (200, shop()),
+        });
+        await pumpApp(tester, server, user: raksha, location: '/sales');
+        expect(find.text('Louveteaux · Comptable'), findsOneWidget);
+        expect(
+          find.text('1 vente en attente de paiement · 2 ventes à valider'),
+          findsOneWidget,
+        );
+        expect(find.text('Éclaireurs · Lecture seule'), findsOneWidget);
+
+        await tester.tap(find.text('Meute'));
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(Tab, 'Vendre'), findsOneWidget);
+        expect(find.text('Calendrier'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'tells a member whose account is linked to no one why it is empty',
+      (tester) async {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales': (_) => (200, {'sections': [], 'linked': false}),
+        });
+        await pumpApp(tester, server, user: raksha, location: '/sales');
+        expect(
+          find.textContaining('Votre compte n’est relié à aucun membre'),
+          findsOneWidget,
+        );
+      },
+    );
+  });
+
+  group('selling', () {
+    testWidgets(
+      'an animateur picks how many of each article the buyer takes, then shows the payment QR code until the transfer is received',
+      (tester) async {
+        var sales = <Map<String, dynamic>>[];
+        final made = sale(12, [(calendar, 3), (waffles, 2)], paid: false);
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(sales: sales)),
+          'POST /api/sales/sections/1/sales': (_) {
+            sales = [made];
+            return (201, made);
+          },
+          'POST /api/sales/12/paid': (_) {
+            sales = [
+              sale(12, [(calendar, 3), (waffles, 2)]),
+            ];
+            return (200, sales.single);
+          },
+        });
+        await openShop(tester, server);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Encaisser'),
+              )
+              .onPressed,
+          isNull,
+        );
+        for (final article in [
+          'Gaufres',
+          'Calendrier',
+          'Calendrier',
+          'Gaufres',
+          'Calendrier',
+          'Gaufres',
+        ]) {
+          await tester.tap(find.byTooltip('Un de plus : $article'));
+          await tester.pump();
+        }
+        await tester.tap(find.byTooltip('Un de moins : Gaufres'));
+        await tester.pump();
+        await tester.tap(find.text('Encaisser ${euros(3700)}'));
+        await tester.pumpAndSettle();
+
+        expect(server.bodiesOf('POST /api/sales/sections/1/sales'), [
+          {
+            'date': today,
+            'lines': [
+              {'articleId': 5, 'quantity': 3},
+              {'articleId': 6, 'quantity': 2},
+            ],
+          },
+        ]);
+        expect(find.text('Vente 12'), findsOneWidget);
+        expect(find.text(euros(3700)), findsOneWidget);
+        expect(
+          tester.widget<QrImageView>(find.byType(QrImageView)),
+          isA<QrImageView>(),
+        );
+        expect(
+          find.text(
+            'Unité scoute 99e · BE68 5390 0754 7034\nVente 12 : 3 × Calendrier, 2 × Gaufres',
+          ),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Virement reçu'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/sales/12/paid'), [
+          {'cash': false},
+        ]);
+        expect(find.byType(QrImageView), findsNothing);
+        expect(find.text('En attente de paiement'), findsNothing);
+        expect(find.text('0'), findsNWidgets(2));
+      },
+    );
+
+    testWidgets(
+      'a sale left unpaid waits in « En attente de paiement », where it is paid in cash later, or cancelled once confirmed',
+      (tester) async {
+        var sales = [
+          sale(12, [(calendar, 1)], paid: false),
+          sale(13, [(waffles, 1)], paid: false),
+        ];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(sales: sales)),
+          'POST /api/sales/12/paid': (_) {
+            sales = [
+              sale(12, [(calendar, 1)], cash: true),
+              sales.last,
+            ];
+            return (200, sales.first);
+          },
+          'DELETE /api/sales/13': (_) {
+            sales = [sales.first];
+            return (200, {'ok': true});
+          },
+        });
+        await openShop(tester, server);
+        expect(find.text('En attente de paiement'), findsOneWidget);
+        await tester.tap(find.text('1 × Calendrier'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Payé en espèces'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/sales/12/paid'), [
+          {'cash': true},
+        ]);
+        expect(find.text('1 × Calendrier'), findsNothing);
+
+        await tester.tap(find.text('1 × Gaufres'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byTooltip('Fermer : la vente attend son paiement'),
+        );
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('DELETE /api/sales/13'), isEmpty);
+        await tester.tap(find.text('1 × Gaufres'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(TextButton, 'Annuler la vente'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Annuler la vente'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('DELETE /api/sales/13'), hasLength(1));
+        expect(find.text('En attente de paiement'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'without the holder of the section’s account, the animateur is told so, and a sale has no QR code but is paid in cash',
+      (tester) async {
+        final unpaid = sale(12, [(calendar, 1)], paid: false, withQr: false);
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (
+            200,
+            shop(account: {...meuteAccount, 'holder': null}, sales: [unpaid]),
+          ),
+        });
+        await openShop(tester, server);
+        expect(
+          find.textContaining(
+            'Le compte « Compte de la meute » n’a pas encore de titulaire',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('1 × Calendrier'));
+        await tester.pumpAndSettle();
+        expect(find.byType(QrImageView), findsNothing);
+        expect(
+          find.text(
+            'Le compte de la section n’a pas encore de titulaire : cette vente se paie en espèces.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Virement reçu'), findsNothing);
+        expect(find.text('Payé en espèces'), findsOneWidget);
+      },
+    );
+  });
+
+  group('articles', () {
+    testWidgets(
+      'an animateur adds an article with its price, edits it and deletes it',
+      (tester) async {
+        var articles = <Map<String, Object>>[];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(articles: articles)),
+          'POST /api/sales/sections/1/articles': (body) {
+            articles = [
+              {'id': 5, 'name': body['name'], 'price': body['price']},
+            ];
+            return (201, articles.single);
+          },
+          'PATCH /api/sales/articles/5': (body) {
+            articles = [
+              {'id': 5, 'name': body['name'], 'price': body['price']},
+            ];
+            return (200, articles.single);
+          },
+          'DELETE /api/sales/articles/5': (_) {
+            articles = [];
+            return (200, {'ok': true});
+          },
+        });
+        await openShop(tester, server);
+        expect(
+          find.textContaining('Aucun article pour l’instant : ajoutez'),
+          findsOneWidget,
+        );
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ajouter un article'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Nom'),
+          ' Gaufres ',
+        );
+        await tester.enterText(find.widgetWithText(TextField, 'Prix'), '3,5');
+        await tester.pump();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/sales/sections/1/articles'), [
+          {'name': 'Gaufres', 'price': 350},
+        ]);
+        expect(find.text(euros(350)), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Modifier Gaufres'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Les ventes déjà faites gardent le nom et le prix d’alors.',
+          ),
+          findsOneWidget,
+        );
+        await tester.enterText(find.widgetWithText(TextField, 'Prix'), '4');
+        await tester.pump();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('PATCH /api/sales/articles/5'), [
+          {'name': 'Gaufres', 'price': 400},
+        ]);
+
+        await tester.tap(find.byTooltip('Supprimer Gaufres'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('DELETE /api/sales/articles/5'), hasLength(1));
+        expect(find.text('Aucun article pour l’instant.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'the unit staff, who do not sell there, read the articles and the results without the « Vendre » tab',
+      (tester) async {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(canSell: false)),
+        });
+        await openShop(tester, server);
+        expect(find.widgetWithText(Tab, 'Vendre'), findsNothing);
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        expect(find.text('Calendrier'), findsOneWidget);
+        expect(find.byTooltip('Modifier Calendrier'), findsNothing);
+        expect(find.text('Ajouter un article'), findsNothing);
+      },
+    );
+  });
+
+  group('results', () {
+    final lastYear = isoDate(DateTime(current, 3, 1));
+
+    testWidgets(
+      'the sales paid in a scout year add up, by article, those to validate apart',
+      (tester) async {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (
+            200,
+            shop(
+              sales: [
+                sale(14, [(calendar, 1)], paid: false),
+                sale(13, [(calendar, 2), (waffles, 1)], cash: true),
+                sale(12, [(calendar, 3)], entryId: 40),
+                sale(11, [(waffles, 4)], date: lastYear, entryId: 41),
+              ],
+            ),
+          ),
+        });
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Ventes'));
+        await tester.pumpAndSettle();
+        expect(find.text(euros(5350)), findsOneWidget);
+        expect(
+          find.text(
+            '2 ventes en ${scoutYearLabel(current)}, dont ${euros(2350)} en espèces',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('5 × ${euros(1000)}'), findsOneWidget);
+        expect(find.text('1 × ${euros(350)}'), findsOneWidget);
+        expect(
+          find.text(
+            '${euros(2350)} à valider, pas encore dans la comptabilité',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'Un comptable de la section en fait des recettes de sa comptabilité.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(Checkbox), findsNothing);
+        expect(find.text('Validées'), findsOneWidget);
+
+        await tester.tap(find.text(scoutYearLabel(current + 1)));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Aucune vente payée en ${scoutYearLabel(current + 1)}.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'a treasurer makes the sales checked incomes of an activity of the year, in a category',
+      (tester) async {
+        var sales = [
+          sale(13, [(calendar, 2)]),
+          sale(12, [(waffles, 1)], cash: true),
+        ];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (
+            200,
+            shop(
+              canValidate: true,
+              sales: sales,
+              activities: [
+                {'id': 30, 'yearId': 1, 'name': 'Vente de calendriers'},
+                {'id': 31, 'yearId': 2, 'name': 'Camp'},
+              ],
+              categories: [
+                {'id': 20, 'kind': 'income', 'name': 'Ventes'},
+              ],
+            ),
+          ),
+          'POST /api/sales/sections/1/validate': (_) {
+            sales = [
+              sale(13, [(calendar, 2)], entryId: 50),
+              sales.last,
+            ];
+            return (200, {'sales': []});
+          },
+        });
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Ventes'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Valider 2 ventes · ${euros(2350)}'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(find.byType(Checkbox).last);
+        await tester.pump();
+        await tester.tap(find.text('Valider 1 vente · ${euros(2000)}'));
+        await tester.pumpAndSettle();
+        expect(find.text('Vente de calendriers'), findsOneWidget);
+        expect(find.text('Camp'), findsNothing);
+        await tester.tap(find.text('Autre'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ventes').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Valider'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/sales/sections/1/validate'), [
+          {
+            'saleIds': [13],
+            'activityId': 30,
+            'categoryId': 20,
+          },
+        ]);
+        expect(find.text('Validées'), findsOneWidget);
+        expect(find.textContaining('Dans la comptabilité'), findsOneWidget);
+        expect(find.text('Valider 1 vente · ${euros(350)}'), findsOneWidget);
+      },
+    );
+  });
+}

@@ -12,6 +12,8 @@ import 'icons.dart';
 import 'members/delegates_screen.dart';
 import 'members/members_screen.dart';
 import 'members/section_screen.dart';
+import 'sales/sales_screen.dart';
+import 'sales/shop_screen.dart';
 
 /// A page opened over its module with a back button, under the address of the page it opens from.
 class ModulePage {
@@ -94,6 +96,18 @@ final modules = <Module>[
       'sections/:id': ModulePage(
         (route) =>
             SectionScreen(sectionId: int.parse(route.pathParameters['id']!)),
+      ),
+    },
+  ),
+  (
+    path: '/sales',
+    icon: DuoIcons.storefront,
+    name: 'Ventes',
+    page: const SalesScreen(),
+    pages: {
+      'sections/:id': ModulePage(
+        (route) =>
+            ShopScreen(sectionId: int.parse(route.pathParameters['id']!)),
       ),
     },
   ),

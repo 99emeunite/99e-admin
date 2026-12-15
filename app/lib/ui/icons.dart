@@ -131,6 +131,10 @@ abstract final class DuoIcons {
     IconData(0xe3d7, fontFamily: _font),
     IconData(0xe3d6, fontFamily: _font),
   );
+  static const qrCode = DuoIconData(
+    IconData(0xe3e7, fontFamily: _font),
+    IconData(0xe3e6, fontFamily: _font),
+  );
   static const receipt = DuoIconData(
     IconData(0xe3f1, fontFamily: _font),
     IconData(0xe3ec, fontFamily: _font),
@@ -150,6 +154,10 @@ abstract final class DuoIcons {
   static const star = DuoIconData(
     IconData(0xe46b, fontFamily: _font),
     IconData(0xe46a, fontFamily: _font),
+  );
+  static const storefront = DuoIconData(
+    IconData(0xe471, fontFamily: _font),
+    IconData(0xe470, fontFamily: _font),
   );
   static const tag = DuoIconData(
     IconData(0xe479, fontFamily: _font),

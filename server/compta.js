@@ -175,9 +175,10 @@ export function addComptaRoutes(r, db) {
     unitTreasurer(ctx);
     const id = readId(ctx);
     const used = db.prepare(
-      'SELECT 1 FROM entries WHERE bank_account_id = ? UNION ALL SELECT 1 FROM transfers WHERE ? IN (from_account_id, to_account_id)',
+      `SELECT 1 FROM entries WHERE bank_account_id = ? UNION ALL SELECT 1 FROM transfers WHERE ? IN (from_account_id, to_account_id)
+       UNION ALL SELECT 1 FROM sales WHERE bank_account_id = ?`,
     );
-    if (used.get(id, id)) throw new HttpError(409, 'bank_account_in_use');
+    if (used.get(id, id, id)) throw new HttpError(409, 'bank_account_in_use');
     tx(db, () => {
       const gone = db.prepare('DELETE FROM bank_accounts WHERE id = ? RETURNING section_id, is_default').get(id);
       if (!gone) throw new HttpError(404, 'not_found');

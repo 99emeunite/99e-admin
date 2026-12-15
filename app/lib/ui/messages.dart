@@ -79,6 +79,12 @@ String errorText(Object error) {
       'La photo de ce ticket n’est plus dans le Google Drive.',
     'section_has_receipts' =>
       'Cette section a des tickets : elle ne peut pas être supprimée.',
+    'section_has_sales' =>
+      'Cette section a des ventes : elle ne peut pas être supprimée.',
+    'article_name_taken' => 'La section a déjà un article de ce nom.',
+    'sale_paid' => 'Cette vente est déjà payée.',
+    'sale_validated' =>
+      'Cette vente est déjà dans la comptabilité de la section : supprimez-y la recette d’abord.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
@@ -143,6 +149,9 @@ int? parseBalance(String text) {
   final cents = zero ? 0 : parseCents(amount);
   return cents == null ? null : (negative ? -cents : cents);
 }
+
+/// « 1 vente », « 3 ventes ».
+String salesText(int n) => '$n vente${n > 1 ? 's' : ''}';
 
 /// « 3 activités », « Aucune activité ».
 String activitiesText(int n) =>
