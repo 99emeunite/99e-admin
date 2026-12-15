@@ -41,15 +41,18 @@ export function createMailer(db, { smtp, from, onlyTo }) {
       .all(...values)
       .map(emailJson);
 
-  /** Sends one e-mail to all of [to] and records it, sent or not; [sentBy] is the account that asked. */
-  async function send({ kind, to, subject, text, sentBy }) {
+  /**
+   * Sends one e-mail to all of [to] and records it, sent or not; [sentBy] is the account that asked.
+   * Its answers go to [replyTo] ({ name, address }) if given, else to the server's own address.
+   */
+  async function send({ kind, to, replyTo, subject, text, sentBy }) {
     if (!smtp) throw new HttpError(409, 'mail_off');
-    if (!to.every((a) => ADDRESS.test(a))) throw new HttpError(400, 'invalid', { field: 'email' });
+    if (![...to, ...(replyTo ? [replyTo.address] : [])].every((a) => ADDRESS.test(a))) throw new HttpError(400, 'invalid', { field: 'email' });
     const refused = to.filter((a) => !mayReceive(a));
     if (refused.length) throw new HttpError(409, 'mail_tests_only', { emails: refused });
     let error = null;
     try {
-      await deliver({ from: sender, to, subject, text });
+      await deliver({ from: sender, to, replyTo, subject, text });
     } catch (err) {
       console.error(`E-mail not sent: ${err.message}`);
       error = err.message;

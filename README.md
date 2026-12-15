@@ -7,7 +7,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | Module | |
 | --- | --- |
 | **Membres** | Le registre importé de Desk, par section et par fonction, avec les contacts, les familles et une recherche. |
-| **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, tickets de caisse scannés, lus et rangés dans un Google Drive. |
+| **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, rappel par e-mail de ce qu'un débiteur doit encore, tickets de caisse scannés, lus et rangés dans un Google Drive. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, généré en recettes du staff d'unité. |
 | **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), le Google Drive des tickets et les e-mails envoyés. |
@@ -116,7 +116,7 @@ admin.example.be {
 
 ## E-mails
 
-Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
+Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Deux e-mails existent : l'e-mail d'essai du mode admin, et le rappel qu'un comptable envoie à un débiteur depuis sa page (onglet « Tiers »), après l'avoir lu et avoir coché ses destinataires ; les réponses arrivent chez le comptable. Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
 
 `docker compose up` lance ce Mailpit ; avec `npm start` :
 

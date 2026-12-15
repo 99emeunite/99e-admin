@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'balance_figures.dart';
 import 'entries.dart';
+import 'reminder_dialog.dart';
 import 'section_counterparties.dart';
 
 /// A debtor's income, or a creditor's expenses, of a section's scout year: what they owe or are
@@ -28,6 +30,9 @@ class CounterpartyScreen extends StatefulWidget {
 
 class _CounterpartyScreenState extends State<CounterpartyScreen> {
   SectionBooks? _books;
+
+  /// Of a debtor, for the section's treasurers; null for anyone else.
+  DebtorReminder? _reminder;
   Object? _error;
 
   @override
@@ -37,11 +42,25 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
   }
 
   Future<void> _load() async {
+    final app = context.readApp;
     try {
-      final got = await context.readApp.books(widget.sectionId, widget.yearId);
+      final got = await app.books(widget.sectionId, widget.yearId);
+      final debtor = got.entries.any(
+        (e) =>
+            e.fields.counterpartyId == widget.counterpartyId &&
+            e.kind == CategoryKind.income,
+      );
+      final reminder = got.canWrite && debtor
+          ? await app.reminder(
+              widget.sectionId,
+              widget.yearId,
+              widget.counterpartyId,
+            )
+          : null;
       if (!mounted) return;
       setState(() {
         _books = got;
+        _reminder = reminder;
         _error = null;
       });
     } catch (e) {
@@ -55,10 +74,33 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
     }
   }
 
+  Future<void> _remind(String debtor, DebtorReminder reminder) async {
+    final app = context.readApp;
+    final to = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => ReminderDialog(
+        debtor: debtor,
+        reminder: reminder,
+        send: (to) => app.sendReminder(
+          widget.sectionId,
+          widget.yearId,
+          widget.counterpartyId,
+          to,
+        ),
+      ),
+    );
+    if (to == null || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Rappel envoyé à ${to.join(', ')}.')),
+    );
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final books = _books;
+    final reminder = _reminder;
     final entries = [
       for (final e in books?.entries ?? const <Entry>[])
         if (e.fields.counterpartyId == widget.counterpartyId) e,
@@ -115,6 +157,28 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
                 negativeShown: false,
               ),
             ]),
+            if (reminder != null) ...[
+              if (reminder.mail && reminder.preview != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _remind(balance.name, reminder),
+                      icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+                      label: const Text('Envoyer un rappel'),
+                    ),
+                  ),
+                ),
+              for (final s in reminder.sent)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    'Rappel envoyé le ${frDate(s.sentAt)} à ${s.to.join(', ')}, par ${s.sentBy ?? 'un compte supprimé'}',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+            ],
             Padding(
               padding: const EdgeInsets.only(top: 16),
               child: Text(

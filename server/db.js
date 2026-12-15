@@ -517,6 +517,19 @@ const MIGRATIONS = [
   );
   CREATE INDEX emails_sent_by ON emails(sent_by);
   `,
+  // v36. The reminders: the e-mails that told a debtor what they still owed a section for a scout
+  // year, those the SMTP server took.
+  `
+  CREATE TABLE reminders (
+    email_id INTEGER PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    scout_year_id INTEGER NOT NULL REFERENCES scout_years(id) ON DELETE CASCADE,
+    counterparty_id INTEGER NOT NULL REFERENCES counterparties(id) ON DELETE CASCADE
+  );
+  CREATE INDEX reminders_section ON reminders(section_id);
+  CREATE INDEX reminders_scout_year ON reminders(scout_year_id);
+  CREATE INDEX reminders_counterparty ON reminders(counterparty_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

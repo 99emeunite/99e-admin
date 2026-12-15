@@ -705,6 +705,26 @@ class Counterparty {
   final String? iban;
 }
 
+/// Whom a reminder may be sent to: the debtor at their own address ([kind] null), or one of the
+/// contacts Desk gives a member, [kind] then Desk's word for them (« Père », « Mère », « Autre »).
+typedef ReminderRecipient = ({String? kind, String name, String email});
+
+/// A reminder sent; [sentBy] is null once the account that sent it is deleted.
+typedef SentReminder = ({DateTime sentAt, List<String> to, String? sentBy});
+
+/// The e-mail that tells a debtor what they still owe a section for a scout year.
+typedef DebtorReminder = ({
+  /// False on a server that sends no e-mail.
+  bool mail,
+  List<ReminderRecipient> recipients,
+
+  /// The e-mail as it would leave now; null once nothing is due.
+  ({String subject, String text})? preview,
+
+  /// Those already sent, the latest first.
+  List<SentReminder> sent,
+});
+
 /// Money a section moves between its cash (account null) and its bank accounts, in cents.
 typedef TransferFields = ({
   DateTime date,

@@ -2,6 +2,8 @@ import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
 import { LED, listFamilies, listPeople, sectionsLed } from './desk.js';
+import { ADDRESS } from './smtp.js';
+import { reminderEmail } from './reminder.js';
 
 export function comptaRights(db, userId) {
   const led = sectionsLed(db, userId);
@@ -101,7 +103,7 @@ export function insertMemberIncomes(db, sectionId, incomes) {
   return made;
 }
 
-export function addComptaRoutes(r, db) {
+export function addComptaRoutes(r, db, mailer) {
   const admin = { auth: 'admin' };
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
 
@@ -687,6 +689,74 @@ export function addComptaRoutes(r, db) {
   r.add('DELETE', '/api/compta/entries/:id', (ctx) => {
     db.prepare('DELETE FROM entries WHERE id = ?').run(openEntry(ctx).id);
     return { ok: true };
+  });
+
+  // What a debtor still owes the section for the year, as its treasurer writes it to them, and whom
+  // it may be sent to: the debtor's own address and, for a member, those of the contacts Desk gives
+  // them. No e-mail once nothing is due.
+  const reminderOf = (ctx) => {
+    const sectionId = readId(ctx);
+    const yearId = readId(ctx, 'yearId');
+    if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
+    const year = db.prepare('SELECT start_year FROM scout_years WHERE id = ?').get(yearId);
+    const debtor = db.prepare(`SELECT id, person_id, name, email FROM counterparties WHERE id = ? AND kind = 'income'`).get(readId(ctx, 'counterpartyId'));
+    if (!year || !debtor) throw new HttpError(404, 'not_found');
+    const of = [sectionId, yearId, debtor.id];
+    const activityName = new Map(activities().map((a) => [a.id, a.name]));
+    const due = entries('e.section_id = ? AND a.scout_year_id = ? AND e.counterparty_id = ? AND e.repaid_on IS NULL', ...of)
+      .reverse()
+      .map((e) => ({ date: e.date, amount: e.amount, description: e.description, activity: activityName.get(e.activityId) }));
+    const known = db
+      .prepare(
+        `SELECT NULL AS kind, first_name, last_name, email, 0 AS place FROM people WHERE id = ?
+         UNION ALL SELECT kind, first_name, last_name, email, id FROM contacts WHERE person_id = ? ORDER BY place`,
+      )
+      .all(debtor.person_id, debtor.person_id)
+      .map((c) => ({ kind: c.kind, name: [c.first_name, c.last_name].filter(Boolean).join(' '), email: c.email }));
+    const recipients = new Map();
+    for (const c of [{ kind: null, name: debtor.name, email: debtor.email }, ...known]) {
+      if (c.email && ADDRESS.test(c.email) && !recipients.has(c.email.toLowerCase())) recipients.set(c.email.toLowerCase(), c);
+    }
+    const account = bankAccountsOf(sectionId).find((a) => a.isDefault && a.holder);
+    return {
+      of,
+      recipients: [...recipients.values()],
+      email:
+        due.length > 0
+          ? reminderEmail({
+              debtor: debtor.name,
+              section: db.prepare('SELECT name FROM sections WHERE id = ?').get(sectionId).name,
+              year: `${year.start_year}-${year.start_year + 1}`,
+              due,
+              account,
+              treasurer: ctx.user.name,
+            })
+          : null,
+      sent: db
+        .prepare(
+          `SELECT e.sent_at, e.recipients, u.name FROM reminders r JOIN emails e ON e.id = r.email_id LEFT JOIN users u ON u.id = e.sent_by
+           WHERE r.section_id = ? AND r.scout_year_id = ? AND r.counterparty_id = ? ORDER BY e.id DESC`,
+        )
+        .all(...of)
+        .map((e) => ({ sentAt: e.sent_at, to: JSON.parse(e.recipients), sentBy: e.name })),
+    };
+  };
+  const REMINDER = '/api/compta/sections/:id/years/:yearId/counterparties/:counterpartyId/reminder';
+  r.add('GET', REMINDER, (ctx) => {
+    const { recipients, email, sent } = reminderOf(ctx);
+    return { mail: mailer.setup !== null, recipients, preview: email, sent };
+  });
+  r.add('POST', REMINDER, async (ctx) => {
+    const { of, recipients, email } = reminderOf(ctx);
+    if (!email) throw new HttpError(409, 'nothing_due');
+    const { to } = ctx.body ?? {};
+    const offered = new Set(recipients.map((c) => c.email));
+    if (!(Array.isArray(to) && to.length > 0 && to.every((a) => offered.has(a)) && new Set(to).size === to.length)) {
+      throw new HttpError(400, 'invalid', { field: 'to' });
+    }
+    const sent = await mailer.send({ kind: 'reminder', to, replyTo: { name: ctx.user.name, address: ctx.user.email }, ...email, sentBy: ctx.user.id });
+    db.prepare('INSERT INTO reminders (email_id, section_id, scout_year_id, counterparty_id) VALUES (?, ?, ?, ?)').run(sent.id, ...of);
+    return { status: 201, body: { sentAt: sent.sentAt, to: sent.to, sentBy: sent.sentBy } };
   });
 
   const readTransfer = (body, sectionId) => {

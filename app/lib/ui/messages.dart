@@ -90,6 +90,7 @@ String errorText(Object error) {
     'sale_paid' => 'Cette vente est déjà payée.',
     'sale_validated' =>
       'Cette vente est déjà dans la comptabilité de la section : supprimez-y la recette d’abord.',
+    'nothing_due' => 'Ce débiteur ne doit plus rien : aucun rappel à envoyer.',
     'mail_off' => 'Ce serveur n’envoie pas d’e-mails.',
     'mail_tests_only' =>
       'Ce serveur n’écrit qu’à ses adresses de test : ${(error.data['emails'] as List).join(', ')} n’en est pas.',

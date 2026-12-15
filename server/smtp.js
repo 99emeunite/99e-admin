@@ -31,11 +31,12 @@ function mailbox({ name, address }) {
 }
 
 // The message as the server takes it after DATA. Its lines are base64: none starts with a dot.
-function compose({ from, to, subject, text }) {
+function compose({ from, to, replyTo, subject, text }) {
   const title = oneLine(subject);
   return [
     `From: ${mailbox(from)}`,
     `To: ${to.join(`,${CRLF} `)}`,
+    ...(replyTo ? [`Reply-To: ${mailbox(replyTo)}`] : []),
     `Subject: ${ascii(title) ? title : encoded(title)}`,
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomUUID()}@${from.address.split('@')[1]}>`,
@@ -96,8 +97,9 @@ function converse(socket) {
 }
 
 /**
- * Sends a message { from: { name, address }, to: [address], subject, text } through the SMTP server
- * at [host]:[port], signed in as [user] if given. Port 465 speaks TLS from its first byte
+ * Sends a message { from: { name, address }, to: [address], subject, text }, whose answers go to
+ * replyTo ({ name, address }) if it has one, through the SMTP server at [host]:[port], signed in as
+ * [user] if given. Port 465 speaks TLS from its first byte
  * ([tlsFromStart]); on another the connection starts plain and upgrades when the server offers it.
  * [trust] adds to the TLS options: the tests' certificate authority. It gives up on a server silent
  * for [timeoutMs]: less than the application's wait for an answer (20 s), which then reads why.

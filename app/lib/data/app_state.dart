@@ -523,6 +523,62 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  String _reminderPath(int sectionId, int yearId, int counterpartyId) =>
+      '/api/compta/sections/$sectionId/years/$yearId/counterparties/$counterpartyId/reminder';
+
+  SentReminder _sentReminder(Map<String, dynamic> j) => (
+    sentAt: DateTime.fromMillisecondsSinceEpoch(j['sentAt'] as int),
+    to: (j['to'] as List).cast<String>(),
+    sentBy: j['sentBy'] as String?,
+  );
+
+  /// What a treasurer may write to a debtor of the section about the scout year.
+  Future<DebtorReminder> reminder(
+    int sectionId,
+    int yearId,
+    int counterpartyId,
+  ) async {
+    final data =
+        await _call(
+              () => api.get(_reminderPath(sectionId, yearId, counterpartyId)),
+            )
+            as Map;
+    final preview = data['preview'] as Map<String, dynamic>?;
+    return (
+      mail: data['mail'] as bool,
+      recipients: [
+        for (final r
+            in (data['recipients'] as List).cast<Map<String, dynamic>>())
+          (
+            kind: r['kind'] as String?,
+            name: r['name'] as String,
+            email: r['email'] as String,
+          ),
+      ],
+      preview: preview == null
+          ? null
+          : (
+              subject: preview['subject'] as String,
+              text: preview['text'] as String,
+            ),
+      sent: [
+        for (final s in data['sent'] as List)
+          _sentReminder(s as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  /// Sends the debtor's reminder to the addresses of [to], among those it may go to.
+  Future<void> sendReminder(
+    int sectionId,
+    int yearId,
+    int counterpartyId,
+    List<String> to,
+  ) => _call(
+    () =>
+        api.post(_reminderPath(sectionId, yearId, counterpartyId), {'to': to}),
+  );
+
   Map<String, dynamic> _entryBody(EntryFields f) => {
     'date': isoDate(f.date),
     'amount': f.amount,

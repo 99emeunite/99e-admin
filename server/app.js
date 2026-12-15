@@ -346,19 +346,19 @@ export function createApp({ db, config = {} }) {
     return { user: publicUser(ctx.user, db) };
   });
 
-  addAdminRoutes(r, db);
-  addDeskRoutes(r, db);
-  addComptaRoutes(r, db);
-  const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive, folderName: cfg.driveFolder });
-  addDriveRoutes(r, drive);
-  addReceiptRoutes(r, db, drive);
-  addSalesRoutes(r, db);
-  addDuesRoutes(r, db);
   const mailer = createMailer(db, {
     smtp: cfg.smtpHost ? { host: cfg.smtpHost, port: cfg.smtpPort, user: cfg.smtpUser, password: cfg.smtpPassword } : null,
     from: cfg.mailFrom,
     onlyTo: cfg.mailOnlyTo,
   });
+  addAdminRoutes(r, db);
+  addDeskRoutes(r, db);
+  addComptaRoutes(r, db, mailer);
+  const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive, folderName: cfg.driveFolder });
+  addDriveRoutes(r, drive);
+  addReceiptRoutes(r, db, drive);
+  addSalesRoutes(r, db);
+  addDuesRoutes(r, db);
   addMailRoutes(r, mailer);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).
