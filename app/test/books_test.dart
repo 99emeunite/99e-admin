@@ -94,7 +94,7 @@ Map<String, dynamic> page({
   int cashOpeningBalance = 0,
 }) => {
   'section': comptaSection(1, 'Meute', 'louveteaux'),
-  'year': {'id': 1, 'startYear': 2026},
+  'year': {'id': 1, 'startYear': 2026, 'current': true},
   'canWrite': canWrite,
   'unitTreasurer': unitTreasurer,
   'activities':
@@ -134,7 +134,7 @@ FakeServer books({
     200,
     {
       'years': [
-        {'id': 1, 'startYear': 2026},
+        {'id': 1, 'startYear': 2026, 'current': true},
       ],
       'activities': [
         activity(5, 1, 'Camp', [1]),

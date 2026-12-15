@@ -27,6 +27,8 @@ String errorText(Object error) {
     'last_login_method' =>
       'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
     'scout_year_taken' => 'Cette année scoute existe déjà.',
+    'scout_year_current' =>
+      'C’est l’année en cours : choisissez-en d’abord une autre.',
     'scout_year_in_use' =>
       'Cette année scoute a des activités : elle ne peut pas être supprimée.',
     'activity_name_taken' =>

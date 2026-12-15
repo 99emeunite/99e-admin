@@ -33,11 +33,11 @@ Map<String, dynamic> comptaSection(
 final raksha = userJson(id: 3, name: 'Raksha', isAdmin: false);
 final hathi = userJson(id: 4, name: 'Hathi', isAdmin: false);
 
-/// The scout year under way, whatever day the tests run, and the next one.
+/// The scout year under way and the next one.
 final current = scoutYearOf(DateTime.now());
 final years = [
-  {'id': 2, 'startYear': current + 1},
-  {'id': 1, 'startYear': current},
+  {'id': 2, 'startYear': current + 1, 'current': false},
+  {'id': 1, 'startYear': current, 'current': true},
 ];
 String label(int startYear) => scoutYearLabel(startYear);
 
@@ -132,13 +132,17 @@ void main() {
   );
 
   testWidgets(
-    'the Compta opens on the scout year under way: a section opens on its page of that year, or of another year once chosen',
+    'the Compta opens on the scout year an administrator made current, even before it starts: a section opens on its page of that year, or of another year once chosen',
     (tester) async {
       (int, Object) page(int yearId, int startYear) => (
         200,
         {
           'section': comptaSection(1, 'Meute', 'louveteaux'),
-          'year': {'id': yearId, 'startYear': startYear},
+          'year': {
+            'id': yearId,
+            'startYear': startYear,
+            'current': yearId == 2,
+          },
           'canWrite': false,
           'unitTreasurer': false,
           'activities': [],
@@ -160,7 +164,10 @@ void main() {
         'GET /api/compta': (_) => (
           200,
           {
-            'years': years,
+            'years': [
+              {'id': 2, 'startYear': current + 1, 'current': true},
+              {'id': 1, 'startYear': current, 'current': false},
+            ],
             'activities': [],
             'sections': [comptaSection(1, 'Meute', 'louveteaux')],
             'unitTreasurer': false,
@@ -174,15 +181,15 @@ void main() {
       await pumpApp(tester, server, user: raksha, location: '/compta');
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
-      expect(find.text('Meute · ${label(current)}'), findsOneWidget);
+      expect(find.text('Meute · ${label(current + 1)}'), findsOneWidget);
 
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(label(current + 1)));
+      await tester.tap(find.text(label(current)));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
-      expect(find.text('Meute · ${label(current + 1)}'), findsOneWidget);
+      expect(find.text('Meute · ${label(current)}'), findsOneWidget);
     },
   );
 
@@ -288,7 +295,7 @@ void main() {
           200,
           {
             'section': comptaSection(1, 'Meute', 'louveteaux'),
-            'year': {'id': 1, 'startYear': current},
+            'year': {'id': 1, 'startYear': current, 'current': true},
             'canWrite': true,
             'unitTreasurer': false,
             'activities': [

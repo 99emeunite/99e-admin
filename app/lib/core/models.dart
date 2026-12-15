@@ -449,11 +449,17 @@ typedef Receipts = ({bool canWrite, bool driveLinked, List<Receipt> receipts});
 
 /// Global to every section: the Compta is kept by scout year.
 class ScoutYear {
-  const ScoutYear({required this.id, required this.startYear, this.activities});
+  const ScoutYear({
+    required this.id,
+    required this.startYear,
+    required this.current,
+    this.activities,
+  });
 
   factory ScoutYear.fromJson(Map<String, dynamic> j) => ScoutYear(
     id: j['id'] as int,
     startYear: j['startYear'] as int,
+    current: j['current'] as bool,
     activities: j['activities'] as int?,
   );
 
@@ -461,6 +467,9 @@ class ScoutYear {
 
   /// 2026 for 2026-2027.
   final int startYear;
+
+  /// The one under way, which administrators choose: the Compta and the Ventes open on it.
+  final bool current;
 
   /// In every section; null where the server does not count them.
   final int? activities;

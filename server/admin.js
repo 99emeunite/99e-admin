@@ -10,7 +10,7 @@ export const BRANCHES = ['baladins', 'louveteaux', 'eclaireurs', 'pionniers', 'r
 
 /** [deskCode] is null for a section made here and not found in Desk; [deskName] too, and for the
  * unit staff, which Desk lists without a section. */
-export const scoutYearJson = (y) => ({ id: y.id, startYear: y.start_year });
+export const scoutYearJson = (y) => ({ id: y.id, startYear: y.start_year, current: !!y.is_current });
 
 /** Activities whose sections were all deleted. */
 const deleteLoneActivities = (db) =>
@@ -184,7 +184,7 @@ export function addAdminRoutes(r, db) {
     () => ({
       years: db
         .prepare(
-          `SELECT y.id, y.start_year, COUNT(a.id) AS activities FROM scout_years y
+          `SELECT y.id, y.start_year, y.is_current, COUNT(a.id) AS activities FROM scout_years y
            LEFT JOIN activities a ON a.scout_year_id = y.id GROUP BY y.id ORDER BY y.start_year DESC`,
         )
         .all()
@@ -198,10 +198,28 @@ export function addAdminRoutes(r, db) {
     (ctx) => {
       const startYear = int(ctx.body?.startYear, 2000, 2100, 'startYear');
       if (db.prepare('SELECT 1 FROM scout_years WHERE start_year = ?').get(startYear)) throw new HttpError(409, 'scout_year_taken');
+      // The first year is the current one.
       const row = db
-        .prepare('INSERT INTO scout_years (start_year, created_at) VALUES (?, ?) RETURNING id, start_year')
+        .prepare(
+          `INSERT INTO scout_years (start_year, is_current, created_at) VALUES (?, NOT EXISTS (SELECT 1 FROM scout_years WHERE is_current), ?)
+           RETURNING id, start_year, is_current`,
+        )
         .get(startYear, Date.now());
       return { status: 201, body: scoutYearJson(row) };
+    },
+    admin,
+  );
+  r.add(
+    'POST',
+    '/api/admin/years/:id/current',
+    (ctx) => {
+      const id = readId(ctx);
+      if (!db.prepare('SELECT 1 FROM scout_years WHERE id = ?').get(id)) throw new HttpError(404, 'not_found');
+      tx(db, () => {
+        db.prepare('UPDATE scout_years SET is_current = 0 WHERE is_current').run();
+        db.prepare('UPDATE scout_years SET is_current = 1 WHERE id = ?').run(id);
+      });
+      return { ok: true };
     },
     admin,
   );
@@ -211,6 +229,7 @@ export function addAdminRoutes(r, db) {
     (ctx) => {
       const id = readId(ctx);
       if (db.prepare('SELECT 1 FROM activities WHERE scout_year_id = ?').get(id)) throw new HttpError(409, 'scout_year_in_use');
+      if (db.prepare('SELECT 1 FROM scout_years WHERE id = ? AND is_current').get(id)) throw new HttpError(409, 'scout_year_current');
       if (!db.prepare('DELETE FROM scout_years WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
       return { ok: true };
     },

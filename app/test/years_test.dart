@@ -5,10 +5,10 @@ import 'support.dart';
 
 void main() {
   testWidgets(
-    'an administrator adds the scout year after the latest, one already there being refused, and deletes one',
+    'an administrator adds the scout year after the latest, one already there being refused, makes it the current one, and deletes another',
     (tester) async {
       var years = [
-        {'id': 1, 'startYear': 2026, 'activities': 0},
+        {'id': 1, 'startYear': 2026, 'current': true, 'activities': 0},
       ];
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -18,10 +18,21 @@ void main() {
             return (409, {'error': 'scout_year_taken'});
           }
           years = [
-            {'id': 2, 'startYear': body['startYear'] as int, 'activities': 0},
+            {
+              'id': 2,
+              'startYear': body['startYear'] as int,
+              'current': false,
+              'activities': 0,
+            },
             ...years,
           ];
           return (201, years.first);
+        },
+        'POST /api/admin/years/2/current': (_) {
+          years = [
+            for (final y in years) {...y, 'current': y['id'] == 2},
+          ];
+          return (200, {'ok': true});
         },
         'DELETE /api/admin/years/1': (_) {
           years = years.where((y) => y['id'] != 1).toList();
@@ -33,7 +44,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Années'));
       await tester.pumpAndSettle();
-      expect(find.text('Année scoute 2026-2027'), findsOneWidget);
+      expect(find.text('Année scoute 2026-2027 (en cours)'), findsOneWidget);
+      expect(find.byTooltip('Supprimer 2026-2027'), findsNothing);
 
       await tester.tap(find.text('Nouvelle année scoute'));
       await tester.pumpAndSettle();
@@ -56,12 +68,19 @@ void main() {
       expect(find.byType(AlertDialog), findsNothing);
       expect(find.text('Année scoute 2027-2028'), findsOneWidget);
 
+      await tester.tap(
+        find.byTooltip('Choisir 2027-2028 comme année en cours'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Année scoute 2027-2028 (en cours)'), findsOneWidget);
+      expect(find.byTooltip('Supprimer 2027-2028'), findsNothing);
+
       await tester.tap(find.byTooltip('Supprimer 2026-2027'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
       await tester.pumpAndSettle();
       expect(find.text('Année scoute 2026-2027'), findsNothing);
-      expect(find.text('Année scoute 2027-2028'), findsOneWidget);
+      expect(find.text('Année scoute 2027-2028 (en cours)'), findsOneWidget);
     },
   );
 }

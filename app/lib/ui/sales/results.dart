@@ -22,12 +22,7 @@ class ResultsTab extends StatefulWidget {
 }
 
 class _ResultsTabState extends State<ResultsTab> {
-  late int? _yearId =
-      (widget.shop.years
-                  .where((y) => y.startYear == scoutYearOf(DateTime.now()))
-                  .firstOrNull ??
-              widget.shop.years.firstOrNull)
-          ?.id;
+  late int? _yearId = widget.shop.years.where((y) => y.current).firstOrNull?.id;
 
   /// Among the sales to validate, those chosen; all of them until the treasurer unchecks one.
   final _unchecked = <int>{};

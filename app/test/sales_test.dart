@@ -8,11 +8,11 @@ import 'support.dart';
 
 final raksha = userJson(id: 3, name: 'Raksha', isAdmin: false);
 
-/// The scout year under way, whatever day the tests run, and the next one.
+/// The scout year under way and the next one.
 final current = scoutYearOf(DateTime.now());
 final years = [
-  {'id': 2, 'startYear': current + 1},
-  {'id': 1, 'startYear': current},
+  {'id': 2, 'startYear': current + 1, 'current': false},
+  {'id': 1, 'startYear': current, 'current': true},
 ];
 final today = isoDate(DateTime.now());
 

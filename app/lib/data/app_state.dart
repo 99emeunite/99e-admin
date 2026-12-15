@@ -854,6 +854,9 @@ class AppState extends ChangeNotifier {
   Future<void> createScoutYear(int startYear) =>
       _call(() => api.post('/api/admin/years', {'startYear': startYear}));
 
+  Future<void> makeScoutYearCurrent(int id) =>
+      _call(() => api.post('/api/admin/years/$id/current', {}));
+
   Future<void> deleteScoutYear(int id) =>
       _call(() => api.delete('/api/admin/years/$id'));
 

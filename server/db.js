@@ -426,6 +426,16 @@ const MIGRATIONS = [
   UPDATE activity_sections SET closed = 1 WHERE activity_id IN (SELECT id FROM activities WHERE closed = 1);
   ALTER TABLE activities DROP COLUMN closed;
   `,
+  // v31. One scout year is the current one, which administrators choose (admin.js): until now the
+  // one today falls in, else the latest before it, else the first.
+  `
+  ALTER TABLE scout_years ADD COLUMN is_current INTEGER NOT NULL DEFAULT 0 CHECK (is_current IN (0, 1));
+  CREATE UNIQUE INDEX scout_years_current ON scout_years(is_current) WHERE is_current;
+  WITH today(start_year) AS (SELECT CAST(strftime('%Y', 'now') AS INTEGER) - (strftime('%m', 'now') < '09'))
+  UPDATE scout_years SET is_current = 1 WHERE id = (
+    SELECT y.id FROM scout_years y, today t ORDER BY y.start_year <= t.start_year DESC, ABS(y.start_year - t.start_year) LIMIT 1
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

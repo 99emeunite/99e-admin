@@ -50,6 +50,15 @@ class _YearsScreenState extends State<YearsScreen> {
     if (saved == true) await _load();
   }
 
+  Future<void> _makeCurrent(ScoutYear year) async {
+    try {
+      await context.readApp.makeScoutYearCurrent(year.id);
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _delete(ScoutYear year) async {
     if (!await confirm(
       context,
@@ -90,7 +99,7 @@ class _YearsScreenState extends State<YearsScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'La comptabilité de chaque section se tient par année scoute, de septembre à septembre.',
+            'La comptabilité de chaque section se tient par année scoute, de septembre à septembre. La Compta et les Ventes s’ouvrent sur l’année en cours.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
@@ -99,13 +108,29 @@ class _YearsScreenState extends State<YearsScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const DuoIcon(DuoIcons.calendarDots),
-              title: Text('Année scoute ${y.label}'),
-              subtitle: Text(activitiesText(y.activities!)),
-              trailing: IconButton(
-                tooltip: 'Supprimer ${y.label}',
-                icon: const DuoIcon(DuoIcons.trash),
-                onPressed: () => _delete(y),
+              title: Text(
+                y.current
+                    ? 'Année scoute ${y.label} (en cours)'
+                    : 'Année scoute ${y.label}',
               ),
+              subtitle: Text(activitiesText(y.activities!)),
+              trailing: y.current
+                  ? null
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Choisir ${y.label} comme année en cours',
+                          icon: const DuoIcon(DuoIcons.star),
+                          onPressed: () => _makeCurrent(y),
+                        ),
+                        IconButton(
+                          tooltip: 'Supprimer ${y.label}',
+                          icon: const DuoIcon(DuoIcons.trash),
+                          onPressed: () => _delete(y),
+                        ),
+                      ],
+                    ),
             ),
         ],
       ),

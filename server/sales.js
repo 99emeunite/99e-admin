@@ -124,7 +124,7 @@ export function addSalesRoutes(r, db) {
       articles: db.prepare('SELECT id, name, price FROM articles WHERE section_id = ? ORDER BY name COLLATE NOCASE, id').all(section.id).map(articleJson),
       account: account ?? null,
       sales: sales('s.section_id = ?', section.id),
-      years: db.prepare('SELECT id, start_year FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
+      years: db.prepare('SELECT id, start_year, is_current FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
       activities: canValidate
         ? db
             .prepare(

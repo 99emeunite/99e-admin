@@ -209,7 +209,7 @@ describe('scout years', () => {
     const add = (startYear) => call('/api/admin/years', { method: 'POST', token: admin, body: { startYear } });
     assert.equal((await add(2026)).status, 201);
     const made = await add(2027);
-    assert.deepEqual(made.data, { id: made.data.id, startYear: 2027 });
+    assert.deepEqual(made.data, { id: made.data.id, startYear: 2027, current: false });
     const again = await add(2026);
     assert.deepEqual([again.status, again.data.error], [409, 'scout_year_taken']);
     const odd = await add('2026-2027');
@@ -219,5 +219,23 @@ describe('scout years', () => {
 
     assert.equal((await call(`/api/admin/years/${made.data.id}`, { method: 'DELETE', token: admin })).status, 200);
     assert.deepEqual(await years(), [2026]);
+  });
+
+  test('the first scout year is the current one, until an administrator makes another current; the current one is not deleted', async () => {
+    const { call, admin } = await start();
+    const add = async (startYear) => (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear } })).data;
+    const first = await add(2026);
+    assert.equal(first.current, true);
+    const next = await add(2027);
+    assert.equal(next.current, false);
+    const current = async () => (await call('/api/admin/years', { token: admin })).data.years.filter((y) => y.current).map((y) => y.startYear);
+    assert.deepEqual(await current(), [2026]);
+
+    const deleted = await call(`/api/admin/years/${first.id}`, { method: 'DELETE', token: admin });
+    assert.deepEqual([deleted.status, deleted.data.error], [409, 'scout_year_current']);
+    assert.equal((await call(`/api/admin/years/${next.id}/current`, { method: 'POST', token: admin, body: {} })).status, 200);
+    assert.deepEqual(await current(), [2027]);
+    assert.equal((await call(`/api/admin/years/${first.id}`, { method: 'DELETE', token: admin })).status, 200);
+    assert.equal((await call('/api/admin/years/999/current', { method: 'POST', token: admin, body: {} })).status, 404);
   });
 });

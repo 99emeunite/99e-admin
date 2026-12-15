@@ -204,7 +204,7 @@ describe('Compta: activities by scout year and section', () => {
     const { call, admin, compta, year } = await withYear();
     await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } });
     assert.deepEqual((await compta('Raksha')).years.map((y) => y.startYear), [2027, 2026]);
-    assert.deepEqual((await compta('Raksha')).years[1], { id: year.id, startYear: 2026 });
+    assert.deepEqual((await compta('Raksha')).years[1], { id: year.id, startYear: 2026, current: true });
   });
 
   test('a section’s treasurer defines its activities for a scout year, which its animateurs read; another section’s do not see them', async () => {
@@ -290,7 +290,7 @@ describe('Compta: activities by scout year and section', () => {
     await forSection('Baloo', 'louveteaux', 'Camp');
     await common('Hathi', 'Souper d’unité', ['louveteaux', 'staff']);
     const years = (await call('/api/admin/years', { token: admin })).data.years;
-    assert.deepEqual(years, [{ id: year.id, startYear: 2026, activities: 2 }]);
+    assert.deepEqual(years, [{ id: year.id, startYear: 2026, current: true, activities: 2 }]);
     const refused = await call(`/api/admin/years/${year.id}`, { method: 'DELETE', token: admin });
     assert.deepEqual([refused.status, refused.data.error], [409, 'scout_year_in_use']);
 
@@ -439,7 +439,7 @@ describe('Compta: a section’s expenses and income', () => {
       assert.deepEqual(data.entries, [entry], who);
       assert.equal(data.canWrite, who === 'Baloo', who);
       assert.deepEqual(data.activities.map((a) => a.id), [camp.id]);
-      assert.deepEqual([data.section.id, data.year], [sections.louveteaux, { id: year.id, startYear: 2026 }]);
+      assert.deepEqual([data.section.id, data.year], [sections.louveteaux, { id: year.id, startYear: 2026, current: true }]);
     }
     assert.equal((await books('Kaa')).status, 403);
   });
@@ -1095,4 +1095,21 @@ test('an activity closed before is closed in each of its sections', () => {
     [[1, 1, 1], [1, 2, 1], [2, 1, 0]],
   );
   assert.equal(db.prepare('PRAGMA table_info(activities)').all().some((c) => c.name === 'closed'), false);
+});
+
+test('the scout year today falls in becomes the current one, else the latest before it, else the first', () => {
+  const now = new Date();
+  const today = now.getUTCFullYear() - (now.getUTCMonth() < 8 ? 1 : 0);
+  const current = (startYears) => {
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON');
+    migrate(db, 30);
+    for (const y of startYears) db.prepare('INSERT INTO scout_years (start_year, created_at) VALUES (?, 1)').run(y);
+    migrate(db);
+    return db.prepare('SELECT start_year FROM scout_years WHERE is_current').all().map((y) => y.start_year);
+  };
+  assert.deepEqual(current([today - 1, today, today + 1]), [today]);
+  assert.deepEqual(current([today - 2, today - 1, today + 1]), [today - 1]);
+  assert.deepEqual(current([today + 2, today + 1]), [today + 1]);
+  assert.deepEqual(current([]), []);
 });

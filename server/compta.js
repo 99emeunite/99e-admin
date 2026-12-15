@@ -81,7 +81,7 @@ export function addComptaRoutes(r, db) {
   r.add('GET', '/api/compta', (ctx) => {
     const rights = comptaRights(db, ctx.user.id);
     return {
-      years: db.prepare('SELECT id, start_year FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
+      years: db.prepare('SELECT id, start_year, is_current FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
       activities: activities()
         .filter((a) => a.sectionIds.some(rights.reads))
         .map((a) => ({ ...a, canEdit: mayEdit(rights, a) })),
@@ -549,7 +549,7 @@ export function addComptaRoutes(r, db) {
     const sectionId = readId(ctx);
     const yearId = readId(ctx, 'yearId');
     const section = db.prepare('SELECT id, name, branch, desk_code, desk_name FROM sections WHERE id = ?').get(sectionId);
-    const year = db.prepare('SELECT id, start_year FROM scout_years WHERE id = ?').get(yearId);
+    const year = db.prepare('SELECT id, start_year, is_current FROM scout_years WHERE id = ?').get(yearId);
     if (!section || !year) throw new HttpError(404, 'not_found');
     const rights = comptaRights(db, ctx.user.id);
     if (!rights.reads(sectionId)) throw new HttpError(403, 'forbidden');
@@ -582,7 +582,7 @@ export function addComptaRoutes(r, db) {
   r.add('GET', '/api/compta/years/:yearId/families', (ctx) => {
     if (!comptaRights(db, ctx.user.id).unitStaff) throw new HttpError(403, 'forbidden');
     const yearId = readId(ctx, 'yearId');
-    const year = db.prepare('SELECT id, start_year FROM scout_years WHERE id = ?').get(yearId);
+    const year = db.prepare('SELECT id, start_year, is_current FROM scout_years WHERE id = ?').get(yearId);
     if (!year) throw new HttpError(404, 'not_found');
     const sectionName = new Map(db.prepare('SELECT id, name FROM sections').all().map((s) => [s.id, s.name]));
     const activityName = new Map(activities().map((a) => [a.id, a.name]));

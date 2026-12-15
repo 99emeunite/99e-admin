@@ -41,7 +41,7 @@ final mowglisDues = entry(
 );
 
 final families = {
-  'year': {'id': 1, 'startYear': 2026},
+  'year': {'id': 1, 'startYear': 2026, 'current': true},
   'families': [
     {
       'key': '1000007',
@@ -101,7 +101,7 @@ final families = {
 
 Map<String, dynamic> overview({required bool unitStaff}) => {
   'years': [
-    {'id': 1, 'startYear': 2026},
+    {'id': 1, 'startYear': 2026, 'current': true},
   ],
   'activities': [],
   'sections': [comptaSection(1, 'Meute', 'louveteaux')],

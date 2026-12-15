@@ -39,7 +39,6 @@ class _ComptaScreenState extends State<ComptaScreen> {
     try {
       final got = await context.readApp.compta();
       if (!mounted) return;
-      final current = scoutYearOf(DateTime.now());
       setState(() {
         _years = got.years;
         _activities = got.activities;
@@ -48,10 +47,7 @@ class _ComptaScreenState extends State<ComptaScreen> {
         _unitStaff = got.unitStaff;
         _linked = got.linked;
         if (!got.years.any((y) => y.id == _yearId)) {
-          _yearId =
-              (got.years.where((y) => y.startYear == current).firstOrNull ??
-                      got.years.firstOrNull)
-                  ?.id;
+          _yearId = got.years.where((y) => y.current).firstOrNull?.id;
         }
         _error = null;
       });
