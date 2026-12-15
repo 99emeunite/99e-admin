@@ -727,7 +727,8 @@ typedef Reminder = ({
   List<ReminderRecipient> recipients,
 
   /// The e-mail as it would leave now; null once all is settled. [qr] is what its payment QR code
-  /// says, null when nothing is due or the section has no bank account to pay into.
+  /// says, of what they owe less what they are owed; null when that is not above zero, or the section
+  /// has no bank account to pay into.
   ({String subject, String text, String? qr})? preview,
 
   /// Those already sent, the latest first.

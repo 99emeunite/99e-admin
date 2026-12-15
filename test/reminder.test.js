@@ -232,33 +232,40 @@ Baloo
     assert.deepEqual(images, []);
   });
 
-  test('a member who owes the section and advanced it an expense gets one e-mail with both, whose QR code is of what they owe; it is listed whichever of their counterparties it was sent from', async () => {
-    const { smtp, call, tokens, sections, people, camping, path, reminder } = await start();
-    const mowgliId = (await people('louveteaux')).find((p) => p.firstName === 'Mowgli').id;
-    const creditor = (await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body: { kind: 'expense', personId: mowgliId, name: 'Mowgli Jungle', email: null, iban: null } })).data;
+  // Mowgli, who owes the meute 1 235 €, advanced it [amount]; his account is [iban].
+  async function advancing(amount, iban = null) {
+    const s = await start();
+    const mowgliId = (await s.people('louveteaux')).find((p) => p.firstName === 'Mowgli').id;
+    const creditor = (await s.call('/api/compta/counterparties', { method: 'POST', token: s.tokens.Baloo, body: { kind: 'expense', personId: mowgliId, name: 'Mowgli Jungle', email: null, iban } })).data;
     // As the app sends it.
-    await call(`/api/compta/sections/${sections.louveteaux}/entries`, {
+    await s.call(`/api/compta/sections/${s.sections.louveteaux}/entries`, {
       method: 'POST',
-      token: tokens.Baloo,
-      body: { kind: 'expense', date: '2026-12-01', amount: 2000, activityId: camping.activityId, categories: [{ categoryId: null, amount: 2000 }], description: 'Bois', counterpartyId: creditor.id, repaidOn: null, bankAccountId: null },
+      token: s.tokens.Baloo,
+      body: { kind: 'expense', date: '2026-12-01', amount, activityId: s.camping.activityId, categories: [{ categoryId: null, amount }], description: 'Bois', counterpartyId: creditor.id, repaidOn: null, bankAccountId: null },
     });
-
-    const { data } = await reminder();
-    assert.equal(data.preview.subject, 'Récapitulatif : Mowgli Jungle (MEUTE FLEUR ROUGE)');
-    assert.equal(data.preview.qr, QR);
-    assert.equal(
-      data.preview.text,
-      TEXT.replace(
-        '\n\nSi vous avez payé',
-        `
+    return { ...s, creditor };
+  }
+  const BOTH = (amount) => `
 
 De son côté, MEUTE FLEUR ROUGE doit encore rembourser ces dépenses, avancées par Mowgli Jungle :
 
-- 01/12/2026 · Camp · Bois : 20,00 €
+- 01/12/2026 · Camp · Bois : ${amount}`;
 
-Pour recevoir ce remboursement, répondez à cet e-mail avec le numéro du compte où le verser.
+  test('a member who owes the section and advanced it an expense gets one e-mail with both, one making up for the other: its QR code is of the balance; it is listed whichever of their counterparties it was sent from', async () => {
+    const { smtp, call, tokens, path, reminder, creditor } = await advancing(2000);
+    const { data } = await reminder();
+    assert.equal(data.preview.subject, 'Récapitulatif : Mowgli Jungle (MEUTE FLEUR ROUGE)');
+    const net = QR.replace('EUR1235.00', 'EUR1215.00');
+    assert.equal(data.preview.qr, net);
+    assert.equal(
+      data.preview.text,
+      TEXT.replace(
+        '\n\nVous pouvez verser ce montant',
+        `${BOTH('20,00 €')}
 
-Si vous avez payé`,
+L’un compensant l’autre, il reste à régler 1 215,00 € au nom de Mowgli Jungle.
+
+Vous pouvez verser ce montant`,
       ),
     );
     assert.deepEqual(data.recipients.map((r) => r.email), ['mowgli@example.be', 'shere@example.be']);
@@ -267,9 +274,49 @@ Si vous avez payé`,
 
     const sent = await call(path(creditor.id), { method: 'POST', token: tokens.Baloo, body: { to: ['mowgli@example.be'] } });
     assert.equal(sent.status, 201);
-    assert.ok(smtp.messages[0].images[0].png.equals(qrPng(QR)), 'the QR code of what Mowgli owes, not less what he is owed');
-    assert.match(smtp.messages[0].html, /<p>De son côté, MEUTE FLEUR ROUGE doit encore rembourser ces dépenses, avancées par Mowgli Jungle :<\/p>\r\n<ul><li>01\/12\/2026 · Camp · Bois : 20,00\u00a0€<\/li><\/ul>/);
+    assert.ok(smtp.messages[0].images[0].png.equals(qrPng(net)), 'the QR code of what Mowgli owes less what he is owed');
+    assert.match(
+      smtp.messages[0].html,
+      /<ul><li>01\/12\/2026 · Camp · Bois : 20,00 €<\/li><\/ul>\r\n<p>L’un compensant l’autre, il reste à régler 1 215,00 € au nom de Mowgli Jungle.<\/p>\r\n<p>Vous pouvez verser/,
+    );
     assert.deepEqual((await reminder()).data.sent, [sent.data]);
+  });
+
+  test('a member owed more than they owe is told the balance the section will repay them, without a QR code', async () => {
+    const { reminder } = await advancing(130000, 'BE71 0961 2345 6769');
+    const { preview } = (await reminder()).data;
+    assert.equal(preview.qr, null);
+    assert.equal(
+      preview.text,
+      `Bonjour,
+
+Sauf erreur de notre part, il reste à régler au nom de Mowgli Jungle (MEUTE FLEUR ROUGE, année scoute 2026-2027) :
+
+- 02/11/2026 · Camp : 35,00 €
+- 01/07/2027 · Camp · Participation au camp : 1 200,00 €
+
+Total : 1 235,00 €${BOTH('1 300,00 €')}
+
+L’un compensant l’autre, MEUTE FLEUR ROUGE doit encore 65,00 € à Mowgli Jungle.
+
+Le remboursement sera versé sur le compte BE71 0961 2345 6769.
+
+Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.
+
+Bien à vous,
+Baloo
+`,
+    );
+  });
+
+  test('a member who owes as much as they are owed is told nothing is due either way', async () => {
+    const { reminder } = await advancing(123500);
+    const { preview } = (await reminder()).data;
+    assert.equal(preview.qr, null);
+    assert.match(
+      preview.text,
+      /\n\nL’un compensant l’autre, plus rien n’est dû de part et d’autre\.\n\nPour toute question, répondez à cet e-mail/,
+    );
   });
 
   test('a debtor from outside the unit is written to at the address the treasurer gave them', async () => {

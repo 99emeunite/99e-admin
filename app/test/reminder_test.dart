@@ -105,7 +105,7 @@ void main() {
       );
       expect(
         find.text(
-          'L’e-mail montre aussi ce QR code de paiement, du montant restant dû.',
+          'L’e-mail montre aussi ce QR code de paiement, du solde dû : ce qui reste dû, moins ce que la section doit.',
         ),
         findsOneWidget,
       );
