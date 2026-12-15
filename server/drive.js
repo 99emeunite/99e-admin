@@ -29,7 +29,10 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     }
     if (res.status === 404) return null;
     if (!res.ok) {
-      console.error(`Google Drive answered ${res.status}: ${await res.text().catch(() => '')}`);
+      const answer = await res.text().catch(() => '');
+      console.error(`Google Drive answered ${res.status}: ${answer}`);
+      // Google's reasons for an API the project has not enabled, old and new.
+      if (res.status === 403 && /"(SERVICE_DISABLED|accessNotConfigured)"/.test(answer)) throw new HttpError(503, 'drive_api_disabled');
       throw new HttpError(503, 'drive_unavailable');
     }
     return res;

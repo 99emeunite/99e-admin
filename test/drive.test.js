@@ -136,9 +136,18 @@ describe('The Google Drive of the receipts', () => {
     assert.equal(google.files.size, 0);
   });
 
-  test('a Drive that refuses the folder (its API not enabled) links nothing', async () => {
+  test('a Drive whose API the Google Cloud project has not enabled links nothing, and says so', async () => {
     const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' } });
     google.enabled = false;
+    const { link, drive } = await start(google);
+    const refused = await link('code-1');
+    assert.deepEqual([refused.status, refused.data.error], [503, 'drive_api_disabled']);
+    assert.equal(await drive(), null);
+  });
+
+  test('a Drive that fails links nothing, and is told apart from one whose API is not enabled', async () => {
+    const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' } });
+    google.down = true;
     const { link, drive } = await start(google);
     const refused = await link('code-1');
     assert.deepEqual([refused.status, refused.data.error], [503, 'drive_unavailable']);

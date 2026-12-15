@@ -18,7 +18,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 /**
  * [codes]: what the popup's code stands for, by code: { email, scope, refreshToken }.
  * [files] is what the accounts' Drives hold, by id: { email, name, mimeType, parents, appProperties,
- * trashed, bytes }; an account reads its own only. [enabled] false: the Drive API refuses every call.
+ * trashed, bytes }; an account reads its own only. [enabled] false: the Drive API refuses every call, as
+ * in a project where it is not enabled; [down]: it fails every call.
  */
 export function fakeGoogle(codes) {
   const google = { files: new Map(), revoked: [], refreshed: 0, enabled: true };
@@ -52,7 +53,21 @@ export function fakeGoogle(codes) {
     return id;
   };
   google.drive = async (url, init = {}) => {
-    if (!google.enabled) return json({ error: { status: 'PERMISSION_DENIED' } }, 403);
+    if (!google.enabled) {
+      return json(
+        {
+          error: {
+            code: 403,
+            message: 'Google Drive API has not been used in project 1 before or it is disabled.',
+            errors: [{ domain: 'usageLimits', reason: 'accessNotConfigured' }],
+            status: 'PERMISSION_DENIED',
+            details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'SERVICE_DISABLED', domain: 'googleapis.com' }],
+          },
+        },
+        403,
+      );
+    }
+    if (google.down) return json({ error: { code: 500, status: 'INTERNAL' } }, 500);
     const email = init.headers.Authorization.replace('Bearer access-', '');
     const { pathname, searchParams } = new URL(url);
     const own = (id) => (google.files.get(id)?.email === email ? google.files.get(id) : null);

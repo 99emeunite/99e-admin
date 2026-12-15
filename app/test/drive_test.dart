@@ -266,4 +266,37 @@ void main() {
       expect(find.text('Aucun Google Drive n’est relié.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'a Drive API the server’s Google Cloud project has not enabled is told to the administrator, with where to enable it',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/auth/status': (_) =>
+            (200, status(googleClientId: 'client-1', googleCode: true)),
+        'GET /api/admin/drive': (_) => (200, {'drive': null}),
+        'POST /api/admin/drive': (_) => (503, {'error': 'drive_api_disabled'}),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        google: FakeGoogleAuth(
+          [],
+          givesServerCode: true,
+          driveCodes: ['code-1'],
+        ),
+        location: '/admin/drive',
+      );
+      await tester.tap(find.text('Relier un Google Drive'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'L’API Google Drive n’est pas activée dans le projet Google Cloud de ce serveur : activez-la (API et services › Bibliothèque › Google Drive API), puis réessayez.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Aucun Google Drive n’est relié.'), findsOneWidget);
+    },
+  );
 }

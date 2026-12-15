@@ -63,8 +63,9 @@ String errorText(Object error) {
       'Google n’a pas donné l’accès à Google Drive : cochez-le dans sa fenêtre.',
     'drive_grant_missing' =>
       'Google n’a pas redonné d’accès durable à ce compte. Retirez-y l’accès de 99e Admin (myaccount.google.com/connections), puis reliez-le à nouveau.',
-    'drive_unavailable' =>
-      'Google Drive ne répond pas, ou son API n’est pas activée pour ce serveur.',
+    'drive_unavailable' => 'Google Drive ne répond pas : réessayez plus tard.',
+    'drive_api_disabled' =>
+      'L’API Google Drive n’est pas activée dans le projet Google Cloud de ce serveur : activez-la (API et services › Bibliothèque › Google Drive API), puis réessayez.',
     'drive_not_linked' =>
       'Aucun Google Drive n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
     'drive_access_lost' =>
