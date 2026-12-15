@@ -1,7 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { comptaRights, insertEntry, isAmount, isDate } from './compta.js';
+import { comptaRights, insertEntry, isAmount, isDate, readActivityId } from './compta.js';
 
 // A payment QR code's communication holds 140 characters (EPC069-12), an entry's description 200.
 const COMMUNICATION = 140;
@@ -224,9 +224,7 @@ export function addSalesRoutes(r, db) {
     if (!Array.isArray(saleIds) || !saleIds.length || new Set(saleIds).size !== saleIds.length || !saleIds.every((id) => waiting.has(id))) {
       throw new HttpError(400, 'invalid', { field: 'saleIds' });
     }
-    if (!Number.isInteger(activityId) || !db.prepare('SELECT 1 FROM activity_sections WHERE activity_id = ? AND section_id = ?').get(activityId, sectionId)) {
-      throw new HttpError(400, 'invalid', { field: 'activityId' });
-    }
+    readActivityId(db, activityId, sectionId);
     if (categoryId !== null && !(Number.isInteger(categoryId) && db.prepare(`SELECT 1 FROM categories WHERE id = ? AND kind = 'income'`).get(categoryId))) {
       throw new HttpError(400, 'invalid', { field: 'categoryId' });
     }

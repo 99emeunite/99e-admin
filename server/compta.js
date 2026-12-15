@@ -53,6 +53,14 @@ const splitInto = (db, entryId, categories) => {
   for (const c of categories) line.run(entryId, c.categoryId, c.amount);
 };
 
+/** The activity of the section an entry of a request's body is for. */
+export function readActivityId(db, activityId, sectionId) {
+  if (!Number.isInteger(activityId) || !db.prepare('SELECT 1 FROM activity_sections WHERE activity_id = ? AND section_id = ?').get(activityId, sectionId)) {
+    throw new HttpError(400, 'invalid', { field: 'activityId' });
+  }
+  return activityId;
+}
+
 /** An expense or an income of the section, its fields read as readEntry reads them; its id. */
 export function insertEntry(db, sectionId, kind, e) {
   const { id } = db
@@ -385,9 +393,7 @@ export function addComptaRoutes(r, db) {
     const { date, amount, activityId, categories, description, counterpartyId, repaidOn, bankAccountId } = body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
     if (!isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
-    if (!Number.isInteger(activityId) || !db.prepare('SELECT 1 FROM activity_sections WHERE activity_id = ? AND section_id = ?').get(activityId, sectionId)) {
-      throw new HttpError(400, 'invalid', { field: 'activityId' });
-    }
+    readActivityId(db, activityId, sectionId);
     const ofKind = db.prepare('SELECT 1 FROM categories WHERE id = ? AND kind = ?');
     const split =
       Array.isArray(categories) &&
