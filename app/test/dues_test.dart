@@ -243,7 +243,7 @@ void main() {
   );
 
   testWidgets(
-    'the unit staff finds a member of the preview by their first name, their surname, their totem or their louveteau totem, in their family; the members checked stay so',
+    'the unit staff searches the preview by first name, surname, totem or louveteau totem: it shows whole the families of the members it finds, and highlights them; the members checked stay so',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': hathi}),
@@ -258,26 +258,52 @@ void main() {
         await tester.pump();
       }
 
-      Iterable<String> shown() => tester
-          .widgetList<NameWithTotem>(find.byType(NameWithTotem))
-          .map((n) => [n.name, ?n.totem].join(' · '));
+      String nameOf(ListTile t) => switch (t.title) {
+        NameWithTotem(:final name, :final totem) => [name, ?totem].join(' · '),
+        _ => '',
+      };
+      Iterable<ListTile> tiles() =>
+          tester.widgetList<ListTile>(find.byType(ListTile));
+      Iterable<String> shown() => tiles().map(nameOf);
+      Iterable<String> highlighted() =>
+          tiles().where((t) => t.selected).map(nameOf);
+      const jungle = [
+        'Akru Jungle · Castor',
+        'Gris Jungle',
+        'Mowgli Jungle',
+        'Raksha Louve · Raksha',
+      ];
 
       await scrollTo(tester, search);
       await type('castor');
-      expect(shown(), ['Akru Jungle · Castor']);
+      expect(shown(), jungle);
+      expect(highlighted(), ['Akru Jungle · Castor']);
       expect(find.text('Famille Jungle · Louve'), findsOneWidget);
       expect(
         find.text('3 animés dans l’unité : ${euros(10000)} chacun'),
         findsOneWidget,
       );
       await type('louve grise');
-      expect(shown(), ['Raksha Louve · Raksha'], reason: 'her totem in Desk');
+      expect(shown(), jungle);
+      expect(highlighted(), [
+        'Raksha Louve · Raksha',
+      ], reason: 'her totem in Desk');
       await type('RAKSHA');
-      expect(shown(), ['Raksha Louve · Raksha']);
+      expect(highlighted(), ['Raksha Louve · Raksha']);
       await type('jungle');
-      expect(shown(), ['Akru Jungle · Castor', 'Gris Jungle', 'Mowgli Jungle']);
+      expect(shown(), jungle);
+      expect(highlighted(), [
+        'Akru Jungle · Castor',
+        'Gris Jungle',
+        'Mowgli Jungle',
+      ]);
       await type('chil milan');
-      expect(shown(), ['Chil Milan']);
+      expect(shown(), ['Chil Milan', 'Ikki Milan', 'Rann Milan']);
+      expect(highlighted(), ['Chil Milan']);
+      await type('mang');
+      expect(shown(), ['Mang Chauve-souris'], reason: 'alone');
+      expect(highlighted(), ['Mang Chauve-souris']);
+      await type('chil');
       await tester.tap(
         find.descendant(
           of: find.widgetWithText(ListTile, 'Chil Milan'),
@@ -292,6 +318,8 @@ void main() {
       await tester.tap(find.byTooltip('Effacer'));
       await tester.pump();
       expect(find.text('Aucun membre ne correspond.'), findsNothing);
+      expect(shown(), isNotEmpty);
+      expect(highlighted(), isEmpty, reason: 'nothing searched');
       expect(
         find.text('Générer 7 cotisations · ${euros(60500)}'),
         findsOneWidget,

@@ -13,9 +13,9 @@ import '../shell.dart';
 import 'dues_dialogs.dart';
 
 /// A scout year's dues, for the unit staff: their amounts, then what each member of the unit owes,
-/// by family, beside the dues already generated, found by their name or their totems. Its
-/// treasurers change the amounts, and generate the dues of the members checked, at first all those
-/// still without one.
+/// by family, beside the dues already generated; a search by name or totem keeps the families of
+/// those it finds, whom it highlights. Its treasurers change the amounts, and generate the dues of
+/// the members checked, at first all those still without one.
 class DuesScreen extends StatefulWidget {
   const DuesScreen({super.key});
 
@@ -161,11 +161,14 @@ class _DuesScreenState extends State<DuesScreen> {
     ].join(' · ');
   }
 
-  Widget _member(YearDues dues, DuesMember m) {
+  Widget _member(YearDues dues, DuesMember m, {required bool found}) {
     final theme = Theme.of(context);
     final pending = m.dues.isEmpty;
     return ListTile(
-      contentPadding: EdgeInsets.zero,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      selected: found,
+      selectedTileColor: theme.colorScheme.secondaryContainer,
       leading: pending && dues.canEdit
           ? Checkbox(
               value: !_unchecked.contains(m.id),
@@ -190,26 +193,39 @@ class _DuesScreenState extends State<DuesScreen> {
     );
   }
 
-  Widget _family(YearDues dues, DuesFamily f, List<DuesMember> members) {
+  /// [found] the ids of its members the search found, none when nothing is searched.
+  Widget _family(YearDues dues, DuesFamily f, Set<int> found) {
     final theme = Theme.of(context);
     final (:one, :two, :three, leader: _, route: _) = dues.rates;
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (f.key != null) ...[
-              Text('Famille ${f.name}', style: theme.textTheme.titleMedium),
-              Text(switch (f.animes) {
-                0 => 'Aucun animé dans l’unité',
-                1 => 'Un animé dans l’unité : ${euros(one)}',
-                2 => 'Deux animés dans l’unité : ${euros(two)} chacun',
-                final n => '$n animés dans l’unité : ${euros(three)} chacun',
-              }, style: theme.textTheme.bodySmall),
-            ],
-            for (final m in members) _member(dues, m),
+            if (f.key != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Famille ${f.name}',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    Text(switch (f.animes) {
+                      0 => 'Aucun animé dans l’unité',
+                      1 => 'Un animé dans l’unité : ${euros(one)}',
+                      2 => 'Deux animés dans l’unité : ${euros(two)} chacun',
+                      final n =>
+                        '$n animés dans l’unité : ${euros(three)} chacun',
+                    }, style: theme.textTheme.bodySmall),
+                  ],
+                ),
+              ),
+            for (final m in f.members)
+              _member(dues, m, found: found.contains(m.id)),
           ],
         ),
       ),
@@ -228,20 +244,19 @@ class _DuesScreenState extends State<DuesScreen> {
         if (!_unchecked.contains(m.id)) m,
     ];
     final generated = members.fold(0, (sum, m) => sum + m.generated);
-    bool found(DuesMember m) => matches(
-      [m.name, m.totem, m.cubTotem].whereType<String>().join(' '),
-      _search.text,
-    );
+    final found = {
+      for (final m in members)
+        if (matches(
+          [m.name, m.totem, m.cubTotem].whereType<String>().join(' '),
+          _search.text,
+        ))
+          m.id,
+    };
     final shown = [
       for (final f in dues.families)
-        (
-          f,
-          [
-            for (final m in f.members)
-              if (found(m)) m,
-          ],
-        ),
-    ].where((f) => f.$2.isNotEmpty).toList();
+        if (f.members.any((m) => found.contains(m.id))) f,
+    ];
+    final searching = _search.text.trim().isNotEmpty;
     return [
       _heading('Aperçu'),
       if (members.isEmpty)
@@ -287,7 +302,7 @@ class _DuesScreenState extends State<DuesScreen> {
             padding: EdgeInsets.only(top: 16),
             child: Text('Aucun membre ne correspond.'),
           ),
-        for (final (f, members) in shown) _family(dues, f, members),
+        for (final f in shown) _family(dues, f, searching ? found : const {}),
       ],
     ];
   }
