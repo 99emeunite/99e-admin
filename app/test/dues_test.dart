@@ -1,4 +1,5 @@
 import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/members/section_screen.dart';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,11 +26,15 @@ Map<String, dynamic> member(
   int amount, {
   bool leader = false,
   bool route = false,
+  String? totem,
+  String? cubTotem,
   List<Map<String, dynamic>> dues = const [],
 }) => {
   'id': id,
   'firstName': firstName,
   'lastName': lastName,
+  'totem': totem,
+  'cubTotem': cubTotem,
   'sections': [section],
   'leader': leader,
   'route': route,
@@ -37,9 +42,9 @@ Map<String, dynamic> member(
   'dues': dues,
 };
 
-/// Mang alone; Mowgli, Gris and Akru three of a family with Raksha, their animatrice; Chil and Rann
-/// two of another with Ikki, their brother of the Route; [generated] those whose dues are incomes,
-/// by id.
+/// Mang alone; Mowgli, Gris and Akru three of a family with Raksha, their animatrice, Louve grise
+/// in Desk and Raksha in the meute; Chil and Rann two of another with Ikki, their brother of the
+/// Route; [generated] those whose dues are incomes, by id.
 List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
   Map<String, dynamic> m(
     int id,
@@ -49,6 +54,8 @@ List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
     int amount, {
     bool leader = false,
     bool route = false,
+    String? totem,
+    String? cubTotem,
   }) => member(
     id,
     first,
@@ -57,6 +64,8 @@ List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
     amount,
     leader: leader,
     route: route,
+    totem: totem,
+    cubTotem: cubTotem,
     dues: [
       if (generated.contains(id))
         {'entryId': 100 + id, 'amount': amount, 'repaidOn': null},
@@ -72,10 +81,19 @@ List<Map<String, dynamic>> families({Set<int> generated = const {}}) {
       'key': '1000001',
       'animes': 3,
       'members': [
-        m(11, 'Akru', 'Jungle', 'Troupe', 10000),
+        m(11, 'Akru', 'Jungle', 'Troupe', 10000, totem: 'Castor'),
         m(10, 'Gris', 'Jungle', 'Meute', 10000),
         m(1, 'Mowgli', 'Jungle', 'Meute', 10000),
-        m(4, 'Raksha', 'Louve', 'Meute', 5000, leader: true),
+        m(
+          4,
+          'Raksha',
+          'Louve',
+          'Meute',
+          5000,
+          leader: true,
+          totem: 'Louve grise',
+          cubTotem: 'Raksha',
+        ),
       ],
     },
     {
@@ -163,7 +181,7 @@ void main() {
         find.text('3 animés dans l’unité : ${euros(10000)} chacun'),
         findsOneWidget,
       );
-      await scrollTo(tester, find.text('Raksha Louve'));
+      await scrollTo(tester, find.text('Raksha Louve · Raksha'));
       expect(
         find.text('Animateur · Meute\nPas encore générée'),
         findsOneWidget,
@@ -220,6 +238,64 @@ void main() {
           matching: find.text('Animé · Meute\nGénérée, pas encore payée'),
         ),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'the unit staff finds a member of the preview by their first name, their surname, their totem or their louveteau totem, in their family; the members checked stay so',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (200, yearDues()),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      final search = find.widgetWithText(TextField, 'Rechercher un membre');
+      Future<void> type(String query) async {
+        await tester.ensureVisible(search);
+        await tester.enterText(search, query);
+        await tester.pump();
+      }
+
+      Iterable<String> shown() => tester
+          .widgetList<NameWithTotem>(find.byType(NameWithTotem))
+          .map((n) => [n.name, ?n.totem].join(' · '));
+
+      await scrollTo(tester, search);
+      await type('castor');
+      expect(shown(), ['Akru Jungle · Castor']);
+      expect(find.text('Famille Jungle · Louve'), findsOneWidget);
+      expect(
+        find.text('3 animés dans l’unité : ${euros(10000)} chacun'),
+        findsOneWidget,
+      );
+      await type('louve grise');
+      expect(shown(), ['Raksha Louve · Raksha'], reason: 'her totem in Desk');
+      await type('RAKSHA');
+      expect(shown(), ['Raksha Louve · Raksha']);
+      await type('jungle');
+      expect(shown(), ['Akru Jungle · Castor', 'Gris Jungle', 'Mowgli Jungle']);
+      await type('chil milan');
+      expect(shown(), ['Chil Milan']);
+      await tester.tap(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Chil Milan'),
+          matching: find.byType(Checkbox),
+        ),
+      );
+      await tester.pump();
+      await type('loup');
+      expect(shown(), isEmpty);
+      expect(find.text('Aucun membre ne correspond.'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Effacer'));
+      await tester.pump();
+      expect(find.text('Aucun membre ne correspond.'), findsNothing);
+      expect(
+        find.text('Générer 7 cotisations · ${euros(60500)}'),
+        findsOneWidget,
+        reason: 'all but Chil',
       );
     },
   );

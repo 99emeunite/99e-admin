@@ -107,6 +107,21 @@ describe('Cotisations', () => {
     assert.deepEqual([(await module('Bagheera')).unitStaff, (await module('Baloo')).unitStaff], [true, false]);
   });
 
+  test('each member of the preview has their totem, and in a meute’s staff their louveteau totem, for a search to find them by either', async () => {
+    const { call, admin, dues, idOf } = await withUnit();
+    const named = (read, firstName) => {
+      const m = read.families.flatMap((f) => f.members).find((m) => m.firstName === firstName);
+      return [m.totem, m.cubTotem];
+    };
+    const before = (await dues('Hathi')).data;
+    assert.deepEqual(named(before, 'Baloo'), ['Ours brun', 'Akela'], 'the animateur responsable of the meute');
+    assert.deepEqual(named(before, 'Raksha'), [null, null], 'no louveteau totem entered yet');
+    assert.deepEqual(named(before, 'Mowgli'), [null, null]);
+    // As the members module sends it.
+    await call(`/api/admin/people/${idOf(before, 'Raksha')}`, { method: 'PATCH', token: admin, body: { cubTotem: 'Raksha' } });
+    assert.deepEqual(named((await dues('Hathi')).data, 'Raksha'), [null, 'Raksha']);
+  });
+
   test('the unit treasurer changes a year’s amounts; a year without its own has the latest year’s before it, or the unit’s', async () => {
     const { call, admin, setRates, dues, amounts, year } = await withUnit();
     const rates = { one: 13000, two: 12000, three: 11000, leader: 6000, route: 3000 };

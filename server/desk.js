@@ -238,7 +238,7 @@ export const sectionsLed = (db, userId) =>
  * The name a meute's animateur goes by there, from the functions held in louveteaux sections:
  * null for a cub or anyone outside the meutes.
  */
-function cubTotem(memberships, stored) {
+export function cubTotem(memberships, stored) {
   const led = memberships.filter((m) => m.branch === 'louveteaux' && m.function !== LED);
   if (!led.length) return null;
   return led.some((m) => m.function === 'Animateur responsable')

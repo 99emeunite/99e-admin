@@ -1393,6 +1393,8 @@ class DuesMember {
     required this.id,
     required this.firstName,
     required this.lastName,
+    required this.totem,
+    required this.cubTotem,
     required this.sections,
     required this.leader,
     required this.route,
@@ -1404,6 +1406,8 @@ class DuesMember {
     id: j['id'] as int,
     firstName: j['firstName'] as String,
     lastName: j['lastName'] as String,
+    totem: j['totem'] as String?,
+    cubTotem: j['cubTotem'] as String?,
     sections: [for (final s in j['sections'] as List) s as String],
     leader: j['leader'] as bool,
     route: j['route'] as bool,
@@ -1423,6 +1427,8 @@ class DuesMember {
   final int id;
   final String firstName;
   final String lastName;
+  final String? totem;
+  final String? cubTotem;
   final List<String> sections;
 
   /// An animateur somewhere in the unit, who pays an animateur's dues.

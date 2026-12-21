@@ -2,16 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
+import '../../core/search.dart';
 import '../compta/balance_figures.dart';
 import '../icons.dart';
+import '../members/member_search.dart';
+import '../members/section_screen.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'dues_dialogs.dart';
 
 /// A scout year's dues, for the unit staff: their amounts, then what each member of the unit owes,
-/// by family, beside the dues already generated. Its treasurers change the amounts, and generate
-/// the dues of the members checked, at first all those still without one.
+/// by family, beside the dues already generated, found by their name or their totems. Its
+/// treasurers change the amounts, and generate the dues of the members checked, at first all those
+/// still without one.
 class DuesScreen extends StatefulWidget {
   const DuesScreen({super.key});
 
@@ -27,6 +31,13 @@ class _DuesScreenState extends State<DuesScreen> {
 
   /// Among the members still without dues, those the treasurer unchecked.
   final _unchecked = <int>{};
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -163,7 +174,7 @@ class _DuesScreenState extends State<DuesScreen> {
               ),
             )
           : DuoIcon(pending ? DuoIcons.user : DuoIcons.plusCircle),
-      title: Text(m.name),
+      title: NameWithTotem(m.name, totemShown(m.totem, m.cubTotem)),
       subtitle: Text(
         '${[m.leader
             ? 'Animateur'
@@ -179,7 +190,7 @@ class _DuesScreenState extends State<DuesScreen> {
     );
   }
 
-  Widget _family(YearDues dues, DuesFamily f) {
+  Widget _family(YearDues dues, DuesFamily f, List<DuesMember> members) {
     final theme = Theme.of(context);
     final (:one, :two, :three, leader: _, route: _) = dues.rates;
     return Card.outlined(
@@ -198,7 +209,7 @@ class _DuesScreenState extends State<DuesScreen> {
                 final n => '$n animés dans l’unité : ${euros(three)} chacun',
               }, style: theme.textTheme.bodySmall),
             ],
-            for (final m in f.members) _member(dues, m),
+            for (final m in members) _member(dues, m),
           ],
         ),
       ),
@@ -217,6 +228,20 @@ class _DuesScreenState extends State<DuesScreen> {
         if (!_unchecked.contains(m.id)) m,
     ];
     final generated = members.fold(0, (sum, m) => sum + m.generated);
+    bool found(DuesMember m) => matches(
+      [m.name, m.totem, m.cubTotem].whereType<String>().join(' '),
+      _search.text,
+    );
+    final shown = [
+      for (final f in dues.families)
+        (
+          f,
+          [
+            for (final m in f.members)
+              if (found(m)) m,
+          ],
+        ),
+    ].where((f) => f.$2.isNotEmpty).toList();
     return [
       _heading('Aperçu'),
       if (members.isEmpty)
@@ -255,7 +280,14 @@ class _DuesScreenState extends State<DuesScreen> {
             ),
           ),
         ],
-        for (final f in dues.families) _family(dues, f),
+        const SizedBox(height: 16),
+        MemberSearchField(_search, onChanged: () => setState(() {})),
+        if (shown.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 16),
+            child: Text('Aucun membre ne correspond.'),
+          ),
+        for (final (f, members) in shown) _family(dues, f, members),
       ],
     ];
   }
