@@ -35,6 +35,7 @@ Future<bool> editEntry(
       kind: kind,
       entry: entry,
       closed: closedIn != null,
+      branch: books.section.branch,
       activities: closedIn != null
           ? [closedIn]
           : activity == null

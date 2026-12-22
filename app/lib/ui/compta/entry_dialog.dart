@@ -26,8 +26,9 @@ class _Line {
 
 /// Enters an expense or an income of [kind], or edits [entry]; pops true once saved or deleted.
 /// A new one starts from what the receipt [from] says: its date, its amount, its name.
-/// [categories] are the unit's, of every kind; [bankAccounts] the section's. With
-/// [saveForMembers], a new income may be due by several of the section's [members], one each.
+/// [branch] is the section's; [categories] are the unit's, of every kind; [bankAccounts] the
+/// section's. With [saveForMembers], a new income may be due by several of the section's
+/// [members], one each.
 /// The entry of a [closed] activity shows all it says, and only its repayment date changes.
 class EntryDialog extends StatefulWidget {
   const EntryDialog({
@@ -35,6 +36,7 @@ class EntryDialog extends StatefulWidget {
     required this.kind,
     this.entry,
     this.closed = false,
+    required this.branch,
     required this.activities,
     required this.categories,
     required this.bankAccounts,
@@ -49,6 +51,7 @@ class EntryDialog extends StatefulWidget {
   final CategoryKind kind;
   final Entry? entry;
   final bool closed;
+  final Branch branch;
   final List<Activity> activities;
   final List<ComptaCategory> categories;
   final List<BankAccount> bankAccounts;
@@ -202,8 +205,8 @@ class _EntryDialogState extends State<EntryDialog> {
     if (picked != null) setState(() => _counterpartyId = picked.id);
   }
 
-  /// Section by section for the unit staff, whose debtors are the whole unit; else the animés, then
-  /// the animateurs.
+  /// Section by section for the unit staff, whose debtors are the whole unit; the Route's together,
+  /// nobody being its animateur; else the animés, then the animateurs.
   List<(String, List<SectionMember>)> get _memberGroups {
     final sections = {for (final m in widget.members) m.sectionName};
     final groups = sections.length > 1
@@ -217,6 +220,8 @@ class _EntryDialogState extends State<EntryDialog> {
                 ],
               ),
           ]
+        : widget.branch == Branch.route
+        ? [('Membres de la Route', widget.members)]
         : [
             for (final (name, leader) in [
               ('Animés', false),
