@@ -205,8 +205,8 @@ class _EntryDialogState extends State<EntryDialog> {
     if (picked != null) setState(() => _counterpartyId = picked.id);
   }
 
-  /// Section by section for the unit staff, whose debtors are the whole unit; the Route's together,
-  /// nobody being its animateur; else the animés, then the animateurs.
+  /// Section by section for the unit staff, whose debtors are the whole unit; the Route's together
+  /// (Desk's « Clan Iama »), nobody being its animateur; else the animés, then the animateurs.
   List<(String, List<SectionMember>)> get _memberGroups {
     final sections = {for (final m in widget.members) m.sectionName};
     final groups = sections.length > 1
@@ -220,7 +220,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 ],
               ),
           ]
-        : widget.branch == Branch.route
+        : const {Branch.route, Branch.iama}.contains(widget.branch)
         ? [('Membres de la Route', widget.members)]
         : [
             for (final (name, leader) in [

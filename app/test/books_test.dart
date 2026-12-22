@@ -968,49 +968,51 @@ void main() {
     },
   );
 
-  testWidgets(
-    'the Route’s members, whatever their function, are charged together as « Membres de la Route », none called an animateur',
-    (tester) async {
-      final server = books(
-        canWrite: true,
-        entries: () => [],
-        more: {
-          'GET /api/compta/sections/1/years/1/entries': (_) => (
-            200,
-            {
-              ...page(
-                canWrite: true,
-                members: [
-                  for (final (id, name, leader) in [
-                    (1, 'Chil Milan', true),
-                    (2, 'Ikki Milan', false),
-                  ])
-                    {
-                      'id': id,
-                      'name': name,
-                      'sectionName': 'Clan',
-                      'leader': leader,
-                    },
-                ],
-              ),
-              'section': comptaSection(1, 'Clan', 'route'),
-            },
-          ),
-        },
-      );
-      await openCamp(tester, server, baloo);
-      await tester.tap(find.text('Nouvelle recette'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Des membres'));
-      await tester.tap(find.text('Des membres'));
-      await tester.pumpAndSettle();
-      expect(find.text('Membres de la Route'), findsOneWidget);
-      expect(find.text('Animateurs'), findsNothing);
-      expect(find.text('Animés'), findsNothing);
-      expect(find.text('Chil Milan'), findsOneWidget);
-      expect(find.text('Ikki Milan'), findsOneWidget);
-    },
-  );
+  for (final branch in ['route', 'iama']) {
+    testWidgets(
+      'the Route’s members, whatever their function, are charged together as « Membres de la Route », none called an animateur (branch $branch)',
+      (tester) async {
+        final server = books(
+          canWrite: true,
+          entries: () => [],
+          more: {
+            'GET /api/compta/sections/1/years/1/entries': (_) => (
+              200,
+              {
+                ...page(
+                  canWrite: true,
+                  members: [
+                    for (final (id, name, leader) in [
+                      (1, 'Chil Milan', true),
+                      (2, 'Ikki Milan', false),
+                    ])
+                      {
+                        'id': id,
+                        'name': name,
+                        'sectionName': 'Clan',
+                        'leader': leader,
+                      },
+                  ],
+                ),
+                'section': comptaSection(1, 'Clan', branch),
+              },
+            ),
+          },
+        );
+        await openCamp(tester, server, baloo);
+        await tester.tap(find.text('Nouvelle recette'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Des membres'));
+        await tester.tap(find.text('Des membres'));
+        await tester.pumpAndSettle();
+        expect(find.text('Membres de la Route'), findsOneWidget);
+        expect(find.text('Animateurs'), findsNothing);
+        expect(find.text('Animés'), findsNothing);
+        expect(find.text('Chil Milan'), findsOneWidget);
+        expect(find.text('Ikki Milan'), findsOneWidget);
+      },
+    );
+  }
 
   testWidgets(
     'the unit staff charges an income to members of any section, each section ticked on its own, its animés to start with',

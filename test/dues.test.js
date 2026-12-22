@@ -107,7 +107,7 @@ describe('Cotisations', () => {
     assert.deepEqual([(await module('Bagheera')).unitStaff, (await module('Baloo')).unitStaff], [true, false]);
   });
 
-  test('a member of the Route owes its amount and is no animateur, whatever their function there, unless they lead another section', async () => {
+  test('a member of the Route owes its amount and is no animateur, whatever their function there, in Desk’s « Route » or its « Iama locaux », unless they lead another section', async () => {
     const { call, admin, importDesk, tokens } = await startUnit(servers);
     await importDesk(
       csv(
@@ -116,14 +116,25 @@ describe('Cotisations', () => {
         line(mang, 'clan', 'Animateur responsable'),
         line(chil, 'clan', 'Animateur'),
         line(chil, 'troupe', 'Animateur'),
+        line(rann, 'iama', 'Iama local'),
+        line(gris, 'iama', 'Animateur'),
+        line(akru, 'iama', 'Iama local'),
+        line(akru, 'troupe', 'Animateur'),
       ),
     );
     const year = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2026 } })).data;
     const read = (await call(`/api/dues/years/${year.id}`, { token: tokens.Hathi })).data;
     const members = read.families.flatMap((f) => f.members);
     assert.deepEqual(
-      ['Ikki', 'Mang', 'Chil'].map((n) => members.find((m) => m.firstName === n)).map((m) => [m.firstName, m.amount, m.leader, m.route]),
-      [['Ikki', 2500, false, true], ['Mang', 2500, false, true], ['Chil', 5000, true, false]],
+      ['Ikki', 'Mang', 'Chil', 'Rann', 'Gris', 'Akru'].map((n) => members.find((m) => m.firstName === n)).map((m) => [m.firstName, m.amount, m.leader, m.route]),
+      [
+        ['Ikki', 2500, false, true],
+        ['Mang', 2500, false, true],
+        ['Chil', 5000, true, false],
+        ['Rann', 2500, false, true],
+        ['Gris', 2500, false, true],
+        ['Akru', 5000, true, false],
+      ],
     );
   });
 
