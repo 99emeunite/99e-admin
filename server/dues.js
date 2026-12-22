@@ -71,7 +71,9 @@ export function addDuesRoutes(r, db) {
     );
     const members = db
       .prepare(
-        `SELECT p.id, p.first_name, p.last_name, p.totem, p.cub_totem, p.family, json_group_array(DISTINCT s.name) AS sections, MAX(m.function <> ?) AS leader,
+        `SELECT p.id, p.first_name, p.last_name, p.totem, p.cub_totem, p.family, json_group_array(DISTINCT s.name) AS sections,
+                -- Desk gives members of the Route other functions than « Scout », though they lead nobody there.
+                MAX(m.function <> ? AND s.branch <> 'route') AS leader,
                 MAX(s.branch = 'route') AS route
          FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id GROUP BY p.id`,
       )

@@ -1431,10 +1431,10 @@ class DuesMember {
   final String? cubTotem;
   final List<String> sections;
 
-  /// An animateur somewhere in the unit, who pays an animateur's dues.
+  /// An animateur of a section other than the Route, who pays an animateur's dues.
   final bool leader;
 
-  /// An animé of the Route, who pays its dues.
+  /// A member of the Route who is no [leader], who pays its dues.
   final bool route;
   final int amount;
   final List<Due> dues;

@@ -107,6 +107,26 @@ describe('Cotisations', () => {
     assert.deepEqual([(await module('Bagheera')).unitStaff, (await module('Baloo')).unitStaff], [true, false]);
   });
 
+  test('a member of the Route owes its amount and is no animateur, whatever their function there, unless they lead another section', async () => {
+    const { call, admin, importDesk, tokens } = await startUnit(servers);
+    await importDesk(
+      csv(
+        ...UNIT,
+        line(ikki, 'clan', 'Animateur'),
+        line(mang, 'clan', 'Animateur responsable'),
+        line(chil, 'clan', 'Animateur'),
+        line(chil, 'troupe', 'Animateur'),
+      ),
+    );
+    const year = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2026 } })).data;
+    const read = (await call(`/api/dues/years/${year.id}`, { token: tokens.Hathi })).data;
+    const members = read.families.flatMap((f) => f.members);
+    assert.deepEqual(
+      ['Ikki', 'Mang', 'Chil'].map((n) => members.find((m) => m.firstName === n)).map((m) => [m.firstName, m.amount, m.leader, m.route]),
+      [['Ikki', 2500, false, true], ['Mang', 2500, false, true], ['Chil', 5000, true, false]],
+    );
+  });
+
   test('each member of the preview has their totem, and in a meute’s staff their louveteau totem, for a search to find them by either', async () => {
     const { call, admin, dues, idOf } = await withUnit();
     const named = (read, firstName) => {
