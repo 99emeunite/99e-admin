@@ -155,6 +155,34 @@ Future<void> scrollTo(WidgetTester tester, Finder f, {bool up = false}) =>
 
 void main() {
   testWidgets(
+    'a member of the Route whose section is named « Route » too reads « Route » once',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (
+          200,
+          {
+            ...yearDues(),
+            'families': [
+              {
+                'key': null,
+                'animes': 0,
+                'members': [
+                  member(12, 'Ikki', 'Milan', 'Route', 2500, route: true),
+                ],
+              },
+            ],
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      await scrollTo(tester, find.text('Ikki Milan'));
+      expect(find.text('Route\nPas encore générée'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'the unit staff previews each member’s dues by family; the unit treasurer generates those checked, all at first, as incomes of the unit staff’s books',
     (tester) async {
       var generated = <int>{};

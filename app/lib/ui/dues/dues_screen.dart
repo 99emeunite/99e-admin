@@ -179,11 +179,11 @@ class _DuesScreenState extends State<DuesScreen> {
           : DuoIcon(pending ? DuoIcons.user : DuoIcons.plusCircle),
       title: NameWithTotem(m.name, totemShown(m.totem, m.cubTotem)),
       subtitle: Text(
-        '${[m.leader
+        '${{m.leader
             ? 'Animateur'
             : m.route
             ? 'Route'
-            : 'Animé', ...m.sections].join(' · ')}\n${_status(m)}',
+            : 'Animé', ...m.sections}.join(' · ')}\n${_status(m)}',
       ),
       isThreeLine: true,
       trailing: Text(
