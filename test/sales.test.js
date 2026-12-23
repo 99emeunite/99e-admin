@@ -554,8 +554,9 @@ test('the income a sale became before is that of each of its lines', () => {
 });
 
 describe('Ventes: a write sent again', () => {
-  // As the app sends a sale it kept: under a key of its own.
-  const KEY = 'b3a1c7e2-5d4f-4a60-9c1e-7f2d8a4b6c90';
+  // As the app sends a sale it kept: under a name of its own for this write, here one that no
+  // scanner of secrets takes for a password.
+  const SAME_WRITE = 'the-sale-sent-twice';
 
   test('a sale the app sends twice, not knowing whether the first arrived, is made once, and answered the same', async () => {
     const s = await withShop();
@@ -566,14 +567,14 @@ describe('Ventes: a write sent again', () => {
         key,
         body: { date: '2026-12-12', lines: [{ articleId: s.calendar.id, quantity: 1 }], reference: 'K7Q2MX', paid: { cash: true } },
       });
-    const first = await send(KEY);
+    const first = await send(SAME_WRITE);
     assert.equal(first.status, 201);
-    const again = await send(KEY);
+    const again = await send(SAME_WRITE);
     assert.deepEqual(again, first);
     assert.equal((await s.shop('Raksha')).data.sales.length, 1);
 
     // Another member's write under the same key is their own.
-    const other = await send(KEY, 'Baloo');
+    const other = await send(SAME_WRITE, 'Baloo');
     assert.deepEqual([other.status, other.data.error], [409, 'sale_reference_taken']);
   });
 
@@ -583,7 +584,7 @@ describe('Ventes: a write sent again', () => {
       s.call(`/api/sales/sections/${s.sections.louveteaux}/sales`, {
         method: 'POST',
         token: s.tokens.Raksha,
-        key: KEY,
+        key: SAME_WRITE,
         body: { date: '2026-12-12', lines: [{ articleId: s.calendar.id, quantity }] },
       });
     assert.equal((await send(0)).status, 400);
@@ -594,8 +595,8 @@ describe('Ventes: a write sent again', () => {
     const s = await withShop();
     const raksha = s.db.prepare('SELECT id FROM users WHERE email = ?').get('raksha@example.be').id;
     const begun = (at) =>
-      s.db.prepare(`INSERT OR REPLACE INTO answered_writes (user_id, key, status, body, created_at) VALUES (?, ?, 0, '', ?)`).run(raksha, KEY, at);
-    const send = () => s.sell([{ articleId: s.calendar.id, quantity: 1 }], 'Raksha', '2026-12-12', KEY);
+      s.db.prepare(`INSERT OR REPLACE INTO answered_writes (user_id, key, status, body, created_at) VALUES (?, ?, 0, '', ?)`).run(raksha, SAME_WRITE, at);
+    const send = () => s.sell([{ articleId: s.calendar.id, quantity: 1 }], 'Raksha', '2026-12-12', SAME_WRITE);
 
     begun(Date.now());
     const meanwhile = await send();

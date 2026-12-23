@@ -1,0 +1,5 @@
+# Findings of gitleaks that are no secrets, by fingerprint: it scans every commit, so one stays in
+# the history after its line has changed.
+
+# The made-up Idempotency-Key of a test (« a write sent again »), renamed since.
+5a5a67110e0d985d2ac345e11888654bb286f52c:test/sales.test.js:generic-api-key:558
