@@ -7,6 +7,8 @@ String errorText(Object error) {
   if (error is! ApiException) return 'Une erreur inattendue est survenue.';
   return switch (error.code) {
     'network' => 'Le serveur ne répond pas. Vérifiez la connexion.',
+    'page_not_kept' =>
+      'Hors ligne : cette page n’a pas encore été ouverte sur cet appareil.',
     'bad_credentials' => 'Adresse e-mail ou mot de passe incorrect.',
     'rate_limited' => 'Trop d’essais. Réessayez dans quelques minutes.',
     'invalid_invite' =>

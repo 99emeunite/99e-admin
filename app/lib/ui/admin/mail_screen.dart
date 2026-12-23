@@ -4,6 +4,7 @@ import '../../core/app_info.dart';
 import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 
@@ -15,7 +16,7 @@ class MailScreen extends StatefulWidget {
   State<MailScreen> createState() => _MailScreenState();
 }
 
-class _MailScreenState extends State<MailScreen> {
+class _MailScreenState extends State<MailScreen> with ReloadsWhenBack {
   ({MailSetup? setup, List<SentEmail> emails})? _mail;
   Object? _error;
   var _busy = false;
@@ -25,6 +26,9 @@ class _MailScreenState extends State<MailScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

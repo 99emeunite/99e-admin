@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../branch_logo.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'add_receipts.dart';
@@ -20,7 +21,7 @@ class ComptaScreen extends StatefulWidget {
   State<ComptaScreen> createState() => _ComptaScreenState();
 }
 
-class _ComptaScreenState extends State<ComptaScreen> {
+class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
   List<ScoutYear>? _years;
   List<Activity> _activities = [];
   List<ComptaSection> _sections = [];
@@ -36,6 +37,9 @@ class _ComptaScreenState extends State<ComptaScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 
@@ -16,7 +17,7 @@ class DriveScreen extends StatefulWidget {
   State<DriveScreen> createState() => _DriveScreenState();
 }
 
-class _DriveScreenState extends State<DriveScreen> {
+class _DriveScreenState extends State<DriveScreen> with ReloadsWhenBack {
   DriveLink? _drive;
 
   /// The server's Google client, null where this app cannot link a Drive through it.
@@ -33,6 +34,9 @@ class _DriveScreenState extends State<DriveScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     final app = context.readApp;

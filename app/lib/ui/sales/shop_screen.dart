@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'articles.dart';
@@ -19,7 +20,7 @@ class ShopScreen extends StatefulWidget {
   State<ShopScreen> createState() => _ShopScreenState();
 }
 
-class _ShopScreenState extends State<ShopScreen> {
+class _ShopScreenState extends State<ShopScreen> with ReloadsWhenBack {
   Shop? _shop;
   Object? _error;
 
@@ -28,6 +29,9 @@ class _ShopScreenState extends State<ShopScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

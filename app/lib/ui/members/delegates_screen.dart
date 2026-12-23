@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'members_screen.dart';
@@ -16,7 +17,8 @@ class DelegatesScreen extends StatefulWidget {
   State<DelegatesScreen> createState() => _DelegatesScreenState();
 }
 
-class _DelegatesScreenState extends State<DelegatesScreen> {
+class _DelegatesScreenState extends State<DelegatesScreen>
+    with ReloadsWhenBack {
   List<PersonInSections>? _delegates;
   Object? _error;
 
@@ -25,6 +27,9 @@ class _DelegatesScreenState extends State<DelegatesScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

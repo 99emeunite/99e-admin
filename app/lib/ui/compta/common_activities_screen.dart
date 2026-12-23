@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'activity_dialog.dart';
@@ -20,7 +21,8 @@ class CommonActivitiesScreen extends StatefulWidget {
   State<CommonActivitiesScreen> createState() => _CommonActivitiesScreenState();
 }
 
-class _CommonActivitiesScreenState extends State<CommonActivitiesScreen> {
+class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
+    with ReloadsWhenBack {
   ScoutYear? _year;
   ScoutYear? _previous;
   List<Activity> _common = [];
@@ -33,6 +35,9 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

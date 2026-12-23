@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'add_receipts.dart';
@@ -38,7 +39,7 @@ class BooksScreen extends StatefulWidget {
   State<BooksScreen> createState() => _BooksScreenState();
 }
 
-class _BooksScreenState extends State<BooksScreen> {
+class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
   SectionBooks? _books;
   Object? _error;
   var _shown = true;
@@ -58,6 +59,9 @@ class _BooksScreenState extends State<BooksScreen> {
     if (shown && !_shown) _load();
     _shown = shown;
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../branch_logo.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'delegates_screen.dart';
@@ -21,7 +22,7 @@ class MembersScreen extends StatefulWidget {
   State<MembersScreen> createState() => _MembersScreenState();
 }
 
-class _MembersScreenState extends State<MembersScreen> {
+class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
   Registry? _registry;
   Object? _error;
   var _busy = false;
@@ -38,6 +39,9 @@ class _MembersScreenState extends State<MembersScreen> {
     _search.dispose();
     super.dispose();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

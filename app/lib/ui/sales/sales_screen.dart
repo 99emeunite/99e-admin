@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../branch_logo.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 
@@ -17,7 +18,7 @@ class SalesScreen extends StatefulWidget {
   State<SalesScreen> createState() => _SalesScreenState();
 }
 
-class _SalesScreenState extends State<SalesScreen> {
+class _SalesScreenState extends State<SalesScreen> with ReloadsWhenBack {
   ({List<SalesSection> sections, bool linked})? _got;
   Object? _error;
 
@@ -26,6 +27,9 @@ class _SalesScreenState extends State<SalesScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

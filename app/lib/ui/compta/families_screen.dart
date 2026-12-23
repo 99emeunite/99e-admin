@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'balance_figures.dart';
@@ -59,7 +60,7 @@ class FamiliesScreen extends StatefulWidget {
   State<FamiliesScreen> createState() => _FamiliesScreenState();
 }
 
-class _FamiliesScreenState extends State<FamiliesScreen> {
+class _FamiliesScreenState extends State<FamiliesScreen> with ReloadsWhenBack {
   ScoutYear? _year;
   List<Family>? _families;
   Object? _error;
@@ -69,6 +70,9 @@ class _FamiliesScreenState extends State<FamiliesScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {
@@ -171,7 +175,7 @@ class FamilyScreen extends StatefulWidget {
   State<FamilyScreen> createState() => _FamilyScreenState();
 }
 
-class _FamilyScreenState extends State<FamilyScreen> {
+class _FamilyScreenState extends State<FamilyScreen> with ReloadsWhenBack {
   ScoutYear? _year;
   List<Family>? _families;
   Object? _error;
@@ -181,6 +185,9 @@ class _FamilyScreenState extends State<FamilyScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

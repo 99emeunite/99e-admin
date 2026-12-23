@@ -8,6 +8,7 @@ import '../core/models.dart';
 import '../core/shrink.dart';
 import 'receipt_device.dart';
 import 'api.dart';
+import 'device_store.dart';
 import 'drive_picker.dart';
 import 'file_pick.dart';
 import 'google_auth.dart';
@@ -29,8 +30,10 @@ class AppState extends ChangeNotifier {
     this.pdfPages,
     this.pickDriveFolder,
     this.takePhotos,
+    DeviceStore? store,
     http.Client? httpClient,
-  }) : api = Api(baseUrl: serverUrl, client: httpClient);
+  }) : api = Api(baseUrl: serverUrl, client: httpClient),
+       _givenStore = store;
 
   static Future<Uint8List?> _shrinkAside(Uint8List photo) =>
       compute(shrinkPhoto, photo);
@@ -60,14 +63,41 @@ class AppState extends ChangeNotifier {
   final Api api;
   late final SharedPreferences _prefs;
 
+  /// A test's; the device's own otherwise.
+  final DeviceStore? _givenStore;
+  late final DeviceStore _store;
+
   User? user;
   bool get signedIn => user != null;
 
+  /// The server did not answer the last call: the pages are read as the device kept them.
+  bool get offline => _offline;
+  var _offline = false;
+
+  /// When the server gave the oldest of the pages read from the device since it stopped answering.
+  DateTime? get keptSince => _keptSince;
+  DateTime? _keptSince;
+
+  /// Tells when the server answers again, for the pages shown to be read anew.
+  Listenable get back => _back;
+  final _back = ValueNotifier(0);
+
   static const _tokenKey = 'token';
   static const _userKey = 'user';
+  static const _pageKey = 'page:';
+
+  /// A page the device has kept is waited for this long, then read from the device.
+  static const _keptPageTimeout = Duration(seconds: 6);
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    _store = _givenStore ?? await openDeviceStore();
     final token = _prefs.getString(_tokenKey);
     final saved = _prefs.getString(_userKey);
     if (token == null || saved == null) return;
@@ -1123,13 +1153,67 @@ class AppState extends ChangeNotifier {
   Future<void> deleteSection(int id) =>
       _call(() => api.delete('/api/admin/sections/$id'));
 
-  Future<dynamic> _read(String path) => _call(() => api.get(path));
+  /// What the server answers at [path], kept on the device; without a connection, what it
+  /// answered last.
+  Future<dynamic> _read(String path) async {
+    final key = '$_pageKey$path';
+    final kept = await _store.read(key);
+    if (!_offline || kept == null) {
+      try {
+        final data = await _call(
+          () => api.get(path, kept == null ? Api.timeout : _keptPageTimeout),
+        );
+        await _store.write(
+          key,
+          jsonEncode({
+            'at': DateTime.now().millisecondsSinceEpoch,
+            'data': data,
+          }),
+        );
+        return data;
+      } on ApiException catch (e) {
+        if (!e.isNetwork) {
+          // A page the member may no longer read is not theirs to keep either.
+          await _store.remove(key);
+          rethrow;
+        }
+      }
+    }
+    if (kept == null) throw ApiException(0, 'page_not_kept');
+    final page = jsonDecode(kept) as Map<String, dynamic>;
+    final at = DateTime.fromMillisecondsSinceEpoch(page['at'] as int);
+    if (_keptSince == null || at.isBefore(_keptSince!)) {
+      _keptSince = at;
+      notifyListeners();
+    }
+    return page['data'];
+  }
+
+  /// Asks the server whether it answers again.
+  Future<void> reach() async {
+    try {
+      await refreshUser();
+    } on ApiException {
+      // Still without a connection, or the session has ended.
+    }
+  }
+
+  void _reached(bool answered) {
+    if (_offline == !answered) return;
+    _offline = !answered;
+    if (answered) _keptSince = null;
+    notifyListeners();
+    if (answered) _back.value++;
+  }
 
   /// A call that needs the session: one the server no longer knows signs out here.
   Future<dynamic> _call(Future<dynamic> Function() call) async {
     try {
-      return await call();
+      final answer = await call();
+      _reached(true);
+      return answer;
     } on ApiException catch (e) {
+      _reached(!e.isNetwork);
       if (e.status == 401 && signedIn) await _endSession();
       rethrow;
     }
@@ -1138,6 +1222,7 @@ class AppState extends ChangeNotifier {
   Future<void> _startSession(dynamic data) async {
     final map = data as Map;
     api.token = map['token'] as String;
+    _reached(true);
     await _prefs.setString(_tokenKey, api.token!);
     await _setUser(map);
   }
@@ -1148,11 +1233,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The pages kept leave the device with the session.
   Future<void> _endSession() async {
     api.token = null;
     user = null;
     await _prefs.remove(_tokenKey);
     await _prefs.remove(_userKey);
+    for (final key in await _store.keys()) {
+      if (key.startsWith(_pageKey)) await _store.remove(key);
+    }
     notifyListeners();
   }
 }

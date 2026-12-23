@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../person_picker.dart';
 import '../scope.dart';
 import '../shell.dart';
@@ -16,7 +17,7 @@ class InvitesScreen extends StatefulWidget {
   State<InvitesScreen> createState() => _InvitesScreenState();
 }
 
-class _InvitesScreenState extends State<InvitesScreen> {
+class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
   List<Invite>? _invites;
   Object? _error;
   var _busy = false;
@@ -26,6 +27,9 @@ class _InvitesScreenState extends State<InvitesScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

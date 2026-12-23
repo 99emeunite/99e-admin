@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'balance_figures.dart';
@@ -30,7 +31,8 @@ class CounterpartyScreen extends StatefulWidget {
   State<CounterpartyScreen> createState() => _CounterpartyScreenState();
 }
 
-class _CounterpartyScreenState extends State<CounterpartyScreen> {
+class _CounterpartyScreenState extends State<CounterpartyScreen>
+    with ReloadsWhenBack {
   SectionBooks? _books;
 
   /// For the section's treasurers; null for anyone else.
@@ -45,6 +47,9 @@ class _CounterpartyScreenState extends State<CounterpartyScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     final app = context.readApp;

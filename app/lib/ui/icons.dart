@@ -227,6 +227,7 @@ abstract final class LineIcons {
   static const dotsThreeVertical = IconData(0xe208, fontFamily: 'Phosphor');
   static const minus = IconData(0xe32a, fontFamily: 'Phosphor');
   static const plus = IconData(0xe3d4, fontFamily: 'Phosphor');
+  static const wifiSlash = IconData(0xe4f2, fontFamily: 'Phosphor');
   static const x = IconData(0xe4f6, fontFamily: 'Phosphor');
 }
 

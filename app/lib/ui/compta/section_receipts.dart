@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'add_receipts.dart';
@@ -25,7 +26,8 @@ class SectionReceipts extends StatefulWidget {
   State<SectionReceipts> createState() => _SectionReceiptsState();
 }
 
-class _SectionReceiptsState extends State<SectionReceipts> {
+class _SectionReceiptsState extends State<SectionReceipts>
+    with ReloadsWhenBack {
   Receipts? _receipts;
   Object? _error;
 
@@ -34,6 +36,9 @@ class _SectionReceiptsState extends State<SectionReceipts> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

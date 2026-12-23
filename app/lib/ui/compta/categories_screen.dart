@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'edit_buttons.dart';
@@ -21,7 +22,8 @@ class CategoriesScreen extends StatefulWidget {
   State<CategoriesScreen> createState() => _CategoriesScreenState();
 }
 
-class _CategoriesScreenState extends State<CategoriesScreen> {
+class _CategoriesScreenState extends State<CategoriesScreen>
+    with ReloadsWhenBack {
   List<ComptaCategory>? _categories;
   var _unitTreasurer = false;
   Object? _error;
@@ -31,6 +33,9 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

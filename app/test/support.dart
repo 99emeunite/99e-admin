@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:admin_scouts/core/shrink.dart';
 import 'package:admin_scouts/data/app_state.dart';
+import 'package:admin_scouts/data/device_store.dart';
 import 'package:admin_scouts/data/drive_picker.dart';
 import 'package:admin_scouts/data/file_pick.dart';
 import 'package:admin_scouts/data/google_auth.dart';
@@ -24,7 +25,7 @@ class FakeServer {
   final Map<String, Route> routes;
 
   /// Every request fails as without a connection.
-  final bool offline;
+  bool offline;
   final requests = <({String route, Map<String, dynamic> body})>[];
 
   late final client = MockClient((req) async {
@@ -149,6 +150,7 @@ Future<AppState> pumpApp(
   PdfPages? pdfPages,
   PickDriveFolder? pickDriveFolder,
   TakePhotos? takePhotos,
+  DeviceStore? store,
   String location = '/',
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -163,6 +165,7 @@ Future<AppState> pumpApp(
     pdfPages: pdfPages,
     pickDriveFolder: pickDriveFolder,
     takePhotos: takePhotos,
+    store: store ?? MemoryStore(),
     httpClient: server.client,
   );
   await tester.runAsync(state.init);

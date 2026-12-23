@@ -10,6 +10,7 @@ import 'data/drive_picker.dart';
 import 'data/file_pick.dart';
 import 'data/google_auth.dart';
 import 'data/receipt_device.dart';
+import 'ui/offline.dart';
 import 'ui/router.dart';
 import 'ui/scope.dart';
 import 'ui/theme.dart';
@@ -78,6 +79,7 @@ class _AdminAppState extends State<AdminApp> {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('fr')],
       routerConfig: _router,
+      builder: (_, child) => OfflineBanner(child: child!),
     ),
   );
 }

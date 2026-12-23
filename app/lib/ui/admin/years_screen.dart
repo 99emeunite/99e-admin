@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 
@@ -15,7 +16,7 @@ class YearsScreen extends StatefulWidget {
   State<YearsScreen> createState() => _YearsScreenState();
 }
 
-class _YearsScreenState extends State<YearsScreen> {
+class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
   List<ScoutYear>? _years;
   Object? _error;
 
@@ -24,6 +25,9 @@ class _YearsScreenState extends State<YearsScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

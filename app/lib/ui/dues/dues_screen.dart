@@ -8,6 +8,7 @@ import '../icons.dart';
 import '../members/member_search.dart';
 import '../members/section_screen.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'dues_dialogs.dart';
@@ -46,7 +47,7 @@ class DuesScreen extends StatefulWidget {
   State<DuesScreen> createState() => _DuesScreenState();
 }
 
-class _DuesScreenState extends State<DuesScreen> {
+class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
   ({List<ScoutYear> years, bool unitStaff, bool linked})? _module;
   int? _yearId;
   YearDues? _dues;
@@ -68,6 +69,9 @@ class _DuesScreenState extends State<DuesScreen> {
     super.initState();
     _load();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     final app = context.readApp;

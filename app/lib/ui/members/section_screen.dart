@@ -8,6 +8,7 @@ import '../branch_logo.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'member_search.dart';
@@ -23,7 +24,7 @@ class SectionScreen extends StatefulWidget {
   State<SectionScreen> createState() => _SectionScreenState();
 }
 
-class _SectionScreenState extends State<SectionScreen> {
+class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
   Section? _section;
   List<Person>? _people;
   Object? _error;
@@ -40,6 +41,9 @@ class _SectionScreenState extends State<SectionScreen> {
     _search.dispose();
     super.dispose();
   }
+
+  @override
+  void reload() => _load();
 
   Future<void> _load() async {
     try {

@@ -69,8 +69,10 @@ class Api {
     return data;
   }
 
-  Future<dynamic> get(String path) async =>
-      _decode(await _send(() => _client.get(_uri(path), headers: _headers())));
+  Future<dynamic> get(String path, [Duration within = timeout]) async =>
+      _decode(
+        await _send(() => _client.get(_uri(path), headers: _headers()), within),
+      );
 
   /// The bytes of the file at [path].
   Future<Uint8List> getBytes(String path) async {
