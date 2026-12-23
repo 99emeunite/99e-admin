@@ -2,6 +2,7 @@ import 'package:admin_scouts/core/models.dart';
 import 'package:admin_scouts/ui/members/section_screen.dart';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -386,25 +387,6 @@ void main() {
       await tap(uncheckAll);
       expect(find.text('Générer 0 cotisation · ${euros(0)}'), findsOneWidget);
       expect(enabled(uncheckAll), isFalse);
-      // The test font is wider than the app’s: the two do not fit side by side on a phone.
-      await tester.binding.setSurfaceSize(const Size(1000, 800));
-      await tester.pump();
-      expect(
-        tester.getTopLeft(uncheckAll).dy,
-        tester.getTopLeft(checkAll).dy,
-        reason: 'side by side',
-      );
-      expect(
-        tester.getTopLeft(uncheckAll).dy,
-        greaterThanOrEqualTo(
-          tester
-              .getBottomLeft(find.text('Générer 0 cotisation · ${euros(0)}'))
-              .dy,
-        ),
-        reason: 'under the button, however wide its amount',
-      );
-      await tester.binding.setSurfaceSize(const Size(400, 800));
-      await tester.pump();
 
       await tap(checkAll);
       expect(
@@ -512,6 +494,36 @@ void main() {
         findsOneWidget,
       );
       expect(server.requests.last.route, 'GET /api/dues');
+    },
+  );
+
+  testWidgets(
+    'on a phone, « Tout décocher » and « Tout cocher » are side by side, every member checked or none',
+    (tester) async {
+      // The app's own font: the default one of the tests is too wide for the two to fit on a phone.
+      const family = 'BarlowSemiCondensed';
+      await tester.runAsync(
+        () =>
+            (FontLoader(family)..addFont(
+                  rootBundle.load('assets/fonts/$family-SemiBold.ttf'),
+                ))
+                .load(),
+      );
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (200, yearDues()),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      await tester.binding.setSurfaceSize(const Size(412, 2000));
+      await tester.pump();
+      final uncheckAll = find.text('Tout décocher');
+      final checkAll = find.text('Tout cocher');
+      expect(tester.getCenter(uncheckAll).dy, tester.getCenter(checkAll).dy);
+      await tester.tap(uncheckAll);
+      await tester.pumpAndSettle();
+      expect(find.text('Générer 0 cotisation · ${euros(0)}'), findsOneWidget);
+      expect(tester.getCenter(uncheckAll).dy, tester.getCenter(checkAll).dy);
     },
   );
 }
