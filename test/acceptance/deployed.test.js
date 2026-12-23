@@ -58,7 +58,8 @@ describe('the deployed server', () => {
     assert.equal(page.status, 200);
     assert.match(page.headers.get('content-type') ?? '', /text\/html/);
     assert.match(page.data, /flutter_bootstrap\.js/);
-    for (const file of ['/flutter_bootstrap.js', '/main.dart.js']) assert.equal((await call(file)).status, 200, file);
+    // sw.js: what lets the app open without a connection.
+    for (const file of ['/flutter_bootstrap.js', '/main.dart.js', '/sw.js']) assert.equal((await call(file)).status, 200, file);
   });
 
   test('refuses the API without a session', async () => {
