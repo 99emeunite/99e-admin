@@ -1390,10 +1390,23 @@ typedef DuesRates = ({
   int solidarity,
 });
 
+/// What a member paid in solidarity, an income of the unit staff's books beside their dues.
+typedef SolidarityPayment = ({int entryId, int amount, DateTime paidOn});
+
+/// The e-mail that asks for a member's dues, and its reminder; [id] the server's word for it.
+enum DuesEmailKind {
+  first('dues'),
+  reminder('dues_reminder');
+
+  const DuesEmailKind(this.id);
+
+  final String id;
+}
+
 /// The subject and the body of the dues e-mails, with fields such as « {prénom} » that each fills.
 typedef DuesText = ({String subject, String body});
 
-/// The unit's text of the dues e-mails, and the one it had at first.
+/// The unit's text of one kind of dues e-mails, and the one it had at first.
 typedef DuesTemplate = ({DuesText current, DuesText original});
 
 /// The e-mail for a member's dues as it would leave now; [qrs] say what each of its payment QR codes
@@ -1424,6 +1437,8 @@ class DuesMember {
     required this.dues,
     required this.emailTo,
     required this.emailedAt,
+    required this.remindedAt,
+    required this.solidarity,
   });
 
   factory DuesMember.fromJson(Map<String, dynamic> j) => DuesMember(
@@ -1447,10 +1462,16 @@ class DuesMember {
         ),
     ],
     emailTo: (j['emailTo'] as List).cast<String>(),
-    emailedAt: switch (j['emailedAt']) {
-      final int at => DateTime.fromMillisecondsSinceEpoch(at),
-      _ => null,
-    },
+    emailedAt: _at(j['emailedAt'] as int?),
+    remindedAt: _at(j['remindedAt'] as int?),
+    solidarity: [
+      for (final p in (j['solidarity'] as List).cast<Map<String, dynamic>>())
+        (
+          entryId: p['entryId'] as int,
+          amount: p['amount'] as int,
+          paidOn: DateTime.parse(p['paidOn'] as String),
+        ),
+    ],
   );
 
   final int id;
@@ -1471,12 +1492,26 @@ class DuesMember {
   /// Whom the e-mail for their dues goes to, empty when Desk gives no address.
   final List<String> emailTo;
 
-  /// When they were last sent it, for this year.
+  /// When they were last sent it, and its reminder, for this year.
   final DateTime? emailedAt;
+  final DateTime? remindedAt;
+  final List<SolidarityPayment> solidarity;
+
+  static DateTime? _at(int? ms) =>
+      ms == null ? null : DateTime.fromMillisecondsSinceEpoch(ms);
+
+  DateTime? sentAt(DuesEmailKind kind) => switch (kind) {
+    DuesEmailKind.first => emailedAt,
+    DuesEmailKind.reminder => remindedAt,
+  };
 
   String get name => '$firstName $lastName';
 
   bool get owes => dues.any((d) => d.repaidOn == null);
+
+  /// Their dues still to pay.
+  int get owed =>
+      dues.fold(0, (sum, d) => d.repaidOn == null ? sum + d.amount : sum);
 
   int get generated => dues.fold(0, (sum, d) => sum + d.amount);
 }
@@ -1514,7 +1549,8 @@ class DuesFamily {
 /// A scout year's dues: its amounts, those of the year [ratesFrom] starts (null: the unit's, none
 /// entered yet), and every family of the unit. [canEdit] for the unit staff's treasurers, who
 /// generate them as incomes of [books], in one of its open [activities] of the year, and send their
-/// e-mails, unless the server sends none ([mail]).
+/// e-mails, unless the server sends none ([mail]). [solidarityPaid] is all that was paid in
+/// solidarity, even by someone who has left the unit since.
 typedef YearDues = ({
   ScoutYear year,
   DuesRates rates,
@@ -1525,4 +1561,5 @@ typedef YearDues = ({
   List<({int id, String name})> activities,
   List<ComptaCategory> categories,
   List<DuesFamily> families,
+  int solidarityPaid,
 });

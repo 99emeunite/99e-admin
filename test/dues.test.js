@@ -1,5 +1,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { migrate } from '../server/db.js';
 import { startUnit, UNIT } from './unit.js';
 import { contact, csv, line, mowgli, raksha } from './desk-file.js';
 import { fakeSmtp } from './fake-smtp.js';
@@ -286,18 +288,20 @@ async function withEmails({ account = true, smtp = true } = {}) {
   const read = (await s.dues('Hathi')).data;
   const id = (firstName) => s.idOf(read, firstName);
   const member = async (firstName) => (await s.dues('Hathi')).data.families.flatMap((f) => f.members).find((m) => m.firstName === firstName);
-  const path = (firstName) => `/api/dues/years/${s.year.id}/members/${id(firstName)}/email`;
+  const path = (firstName, kind) => `/api/dues/years/${s.year.id}/members/${id(firstName)}/emails/${kind}`;
   return {
     ...s,
     smtp: server,
     id,
     member,
     charge: (...names) => s.generate({ personIds: names.map(id) }),
-    preview: (firstName, who = 'Hathi') => s.call(path(firstName), { token: s.tokens[who] }),
+    preview: (firstName, who = 'Hathi', kind = 'dues') => s.call(path(firstName, kind), { token: s.tokens[who] }),
     // As the app sends it: without a body.
-    send: (firstName, who = 'Hathi') => s.call(path(firstName), { method: 'POST', token: s.tokens[who] }),
-    template: (who = 'Hathi') => s.call('/api/dues/template', { token: s.tokens[who] }),
-    write: (body, who = 'Hathi') => s.call('/api/dues/template', { method: 'PATCH', token: s.tokens[who], body }),
+    send: (firstName, who = 'Hathi', kind = 'dues') => s.call(path(firstName, kind), { method: 'POST', token: s.tokens[who] }),
+    template: (who = 'Hathi', kind = 'dues') => s.call(`/api/dues/templates/${kind}`, { token: s.tokens[who] }),
+    solidarity: (firstName, body, who = 'Hathi') =>
+      s.call(`/api/dues/years/${s.year.id}/members/${id(firstName)}/solidarity`, { method: 'POST', token: s.tokens[who], body: { date: '2026-10-05', amount: 1000, ...body } }),
+    write: (body, who = 'Hathi', kind = 'dues') => s.call(`/api/dues/templates/${kind}`, { method: 'PATCH', token: s.tokens[who], body }),
   };
 }
 
@@ -407,4 +411,78 @@ describe('Cotisations: the e-mails', () => {
       assert.deepEqual(statuses, [403, 403, 403, 403], who);
     }
   });
+
+  test('a reminder has a text of its own, which the unit treasurer changes without changing the first e-mail’s, and a member reads when each was last sent', async () => {
+    const { smtp, charge, send, template, write, member } = await withEmails();
+    await charge('Mowgli');
+    await send('Mowgli');
+    const first = await member('Mowgli');
+    assert.equal(first.remindedAt, null);
+    const dues = (await template()).data;
+    const reminder = (await template('Hathi', 'dues_reminder')).data;
+    assert.notEqual(reminder.body, dues.body);
+    assert.equal((await send('Mowgli', 'Hathi', 'dues_reminder')).status, 201);
+    const read = await member('Mowgli');
+    assert.deepEqual([read.emailedAt, typeof read.remindedAt], [first.emailedAt, 'number']);
+
+    await write({ subject: 'Encore {montant}', body: '{QR cotisation}' }, 'Hathi', 'dues_reminder');
+    assert.deepEqual((await template()).data, dues);
+    await send('Mowgli', 'Hathi', 'dues_reminder');
+    assert.deepEqual(smtp.messages.map((m) => m.to), Array(3).fill(['shere@example.be', 'maman@example.be']));
+    assert.equal(smtp.messages[1].subject, 'Rappel : cotisation 2026-2027 de Mowgli Jungle');
+    assert.match(smtp.messages[1].text, /\r\nIl reste à régler : 100,00\s€\r\n/);
+    assert.doesNotMatch(smtp.messages[1].text, /[{}*]/);
+    assert.equal(smtp.messages[1].images.length, 2);
+    assert.match(smtp.messages[2].subject, /^Encore 100,00\s€$/);
+
+    assert.equal((await template('Hathi', 'other')).status, 404);
+    assert.equal((await send('Mowgli', 'Hathi', 'constructor')).status, 404);
+    assert.equal((await template('Bagheera', 'dues_reminder')).status, 403);
+  });
+});
+
+describe('Cotisations: the payments', () => {
+  test('what a member pays in solidarity is an income already paid of the unit staff’s books, beside their dues; the year has the total, less what is deleted', async () => {
+    const { call, tokens, dues, charge, solidarity, member, books, category, activity } = await withEmails({ smtp: false });
+    const total = async (who = 'Bagheera') => (await dues(who)).data.solidarityPaid;
+    assert.equal(await total(), 0);
+    assert.equal((await solidarity('Mowgli')).data.error, 'dues_not_generated');
+    await charge('Mowgli', 'Raksha');
+    assert.equal((await solidarity('Mowgli')).status, 201);
+    const paid = await solidarity('Raksha', { amount: 2550, date: '2026-10-06' });
+    assert.equal(paid.data.solidarityPaid, 3550);
+    assert.equal(await total(), 3550);
+
+    const { dues: [due], solidarity: [gift] } = await member('Mowgli');
+    assert.equal(due.repaidOn, null, 'their dues are still to pay');
+    assert.deepEqual([gift.amount, gift.paidOn], [1000, '2026-10-05']);
+    const entry = (await books()).entries.find((e) => e.id === gift.entryId);
+    assert.deepEqual(
+      [entry.kind, entry.counterpartyName, entry.amount, entry.description, entry.date, entry.repaidOn, entry.activityId, entry.categories],
+      ['income', 'Mowgli Jungle', 1000, 'Solidarité 2026-2027', '2026-10-05', '2026-10-05', activity.id, [{ categoryId: category.id, amount: 1000 }]],
+    );
+    await call(`/api/compta/entries/${gift.entryId}`, { method: 'DELETE', token: tokens.Hathi });
+    assert.equal(await total(), 2550);
+    assert.deepEqual((await member('Mowgli')).solidarity, []);
+  });
+
+  test('a solidarity payment has a day and an amount, and is recorded by the unit treasurer alone, in an activity still open', async () => {
+    const { call, tokens, sections, charge, solidarity, activity } = await withEmails({ smtp: false });
+    await charge('Mowgli');
+    for (const [body, field] of [[{ amount: 0 }, 'amount'], [{ amount: 9.5 }, 'amount'], [{ date: '2026-02-30' }, 'date']]) {
+      const refused = await solidarity('Mowgli', body);
+      assert.deepEqual([refused.status, refused.data.field], [400, field]);
+    }
+    for (const who of ['Bagheera', 'Baloo', 'Mowgli']) assert.equal((await solidarity('Mowgli', {}, who)).status, 403, who);
+    await call(`/api/compta/sections/${sections.staff}/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens.Hathi, body: { closed: true } });
+    assert.equal((await solidarity('Mowgli')).data.error, 'activity_closed');
+  });
+});
+
+test('the text the unit treasurer wrote for the e-mail before there was a reminder stays the e-mail’s', () => {
+  const db = new DatabaseSync(':memory:');
+  migrate(db, 38);
+  db.exec("INSERT INTO dues_template (id, subject, body, updated_at) VALUES (1, 'À payer', '{QR cotisation}', 5)");
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT kind, subject, body, updated_at FROM dues_templates').all().map((t) => Object.values(t)), [['dues', 'À payer', '{QR cotisation}', 5]]);
 });

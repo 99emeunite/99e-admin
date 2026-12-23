@@ -554,6 +554,24 @@ const MIGRATIONS = [
   CREATE INDEX dues_emails_scout_year ON dues_emails(scout_year_id);
   CREATE INDEX dues_emails_person ON dues_emails(person_id);
   `,
+  // v39. The reminder of the dues has a text of its own (kind is that of the e-mail, dues-email.js).
+  // What a member paid in solidarity for the year of its activity: an income of the unit staff's
+  // books beside their dues, gone with its entry.
+  `
+  CREATE TABLE dues_templates (
+    kind TEXT PRIMARY KEY CHECK (kind IN ('dues', 'dues_reminder')),
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  INSERT INTO dues_templates (kind, subject, body, updated_at) SELECT 'dues', subject, body, updated_at FROM dues_template;
+  DROP TABLE dues_template;
+  CREATE TABLE dues_solidarity (
+    entry_id INTEGER PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL
+  );
+  CREATE INDEX dues_solidarity_person ON dues_solidarity(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -7,12 +7,19 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 
-/// Sends each of [members], who have dues of [year] still to pay, their e-mail, one after the other;
-/// at first those who were sent none yet are chosen. What was sent stays sent when one fails: the
+/// Sends each of [members], who have dues of [year] still to pay, their e-mail of [kind], one after
+/// the other; at first those who were sent none yet are chosen, and for a reminder, among those who
+/// were sent the first e-mail. What was sent stays sent when one fails: the
 /// others stay chosen.
 class SendDuesDialog extends StatefulWidget {
-  const SendDuesDialog({super.key, required this.year, required this.members});
+  const SendDuesDialog({
+    super.key,
+    required this.kind,
+    required this.year,
+    required this.members,
+  });
 
+  final DuesEmailKind kind;
   final ScoutYear year;
   final List<DuesMember> members;
 
@@ -21,9 +28,16 @@ class SendDuesDialog extends StatefulWidget {
 }
 
 class _SendDuesDialogState extends State<SendDuesDialog> {
+  late final _reachable = {
+    for (final m in widget.members)
+      if (m.emailTo.isNotEmpty) m.id,
+  };
   late final _chosen = {
     for (final m in widget.members)
-      if (m.emailTo.isNotEmpty && m.emailedAt == null) m.id,
+      if (_reachable.contains(m.id) &&
+          m.sentAt(widget.kind) == null &&
+          (widget.kind == DuesEmailKind.first || m.emailedAt != null))
+        m.id,
   };
   final _sent = <int>{};
   var _busy = false;
@@ -41,7 +55,7 @@ class _SendDuesDialogState extends State<SendDuesDialog> {
     ];
     for (final m in members) {
       try {
-        await app.sendDuesEmail(widget.year.id, m.id);
+        await app.sendDuesEmail(widget.year.id, m.id, widget.kind);
       } catch (e) {
         if (mounted) {
           setState(() {
@@ -72,7 +86,11 @@ class _SendDuesDialogState extends State<SendDuesDialog> {
 
   Future<void> _preview(DuesMember m) async {
     try {
-      final email = await context.readApp.duesEmail(widget.year.id, m.id);
+      final email = await context.readApp.duesEmail(
+        widget.year.id,
+        m.id,
+        widget.kind,
+      );
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -83,17 +101,33 @@ class _SendDuesDialogState extends State<SendDuesDialog> {
     }
   }
 
-  String _state(DuesMember m) => _sent.contains(m.id)
-      ? 'Envoyé'
-      : m.emailedAt == null
-      ? 'Pas encore envoyé'
-      : 'Déjà envoyé le ${frDate(m.emailedAt!)}';
+  String _state(DuesMember m) {
+    final reminder = widget.kind == DuesEmailKind.reminder;
+    return [
+      if (reminder)
+        switch (m.emailedAt) {
+          null => 'Premier e-mail pas encore envoyé',
+          final at => 'Premier e-mail envoyé le ${frDate(at)}',
+        },
+      if (_sent.contains(m.id))
+        'Envoyé'
+      else
+        switch (m.sentAt(widget.kind)) {
+          null => reminder ? 'pas encore de rappel' : 'Pas encore envoyé',
+          final at =>
+            '${reminder ? 'dernier rappel' : 'Déjà envoyé'} le ${frDate(at)}',
+        },
+    ].join(' · ');
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return ScreenDialog(
-      title: 'E-mails de cotisation',
+      title: switch (widget.kind) {
+        DuesEmailKind.first => 'E-mails de cotisation',
+        DuesEmailKind.reminder => 'Rappels de cotisation',
+      },
       close: 'Fermer',
       actions: [
         FilledButton(
@@ -124,6 +158,23 @@ class _SendDuesDialogState extends State<SendDuesDialog> {
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: _busy || _chosen.isEmpty
+                          ? null
+                          : () => setState(_chosen.clear),
+                      child: const Text('Tout décocher'),
+                    ),
+                    TextButton(
+                      onPressed: _busy || _chosen.length == _reachable.length
+                          ? null
+                          : () => setState(() => _chosen.addAll(_reachable)),
+                      child: const Text('Tout cocher'),
+                    ),
+                  ],
+                ),
                 for (final m in widget.members)
                   Row(
                     children: [
@@ -224,10 +275,15 @@ class _PreviewDialog extends StatelessWidget {
   }
 }
 
-/// Changes the text of the unit's dues e-mails; pops true once saved.
+/// Changes the text of the unit's dues e-mails of [kind]; pops true once saved.
 class DuesTemplateDialog extends StatefulWidget {
-  const DuesTemplateDialog({super.key, required this.template});
+  const DuesTemplateDialog({
+    super.key,
+    required this.kind,
+    required this.template,
+  });
 
+  final DuesEmailKind kind;
   final DuesTemplate template;
 
   @override
@@ -255,7 +311,7 @@ class _DuesTemplateDialogState extends State<DuesTemplateDialog> {
       _error = null;
     });
     try {
-      await context.readApp.setDuesTemplate((
+      await context.readApp.setDuesTemplate(widget.kind, (
         subject: _subject.text,
         body: _body.text,
       ));
@@ -278,7 +334,10 @@ class _DuesTemplateDialogState extends State<DuesTemplateDialog> {
         _subject.text.trim().isNotEmpty &&
         _body.text.trim().isNotEmpty;
     return FormDialog(
-      title: 'Texte de l’e-mail',
+      title: switch (widget.kind) {
+        DuesEmailKind.first => 'Texte de l’e-mail',
+        DuesEmailKind.reminder => 'Texte du rappel',
+      },
       save: ready ? _save : null,
       children: [
         if (_error != null) ...[

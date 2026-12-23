@@ -12,11 +12,33 @@ import '../scope.dart';
 import '../shell.dart';
 import 'dues_dialogs.dart';
 import 'dues_emails.dart';
+import 'dues_payment.dart';
+
+/// Which members of the preview are shown, by where they stand with their dues.
+enum _Shown {
+  all('Tous'),
+  paid('Payé'),
+  unpaid('Non payé'),
+  toGenerate('À générer');
+
+  const _Shown(this.label);
+
+  final String label;
+
+  bool shows(DuesMember m) => switch (this) {
+    all => true,
+    paid => m.dues.isNotEmpty && !m.owes,
+    unpaid => m.owes,
+    toGenerate => m.dues.isEmpty,
+  };
+}
 
 /// A scout year's dues, for the unit staff: their amounts, then what each member of the unit owes,
 /// by family, beside the dues already generated; a search by name or totem keeps the families of
-/// those it finds, whom it highlights. Its treasurers change the amounts, generate the dues of the
-/// members checked, at first all those still without one, and send the e-mails that ask for them.
+/// those it finds, whom it highlights, and the members are shown by whether they have paid. Its
+/// treasurers change the amounts, generate the dues of the
+/// members checked, at first all those still without one, send the e-mails that ask for
+/// them and their reminders, and record what is paid.
 class DuesScreen extends StatefulWidget {
   const DuesScreen({super.key});
 
@@ -33,6 +55,7 @@ class _DuesScreenState extends State<DuesScreen> {
   /// Among the members still without dues, those the treasurer unchecked.
   final _unchecked = <int>{};
   final _search = TextEditingController();
+  var _shown = _Shown.all;
 
   @override
   void dispose() {
@@ -95,27 +118,45 @@ class _DuesScreenState extends State<DuesScreen> {
     await _load();
   }
 
-  Future<void> _sendEmails(YearDues dues, List<DuesMember> members) async {
+  Future<void> _pay(YearDues dues, DuesMember m) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => SendDuesDialog(year: dues.year, members: members),
+      builder: (_) => PaymentDialog(
+        year: dues.year,
+        member: m,
+        solidarity: dues.rates.solidarity,
+      ),
+    );
+    // Its dues may have been recorded before an error kept the rest from being so.
+    if (mounted) await _load();
+  }
+
+  Future<void> _sendEmails(
+    YearDues dues,
+    DuesEmailKind kind,
+    List<DuesMember> members,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) =>
+          SendDuesDialog(kind: kind, year: dues.year, members: members),
     );
     // Some may have been sent before it was closed.
     if (mounted) await _load();
   }
 
-  Future<void> _editTemplate() async {
+  Future<void> _editTemplate(DuesEmailKind kind) async {
     try {
-      final template = await context.readApp.duesTemplate();
+      final template = await context.readApp.duesTemplate(kind);
       if (!mounted) return;
       final saved = await showDialog<bool>(
         context: context,
-        builder: (_) => DuesTemplateDialog(template: template),
+        builder: (_) => DuesTemplateDialog(kind: kind, template: template),
       );
       if (saved == true && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Texte de l’e-mail enregistré.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Texte enregistré.')));
       }
     } catch (e) {
       if (mounted) showError(context, e);
@@ -153,12 +194,30 @@ class _DuesScreenState extends State<DuesScreen> {
               label: const Text('Envoyer les e-mails'),
               onPressed: !dues.mail || owing.isEmpty
                   ? null
-                  : () => _sendEmails(dues, owing),
+                  : () => _sendEmails(dues, DuesEmailKind.first, owing),
             ),
             TextButton.icon(
               icon: const DuoIcon(DuoIcons.pencilSimple),
               label: const Text('Modifier le texte'),
-              onPressed: _editTemplate,
+              onPressed: () => _editTemplate(DuesEmailKind.first),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            OutlinedButton.icon(
+              icon: const DuoIcon(DuoIcons.clockClockwise),
+              label: const Text('Envoyer un rappel'),
+              onPressed: !dues.mail || owing.isEmpty
+                  ? null
+                  : () => _sendEmails(dues, DuesEmailKind.reminder, owing),
+            ),
+            TextButton.icon(
+              icon: const DuoIcon(DuoIcons.pencilSimple),
+              label: const Text('Modifier le rappel'),
+              onPressed: () => _editTemplate(DuesEmailKind.reminder),
             ),
           ],
         ),
@@ -226,18 +285,27 @@ class _DuesScreenState extends State<DuesScreen> {
 
   String _status(DuesMember m) {
     if (m.dues.isEmpty) return 'Pas encore générée';
-    final paid = m.dues.every((d) => d.repaidOn != null);
     return [
-      paid ? 'Payée' : 'Générée, pas encore payée',
+      m.owes
+          ? 'Générée, pas encore payée'
+          : 'Payée le ${frDate(m.dues.last.repaidOn!)}',
       if (m.generated != m.amount)
         'montant d’après la règle : ${euros(m.amount)}',
       if (m.emailedAt case final at?) 'e-mail envoyé le ${frDate(at)}',
+      if (m.remindedAt case final at?) 'rappel envoyé le ${frDate(at)}',
+      if (m.solidarity.isNotEmpty)
+        'solidarité : ${euros(m.solidarity.fold(0, (sum, p) => sum + p.amount))}',
     ].join(' · ');
   }
 
   Widget _member(YearDues dues, DuesMember m, {required bool found}) {
     final theme = Theme.of(context);
     final pending = m.dues.isEmpty;
+    final standing = pending
+        ? null
+        : m.owes
+        ? theme.colorScheme.error
+        : theme.colorScheme.secondary;
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -250,14 +318,28 @@ class _DuesScreenState extends State<DuesScreen> {
                 () => on! ? _unchecked.remove(m.id) : _unchecked.add(m.id),
               ),
             )
-          : DuoIcon(pending ? DuoIcons.user : DuoIcons.plusCircle),
+          : pending
+          ? const DuoIcon(DuoIcons.user)
+          : m.owes
+          ? DuoIcon(DuoIcons.handCoins, color: standing)
+          : Icon(LineIcons.check, color: standing),
+      onTap: pending || !dues.canEdit ? null : () => _pay(dues, m),
       title: NameWithTotem(m.name, totemShown(m.totem, m.cubTotem)),
-      subtitle: Text(
-        '${{m.leader
-            ? 'Animateur'
-            : m.route
-            ? 'Route'
-            : 'Animé', ...m.sections}.join(' · ')}\n${_status(m)}',
+      subtitle: Text.rich(
+        TextSpan(
+          text:
+              '${{m.leader
+                  ? 'Animateur'
+                  : m.route
+                  ? 'Route'
+                  : 'Animé', ...m.sections}.join(' · ')}\n',
+          children: [
+            TextSpan(
+              text: _status(m),
+              style: TextStyle(color: standing),
+            ),
+          ],
+        ),
       ),
       isThreeLine: true,
       trailing: Text(
@@ -299,7 +381,8 @@ class _DuesScreenState extends State<DuesScreen> {
                 ),
               ),
             for (final m in f.members)
-              _member(dues, m, found: found.contains(m.id)),
+              if (_shown.shows(m))
+                _member(dues, m, found: found.contains(m.id)),
           ],
         ),
       ),
@@ -318,12 +401,14 @@ class _DuesScreenState extends State<DuesScreen> {
         if (!_unchecked.contains(m.id)) m,
     ];
     final generated = members.fold(0, (sum, m) => sum + m.generated);
+    final owed = members.fold(0, (sum, m) => sum + m.owed);
     final found = {
       for (final m in members)
-        if (matches(
-          [m.name, m.totem, m.cubTotem].whereType<String>().join(' '),
-          _search.text,
-        ))
+        if (_shown.shows(m) &&
+            matches(
+              [m.name, m.totem, m.cubTotem].whereType<String>().join(' '),
+              _search.text,
+            ))
           m.id,
     };
     final shown = [
@@ -389,9 +474,39 @@ class _DuesScreenState extends State<DuesScreen> {
             ],
           ),
         ],
-        if (dues.canEdit) _emails(dues),
+        _heading('Paiements'),
+        Figures([
+          (label: 'Payées', cents: generated - owed, negativeShown: false),
+          (label: 'Restent à payer', cents: owed, negativeShown: false),
+          (
+            label: 'Solidarité reçue',
+            cents: dues.solidarityPaid,
+            negativeShown: false,
+          ),
+        ]),
+        if (dues.canEdit) ...[
+          const SizedBox(height: 4),
+          Text(
+            'Touchez un membre dont la cotisation est générée pour noter son paiement ou un montant solidaire : la Compta le note aussi.',
+            style: theme.textTheme.bodySmall,
+          ),
+          _emails(dues),
+        ],
         const SizedBox(height: 16),
         MemberSearchField(_search, onChanged: () => setState(() {})),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final s in _Shown.values)
+              ChoiceChip(
+                label: Text('${s.label} (${members.where(s.shows).length})'),
+                selected: s == _shown,
+                onSelected: (_) => setState(() => _shown = s),
+              ),
+          ],
+        ),
         if (shown.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 16),

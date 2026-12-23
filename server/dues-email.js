@@ -2,8 +2,13 @@ import { epc, sepa } from './epc.js';
 import { escaped, euros, page, spaced } from './letter.js';
 import { qrPng } from './qr.js';
 
-/** The unit's e-mail for a member's dues, until its treasurer writes another. */
-export const DEFAULT_TEMPLATE = {
+const SIGNATURE = `Le staff d’unité de la 99ème
+
+99ème Unité Mettewie Molenbeek
+Rue du Bon Pasteur, 50 – 1080 Bruxelles
+www.99eme.be – su@99eme.be`;
+
+const DUES = {
   subject: 'Cotisation {année} : {prénom} {nom}',
   body: `{salutation},
 
@@ -32,12 +37,37 @@ En aucun cas, des difficultés financières ne doivent être un obstacle à la p
 
 Au plaisir de passer cette année scoute avec vous.
 
-Le staff d’unité de la 99ème
-
-99ème Unité Mettewie Molenbeek
-Rue du Bon Pasteur, 50 – 1080 Bruxelles
-www.99eme.be – su@99eme.be`,
+${SIGNATURE}`,
 };
+
+const REMINDER = {
+  subject: 'Rappel : cotisation {année} de {prénom} {nom}',
+  body: `{salutation},
+
+Sauf erreur de notre part, nous n’avons pas encore reçu la cotisation {année} de {prénom} {nom} ({section}). Si vous avez payé entre-temps, ne tenez pas compte de ce message.
+
+**Il reste à régler : {montant}**
+
+**{compte}**, au nom de « {titulaire} »
+**Communication** : « {communication} »
+
+Ou scannez ce QR code avec l’application de votre banque, le virement est prérempli :
+
+{QR cotisation}
+
+Si vous souhaitez aussi soutenir le **fonds de solidarité** pour les membres en difficulté, vous pouvez verser un montant supplémentaire de **{montant solidaire}** avec ce second QR code :
+
+{QR solidaire}
+
+En aucun cas, des difficultés financières ne doivent être un obstacle à la participation aux activités. Si vous êtes dans ce cas, n’hésitez surtout pas à nous envoyer un mail à l’adresse su@99eme.be ou à nous en parler de vive voix. Nous trouverons des solutions.
+
+Merci d’avance,
+
+${SIGNATURE}`,
+};
+
+/** The unit's e-mails for a member's dues by kind, the first one and its reminder, until its treasurer writes others. */
+export const DEFAULT_TEMPLATES = { dues: DUES, dues_reminder: REMINDER };
 
 const QR_DUES = 'QR cotisation';
 const QR_SOLIDARITY = 'QR solidaire';

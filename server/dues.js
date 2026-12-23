@@ -2,7 +2,7 @@ import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { scoutYearJson, sectionJson } from './admin.js';
 import { comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
-import { DEFAULT_TEMPLATE, duesEmail, showsDuesQr, unknownFields } from './dues-email.js';
+import { DEFAULT_TEMPLATES, duesEmail, showsDuesQr, unknownFields } from './dues-email.js';
 import { ADDRESS } from './smtp.js';
 import { LED, byPerson, cubTotem, sectionsLed } from './desk.js';
 
@@ -76,6 +76,15 @@ export function addDuesRoutes(r, db, mailer) {
       )
       .run(year.id, ...RATES.map((k) => rates[k]), Date.now());
 
+  /** What was paid in solidarity for [year], even by someone who has left the unit since. */
+  const solidarityOf = (year) =>
+    db
+      .prepare(
+        `SELECT s.person_id, e.id, e.amount, e.repaid_on FROM dues_solidarity s JOIN entries e ON e.id = s.entry_id
+         JOIN activities a ON a.id = e.activity_id WHERE a.scout_year_id = ? AND e.repaid_on IS NOT NULL ORDER BY e.id`,
+      )
+      .all(year.id);
+
   /** Every member of the unit by family, a member alone as a family of their own, with what they owe for [year] and the dues they have. */
   const familiesOf = (year, rates) => {
     const dues = Map.groupBy(
@@ -95,12 +104,21 @@ export function addDuesRoutes(r, db, mailer) {
       db.prepare("SELECT person_id, email FROM contacts WHERE kind IN ('Père', 'Mère') ORDER BY id").all(),
       (c) => c.person_id,
     );
-    const emailed = new Map(
-      db
-        .prepare('SELECT d.person_id, MAX(e.sent_at) AS sent_at FROM dues_emails d JOIN emails e ON e.id = d.email_id WHERE d.scout_year_id = ? GROUP BY d.person_id')
-        .all(year.id)
-        .map((d) => [d.person_id, d.sent_at]),
+    const emailed = Object.fromEntries(
+      Object.keys(DEFAULT_TEMPLATES).map((kind) => [
+        kind,
+        new Map(
+          db
+            .prepare(
+              `SELECT d.person_id, MAX(e.sent_at) AS sent_at FROM dues_emails d JOIN emails e ON e.id = d.email_id
+               WHERE d.scout_year_id = ? AND e.kind = ? GROUP BY d.person_id`,
+            )
+            .all(year.id, kind)
+            .map((d) => [d.person_id, d.sent_at]),
+        ),
+      ]),
     );
+    const solidarity = Map.groupBy(solidarityOf(year), (e) => e.person_id);
     const members = db
       .prepare(
         `SELECT p.id, p.first_name, p.last_name, p.totem, p.cub_totem, p.email, p.family, json_group_array(DISTINCT s.name) AS sections,
@@ -123,6 +141,7 @@ export function addDuesRoutes(r, db, mailer) {
         leader: p.leader === 1,
         route: p.leader === 0 && p.route === 1,
         dues: (dues.get(p.id) ?? []).map((d) => ({ entryId: d.id, amount: d.amount, repaidOn: d.repaid_on })),
+        solidarity: (solidarity.get(p.id) ?? []).map((e) => ({ entryId: e.id, amount: e.amount, paidOn: e.repaid_on })),
       }))
       .sort(byPerson);
     return [...Map.groupBy(members, (m) => m.family ?? m.id).values()].map((family) => {
@@ -134,7 +153,8 @@ export function addDuesRoutes(r, db, mailer) {
           ...m,
           amount: amountOf(rates, m, animes),
           emailTo: recipientsOf(m, email, parents.get(m.id) ?? []),
-          emailedAt: emailed.get(m.id) ?? null,
+          emailedAt: emailed.dues.get(m.id) ?? null,
+          remindedAt: emailed.dues_reminder.get(m.id) ?? null,
         })),
       };
     });
@@ -161,6 +181,7 @@ export function addDuesRoutes(r, db, mailer) {
         : [],
       categories: db.prepare(`SELECT id, kind, name FROM categories WHERE kind = 'income' ORDER BY name, id`).all(),
       families: familiesOf(year, rates),
+      solidarityPaid: solidarityOf(year).reduce((sum, e) => sum + e.amount, 0),
     };
   };
 
@@ -235,16 +256,61 @@ export function addDuesRoutes(r, db, mailer) {
     return { status: 201, body: dues(ctx, year) };
   });
 
-  const template = () => db.prepare('SELECT subject, body FROM dues_template').get() ?? DEFAULT_TEMPLATE;
-  const templateJson = () => ({ ...template(), default: DEFAULT_TEMPLATE });
+  const memberOf = (ctx, year, rates) => {
+    const personId = readId(ctx, 'personId');
+    const member = familiesOf(year, rates)
+      .flatMap((f) => f.members)
+      .find((m) => m.id === personId);
+    if (!member) throw new HttpError(404, 'not_found');
+    return member;
+  };
 
-  r.add('GET', '/api/dues/template', (ctx) => {
+  // A solidarity amount received from a member: an income already paid, in the activity, the
+  // category and the bank account of their dues.
+  r.add('POST', '/api/dues/years/:yearId/members/:personId/solidarity', (ctx) => {
     unitTreasurer(ctx);
-    return templateJson();
+    const year = yearOf(ctx);
+    const member = memberOf(ctx, year, ratesOf(year).rates);
+    const { date, amount } = ctx.body ?? {};
+    if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
+    if (!isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
+    if (!member.dues.length) throw new HttpError(409, 'dues_not_generated');
+    const due = db.prepare('SELECT id, section_id, activity_id, bank_account_id FROM entries WHERE id = ?').get(member.dues[0].entryId);
+    readActivityId(db, due.activity_id, due.section_id);
+    const { category_id: categoryId } = db.prepare('SELECT category_id FROM entry_categories WHERE entry_id = ? ORDER BY rowid').get(due.id);
+    tx(db, () => {
+      const [entryId] = insertMemberIncomes(db, due.section_id, [
+        {
+          personId: member.id,
+          date,
+          amount,
+          activityId: due.activity_id,
+          categories: [{ categoryId, amount }],
+          description: `Solidarité ${yearLabel(year)}`,
+          repaidOn: date,
+          bankAccountId: due.bank_account_id,
+        },
+      ]);
+      db.prepare('INSERT INTO dues_solidarity (entry_id, person_id) VALUES (?, ?)').run(entryId, member.id);
+    });
+    return { status: 201, body: dues(ctx, year) };
   });
 
-  r.add('PATCH', '/api/dues/template', (ctx) => {
+  const readKind = (ctx) => {
+    if (!Object.hasOwn(DEFAULT_TEMPLATES, ctx.params.kind)) throw new HttpError(404, 'not_found');
+    return ctx.params.kind;
+  };
+  const template = (kind) => db.prepare('SELECT subject, body FROM dues_templates WHERE kind = ?').get(kind) ?? DEFAULT_TEMPLATES[kind];
+  const templateJson = (kind) => ({ ...template(kind), default: DEFAULT_TEMPLATES[kind] });
+
+  r.add('GET', '/api/dues/templates/:kind', (ctx) => {
     unitTreasurer(ctx);
+    return templateJson(readKind(ctx));
+  });
+
+  r.add('PATCH', '/api/dues/templates/:kind', (ctx) => {
+    unitTreasurer(ctx);
+    const kind = readKind(ctx);
     // An accent typed on some keyboards is a character of its own, which no field's name has.
     const read = (field, max) => str(ctx.body?.[field], { min: 1, max, field }).normalize('NFC').replace(/\r\n?/g, '\n');
     const written = { subject: read('subject', 200), body: read('body', 20_000) };
@@ -252,45 +318,43 @@ export function addDuesRoutes(r, db, mailer) {
     if (fields.length) throw new HttpError(400, 'dues_template_fields', { fields });
     if (!showsDuesQr(written)) throw new HttpError(400, 'dues_template_qr');
     db.prepare(
-      `INSERT INTO dues_template (id, subject, body, updated_at) VALUES (1, ?, ?, ?)
-       ON CONFLICT (id) DO UPDATE SET subject = excluded.subject, body = excluded.body, updated_at = excluded.updated_at`,
-    ).run(written.subject, written.body, Date.now());
-    return templateJson();
+      `INSERT INTO dues_templates (kind, subject, body, updated_at) VALUES (?, ?, ?, ?)
+       ON CONFLICT (kind) DO UPDATE SET subject = excluded.subject, body = excluded.body, updated_at = excluded.updated_at`,
+    ).run(kind, written.subject, written.body, Date.now());
+    return templateJson(kind);
   });
 
   // The e-mail for a member's dues: those generated and not paid yet, so that what they pay settles
   // incomes of the books.
   const emailOf = (ctx) => {
     unitTreasurer(ctx);
+    const kind = readKind(ctx);
     const year = yearOf(ctx);
     const { rates } = ratesOf(year);
-    const personId = readId(ctx, 'personId');
-    const member = familiesOf(year, rates)
-      .flatMap((f) => f.members)
-      .find((m) => m.id === personId);
-    if (!member) throw new HttpError(404, 'not_found');
+    const member = memberOf(ctx, year, rates);
     const amount = member.dues.filter((d) => d.repaidOn === null).reduce((sum, d) => sum + d.amount, 0);
     if (!amount) throw new HttpError(409, 'dues_nothing_due');
     const account = db.prepare('SELECT holder, iban FROM bank_accounts WHERE section_id = ? AND is_default AND holder IS NOT NULL').get(booksOf(ctx.user.id).id);
     if (!account) throw new HttpError(409, 'dues_no_account');
     return {
+      kind,
       year,
       member,
-      email: duesEmail(template(), { member, year: yearLabel(year), amount, solidarity: rates.solidarity, account, treasurer: ctx.user.name }),
+      email: duesEmail(template(kind), { member, year: yearLabel(year), amount, solidarity: rates.solidarity, account, treasurer: ctx.user.name }),
     };
   };
-  const EMAIL = '/api/dues/years/:yearId/members/:personId/email';
+  const EMAIL = '/api/dues/years/:yearId/members/:personId/emails/:kind';
   r.add('GET', EMAIL, (ctx) => {
     const { member, email } = emailOf(ctx);
     // The QR codes as their texts: the application draws them.
     return { to: member.emailTo, subject: email.subject, text: email.text, qrs: email.qrs };
   });
   r.add('POST', EMAIL, async (ctx) => {
-    const { year, member, email } = emailOf(ctx);
+    const { kind, year, member, email } = emailOf(ctx);
     if (!member.emailTo.length) throw new HttpError(409, 'dues_no_address');
     const { subject, text, html, images } = email;
     const sent = await mailer.send({
-      kind: 'dues',
+      kind,
       to: member.emailTo,
       replyTo: { name: ctx.user.name, address: ctx.user.email },
       subject,

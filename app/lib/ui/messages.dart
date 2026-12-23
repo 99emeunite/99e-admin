@@ -94,6 +94,8 @@ String errorText(Object error) {
       'Tout est réglé avec ce tiers : aucun récapitulatif à envoyer.',
     'dues_nothing_due' =>
       'Ce membre n’a aucune cotisation à payer pour cette année.',
+    'dues_not_generated' =>
+      'La cotisation de ce membre n’est pas encore générée.',
     'dues_no_account' =>
       'Le staff d’unité n’a pas de compte bancaire par défaut dont le titulaire est connu : ajoutez-le dans la Compta, pour les QR codes de paiement.',
     'dues_no_address' => 'Desk ne donne aucune adresse e-mail pour ce membre.',

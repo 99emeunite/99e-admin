@@ -1026,6 +1026,7 @@ class AppState extends ChangeNotifier {
         for (final f in data['families'] as List)
           DuesFamily.fromJson(f as Map<String, dynamic>),
       ],
+      solidarityPaid: data['solidarityPaid'] as int,
     );
   }
 
@@ -1040,26 +1041,32 @@ class AppState extends ChangeNotifier {
     }),
   );
 
-  Future<DuesTemplate> duesTemplate() async {
-    final data = await _call(() => api.get('/api/dues/template')) as Map;
+  Future<DuesTemplate> duesTemplate(DuesEmailKind kind) async {
+    final data =
+        await _call(() => api.get('/api/dues/templates/${kind.id}')) as Map;
     DuesText read(Map j) =>
         (subject: j['subject'] as String, body: j['body'] as String);
     return (current: read(data), original: read(data['default'] as Map));
   }
 
-  Future<void> setDuesTemplate(DuesText text) => _call(
-    () => api.patch('/api/dues/template', {
+  Future<void> setDuesTemplate(DuesEmailKind kind, DuesText text) => _call(
+    () => api.patch('/api/dues/templates/${kind.id}', {
       'subject': text.subject,
       'body': text.body,
     }),
   );
 
-  String _duesEmailPath(int yearId, int personId) =>
-      '/api/dues/years/$yearId/members/$personId/email';
+  String _duesEmailPath(int yearId, int personId, DuesEmailKind kind) =>
+      '/api/dues/years/$yearId/members/$personId/emails/${kind.id}';
 
-  Future<DuesEmail> duesEmail(int yearId, int personId) async {
+  Future<DuesEmail> duesEmail(
+    int yearId,
+    int personId,
+    DuesEmailKind kind,
+  ) async {
     final data =
-        await _call(() => api.get(_duesEmailPath(yearId, personId))) as Map;
+        await _call(() => api.get(_duesEmailPath(yearId, personId, kind)))
+            as Map;
     return (
       to: (data['to'] as List).cast<String>(),
       subject: data['subject'] as String,
@@ -1071,8 +1078,21 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<void> sendDuesEmail(int yearId, int personId) =>
-      _call(() => api.post(_duesEmailPath(yearId, personId)));
+  Future<void> sendDuesEmail(int yearId, int personId, DuesEmailKind kind) =>
+      _call(() => api.post(_duesEmailPath(yearId, personId, kind)));
+
+  /// [amount], in cents, received from the member in solidarity on [date].
+  Future<void> addSolidarity(
+    int yearId,
+    int personId,
+    DateTime date,
+    int amount,
+  ) => _call(
+    () => api.post('/api/dues/years/$yearId/members/$personId/solidarity', {
+      'date': isoDate(date),
+      'amount': amount,
+    }),
+  );
 
   /// The dues of [personIds] become incomes of the unit staff's books in [activityId], dated today;
   /// [categoryId] null for « Autre ».
