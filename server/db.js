@@ -535,6 +535,25 @@ const MIGRATIONS = [
   `
   ALTER TABLE dues_rates ADD COLUMN route INTEGER NOT NULL DEFAULT 2500 CHECK (route > 0);
   `,
+  // v38. The e-mails of the Cotisations (dues-email.js): what a family may add in solidarity, in
+  // cents, the text the unit treasurer wrote in place of the default one, and those the SMTP server
+  // took, each for a member's dues of a scout year.
+  `
+  ALTER TABLE dues_rates ADD COLUMN solidarity INTEGER NOT NULL DEFAULT 1000 CHECK (solidarity > 0);
+  CREATE TABLE dues_template (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE dues_emails (
+    email_id INTEGER PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE,
+    scout_year_id INTEGER NOT NULL REFERENCES scout_years(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE
+  );
+  CREATE INDEX dues_emails_scout_year ON dues_emails(scout_year_id);
+  CREATE INDEX dues_emails_person ON dues_emails(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

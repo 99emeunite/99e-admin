@@ -1008,9 +1008,11 @@ class AppState extends ChangeNotifier {
         three: rates['three'] as int,
         leader: rates['leader'] as int,
         route: rates['route'] as int,
+        solidarity: rates['solidarity'] as int,
       ),
       ratesFrom: data['ratesFrom'] as int?,
       canEdit: data['canEdit'] == true,
+      mail: data['mail'] == true,
       books: books == null ? null : Section.fromJson(books),
       activities: [
         for (final a in (data['activities'] as List).cast<Map>())
@@ -1034,8 +1036,43 @@ class AppState extends ChangeNotifier {
       'three': rates.three,
       'leader': rates.leader,
       'route': rates.route,
+      'solidarity': rates.solidarity,
     }),
   );
+
+  Future<DuesTemplate> duesTemplate() async {
+    final data = await _call(() => api.get('/api/dues/template')) as Map;
+    DuesText read(Map j) =>
+        (subject: j['subject'] as String, body: j['body'] as String);
+    return (current: read(data), original: read(data['default'] as Map));
+  }
+
+  Future<void> setDuesTemplate(DuesText text) => _call(
+    () => api.patch('/api/dues/template', {
+      'subject': text.subject,
+      'body': text.body,
+    }),
+  );
+
+  String _duesEmailPath(int yearId, int personId) =>
+      '/api/dues/years/$yearId/members/$personId/email';
+
+  Future<DuesEmail> duesEmail(int yearId, int personId) async {
+    final data =
+        await _call(() => api.get(_duesEmailPath(yearId, personId))) as Map;
+    return (
+      to: (data['to'] as List).cast<String>(),
+      subject: data['subject'] as String,
+      text: data['text'] as String,
+      qrs: [
+        for (final q in (data['qrs'] as List).cast<Map>())
+          (label: q['label'] as String, qr: q['qr'] as String),
+      ],
+    );
+  }
+
+  Future<void> sendDuesEmail(int yearId, int personId) =>
+      _call(() => api.post(_duesEmailPath(yearId, personId)));
 
   /// The dues of [personIds] become incomes of the unit staff's books in [activityId], dated today;
   /// [categoryId] null for « Autre ».

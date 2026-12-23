@@ -9,7 +9,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | **Membres** | Le registre importé de Desk, par section et par fonction, avec les contacts, les familles et une recherche. |
 | **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
-| **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, généré en recettes du staff d'unité. |
+| **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement. |
 | **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), le Google Drive des tickets et les e-mails envoyés. |
 
 **Import Desk** : dans [Desk](https://desk.lesscouts.be), « Export des membres avec contacts » (CSV), puis **Membres › Importer de Desk**. L'application montre ce qui change avant de l'appliquer ; le registre devient celui du fichier.
@@ -116,7 +116,9 @@ admin.example.be {
 
 ## E-mails
 
-Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Deux e-mails existent : l'e-mail d'essai du mode admin, et le récapitulatif qu'un comptable envoie à un tiers depuis l'onglet « Tiers » ou depuis sa page, après l'avoir lu et avoir coché ses destinataires : ce que le tiers doit encore à la section et ce qu'elle lui doit encore, l'un compensant l'autre ; les réponses arrivent chez le comptable. Quand le solde est dû par le tiers et que la section a un compte bancaire dont le titulaire est connu, le récapitulatif porte un QR code de paiement de ce solde, que le serveur dessine lui-même (`server/qr.js`). Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
+Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Trois e-mails existent : l'e-mail d'essai du mode admin, l'e-mail de cotisation (plus bas) et le récapitulatif qu'un comptable envoie à un tiers depuis l'onglet « Tiers » ou depuis sa page, après l'avoir lu et avoir coché ses destinataires : ce que le tiers doit encore à la section et ce qu'elle lui doit encore, l'un compensant l'autre ; les réponses arrivent chez le comptable. Quand le solde est dû par le tiers et que la section a un compte bancaire dont le titulaire est connu, le récapitulatif porte un QR code de paiement de ce solde, que le serveur dessine lui-même (`server/qr.js`). Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
+
+L'**e-mail de cotisation** (`server/dues-email.js`) part du module Cotisations, un par membre dont la cotisation est générée et pas encore payée : aux parents d'un animé (contacts « Père » et « Mère » de Desk, ou son adresse à lui si aucun n'en a), au membre lui-même s'il est animateur, de la Route ou du staff d'unité. Il porte un QR code de paiement de la cotisation et un autre du montant solidaire de l'année, vers le compte bancaire par défaut du staff d'unité. Un comptable du staff d'unité en change le texte dans l'application ; ses champs, comme `{prénom}`, y sont listés.
 
 `docker compose up` lance ce Mailpit ; avec `npm start` :
 

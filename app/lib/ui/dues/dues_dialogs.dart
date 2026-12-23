@@ -28,6 +28,7 @@ class _RatesDialogState extends State<RatesDialog> {
       widget.rates.three,
       widget.rates.leader,
       widget.rates.route,
+      widget.rates.solidarity,
     ])
       TextEditingController(text: typedEuros(cents)),
   ];
@@ -47,7 +48,7 @@ class _RatesDialogState extends State<RatesDialog> {
       _busy = true;
       _error = null;
     });
-    final [one, two, three, leader, route] = [
+    final [one, two, three, leader, route, solidarity] = [
       for (final f in _fields) parseCents(f.text)!,
     ];
     try {
@@ -57,6 +58,7 @@ class _RatesDialogState extends State<RatesDialog> {
         three: three,
         leader: leader,
         route: route,
+        solidarity: solidarity,
       ));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -79,6 +81,7 @@ class _RatesDialogState extends State<RatesDialog> {
       'Trois animés et plus, chacun',
       'Un animateur',
       'Un membre de la Route',
+      'Montant solidaire proposé',
     ];
     return AlertDialog(
       title: Text('Cotisations de ${widget.year.label}'),

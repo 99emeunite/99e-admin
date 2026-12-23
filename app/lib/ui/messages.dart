@@ -92,6 +92,15 @@ String errorText(Object error) {
       'Cette vente est déjà dans la comptabilité de la section : supprimez-y la recette d’abord.',
     'nothing_due' =>
       'Tout est réglé avec ce tiers : aucun récapitulatif à envoyer.',
+    'dues_nothing_due' =>
+      'Ce membre n’a aucune cotisation à payer pour cette année.',
+    'dues_no_account' =>
+      'Le staff d’unité n’a pas de compte bancaire par défaut dont le titulaire est connu : ajoutez-le dans la Compta, pour les QR codes de paiement.',
+    'dues_no_address' => 'Desk ne donne aucune adresse e-mail pour ce membre.',
+    'dues_template_fields' =>
+      'Champs inconnus, ou QR code dans l’objet : ${(error.data['fields'] as List).map((f) => '{$f}').join(', ')}.',
+    'dues_template_qr' =>
+      'Le message doit garder {QR cotisation}, le QR code de paiement.',
     'mail_off' => 'Ce serveur n’envoie pas d’e-mails.',
     'mail_tests_only' =>
       'Ce serveur n’écrit qu’à ses adresses de test : ${(error.data['emails'] as List).join(', ')} n’en est pas.',

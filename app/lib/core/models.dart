@@ -1380,8 +1380,30 @@ typedef Shop = ({
 
 /// A scout year's dues, in cents: an animé's by how many animés their family has in the unit (three
 /// and more as three), each paying it; an animateur's; a member of the Route's, whatever their
-/// family, who does not count among its animés.
-typedef DuesRates = ({int one, int two, int three, int leader, int route});
+/// family, who does not count among its animés; and [solidarity], what their e-mail suggests to add.
+typedef DuesRates = ({
+  int one,
+  int two,
+  int three,
+  int leader,
+  int route,
+  int solidarity,
+});
+
+/// The subject and the body of the dues e-mails, with fields such as « {prénom} » that each fills.
+typedef DuesText = ({String subject, String body});
+
+/// The unit's text of the dues e-mails, and the one it had at first.
+typedef DuesTemplate = ({DuesText current, DuesText original});
+
+/// The e-mail for a member's dues as it would leave now; [qrs] say what each of its payment QR codes
+/// says, under its label.
+typedef DuesEmail = ({
+  List<String> to,
+  String subject,
+  String text,
+  List<({String label, String qr})> qrs,
+});
 
 /// An income of the unit staff's books that a member owes for a year's dues, until [repaidOn].
 typedef Due = ({int entryId, int amount, DateTime? repaidOn});
@@ -1400,6 +1422,8 @@ class DuesMember {
     required this.route,
     required this.amount,
     required this.dues,
+    required this.emailTo,
+    required this.emailedAt,
   });
 
   factory DuesMember.fromJson(Map<String, dynamic> j) => DuesMember(
@@ -1422,6 +1446,11 @@ class DuesMember {
               : DateTime.parse(d['repaidOn'] as String),
         ),
     ],
+    emailTo: (j['emailTo'] as List).cast<String>(),
+    emailedAt: switch (j['emailedAt']) {
+      final int at => DateTime.fromMillisecondsSinceEpoch(at),
+      _ => null,
+    },
   );
 
   final int id;
@@ -1439,7 +1468,15 @@ class DuesMember {
   final int amount;
   final List<Due> dues;
 
+  /// Whom the e-mail for their dues goes to, empty when Desk gives no address.
+  final List<String> emailTo;
+
+  /// When they were last sent it, for this year.
+  final DateTime? emailedAt;
+
   String get name => '$firstName $lastName';
+
+  bool get owes => dues.any((d) => d.repaidOn == null);
 
   int get generated => dues.fold(0, (sum, d) => sum + d.amount);
 }
@@ -1476,12 +1513,14 @@ class DuesFamily {
 
 /// A scout year's dues: its amounts, those of the year [ratesFrom] starts (null: the unit's, none
 /// entered yet), and every family of the unit. [canEdit] for the unit staff's treasurers, who
-/// generate them as incomes of [books], in one of its open [activities] of the year.
+/// generate them as incomes of [books], in one of its open [activities] of the year, and send their
+/// e-mails, unless the server sends none ([mail]).
 typedef YearDues = ({
   ScoutYear year,
   DuesRates rates,
   int? ratesFrom,
   bool canEdit,
+  bool mail,
   Section? books,
   List<({int id, String name})> activities,
   List<ComptaCategory> categories,

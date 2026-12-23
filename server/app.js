@@ -358,7 +358,7 @@ export function createApp({ db, config = {} }) {
   addDriveRoutes(r, drive);
   addReceiptRoutes(r, db, drive);
   addSalesRoutes(r, db);
-  addDuesRoutes(r, db);
+  addDuesRoutes(r, db, mailer);
   addMailRoutes(r, mailer);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).

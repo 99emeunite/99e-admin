@@ -1,7 +1,9 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startUnit, UNIT } from './unit.js';
-import { csv, line, raksha } from './desk-file.js';
+import { contact, csv, line, mowgli, raksha } from './desk-file.js';
+import { fakeSmtp } from './fake-smtp.js';
+import { qrPng } from '../server/qr.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -16,9 +18,10 @@ const ikki = person('1000012', 'Milan', 'Ikki');
 
 // Mowgli, Gris and Akru are three cubs and scouts of one family, at Mowgli's address with Raksha,
 // their animatrice; Chil and Rann are two scouts of another, sharing an e-mail address with Ikki,
-// their brother in the clan; Mang is a scout alone. Hathi keeps the unit staff's books.
-async function withUnit() {
-  const s = await startUnit(servers);
+// their brother in the clan; Mang is a scout alone. Hathi keeps the unit staff's books. [contacts]
+// are more lines of the Desk export.
+async function withUnit(config = {}, contacts = []) {
+  const s = await startUnit(servers, config);
   const { call, admin, importDesk, sections, tokens, designate } = s;
   await importDesk(
     csv(
@@ -30,6 +33,7 @@ async function withUnit() {
       line(rann, 'meute', 'Scout', { EMail: 'chil@example.be' }),
       line(ikki, 'clan', 'Scout', { EMail: 'chil@example.be', Numéro: '7' }),
       line(mang, 'troupe'),
+      ...contacts,
     ),
   );
   await designate('staff', 'Hathi');
@@ -62,7 +66,7 @@ describe('Cotisations', () => {
     const read = await dues('Bagheera');
     assert.equal(read.status, 200);
     assert.deepEqual(read.data.year, { id: year.id, startYear: 2026, current: true });
-    assert.deepEqual(read.data.rates, { one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500 });
+    assert.deepEqual(read.data.rates, { one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500, solidarity: 1000 });
     assert.equal(read.data.ratesFrom, null, 'the unit’s amounts: none entered yet');
     // By surname, a family where its first member comes.
     assert.deepEqual(amounts(read.data), [
@@ -155,7 +159,7 @@ describe('Cotisations', () => {
 
   test('the unit treasurer changes a year’s amounts; a year without its own has the latest year’s before it, or the unit’s', async () => {
     const { call, admin, setRates, dues, amounts, year } = await withUnit();
-    const rates = { one: 13000, two: 12000, three: 11000, leader: 6000, route: 3000 };
+    const rates = { one: 13000, two: 12000, three: 11000, leader: 6000, route: 3000, solidarity: 1500 };
     const set = await setRates(rates);
     assert.equal(set.status, 200);
     assert.deepEqual([set.data.rates, set.data.ratesFrom], [rates, 2026]);
@@ -169,7 +173,7 @@ describe('Cotisations', () => {
     assert.equal((await dues('Hathi', year.id)).data.rates.leader, 6000, 'another year’s amounts do not change');
 
     assert.equal((await setRates(rates, 'Bagheera')).status, 403);
-    for (const field of ['one', 'two', 'three', 'leader', 'route']) {
+    for (const field of ['one', 'two', 'three', 'leader', 'route', 'solidarity']) {
       for (const wrong of [0, -100, 12.5, '120', null]) {
         const refused = await setRates({ ...rates, [field]: wrong });
         assert.deepEqual([refused.status, refused.data.field], [400, field], `${field} ${wrong}`);
@@ -255,5 +259,152 @@ describe('Cotisations', () => {
     assert.equal((await generate({ personIds: [mowgli] })).data.error, 'activity_closed');
     assert.deepEqual((await dues('Hathi')).data.activities.map((a) => a.name), ['Camp']);
     assert.equal((await generate({ personIds: [mowgli], activityId: camp.id })).status, 201);
+  });
+});
+
+/** The unit's dues with Mowgli's parents in Desk, the dues of all generated, and the unit's bank account. */
+async function withEmails({ account = true, smtp = true } = {}) {
+  const server = smtp ? await fakeSmtp() : null;
+  if (server) servers.push(server);
+  const s = await withUnit(server ? { smtpHost: '127.0.0.1', smtpPort: server.port, mailFrom: '99e unité <compta@99e.example>' } : {}, [
+    line(mowgli, 'meute', 'Scout', contact('Père', 'Jungle', 'Shere', { EMail: 'shere@example.be' })),
+    line(mowgli, 'meute', 'Scout', contact('Mère', 'Louve', 'Maman', { EMail: 'maman@example.be' })),
+    line(mowgli, 'meute', 'Scout', contact('Autre', 'Ours', 'Tonton', { EMail: 'tonton@example.be' })),
+    line(gris, 'meute', 'Scout', contact('Père', 'Jungle', 'Shere')),
+    line(akru, 'troupe', 'Scout', contact('Père', 'Jungle', 'Shere', { EMail: 'shere@example.be' })),
+    line(akru, 'troupe', 'Scout', contact('Mère', 'Louve', 'Maman', { EMail: 'SHERE@example.be' })),
+    line(ikki, 'clan', 'Scout', contact('Père', 'Milan', 'Chilpère', { EMail: 'pere@example.be' })),
+    line(raksha, 'meute', 'Animateur', contact('Mère', 'Louve', 'Mamie', { EMail: 'mamie@example.be' })),
+  ]);
+  if (account) {
+    await s.call(`/api/compta/sections/${s.sections.staff}/bank-accounts`, {
+      method: 'POST',
+      token: s.tokens.Hathi,
+      body: { name: 'Compte de l’unité', holder: 'Unité scoute 99e', iban: 'BE68 5390 0754 7034', openingBalance: 0 },
+    });
+  }
+  const read = (await s.dues('Hathi')).data;
+  const id = (firstName) => s.idOf(read, firstName);
+  const member = async (firstName) => (await s.dues('Hathi')).data.families.flatMap((f) => f.members).find((m) => m.firstName === firstName);
+  const path = (firstName) => `/api/dues/years/${s.year.id}/members/${id(firstName)}/email`;
+  return {
+    ...s,
+    smtp: server,
+    id,
+    member,
+    charge: (...names) => s.generate({ personIds: names.map(id) }),
+    preview: (firstName, who = 'Hathi') => s.call(path(firstName), { token: s.tokens[who] }),
+    // As the app sends it: without a body.
+    send: (firstName, who = 'Hathi') => s.call(path(firstName), { method: 'POST', token: s.tokens[who] }),
+    template: (who = 'Hathi') => s.call('/api/dues/template', { token: s.tokens[who] }),
+    write: (body, who = 'Hathi') => s.call('/api/dues/template', { method: 'PATCH', token: s.tokens[who], body }),
+  };
+}
+
+const epcOf = (amount, communication) => ['BCD', '002', '1', 'SCT', '', 'Unité scoute 99e', 'BE68539007547034', amount, '', '', communication].join('\n');
+
+describe('Cotisations: the e-mails', () => {
+  test('one e-mail per member: an animé’s goes to both parents, an animateur’s, a member of the Route’s and the unit staff’s to the member', async () => {
+    const { smtp, charge, send, member } = await withEmails();
+    const names = ['Mowgli', 'Raksha', 'Ikki', 'Hathi', 'Gris', 'Akru'];
+    await charge(...names);
+    assert.equal((await member('Mowgli')).emailedAt, null);
+    for (const n of names) assert.equal((await send(n)).status, 201, n);
+    assert.deepEqual(
+      smtp.messages.map((m) => m.to),
+      [
+        ['shere@example.be', 'maman@example.be'],
+        ['raksha@example.be'],
+        ['chil@example.be'],
+        ['hathi@example.be'],
+        // No parent's address in Desk: the animé's own.
+        ['gris@example.be'],
+        // Both parents at one address.
+        ['SHERE@example.be'],
+      ],
+    );
+    assert.deepEqual(
+      smtp.messages.map((m) => m.text.split('\r\n')[0]),
+      ['Chers parents,', 'Bonjour Raksha,', 'Bonjour Ikki,', 'Bonjour Hathi,', 'Chers parents,', 'Chers parents,'],
+    );
+    assert.equal(smtp.messages[0].headers['Reply-To'], '"Hathi" <hathi@example.be>');
+    assert.equal(typeof (await member('Mowgli')).emailedAt, 'number');
+  });
+
+  test('the e-mail has a payment QR code of the dues, and another of the solidarity amount of the year', async () => {
+    const { smtp, charge, preview, send, setRates } = await withEmails();
+    await charge('Mowgli');
+    const dues = epcOf('EUR100.00', 'Cotisation 2026-2027 - Jungle Mowgli');
+    const solidarity = (amount) => epcOf(amount, 'Solidarite 2026-2027 - Jungle Mowgli');
+    const read = (await preview('Mowgli')).data;
+    assert.deepEqual(read.to, ['shere@example.be', 'maman@example.be']);
+    assert.equal(read.subject, 'Cotisation 2026-2027 : Mowgli Jungle');
+    assert.match(read.text, /\nCotisation 2026-2027 de Mowgli Jungle \(MEUTE FLEUR ROUGE\) : 100,00\s€\n/);
+    assert.match(read.text, /\nBE68 5390 0754 7034, au nom de « Unité scoute 99e »\nCommunication : « Cotisation 2026-2027 - Jungle Mowgli »\n/);
+    assert.doesNotMatch(read.text, /[{}*]/);
+    assert.deepEqual(read.qrs.map((q) => q.qr), [dues, solidarity('EUR10.00')]);
+
+    await setRates({ one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500, solidarity: 1500 });
+    await send('Mowgli');
+    const [{ html, images }] = smtp.messages;
+    assert.deepEqual(images.map((i) => i.cid), ['<qr-cotisation@paiement>', '<qr-solidaire@paiement>']);
+    assert.ok(images[0].png.equals(qrPng(dues)));
+    assert.ok(images[1].png.equals(qrPng(solidarity('EUR15.00'))));
+    assert.match(html, /<p><img src="cid:qr-cotisation@paiement"[^>]*><\/p>/);
+    assert.match(html, /<p><img src="cid:qr-solidaire@paiement"[^>]*><\/p>/);
+    assert.match(html, /<strong>15,00\s€<\/strong>/);
+    assert.doesNotMatch(html, /[{}*]/);
+  });
+
+  test('the unit treasurer changes the text of the e-mails, which keeps the payment QR code and only fields that exist', async () => {
+    const { smtp, charge, send, template, write } = await withEmails();
+    await charge('Raksha');
+    const original = (await template()).data;
+    assert.deepEqual({ subject: original.subject, body: original.body }, original.default);
+    const saved = await write({ subject: 'À payer : {montant}', body: 'Chère <{prénom}>,\nmerci **{nom}** & co\n\n{QR cotisation}' });
+    assert.equal(saved.status, 200);
+    assert.deepEqual((await template()).data, saved.data);
+    assert.deepEqual(saved.data.default, original.default);
+    await send('Raksha');
+    const [{ subject, text, html, images }] = smtp.messages;
+    assert.match(subject, /^À payer : 50,00\s€$/);
+    assert.match(text, /^Chère <Raksha>,\r\nmerci Louve & co\r\n\r\n\[QR code de paiement : 50,00\s€\]\r\n$/);
+    assert.match(html, /<p>Chère &lt;Raksha&gt;,<br>merci <strong>Louve<\/strong> &amp; co<\/p>/);
+    assert.equal(images.length, 1, 'no solidarity amount in this text');
+
+    // « é » as two characters, as some keyboards type it.
+    assert.equal((await write({ subject: 'Cotisation', body: '{pre\u0301nom} {QR cotisation}' })).status, 200);
+    const unknown = await write({ subject: 'Cotisation {QR solidaire}', body: '{QR cotisation} {montant du}' });
+    assert.deepEqual([unknown.status, unknown.data.error, unknown.data.fields], [400, 'dues_template_fields', ['QR solidaire', 'montant du']]);
+    assert.equal((await write({ subject: 'Cotisation', body: 'Sans QR code' })).data.error, 'dues_template_qr');
+    assert.deepEqual((await write({ subject: ' ', body: '{QR cotisation}' })).data.field, 'subject');
+  });
+
+  test('no e-mail for dues not generated or already paid, nor without a bank account to pay into', async () => {
+    const { call, tokens, smtp, charge, send, member } = await withEmails();
+    assert.equal((await send('Mowgli')).data.error, 'dues_nothing_due');
+    await charge('Mowgli');
+    const [{ entryId }] = (await member('Mowgli')).dues;
+    await call(`/api/compta/entries/${entryId}/repaid`, { method: 'PATCH', token: tokens.Hathi, body: { repaidOn: '2026-10-20' } });
+    assert.equal((await send('Mowgli')).data.error, 'dues_nothing_due');
+    assert.deepEqual(smtp.messages, []);
+
+    const unpayable = await withEmails({ account: false });
+    await unpayable.charge('Mowgli');
+    assert.deepEqual([(await unpayable.send('Mowgli')).status, (await unpayable.send('Mowgli')).data.error], [409, 'dues_no_account']);
+
+    const silent = await withEmails({ smtp: false });
+    await silent.charge('Mowgli');
+    assert.equal((await silent.dues('Hathi')).data.mail, false);
+    assert.equal((await silent.send('Mowgli')).data.error, 'mail_off');
+  });
+
+  test('the e-mails and their text are the unit treasurer’s alone', async () => {
+    const { charge, preview, send, template, write } = await withEmails();
+    await charge('Mowgli');
+    for (const who of ['Bagheera', 'Baloo', 'Mowgli']) {
+      const statuses = [await preview('Mowgli', who), await send('Mowgli', who), await template(who), await write({ subject: 'a', body: '{QR cotisation}' }, who)].map((r) => r.status);
+      assert.deepEqual(statuses, [403, 403, 403, 403], who);
+    }
   });
 });

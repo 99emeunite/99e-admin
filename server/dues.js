@@ -1,12 +1,14 @@
-import { HttpError, int } from './http.js';
+import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { scoutYearJson, sectionJson } from './admin.js';
 import { comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
+import { DEFAULT_TEMPLATE, duesEmail, showsDuesQr, unknownFields } from './dues-email.js';
+import { ADDRESS } from './smtp.js';
 import { LED, byPerson, cubTotem, sectionsLed } from './desk.js';
 
 // The unit's amounts, in cents, for a year before any was entered.
-const DEFAULT_RATES = { one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500 };
-const RATES = ['one', 'two', 'three', 'leader', 'route'];
+const DEFAULT_RATES = { one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500, solidarity: 1000 };
+const RATES = ['one', 'two', 'three', 'leader', 'route', 'solidarity'];
 
 /**
  * What a member owes for the year: an animateur and a member of the Route the same, any other animé
@@ -18,15 +20,27 @@ const amountOf = (rates, m, animes) => {
   return [rates.one, rates.two, rates.three][Math.min(animes, 3) - 1];
 };
 
+const yearLabel = (year) => `${year.start_year}-${year.start_year + 1}`;
+
 /** « Cotisation 2026-2027 : 2 animés de la famille », as the books and the debtor read it. */
 const describe = (year, m, animes) => {
-  const label = `Cotisation ${year.start_year}-${year.start_year + 1}`;
+  const label = `Cotisation ${yearLabel(year)}`;
   if (m.leader) return `${label} : animateur`;
   if (m.route) return `${label} : Route`;
   return animes > 1 ? `${label} : ${animes} animés de la famille` : label;
 };
 
-export function addDuesRoutes(r, db) {
+/**
+ * Whom the e-mail for a member's dues goes to: an animé's parents, and the member themself when they
+ * are an animateur or of the Route, or when Desk gives no parent's address.
+ */
+const recipientsOf = (m, own, parents) => {
+  const reachable = parents.filter((c) => c.email && ADDRESS.test(c.email));
+  const to = !m.leader && !m.route && reachable.length ? reachable.map((c) => c.email) : own && ADDRESS.test(own) ? [own] : [];
+  return [...new Map(to.map((email) => [email.toLowerCase(), email])).values()];
+};
+
+export function addDuesRoutes(r, db, mailer) {
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
   const yearOf = (ctx) => {
     const year = db.prepare('SELECT id, start_year, is_current FROM scout_years WHERE id = ?').get(readId(ctx, 'yearId'));
@@ -77,9 +91,19 @@ export function addDuesRoutes(r, db) {
       db.prepare('SELECT m.person_id, m.function, s.branch FROM memberships m JOIN sections s ON s.id = m.section_id').all(),
       (m) => m.person_id,
     );
+    const parents = Map.groupBy(
+      db.prepare("SELECT person_id, email FROM contacts WHERE kind IN ('Père', 'Mère') ORDER BY id").all(),
+      (c) => c.person_id,
+    );
+    const emailed = new Map(
+      db
+        .prepare('SELECT d.person_id, MAX(e.sent_at) AS sent_at FROM dues_emails d JOIN emails e ON e.id = d.email_id WHERE d.scout_year_id = ? GROUP BY d.person_id')
+        .all(year.id)
+        .map((d) => [d.person_id, d.sent_at]),
+    );
     const members = db
       .prepare(
-        `SELECT p.id, p.first_name, p.last_name, p.totem, p.cub_totem, p.family, json_group_array(DISTINCT s.name) AS sections,
+        `SELECT p.id, p.first_name, p.last_name, p.totem, p.cub_totem, p.email, p.family, json_group_array(DISTINCT s.name) AS sections,
                 -- The unit's Route is Desk's « Clan Iama »; its members' functions there, « Iama local » or
                 -- « Animateur », are not « Scout », though they lead nobody.
                 MAX(m.function <> ? AND s.branch NOT IN ('route', 'iama')) AS leader,
@@ -89,6 +113,7 @@ export function addDuesRoutes(r, db) {
       .all(LED)
       .map((p) => ({
         family: p.family,
+        email: p.email,
         id: p.id,
         firstName: p.first_name,
         lastName: p.last_name,
@@ -105,7 +130,12 @@ export function addDuesRoutes(r, db) {
       return {
         key: family[0].family,
         animes,
-        members: family.map(({ family: _, ...m }) => ({ ...m, amount: amountOf(rates, m, animes) })),
+        members: family.map(({ family: _, email, ...m }) => ({
+          ...m,
+          amount: amountOf(rates, m, animes),
+          emailTo: recipientsOf(m, email, parents.get(m.id) ?? []),
+          emailedAt: emailed.get(m.id) ?? null,
+        })),
       };
     });
   };
@@ -119,6 +149,7 @@ export function addDuesRoutes(r, db) {
       rates,
       ratesFrom,
       canEdit: unitTreasurer,
+      mail: mailer.setup !== null,
       books: books ? sectionJson(books) : null,
       activities: books
         ? db
@@ -142,13 +173,17 @@ export function addDuesRoutes(r, db) {
     };
   });
 
+  const unitTreasurer = (ctx) => {
+    if (!comptaRights(db, ctx.user.id).unitTreasurer) throw new HttpError(403, 'forbidden');
+  };
+
   r.add('GET', '/api/dues/years/:yearId', (ctx) => {
     unitStaff(ctx);
     return dues(ctx, yearOf(ctx));
   });
 
   r.add('PATCH', '/api/dues/years/:yearId/rates', (ctx) => {
-    if (!comptaRights(db, ctx.user.id).unitTreasurer) throw new HttpError(403, 'forbidden');
+    unitTreasurer(ctx);
     const year = yearOf(ctx);
     const rates = Object.fromEntries(RATES.map((k) => [k, ctx.body?.[k]]));
     for (const k of RATES) if (!isAmount(rates[k])) throw new HttpError(400, 'invalid', { field: k });
@@ -159,7 +194,7 @@ export function addDuesRoutes(r, db) {
   // An income for each member chosen who has no due for the year yet, of the amount the rule gives;
   // the year keeps the amounts it was generated with.
   r.add('POST', '/api/dues/years/:yearId/generate', (ctx) => {
-    if (!comptaRights(db, ctx.user.id).unitTreasurer) throw new HttpError(403, 'forbidden');
+    unitTreasurer(ctx);
     const year = yearOf(ctx);
     const books = booksOf(ctx.user.id);
     const { date, activityId, categoryId, personIds } = ctx.body ?? {};
@@ -198,5 +233,73 @@ export function addDuesRoutes(r, db) {
       insertMemberIncomes(db, books.id, incomes).forEach((entryId, i) => record.run(entryId, personIds[i]));
     });
     return { status: 201, body: dues(ctx, year) };
+  });
+
+  const template = () => db.prepare('SELECT subject, body FROM dues_template').get() ?? DEFAULT_TEMPLATE;
+  const templateJson = () => ({ ...template(), default: DEFAULT_TEMPLATE });
+
+  r.add('GET', '/api/dues/template', (ctx) => {
+    unitTreasurer(ctx);
+    return templateJson();
+  });
+
+  r.add('PATCH', '/api/dues/template', (ctx) => {
+    unitTreasurer(ctx);
+    // An accent typed on some keyboards is a character of its own, which no field's name has.
+    const read = (field, max) => str(ctx.body?.[field], { min: 1, max, field }).normalize('NFC').replace(/\r\n?/g, '\n');
+    const written = { subject: read('subject', 200), body: read('body', 20_000) };
+    const fields = unknownFields(written);
+    if (fields.length) throw new HttpError(400, 'dues_template_fields', { fields });
+    if (!showsDuesQr(written)) throw new HttpError(400, 'dues_template_qr');
+    db.prepare(
+      `INSERT INTO dues_template (id, subject, body, updated_at) VALUES (1, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET subject = excluded.subject, body = excluded.body, updated_at = excluded.updated_at`,
+    ).run(written.subject, written.body, Date.now());
+    return templateJson();
+  });
+
+  // The e-mail for a member's dues: those generated and not paid yet, so that what they pay settles
+  // incomes of the books.
+  const emailOf = (ctx) => {
+    unitTreasurer(ctx);
+    const year = yearOf(ctx);
+    const { rates } = ratesOf(year);
+    const personId = readId(ctx, 'personId');
+    const member = familiesOf(year, rates)
+      .flatMap((f) => f.members)
+      .find((m) => m.id === personId);
+    if (!member) throw new HttpError(404, 'not_found');
+    const amount = member.dues.filter((d) => d.repaidOn === null).reduce((sum, d) => sum + d.amount, 0);
+    if (!amount) throw new HttpError(409, 'dues_nothing_due');
+    const account = db.prepare('SELECT holder, iban FROM bank_accounts WHERE section_id = ? AND is_default AND holder IS NOT NULL').get(booksOf(ctx.user.id).id);
+    if (!account) throw new HttpError(409, 'dues_no_account');
+    return {
+      year,
+      member,
+      email: duesEmail(template(), { member, year: yearLabel(year), amount, solidarity: rates.solidarity, account, treasurer: ctx.user.name }),
+    };
+  };
+  const EMAIL = '/api/dues/years/:yearId/members/:personId/email';
+  r.add('GET', EMAIL, (ctx) => {
+    const { member, email } = emailOf(ctx);
+    // The QR codes as their texts: the application draws them.
+    return { to: member.emailTo, subject: email.subject, text: email.text, qrs: email.qrs };
+  });
+  r.add('POST', EMAIL, async (ctx) => {
+    const { year, member, email } = emailOf(ctx);
+    if (!member.emailTo.length) throw new HttpError(409, 'dues_no_address');
+    const { subject, text, html, images } = email;
+    const sent = await mailer.send({
+      kind: 'dues',
+      to: member.emailTo,
+      replyTo: { name: ctx.user.name, address: ctx.user.email },
+      subject,
+      text,
+      html,
+      images,
+      sentBy: ctx.user.id,
+    });
+    db.prepare('INSERT INTO dues_emails (email_id, scout_year_id, person_id) VALUES (?, ?, ?)').run(sent.id, year.id, member.id);
+    return { status: 201, body: { to: sent.to, sentAt: sent.sentAt } };
   });
 }

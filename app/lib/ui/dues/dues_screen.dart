@@ -11,11 +11,12 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'dues_dialogs.dart';
+import 'dues_emails.dart';
 
 /// A scout year's dues, for the unit staff: their amounts, then what each member of the unit owes,
 /// by family, beside the dues already generated; a search by name or totem keeps the families of
-/// those it finds, whom it highlights. Its treasurers change the amounts, and generate the dues of
-/// the members checked, at first all those still without one.
+/// those it finds, whom it highlights. Its treasurers change the amounts, generate the dues of the
+/// members checked, at first all those still without one, and send the e-mails that ask for them.
 class DuesScreen extends StatefulWidget {
   const DuesScreen({super.key});
 
@@ -94,6 +95,77 @@ class _DuesScreenState extends State<DuesScreen> {
     await _load();
   }
 
+  Future<void> _sendEmails(YearDues dues, List<DuesMember> members) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => SendDuesDialog(year: dues.year, members: members),
+    );
+    // Some may have been sent before it was closed.
+    if (mounted) await _load();
+  }
+
+  Future<void> _editTemplate() async {
+    try {
+      final template = await context.readApp.duesTemplate();
+      if (!mounted) return;
+      final saved = await showDialog<bool>(
+        context: context,
+        builder: (_) => DuesTemplateDialog(template: template),
+      );
+      if (saved == true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Texte de l’e-mail enregistré.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  Widget _emails(YearDues dues) {
+    final owing = [
+      for (final f in dues.families)
+        for (final m in f.members)
+          if (m.owes) m,
+    ];
+    final waiting = owing.where((m) => m.emailedAt == null).length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _heading('E-mails'),
+        Text(
+          !dues.mail
+              ? 'Ce serveur n’envoie pas d’e-mails.'
+              : owing.isEmpty
+              ? 'Aucune cotisation générée n’est à payer : l’e-mail de paiement part une fois la cotisation générée.'
+              : '${owing.length == 1 ? 'Une cotisation générée est' : '${owing.length} cotisations générées sont'} à payer ; ${switch (waiting) {
+                  0 => 'chaque membre concerné a reçu son e-mail.',
+                  1 => 'un membre n’a pas encore reçu son e-mail.',
+                  _ => '$waiting membres n’ont pas encore reçu leur e-mail.',
+                }}',
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: [
+            FilledButton.icon(
+              icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+              label: const Text('Envoyer les e-mails'),
+              onPressed: !dues.mail || owing.isEmpty
+                  ? null
+                  : () => _sendEmails(dues, owing),
+            ),
+            TextButton.icon(
+              icon: const DuoIcon(DuoIcons.pencilSimple),
+              label: const Text('Modifier le texte'),
+              onPressed: _editTemplate,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
   Widget _heading(String text) {
     final theme = Theme.of(context);
     return Padding(
@@ -109,7 +181,7 @@ class _DuesScreenState extends State<DuesScreen> {
 
   Widget _rates(YearDues dues) {
     final theme = Theme.of(context);
-    final (:one, :two, :three, :leader, :route) = dues.rates;
+    final (:one, :two, :three, :leader, :route, :solidarity) = dues.rates;
     Widget rate(String label, int cents) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -128,6 +200,7 @@ class _DuesScreenState extends State<DuesScreen> {
         rate('Trois animés et plus, chacun', three),
         rate('Un animateur', leader),
         rate('Un membre de la Route', route),
+        rate('Montant solidaire proposé', solidarity),
         if (dues.ratesFrom != dues.year.startYear)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -158,6 +231,7 @@ class _DuesScreenState extends State<DuesScreen> {
       paid ? 'Payée' : 'Générée, pas encore payée',
       if (m.generated != m.amount)
         'montant d’après la règle : ${euros(m.amount)}',
+      if (m.emailedAt case final at?) 'e-mail envoyé le ${frDate(at)}',
     ].join(' · ');
   }
 
@@ -196,7 +270,7 @@ class _DuesScreenState extends State<DuesScreen> {
   /// [found] the ids of its members the search found, none when nothing is searched.
   Widget _family(YearDues dues, DuesFamily f, Set<int> found) {
     final theme = Theme.of(context);
-    final (:one, :two, :three, leader: _, route: _) = dues.rates;
+    final (:one, :two, :three, leader: _, route: _, solidarity: _) = dues.rates;
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
@@ -315,6 +389,7 @@ class _DuesScreenState extends State<DuesScreen> {
             ],
           ),
         ],
+        if (dues.canEdit) _emails(dues),
         const SizedBox(height: 16),
         MemberSearchField(_search, onChanged: () => setState(() {})),
         if (shown.isEmpty)

@@ -1,4 +1,5 @@
 import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/dues/dues_emails.dart';
 import 'package:admin_scouts/ui/members/section_screen.dart';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +18,7 @@ const rates = {
   'three': 10000,
   'leader': 5000,
   'route': 2500,
+  'solidarity': 1000,
 };
 
 Map<String, dynamic> member(
@@ -30,6 +32,8 @@ Map<String, dynamic> member(
   String? totem,
   String? cubTotem,
   List<Map<String, dynamic>> dues = const [],
+  List<String>? emailTo,
+  int? emailedAt,
 }) => {
   'id': id,
   'firstName': firstName,
@@ -41,6 +45,8 @@ Map<String, dynamic> member(
   'route': route,
   'amount': amount,
   'dues': dues,
+  'emailTo': emailTo ?? ['${firstName.toLowerCase()}@example.be'],
+  'emailedAt': emailedAt,
 };
 
 /// Mang alone; Mowgli, Gris and Akru three of a family with Raksha, their animatrice, Louve grise
@@ -119,6 +125,7 @@ Map<String, dynamic> yearDues({
   'rates': rates,
   'ratesFrom': ratesFrom,
   'canEdit': canEdit,
+  'mail': true,
   'books': canEdit
       ? {
           'id': 6,
@@ -369,6 +376,9 @@ void main() {
             (201, yearDues(generated: {7})),
       });
       await pumpApp(tester, server, user: hathi, location: '/dues');
+      // Tall enough for the button and the members to be built together.
+      await tester.binding.setSurfaceSize(const Size(400, 2000));
+      await tester.pump();
       final uncheckAll = find.widgetWithText(TextButton, 'Tout décocher');
       final checkAll = find.widgetWithText(TextButton, 'Tout cocher');
       bool enabled(Finder f) => tester.widget<TextButton>(f).enabled;
@@ -440,6 +450,10 @@ void main() {
         find.widgetWithText(TextField, 'Un membre de la Route'),
         '30',
       );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Montant solidaire proposé'),
+        '15',
+      );
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('PATCH /api/dues/years/1/rates'), [
@@ -449,6 +463,7 @@ void main() {
           'three': 10000,
           'leader': 5500,
           'route': 3000,
+          'solidarity': 1500,
         },
       ]);
       expect(find.text(euros(5500)), findsWidgets);
@@ -494,6 +509,218 @@ void main() {
         findsOneWidget,
       );
       expect(server.requests.last.route, 'GET /api/dues');
+    },
+  );
+
+  testWidgets(
+    'the unit treasurer sends their e-mail to each member who has not paid yet, those never sent one checked at first; when one fails, those sent stay so and the others stay to send',
+    (tester) async {
+      const due = [
+        {'entryId': 101, 'amount': 10000, 'repaidOn': null},
+      ];
+      const paid = [
+        {'entryId': 102, 'amount': 10000, 'repaidOn': '2026-10-20'},
+      ];
+      var mowgliSentAt = <int>[];
+      var refused = true;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (
+          200,
+          {
+            ...yearDues(),
+            'families': [
+              {
+                'key': '1000001',
+                'animes': 5,
+                'members': [
+                  member(
+                    1,
+                    'Mowgli',
+                    'Jungle',
+                    'Meute',
+                    10000,
+                    dues: due,
+                    emailTo: ['shere@example.be', 'maman@example.be'],
+                    emailedAt: mowgliSentAt.lastOrNull,
+                  ),
+                  member(2, 'Akru', 'Jungle', 'Meute', 10000, dues: due),
+                  member(
+                    3,
+                    'Gris',
+                    'Jungle',
+                    'Meute',
+                    10000,
+                    dues: due,
+                    emailedAt: DateTime(2026, 10, 2).millisecondsSinceEpoch,
+                  ),
+                  member(
+                    4,
+                    'Mang',
+                    'Jungle',
+                    'Meute',
+                    10000,
+                    dues: due,
+                    emailTo: [],
+                  ),
+                  member(5, 'Chil', 'Jungle', 'Meute', 10000, dues: paid),
+                ],
+              },
+            ],
+          },
+        ),
+        'GET /api/dues/years/1/members/1/email': (_) => (
+          200,
+          {
+            'to': ['shere@example.be', 'maman@example.be'],
+            'subject': 'Cotisation 2026-2027 : Mowgli Jungle',
+            'text': 'Chers parents,\n',
+            'qrs': [
+              {'label': 'QR code de paiement', 'qr': 'BCD'},
+              {'label': 'QR code du montant solidaire', 'qr': 'BCD'},
+            ],
+          },
+        ),
+        'POST /api/dues/years/1/members/1/email': (_) {
+          mowgliSentAt = [DateTime(2026, 10, 3).millisecondsSinceEpoch];
+          return (201, {'to': <String>[], 'sentAt': mowgliSentAt.single});
+        },
+        'POST /api/dues/years/1/members/2/email': (_) => refused
+            ? (503, {'error': 'mail_unavailable'})
+            : (201, {'to': <String>[], 'sentAt': 0}),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      await scrollTo(tester, find.text('Envoyer les e-mails'));
+      expect(
+        find.text(
+          '4 cotisations générées sont à payer ; 3 membres n’ont pas encore reçu leur e-mail.',
+        ),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(find.text('Envoyer les e-mails'));
+      await tester.pump();
+      await tester.tap(find.text('Envoyer les e-mails'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(SendDuesDialog),
+          matching: find.text('Chil Jungle'),
+        ),
+        findsNothing,
+        reason: 'has paid',
+      );
+      expect(
+        find.text('shere@example.be, maman@example.be\nPas encore envoyé'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('gris@example.be\nDéjà envoyé le 02/10/2026'),
+        findsOneWidget,
+      );
+      expect(find.text('Aucune adresse e-mail dans Desk'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Aperçu de l’e-mail pour Mowgli Jungle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chers parents,'), findsOneWidget);
+      expect(find.text('QR code du montant solidaire'), findsOneWidget);
+      await tester.tap(find.byTooltip('Fermer').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Envoyer (2)'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Akru Jungle : L’e-mail n’est pas parti : le serveur d’envoi l’a refusé ou ne répond pas.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('shere@example.be, maman@example.be\nEnvoyé'),
+        findsOneWidget,
+      );
+      refused = false;
+      await tester.tap(find.text('Envoyer (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 e-mails envoyés.'), findsOneWidget);
+      expect(
+        [
+          for (final r in server.requests)
+            if (r.route.startsWith('POST')) r.route,
+        ],
+        [
+          'POST /api/dues/years/1/members/1/email',
+          'POST /api/dues/years/1/members/2/email',
+          'POST /api/dues/years/1/members/2/email',
+        ],
+      );
+      await scrollTo(tester, find.text('Mowgli Jungle'));
+      expect(
+        find.text(
+          'Animé · Meute\nGénérée, pas encore payée · e-mail envoyé le 03/10/2026',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'the unit treasurer changes the text of the e-mails, reads which field is unknown, and takes back the first text',
+    (tester) async {
+      const original = {
+        'subject': 'Cotisation {année}',
+        'body': 'Bonjour {QR cotisation}',
+      };
+      var refused = true;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (200, yearDues()),
+        'GET /api/dues/template': (_) => (
+          200,
+          {
+            'subject': 'Objet changé',
+            'body': '{QR cotisation}',
+            'default': original,
+          },
+        ),
+        'PATCH /api/dues/template': (body) => refused
+            ? (
+                400,
+                {
+                  'error': 'dues_template_fields',
+                  'fields': ['montant du'],
+                },
+              )
+            : (200, {...body, 'default': original}),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      await scrollTo(tester, find.text('Modifier le texte'));
+      await tester.ensureVisible(find.text('Modifier le texte'));
+      await tester.pump();
+      await tester.tap(find.text('Modifier le texte'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Message'),
+        '{QR cotisation} {montant du}',
+      );
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Champs inconnus, ou QR code dans l’objet : {montant du}.'),
+        findsOneWidget,
+      );
+      final reset = find.text('Reprendre le texte d’origine');
+      await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      refused = false;
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/dues/template'), [
+        {'subject': 'Objet changé', 'body': '{QR cotisation} {montant du}'},
+        original,
+      ]);
+      expect(find.text('Texte de l’e-mail enregistré.'), findsOneWidget);
     },
   );
 
