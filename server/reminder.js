@@ -1,10 +1,8 @@
 import { epc, sepa } from './epc.js';
+import { escaped, euros, page, spaced } from './letter.js';
 import { qrPng } from './qr.js';
 
-const euros = (cents) => `${String(Math.floor(cents / 100)).replace(/\B(?=(\d{3})+$)/g, ' ')},${String(cents % 100).padStart(2, '0')} €`;
 const frDate = (iso) => iso.split('-').reverse().join('/');
-const escaped = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const spaced = (iban) => iban.replace(/(.{4})(?=.)/g, '$1 ');
 const sumOf = (entries) => entries.reduce((sum, e) => sum + e.amount, 0);
 const QR = { cid: 'qr@paiement', name: 'qr-paiement.png' };
 
@@ -77,15 +75,7 @@ export function reminderEmail({ name, section, year, due, owed, account, iban, t
   return {
     subject: `${owes ? (isOwed ? 'Récapitulatif' : 'Rappel de paiement') : 'Remboursement'} : ${name} (${section})`,
     text: `${blocks.flatMap((b) => b.text ?? []).join('\n\n')}\n`,
-    html: [
-      '<!DOCTYPE html>',
-      '<html lang="fr">',
-      '<body style="font-family: Arial, Helvetica, sans-serif; font-size: 15px; line-height: 1.5; color: #011831;">',
-      ...blocks.map((b) => b.html),
-      '</body>',
-      '</html>',
-      '',
-    ].join('\n'),
+    html: page(blocks.map((b) => b.html)),
     images: qr ? [{ ...QR, png: qrPng(qr) }] : [],
     qr,
   };

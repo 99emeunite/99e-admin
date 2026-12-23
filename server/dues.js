@@ -45,7 +45,7 @@ export function addDuesRoutes(r, db) {
   const ratesOf = (year) => {
     const row = db
       .prepare(
-        `SELECT y.start_year, r.one, r.two, r.three, r.leader, r.route FROM dues_rates r JOIN scout_years y ON y.id = r.scout_year_id
+        `SELECT y.start_year, ${RATES.map((k) => `r.${k}`).join(', ')} FROM dues_rates r JOIN scout_years y ON y.id = r.scout_year_id
          WHERE y.start_year <= ? ORDER BY y.start_year DESC LIMIT 1`,
       )
       .get(year.start_year);
@@ -53,6 +53,14 @@ export function addDuesRoutes(r, db) {
     const { start_year: from, ...rates } = row;
     return { rates, ratesFrom: from };
   };
+
+  const saveRates = (year, rates) =>
+    db
+      .prepare(
+        `INSERT INTO dues_rates (scout_year_id, ${RATES.join(', ')}, updated_at) VALUES (?, ${RATES.map(() => '?').join(', ')}, ?)
+         ON CONFLICT (scout_year_id) DO UPDATE SET ${RATES.map((k) => `${k} = excluded.${k}`).join(', ')}, updated_at = excluded.updated_at`,
+      )
+      .run(year.id, ...RATES.map((k) => rates[k]), Date.now());
 
   /** Every member of the unit by family, a member alone as a family of their own, with what they owe for [year] and the dues they have. */
   const familiesOf = (year, rates) => {
@@ -144,11 +152,7 @@ export function addDuesRoutes(r, db) {
     const year = yearOf(ctx);
     const rates = Object.fromEntries(RATES.map((k) => [k, ctx.body?.[k]]));
     for (const k of RATES) if (!isAmount(rates[k])) throw new HttpError(400, 'invalid', { field: k });
-    db.prepare(
-      `INSERT INTO dues_rates (scout_year_id, one, two, three, leader, route, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (scout_year_id) DO UPDATE SET one = excluded.one, two = excluded.two, three = excluded.three, leader = excluded.leader,
-         route = excluded.route, updated_at = excluded.updated_at`,
-    ).run(year.id, rates.one, rates.two, rates.three, rates.leader, rates.route, Date.now());
+    saveRates(year, rates);
     return dues(ctx, year);
   });
 
@@ -176,17 +180,7 @@ export function addDuesRoutes(r, db) {
     if (!chosen) throw new HttpError(400, 'invalid', { field: 'personIds' });
     const account = db.prepare('SELECT id FROM bank_accounts WHERE section_id = ? AND is_default').get(books.id);
     tx(db, () => {
-      if (ratesFrom !== year.start_year) {
-        db.prepare('INSERT INTO dues_rates (scout_year_id, one, two, three, leader, route, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
-          year.id,
-          rates.one,
-          rates.two,
-          rates.three,
-          rates.leader,
-          rates.route,
-          Date.now(),
-        );
-      }
+      if (ratesFrom !== year.start_year) saveRates(year, rates);
       const incomes = personIds.map((personId) => {
         const { amount, description } = due.get(personId);
         return {
