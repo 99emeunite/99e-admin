@@ -173,7 +173,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<List<Member>> members() async {
-    final data = await _call(() => api.get('/api/admin/users')) as Map;
+    final data = await _read('/api/admin/users') as Map;
     return [
       for (final u in data['users'] as List)
         Member.fromJson(u as Map<String, dynamic>),
@@ -186,7 +186,7 @@ class AppState extends ChangeNotifier {
   Future<List<PersonSummary>> unitMembers() => _people('/api/compta/people');
 
   Future<List<PersonSummary>> _people(String path) async {
-    final data = await _call(() => api.get(path)) as Map;
+    final data = await _read(path) as Map;
     return [
       for (final p in data['people'] as List)
         PersonSummary.fromJson(p as Map<String, dynamic>),
@@ -208,7 +208,7 @@ class AppState extends ChangeNotifier {
       _call(() => api.delete('/api/admin/users/$userId'));
 
   Future<List<Invite>> invites() async {
-    final data = await _call(() => api.get('/api/admin/invites')) as Map;
+    final data = await _read('/api/admin/invites') as Map;
     return [
       for (final i in data['invites'] as List)
         Invite.fromJson(i as Map<String, dynamic>),
@@ -237,7 +237,7 @@ class AppState extends ChangeNotifier {
       _call(() => api.delete('/api/admin/invites/$code'));
 
   Future<Registry> registry() async {
-    final data = await _call(() => api.get('/api/members')) as Map;
+    final data = await _read('/api/members') as Map;
     final last = data['lastDeskImport'] as Map<String, dynamic>?;
     return (
       sections: [
@@ -255,8 +255,7 @@ class AppState extends ChangeNotifier {
   Future<({Section section, List<Person> people})> sectionPeople(
     int sectionId,
   ) async {
-    final data =
-        await _call(() => api.get('/api/members/sections/$sectionId')) as Map;
+    final data = await _read('/api/members/sections/$sectionId') as Map;
     return (
       section: Section.fromJson(data['section'] as Map<String, dynamic>),
       people: [
@@ -269,7 +268,7 @@ class AppState extends ChangeNotifier {
   /// The délégués and suppléants délégués, [Person.functions] their roles, with the sections they
   /// lead.
   Future<List<PersonInSections>> delegates() async {
-    final data = await _call(() => api.get('/api/members/delegates')) as Map;
+    final data = await _read('/api/members/delegates') as Map;
     return _inSections(data['delegates']);
   }
 
@@ -323,7 +322,7 @@ class AppState extends ChangeNotifier {
     })
   >
   compta() async {
-    final data = await _call(() => api.get('/api/compta')) as Map;
+    final data = await _read('/api/compta') as Map;
     return (
       years: [
         for (final y in data['years'] as List)
@@ -346,8 +345,7 @@ class AppState extends ChangeNotifier {
 
   /// The unit's families, each member with what they owe or are owed in the scout year [yearId].
   Future<({ScoutYear year, List<Family> families})> families(int yearId) async {
-    final data =
-        await _call(() => api.get('/api/compta/years/$yearId/families')) as Map;
+    final data = await _read('/api/compta/years/$yearId/families') as Map;
     return (
       year: ScoutYear.fromJson(data['year'] as Map<String, dynamic>),
       families: [
@@ -452,7 +450,7 @@ class AppState extends ChangeNotifier {
   /// alone changes them.
   Future<({List<ComptaCategory> categories, bool unitTreasurer})>
   categories() async {
-    final data = await _call(() => api.get('/api/compta/categories')) as Map;
+    final data = await _read('/api/compta/categories') as Map;
     return (
       categories: [
         for (final c in data['categories'] as List)
@@ -474,11 +472,7 @@ class AppState extends ChangeNotifier {
 
   Future<SectionBooks> books(int sectionId, int yearId) async {
     final data =
-        await _call(
-              () => api.get(
-                '/api/compta/sections/$sectionId/years/$yearId/entries',
-              ),
-            )
+        await _read('/api/compta/sections/$sectionId/years/$yearId/entries')
             as Map;
     return (
       section: Section.fromJson(data['section'] as Map<String, dynamic>),
@@ -528,10 +522,8 @@ class AppState extends ChangeNotifier {
   /// in every section the user reads, the latest first.
   Future<List<UnitEntry>> partyEntries(int yearId, int counterpartyId) async {
     final data =
-        await _call(
-              () => api.get(
-                '/api/compta/years/$yearId/counterparties/$counterpartyId/entries',
-              ),
+        await _read(
+              '/api/compta/years/$yearId/counterparties/$counterpartyId/entries',
             )
             as Map;
     return [
@@ -557,10 +549,7 @@ class AppState extends ChangeNotifier {
     int counterpartyId,
   ) async {
     final data =
-        await _call(
-              () => api.get(_reminderPath(sectionId, yearId, counterpartyId)),
-            )
-            as Map;
+        await _read(_reminderPath(sectionId, yearId, counterpartyId)) as Map;
     final preview = data['preview'] as Map<String, dynamic>?;
     return (
       mail: data['mail'] as bool,
@@ -711,11 +700,7 @@ class AppState extends ChangeNotifier {
 
   Future<Receipts> receipts(int sectionId, int yearId) async {
     final data =
-        await _call(
-              () => api.get(
-                '/api/compta/sections/$sectionId/years/$yearId/receipts',
-              ),
-            )
+        await _read('/api/compta/sections/$sectionId/years/$yearId/receipts')
             as Map;
     return (
       canWrite: data['canWrite'] == true,
@@ -790,7 +775,7 @@ class AppState extends ChangeNotifier {
 
   /// The Google Drive linked for the receipts, null when none is.
   Future<DriveLink?> drive() async =>
-      _driveLink(await _call(() => api.get('/api/admin/drive')));
+      _driveLink(await _read('/api/admin/drive'));
 
   /// Links the Drive of the account picked in Google's window; null if cancelled.
   Future<DriveLink?> linkDrive(String clientId) async {
@@ -827,7 +812,7 @@ class AppState extends ChangeNotifier {
   /// Where the server sends its e-mails, null when it sends none, and the latest it was asked to
   /// send, the last first.
   Future<({MailSetup? setup, List<SentEmail> emails})> mail() async {
-    final data = await _call(() => api.get('/api/admin/mail')) as Map;
+    final data = await _read('/api/admin/mail') as Map;
     final setup = data['mail'] as Map<String, dynamic>?;
     return (
       setup: setup == null ? null : MailSetup.fromJson(setup),
@@ -844,7 +829,7 @@ class AppState extends ChangeNotifier {
   /// The sections whose sales the member reads, those they lead first, and whether their account
   /// is linked to a member.
   Future<({List<SalesSection> sections, bool linked})> salesSections() async {
-    final data = await _call(() => api.get('/api/sales')) as Map;
+    final data = await _read('/api/sales') as Map;
     return (
       sections: [
         for (final s in data['sections'] as List)
@@ -855,8 +840,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<Shop> shop(int sectionId) async {
-    final data =
-        await _call(() => api.get('/api/sales/sections/$sectionId')) as Map;
+    final data = await _read('/api/sales/sections/$sectionId') as Map;
     final account = data['account'] as Map<String, dynamic>?;
     return (
       section: Section.fromJson(data['section'] as Map<String, dynamic>),
@@ -985,7 +969,7 @@ class AppState extends ChangeNotifier {
   /// their account is linked to a member.
   Future<({List<ScoutYear> years, bool unitStaff, bool linked})>
   duesYears() async {
-    final data = await _call(() => api.get('/api/dues')) as Map;
+    final data = await _read('/api/dues') as Map;
     return (
       years: [
         for (final y in data['years'] as List)
@@ -997,7 +981,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<YearDues> dues(int yearId) async {
-    final data = await _call(() => api.get('/api/dues/years/$yearId')) as Map;
+    final data = await _read('/api/dues/years/$yearId') as Map;
     final rates = data['rates'] as Map;
     final books = data['books'] as Map<String, dynamic>?;
     return (
@@ -1042,8 +1026,7 @@ class AppState extends ChangeNotifier {
   );
 
   Future<DuesTemplate> duesTemplate(DuesEmailKind kind) async {
-    final data =
-        await _call(() => api.get('/api/dues/templates/${kind.id}')) as Map;
+    final data = await _read('/api/dues/templates/${kind.id}') as Map;
     DuesText read(Map j) =>
         (subject: j['subject'] as String, body: j['body'] as String);
     return (current: read(data), original: read(data['default'] as Map));
@@ -1064,9 +1047,7 @@ class AppState extends ChangeNotifier {
     int personId,
     DuesEmailKind kind,
   ) async {
-    final data =
-        await _call(() => api.get(_duesEmailPath(yearId, personId, kind)))
-            as Map;
+    final data = await _read(_duesEmailPath(yearId, personId, kind)) as Map;
     return (
       to: (data['to'] as List).cast<String>(),
       subject: data['subject'] as String,
@@ -1111,7 +1092,7 @@ class AppState extends ChangeNotifier {
   );
 
   Future<List<ScoutYear>> scoutYears() async {
-    final data = await _call(() => api.get('/api/admin/years')) as Map;
+    final data = await _read('/api/admin/years') as Map;
     return [
       for (final y in data['years'] as List)
         ScoutYear.fromJson(y as Map<String, dynamic>),
@@ -1141,6 +1122,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteSection(int id) =>
       _call(() => api.delete('/api/admin/sections/$id'));
+
+  Future<dynamic> _read(String path) => _call(() => api.get(path));
 
   /// A call that needs the session: one the server no longer knows signs out here.
   Future<dynamic> _call(Future<dynamic> Function() call) async {
