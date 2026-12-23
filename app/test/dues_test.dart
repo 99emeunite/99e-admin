@@ -236,6 +236,7 @@ void main() {
       await tester.pump();
       final button = find.text('Générer 7 cotisations · ${euros(59500)}');
       await scrollTo(tester, button, up: true);
+      await tester.pump();
       await tester.tap(button);
       await tester.pumpAndSettle();
       expect(find.text('Cotisations 2026'), findsOneWidget, reason: 'by name');
@@ -352,6 +353,58 @@ void main() {
         find.text('Générer 7 cotisations · ${euros(60500)}'),
         findsOneWidget,
         reason: 'all but Chil',
+      );
+    },
+  );
+
+  testWidgets(
+    'the unit treasurer unchecks every member at once, even those a search hides, to generate the dues of a few; or checks them all again',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (200, yearDues()),
+        'POST /api/dues/years/1/generate': (_) =>
+            (201, yearDues(generated: {7})),
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      final uncheckAll = find.widgetWithText(TextButton, 'Tout décocher');
+      final checkAll = find.widgetWithText(TextButton, 'Tout cocher');
+      bool enabled(Finder f) => tester.widget<TextButton>(f).enabled;
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.pump();
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      final search = find.widgetWithText(TextField, 'Rechercher un membre');
+      await scrollTo(tester, search);
+      expect(enabled(checkAll), isFalse, reason: 'all checked at first');
+      await tester.enterText(search, 'chil');
+      await tester.pump();
+      await tap(uncheckAll);
+      expect(find.text('Générer 0 cotisation · ${euros(0)}'), findsOneWidget);
+      expect(enabled(uncheckAll), isFalse);
+
+      await tap(checkAll);
+      expect(
+        find.text('Générer 8 cotisations · ${euros(71500)}'),
+        findsOneWidget,
+      );
+
+      await tap(uncheckAll);
+      await tap(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Chil Milan'),
+          matching: find.byType(Checkbox),
+        ),
+      );
+      await tap(find.text('Générer 1 cotisation · ${euros(11000)}'));
+      await tap(find.widgetWithText(FilledButton, 'Générer'));
+      expect(
+        server.bodiesOf('POST /api/dues/years/1/generate').single['personIds'],
+        [7],
       );
     },
   );
