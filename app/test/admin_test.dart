@@ -1,3 +1,4 @@
+import 'package:admin_scouts/ui/messages.dart';
 import 'package:admin_scouts/ui/person_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,7 +6,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support.dart';
 
 void main() {
-  final day = DateTime(2026, 12, 13).millisecondsSinceEpoch;
+  // Today, as the app reads an invite against the clock.
+  final day = DateTime.now().millisecondsSinceEpoch;
+  String dayAfter(int days) =>
+      frDate(DateTime.fromMillisecondsSinceEpoch(day + days * 86400000));
 
   testWidgets(
     'a member who is not an administrator sees no administration, even by its address',
@@ -99,7 +103,7 @@ void main() {
     await tester.tap(find.text('Fermer'));
     await tester.pumpAndSettle();
     expect(find.text('ABCDE FGHJK'), findsOneWidget);
-    expect(find.text('Valable jusqu’au 27/12/2026'), findsOneWidget);
+    expect(find.text('Valable jusqu’au ${dayAfter(14)}'), findsOneWidget);
   });
 
   testWidgets(
@@ -174,14 +178,14 @@ void main() {
       expect(find.text('Invitation pour Bagheera Panthère'), findsOneWidget);
       expect(
         find.text(
-          'Envoyez ce code à Bagheera Panthère, à bagheera@example.be. Il sert une fois, jusqu’au 23/12/2026 : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
+          'Envoyez ce code à Bagheera Panthère, à bagheera@example.be. Il sert une fois, jusqu’au ${dayAfter(10)} : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
         ),
         findsOneWidget,
       );
       await tester.tap(find.text('Fermer'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Pour Bagheera Panthère\nValable jusqu’au 23/12/2026'),
+        find.text('Pour Bagheera Panthère\nValable jusqu’au ${dayAfter(10)}'),
         findsOneWidget,
       );
     },
@@ -218,13 +222,13 @@ void main() {
       expect(find.text('Akela (vous)'), findsOneWidget);
       expect(
         find.text(
-          'Relié à aucun membre\nakela@example.be · administrateur · depuis le 13/12/2026',
+          'Relié à aucun membre\nakela@example.be · administrateur · depuis le ${dayAfter(0)}',
         ),
         findsOneWidget,
       );
       expect(
         find.text(
-          'Membre Baloo Ours\nbaloo@example.be · Google · depuis le 13/12/2026',
+          'Membre Baloo Ours\nbaloo@example.be · Google · depuis le ${dayAfter(0)}',
         ),
         findsOneWidget,
       );
