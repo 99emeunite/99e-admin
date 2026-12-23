@@ -1292,6 +1292,12 @@ class AppState extends ChangeNotifier {
     }),
   );
 
+  Future<void> setDuesAmount(int yearId, int personId, int amount) => _call(
+    () => api.patch('/api/dues/years/$yearId/members/$personId/amount', {
+      'amount': amount,
+    }),
+  );
+
   Future<DuesTemplate> duesTemplate(DuesEmailKind kind) async {
     final data = await _read('/api/dues/templates/${kind.id}') as Map;
     DuesText read(Map j) =>

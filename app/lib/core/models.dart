@@ -1447,8 +1447,8 @@ typedef DuesEmail = ({
 /// An income of the unit staff's books that a member owes for a year's dues, until [repaidOn].
 typedef Due = ({int entryId, int amount, DateTime? repaidOn});
 
-/// A member of the unit with what they owe for a scout year, [amount], and the dues generated for
-/// it.
+/// A member of the unit with what they owe for a scout year, the [ownAmount] their treasurer set or
+/// else the [amount] the rule gives, and the dues generated for it.
 class DuesMember {
   const DuesMember({
     required this.id,
@@ -1460,6 +1460,7 @@ class DuesMember {
     required this.leader,
     required this.route,
     required this.amount,
+    required this.ownAmount,
     required this.dues,
     required this.emailTo,
     required this.emailedAt,
@@ -1477,6 +1478,7 @@ class DuesMember {
     leader: j['leader'] as bool,
     route: j['route'] as bool,
     amount: j['amount'] as int,
+    ownAmount: j['ownAmount'] as int?,
     dues: [
       for (final d in (j['dues'] as List).cast<Map<String, dynamic>>())
         (
@@ -1513,6 +1515,7 @@ class DuesMember {
   /// A member of the Route who is no [leader], who pays its dues.
   final bool route;
   final int amount;
+  final int? ownAmount;
   final List<Due> dues;
 
   /// Whom the e-mail for their dues goes to, empty when Desk gives no address.
@@ -1540,6 +1543,9 @@ class DuesMember {
       dues.fold(0, (sum, d) => d.repaidOn == null ? sum + d.amount : sum);
 
   int get generated => dues.fold(0, (sum, d) => sum + d.amount);
+
+  /// What they are asked, or will be once their dues are generated.
+  int get asked => dues.isEmpty ? ownAmount ?? amount : generated;
 }
 
 /// The members of one family, or a member alone.

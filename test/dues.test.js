@@ -441,6 +441,85 @@ describe('Cotisations: the e-mails', () => {
   });
 });
 
+describe('Cotisations: the amount of one member', () => {
+  const amountOf = (s) => (firstName, amount, who = 'Hathi') =>
+    s.call(`/api/dues/years/${s.year.id}/members/${s.id(firstName)}/amount`, { method: 'PATCH', token: s.tokens[who], body: { amount } });
+
+  test('the unit treasurer sets what one member owes for the year: their dues are generated with it, whatever the rates become, and the family’s others keep the rule’s', async () => {
+    const s = await withEmails({ smtp: false });
+    const setAmount = amountOf(s);
+    const set = await setAmount('Mowgli', 6000);
+    assert.equal(set.status, 200);
+    const read = await s.member('Mowgli');
+    assert.deepEqual([read.amount, read.ownAmount], [10000, 6000]);
+    assert.equal((await s.member('Gris')).ownAmount, null);
+    const next = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2027 } })).data;
+    const later = (await s.dues('Hathi', next.id)).data.families.flatMap((f) => f.members).find((m) => m.firstName === 'Mowgli');
+    assert.equal(later.ownAmount, null, 'another year follows the rule');
+
+    await s.setRates({ one: 13000, two: 12000, three: 11000, leader: 5000, route: 2500, solidarity: 1000 });
+    await s.charge('Mowgli', 'Gris');
+    const entries = (await s.books()).entries;
+    const of = (name) => entries.filter((e) => e.counterpartyName === name).map((e) => [e.amount, e.categories.map((c) => c.amount)]);
+    assert.deepEqual([of('Mowgli Jungle'), of('Gris Jungle')], [[[6000, [6000]]], [[11000, [11000]]]]);
+  });
+
+  test('dues generated and not paid yet take the new amount, in the books and in the e-mail; the rule’s amount puts the member back under the rule', async () => {
+    const s = await withEmails();
+    const setAmount = amountOf(s);
+    await s.charge('Mowgli');
+    assert.equal((await setAmount('Mowgli', 4050)).status, 200);
+    const [entry] = (await s.books()).entries;
+    assert.deepEqual([entry.amount, entry.categories], [4050, [{ categoryId: s.category.id, amount: 4050 }]]);
+    assert.equal((await s.preview('Mowgli')).data.qrs[0].qr, epcOf('EUR40.50', 'Cotisation 2026-2027 - Jungle Mowgli'));
+
+    await setAmount('Mowgli', 10000);
+    const back = await s.member('Mowgli');
+    assert.deepEqual([back.ownAmount, back.dues.map((d) => d.amount)], [null, [10000]]);
+  });
+
+  test('the amount of dues already paid, split between categories or of a closed activity does not change', async () => {
+    const s = await withEmails({ smtp: false });
+    const setAmount = amountOf(s);
+    await s.charge('Mowgli', 'Gris', 'Akru');
+    const [{ entryId: paid }] = (await s.member('Mowgli')).dues;
+    await s.call(`/api/compta/entries/${paid}/repaid`, { method: 'PATCH', token: s.tokens.Hathi, body: { repaidOn: '2026-10-20' } });
+    assert.deepEqual([(await setAmount('Mowgli', 6000)).status, (await setAmount('Mowgli', 6000)).data.error], [409, 'dues_paid']);
+
+    const [{ entryId: split }] = (await s.member('Gris')).dues;
+    const { activityId, date, description, counterpartyId, bankAccountId } = (await s.books()).entries.find((e) => e.id === split);
+    const edited = await s.call(`/api/compta/entries/${split}`, {
+      method: 'PATCH',
+      token: s.tokens.Hathi,
+      body: {
+        activityId, date, description, counterpartyId, bankAccountId, amount: 10000, repaidOn: null,
+        categories: [{ categoryId: s.category.id, amount: 7000 }, { categoryId: null, amount: 3000 }],
+      },
+    });
+    assert.equal(edited.status, 200);
+    assert.equal((await setAmount('Gris', 6000)).data.error, 'dues_split');
+
+    await s.call(`/api/compta/sections/${s.sections.staff}/activities/${s.activity.id}/closed`, { method: 'PATCH', token: s.tokens.Hathi, body: { closed: true } });
+    assert.equal((await setAmount('Akru', 6000)).data.error, 'activity_closed');
+    for (const n of ['Mowgli', 'Gris', 'Akru']) {
+      const m = await s.member(n);
+      assert.deepEqual([m.ownAmount, m.dues[0].amount], [null, 10000], n);
+    }
+  });
+
+  test('one member’s amount is more than nothing, and the unit treasurer’s alone to set', async () => {
+    const s = await withEmails({ smtp: false });
+    const setAmount = amountOf(s);
+    for (const wrong of [0, -100, 9.5, '60', null]) {
+      const refused = await setAmount('Mowgli', wrong);
+      assert.deepEqual([refused.status, refused.data.field], [400, 'amount'], `${wrong}`);
+    }
+    for (const who of ['Bagheera', 'Baloo', 'Mowgli']) assert.equal((await setAmount('Mowgli', 6000, who)).status, 403, who);
+    const unknown = await s.call(`/api/dues/years/${s.year.id}/members/999/amount`, { method: 'PATCH', token: s.tokens.Hathi, body: { amount: 6000 } });
+    assert.equal(unknown.status, 404);
+  });
+});
+
 describe('Cotisations: the payments', () => {
   test('what a member pays in solidarity is an income already paid of the unit staff’s books, beside their dues; the year has the total, less what is deleted', async () => {
     const { call, tokens, dues, charge, solidarity, member, books, category, activity } = await withEmails({ smtp: false });

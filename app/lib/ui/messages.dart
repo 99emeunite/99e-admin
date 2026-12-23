@@ -98,6 +98,10 @@ String errorText(Object error) {
       'Ce membre n’a aucune cotisation à payer pour cette année.',
     'dues_not_generated' =>
       'La cotisation de ce membre n’est pas encore générée.',
+    'dues_paid' =>
+      'Cette cotisation est déjà payée : notez-la d’abord « Non payée » pour en changer le montant.',
+    'dues_split' =>
+      'Cette cotisation est répartie entre plusieurs catégories : changez son montant dans la Compta.',
     'dues_no_account' =>
       'Le staff d’unité n’a pas de compte bancaire par défaut dont le titulaire est connu : ajoutez-le dans la Compta, pour les QR codes de paiement.',
     'dues_no_address' => 'Desk ne donne aucune adresse e-mail pour ce membre.',

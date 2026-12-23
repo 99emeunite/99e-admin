@@ -119,6 +119,9 @@ export function addDuesRoutes(r, db, mailer) {
       ]),
     );
     const solidarity = Map.groupBy(solidarityOf(year), (e) => e.person_id);
+    const own = new Map(
+      db.prepare('SELECT person_id, amount FROM dues_amounts WHERE scout_year_id = ?').all(year.id).map((a) => [a.person_id, a.amount]),
+    );
     const members = db
       .prepare(
         `SELECT p.id, p.first_name, p.last_name, p.totem, p.cub_totem, p.email, p.family, json_group_array(DISTINCT s.name) AS sections,
@@ -152,6 +155,7 @@ export function addDuesRoutes(r, db, mailer) {
         members: family.map(({ family: _, email, ...m }) => ({
           ...m,
           amount: amountOf(rates, m, animes),
+          ownAmount: own.get(m.id) ?? null,
           emailTo: recipientsOf(m, email, parents.get(m.id) ?? []),
           emailedAt: emailed.dues.get(m.id) ?? null,
           remindedAt: emailed.dues_reminder.get(m.id) ?? null,
@@ -212,8 +216,8 @@ export function addDuesRoutes(r, db, mailer) {
     return dues(ctx, year);
   });
 
-  // An income for each member chosen who has no due for the year yet, of the amount the rule gives;
-  // the year keeps the amounts it was generated with.
+  // An income for each member chosen who has no due for the year yet, of their own amount or else the
+  // one the rule gives; the year keeps the amounts it was generated with.
   r.add('POST', '/api/dues/years/:yearId/generate', (ctx) => {
     unitTreasurer(ctx);
     const year = yearOf(ctx);
@@ -228,7 +232,7 @@ export function addDuesRoutes(r, db, mailer) {
     const { rates, ratesFrom } = ratesOf(year);
     const due = new Map(
       familiesOf(year, rates).flatMap((f) =>
-        f.members.filter((m) => !m.dues.length).map((m) => [m.id, { amount: m.amount, description: describe(year, m, f.animes) }]),
+        f.members.filter((m) => !m.dues.length).map((m) => [m.id, { amount: m.ownAmount ?? m.amount, description: describe(year, m, f.animes) }]),
       ),
     );
     const chosen =
@@ -264,6 +268,40 @@ export function addDuesRoutes(r, db, mailer) {
     if (!member) throw new HttpError(404, 'not_found');
     return member;
   };
+
+  // What one member owes for the year, whatever the rule gives; the rule's amount is the way back to
+  // it. The income already generated follows until it is paid.
+  r.add('PATCH', '/api/dues/years/:yearId/members/:personId/amount', (ctx) => {
+    unitTreasurer(ctx);
+    const year = yearOf(ctx);
+    const member = memberOf(ctx, year, ratesOf(year).rates);
+    const { amount } = ctx.body ?? {};
+    if (!isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
+    const unpaid = member.dues.find((d) => d.repaidOn === null);
+    if (member.dues.length && !unpaid) throw new HttpError(409, 'dues_paid');
+    if (unpaid) {
+      const due = db.prepare('SELECT section_id, activity_id FROM entries WHERE id = ?').get(unpaid.entryId);
+      readActivityId(db, due.activity_id, due.section_id);
+      // The treasurer split it in the Compta: how to split another amount is theirs to say.
+      const { n } = db.prepare('SELECT COUNT(*) AS n FROM entry_categories WHERE entry_id = ?').get(unpaid.entryId);
+      if (n > 1) throw new HttpError(409, 'dues_split');
+    }
+    tx(db, () => {
+      if (amount === member.amount) {
+        db.prepare('DELETE FROM dues_amounts WHERE scout_year_id = ? AND person_id = ?').run(year.id, member.id);
+      } else {
+        db.prepare(
+          `INSERT INTO dues_amounts (scout_year_id, person_id, amount) VALUES (?, ?, ?)
+           ON CONFLICT (scout_year_id, person_id) DO UPDATE SET amount = excluded.amount`,
+        ).run(year.id, member.id, amount);
+      }
+      if (unpaid) {
+        db.prepare('UPDATE entries SET amount = ? WHERE id = ?').run(amount, unpaid.entryId);
+        db.prepare('UPDATE entry_categories SET amount = ? WHERE entry_id = ?').run(amount, unpaid.entryId);
+      }
+    });
+    return dues(ctx, year);
+  });
 
   // A solidarity amount received from a member: an income already paid, in the activity, the
   // category and the bank account of their dues.

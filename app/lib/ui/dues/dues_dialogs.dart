@@ -124,6 +124,118 @@ class _RatesDialogState extends State<RatesDialog> {
   }
 }
 
+/// Changes what [member] owes for [year], their dues not paid yet; pops true once saved.
+class AmountDialog extends StatefulWidget {
+  const AmountDialog({super.key, required this.year, required this.member});
+
+  final ScoutYear year;
+  final DuesMember member;
+
+  @override
+  State<AmountDialog> createState() => _AmountDialogState();
+}
+
+class _AmountDialogState extends State<AmountDialog> {
+  late final _amount = TextEditingController(
+    text: typedEuros(widget.member.asked),
+  );
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.readApp.setDuesAmount(
+        widget.year.id,
+        widget.member.id,
+        parseCents(_amount.text)!,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final member = widget.member;
+    final cents = parseCents(_amount.text);
+    return AlertDialog(
+      title: Text('Cotisation de ${member.name}'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _amount,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Montant pour ${widget.year.label}',
+              suffixText: '€',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          if (cents != member.amount)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => setState(
+                        () => _amount.text = typedEuros(member.amount),
+                      ),
+                child: Text(
+                  'Reprendre celui de la règle : ${euros(member.amount)}',
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Text(
+            [
+              'Pour ce membre et cette année seulement.',
+              if (member.owes) 'La recette change aussi dans la Compta.',
+              if (member.emailedAt != null || member.remindedAt != null)
+                'L’e-mail déjà envoyé demande l’ancien montant.',
+            ].join(' '),
+            style: theme.textTheme.bodySmall,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: _busy || cents == null ? null : _save,
+          child: const Text('Enregistrer'),
+        ),
+      ],
+    );
+  }
+}
+
 // A dropdown cannot select null: 0 stands for « Autre », sent as null.
 const _other = 0;
 
@@ -208,7 +320,7 @@ class _GenerateDialogState extends State<GenerateDialog> {
     final books = widget.dues.books!;
     final year = widget.dues.year;
     final n = widget.members.length;
-    final total = widget.members.fold(0, (sum, m) => sum + m.amount);
+    final total = widget.members.fold(0, (sum, m) => sum + m.asked);
     return AlertDialog(
       title: Text('Générer ${duesText(n)}'),
       scrollable: true,

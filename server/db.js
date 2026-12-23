@@ -588,6 +588,17 @@ const MIGRATIONS = [
   ALTER TABLE sales ADD COLUMN reference TEXT;
   CREATE UNIQUE INDEX sales_reference ON sales(reference) WHERE reference IS NOT NULL;
   `,
+  // v41. What the unit treasurer decided a member owes for a scout year, in cents, in place of the
+  // amount the rule gives (dues.js).
+  `
+  CREATE TABLE dues_amounts (
+    scout_year_id INTEGER NOT NULL REFERENCES scout_years(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK (amount > 0),
+    PRIMARY KEY (scout_year_id, person_id)
+  );
+  CREATE INDEX dues_amounts_person ON dues_amounts(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

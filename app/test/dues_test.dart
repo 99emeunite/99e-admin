@@ -31,6 +31,7 @@ Map<String, dynamic> member(
   String lastName,
   String section,
   int amount, {
+  int? ownAmount,
   bool leader = false,
   bool route = false,
   String? totem,
@@ -50,6 +51,7 @@ Map<String, dynamic> member(
   'leader': leader,
   'route': route,
   'amount': amount,
+  'ownAmount': ownAmount,
   'dues': dues,
   'emailTo': emailTo ?? ['${firstName.toLowerCase()}@example.be'],
   'emailedAt': emailedAt,
@@ -502,6 +504,94 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the unit treasurer changes the amount of one member, before their dues are generated and until they are paid, and takes back the rule’s',
+    (tester) async {
+      int? own;
+      var generated = false;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (
+          200,
+          {
+            ...yearDues(),
+            'families': [
+              {
+                'key': '1000001',
+                'animes': 2,
+                'members': [
+                  member(
+                    1,
+                    'Mowgli',
+                    'Jungle',
+                    'Meute',
+                    11000,
+                    ownAmount: own,
+                    dues: [
+                      if (generated) {...unpaidDue, 'amount': own ?? 11000},
+                    ],
+                  ),
+                  member(2, 'Akru', 'Jungle', 'Meute', 10000, dues: [paidDue]),
+                ],
+              },
+            ],
+          },
+        ),
+        'PATCH /api/dues/years/1/members/1/amount': (body) {
+          final amount = body['amount'] as int;
+          own = amount == 11000 ? null : amount;
+          return (200, yearDues());
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      await tester.binding.setSurfaceSize(const Size(400, 3000));
+      await tester.pump();
+      Future<void> tap(Finder f) async {
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      final edit = find.byTooltip('Modifier le montant de Mowgli Jungle');
+      expect(
+        find.byTooltip('Modifier le montant de Akru Jungle'),
+        findsNothing,
+        reason: 'paid',
+      );
+      await tap(edit);
+      final field = find.widgetWithText(TextField, 'Montant pour 2026-2027');
+      expect(tester.widget<TextField>(field).controller!.text, '110,00');
+      expect(find.textContaining('Reprendre celui de la règle'), findsNothing);
+      await tester.enterText(field, '60,50');
+      await tester.pump();
+      await tap(find.text('Enregistrer'));
+      expect(
+        find.text(
+          'Animé · Meute\nPas encore générée · montant d’après la règle : ${euros(11000)}',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Générer 1 cotisation · ${euros(6050)}'),
+        findsOneWidget,
+      );
+
+      generated = true;
+      await tap(edit.hitTestable());
+      await tap(find.text('Reprendre celui de la règle : ${euros(11000)}'));
+      await tap(find.text('Enregistrer'));
+      expect(
+        find.text('Animé · Meute\nGénérée, pas encore payée'),
+        findsOneWidget,
+      );
+      expect(edit, findsOneWidget, reason: 'generated, not paid yet');
+      expect(server.bodiesOf('PATCH /api/dues/years/1/members/1/amount'), [
+        {'amount': 6050},
+        {'amount': 11000},
+      ]);
+    },
+  );
+
   testWidgets('the unit staff reads the dues without changing them', (
     tester,
   ) async {
@@ -515,6 +605,10 @@ void main() {
     expect(find.byType(Checkbox), findsNothing);
     expect(find.textContaining('Générer'), findsNothing);
     expect(find.text('Modifier les montants'), findsNothing);
+    expect(
+      find.byTooltip('Modifier le montant de Mang Chauve-souris'),
+      findsNothing,
+    );
     await scrollTo(tester, find.text('Mowgli Jungle'));
     expect(
       find.text('Animé · Meute\nGénérée, pas encore payée'),

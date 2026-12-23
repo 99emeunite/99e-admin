@@ -37,7 +37,7 @@ enum _Shown {
 /// A scout year's dues, for the unit staff: their amounts, then what each member of the unit owes,
 /// by family, beside the dues already generated; a search by name or totem keeps the families of
 /// those it finds, whom it highlights, and the members are shown by whether they have paid. Its
-/// treasurers change the amounts, generate the dues of the
+/// treasurers change the amounts, for all or for one member, generate the dues of the
 /// members checked, at first all those still without one, send the e-mails that ask for
 /// them and their reminders, and record what is paid.
 class DuesScreen extends StatefulWidget {
@@ -108,6 +108,14 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
     final saved = await showDialog<bool>(
       context: context,
       builder: (_) => RatesDialog(year: dues.year, rates: dues.rates),
+    );
+    if (saved == true) await _load();
+  }
+
+  Future<void> _editAmount(YearDues dues, DuesMember m) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => AmountDialog(year: dues.year, member: m),
     );
     if (saved == true) await _load();
   }
@@ -288,13 +296,13 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
   }
 
   String _status(DuesMember m) {
-    if (m.dues.isEmpty) return 'Pas encore générée';
     return [
-      m.owes
+      m.dues.isEmpty
+          ? 'Pas encore générée'
+          : m.owes
           ? 'Générée, pas encore payée'
           : 'Payée le ${frDate(m.dues.last.repaidOn!)}',
-      if (m.generated != m.amount)
-        'montant d’après la règle : ${euros(m.amount)}',
+      if (m.asked != m.amount) 'montant d’après la règle : ${euros(m.amount)}',
       if (m.emailedAt case final at?) 'e-mail envoyé le ${frDate(at)}',
       if (m.remindedAt case final at?) 'rappel envoyé le ${frDate(at)}',
       if (m.solidarity.isNotEmpty)
@@ -346,9 +354,17 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
         ),
       ),
       isThreeLine: true,
-      trailing: Text(
-        euros(pending ? m.amount : m.generated),
-        style: theme.textTheme.titleSmall,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(euros(m.asked), style: theme.textTheme.titleSmall),
+          if (dues.canEdit && (pending || m.owes))
+            IconButton(
+              tooltip: 'Modifier le montant de ${m.name}',
+              icon: const DuoIcon(DuoIcons.pencilSimple),
+              onPressed: () => _editAmount(dues, m),
+            ),
+        ],
       ),
     );
   }
@@ -431,7 +447,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           (label: 'Déjà générées', cents: generated, negativeShown: false),
           (
             label: 'À générer',
-            cents: pending.fold(0, (sum, m) => sum + m.amount),
+            cents: pending.fold(0, (sum, m) => sum + m.asked),
             negativeShown: false,
           ),
         ]),
@@ -452,7 +468,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
             child: FilledButton.icon(
               icon: const Icon(LineIcons.check),
               label: Text(
-                'Générer ${duesText(chosen.length)} · ${euros(chosen.fold(0, (sum, m) => sum + m.amount))}',
+                'Générer ${duesText(chosen.length)} · ${euros(chosen.fold(0, (sum, m) => sum + m.asked))}',
               ),
               onPressed: chosen.isEmpty ? null : () => _generate(dues, chosen),
             ),
