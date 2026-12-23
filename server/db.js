@@ -572,6 +572,22 @@ const MIGRATIONS = [
   );
   CREATE INDEX dues_solidarity_person ON dues_solidarity(person_id);
   `,
+  // v40. What the app enters without a connection and sends later. A write it sends again, not
+  // knowing whether the first try arrived, is done once: its key, and what it was answered then
+  // (app.js). A sale made without a connection is called by the reference its payment QR code showed
+  // the buyer, in place of its number.
+  `
+  CREATE TABLE answered_writes (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    status INTEGER NOT NULL,
+    body TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, key)
+  );
+  ALTER TABLE sales ADD COLUMN reference TEXT;
+  CREATE UNIQUE INDEX sales_reference ON sales(reference) WHERE reference IS NOT NULL;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

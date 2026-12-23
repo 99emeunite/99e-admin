@@ -40,7 +40,7 @@ export const publicUser = (u, db) => ({
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Authorization, Content-Type, If-None-Match',
+  'Access-Control-Allow-Headers': 'Authorization, Content-Type, If-None-Match, Idempotency-Key',
   'Access-Control-Expose-Headers': 'ETag',
   'Access-Control-Max-Age': '86400',
 };
@@ -365,6 +365,42 @@ export function createApp({ db, config = {} }) {
   const PUBLIC_BODY_LIMIT = 16 * 1024;
   const BODY_LIMIT = 1024 * 1024;
 
+  // The app sends a write again when it cannot tell whether the first try arrived, its answer lost
+  // with the connection: under the same Idempotency-Key, it is done once, and answered again what it
+  // was answered then. The app tries again within minutes, or days for a phone left without a network.
+  const ANSWERS_KEPT_MS = 30 * 24 * 60 * 60 * 1000;
+  // A receipt's photo takes the Drive a few seconds; a write still without an answer after this long
+  // was cut short by a restart, and is done anew.
+  const WRITE_GIVEN_UP_MS = 2 * 60 * 1000;
+  // Its key is taken before the write is done, with no answer yet (status 0): the same write, sent
+  // again meanwhile, is told to come back (503) rather than done twice.
+  const once = async (userId, key, write) => {
+    const now = Date.now();
+    db.prepare('DELETE FROM answered_writes WHERE created_at < ? OR (status = 0 AND created_at < ?)').run(now - ANSWERS_KEPT_MS, now - WRITE_GIVEN_UP_MS);
+    const taken = db.prepare(`INSERT INTO answered_writes (user_id, key, status, body, created_at) VALUES (?, ?, 0, '', ?) ON CONFLICT DO NOTHING`).run(userId, key, now).changes;
+    if (!taken) {
+      const answered = db.prepare('SELECT status, body FROM answered_writes WHERE user_id = ? AND key = ?').get(userId, key);
+      if (answered.status === 0) throw new HttpError(503, 'write_in_progress');
+      return { status: answered.status, body: JSON.parse(answered.body) };
+    }
+    try {
+      const out = await write();
+      const answer = { status: out?.status ?? 200, body: out?.status ? out.body : (out ?? { ok: true }) };
+      db.prepare('UPDATE answered_writes SET status = ?, body = ? WHERE user_id = ? AND key = ?').run(answer.status, JSON.stringify(answer.body), userId, key);
+      return answer;
+    } catch (err) {
+      // Refused, it is tried anew when sent again.
+      db.prepare('DELETE FROM answered_writes WHERE user_id = ? AND key = ?').run(userId, key);
+      throw err;
+    }
+  };
+  const writeKey = (req) => {
+    const key = req.headers['idempotency-key'];
+    if (key === undefined || req.method === 'GET' || req.method === 'HEAD') return null;
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(key)) throw new HttpError(400, 'invalid', { field: 'Idempotency-Key' });
+    return key;
+  };
+
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
@@ -404,7 +440,8 @@ export function createApp({ db, config = {} }) {
         }
       }
 
-      const out = await m.route.handler(ctx);
+      const key = ctx.user ? writeKey(req) : null;
+      const out = key ? await once(ctx.user.id, key, () => m.route.handler(ctx)) : await m.route.handler(ctx);
       // A file, to its reader alone: the browser may keep it, a proxy may not.
       if (out?.bytes) {
         res.writeHead(200, {

@@ -9,19 +9,24 @@ const DESCRIPTION = 200;
 const MAX_QUANTITY = 1000;
 const MAX_LINES = 50;
 
+// What a sale made without a connection is called: six of the letters and digits no one takes for
+// another, drawn by the app (app/lib/data/outbox.dart).
+const REFERENCE = /^[A-HJ-NP-Z2-9]{6}$/;
+
 const cut = (text, length) => (text.length > length ? `${text.slice(0, length - 1)}…` : text);
 
-/** « Vente 12 : 3 × Calendrier, 2 × Gaufres », as the payer and the books read it. */
-const describe = (id, lines) => `Vente ${id} : ${lines.map((l) => `${l.quantity} × ${l.name}`).join(', ')}`;
+/** « Vente 12 : 3 × Calendrier, 2 × Gaufres », as the payer and the books read it; « Vente K7Q2MX : … » for one made without a connection. */
+const describe = (sale, lines) => `Vente ${sale.reference ?? sale.id} : ${lines.map((l) => `${l.quantity} × ${l.name}`).join(', ')}`;
 
 const total = (lines) => lines.reduce((sum, l) => sum + l.price * l.quantity, 0);
 
 function saleJson(s) {
   const lines = JSON.parse(s.lines);
   const amount = total(lines);
-  const description = describe(s.id, lines);
+  const description = describe(s, lines);
   return {
     id: s.id,
+    reference: s.reference,
     sectionId: s.section_id,
     date: s.date,
     amount,
@@ -78,7 +83,7 @@ export function addSalesRoutes(r, db) {
   const sales = (where, ...args) =>
     db
       .prepare(
-        `SELECT s.id, s.section_id, s.date, s.bank_account_id, s.paid, u.name AS seller, b.holder, b.iban,
+        `SELECT s.id, s.reference, s.section_id, s.date, s.bank_account_id, s.paid, u.name AS seller, b.holder, b.iban,
                 (SELECT json_group_array(json_object('id', l.id, 'articleId', l.article_id, 'name', l.name, 'price', l.price, 'quantity', l.quantity,
                                                    'activityId', l.activity_id, 'categoryId', l.category_id, 'entryId', l.entry_id) ORDER BY l.id)
                  FROM sale_lines l WHERE l.sale_id = s.id) AS lines
@@ -202,11 +207,17 @@ export function addSalesRoutes(r, db) {
     return { ok: true };
   });
 
+  const pay = (sale, cash) => {
+    if (typeof cash !== 'boolean' || (!cash && sale.qr === null)) throw new HttpError(400, 'invalid', { field: 'cash' });
+    db.prepare('UPDATE sales SET paid = 1, bank_account_id = CASE WHEN ? THEN NULL ELSE bank_account_id END WHERE id = ?').run(cash ? 1 : 0, sale.id);
+  };
   r.add('POST', '/api/sales/sections/:id/sales', (ctx) => {
     const { id: sectionId } = sectionOf(ctx);
     leader(ctx, sectionId);
-    const { date, lines } = ctx.body ?? {};
+    const { date, lines, reference, paid } = ctx.body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
+    if (reference !== undefined && !(typeof reference === 'string' && REFERENCE.test(reference))) throw new HttpError(400, 'invalid', { field: 'reference' });
+    if (reference !== undefined && db.prepare('SELECT 1 FROM sales WHERE reference = ?').get(reference)) throw new HttpError(409, 'sale_reference_taken');
     const article = db.prepare('SELECT id, name, price, activity_id, category_id FROM articles WHERE id = ? AND section_id = ?');
     const sold =
       Array.isArray(lines) &&
@@ -220,15 +231,17 @@ export function addSalesRoutes(r, db) {
     const id = tx(db, () => {
       const { id } = db
         .prepare(
-          `INSERT INTO sales (section_id, date, bank_account_id, sold_by, created_at)
-           VALUES (?, ?, (SELECT id FROM bank_accounts WHERE section_id = ? AND is_default), ?, ?) RETURNING id`,
+          `INSERT INTO sales (section_id, date, reference, bank_account_id, sold_by, created_at)
+           VALUES (?, ?, ?, (SELECT id FROM bank_accounts WHERE section_id = ? AND is_default), ?, ?) RETURNING id`,
         )
-        .get(sectionId, date, sectionId, ctx.user.id, Date.now());
+        .get(sectionId, date, reference ?? null, sectionId, ctx.user.id, Date.now());
       const line = db.prepare('INSERT INTO sale_lines (sale_id, article_id, name, price, quantity, activity_id, category_id) VALUES (?, ?, ?, ?, ?, ?, ?)');
       for (const l of priced) {
         const activityId = l.activity_id !== null && activityIssue(l.activity_id, sectionId) === null ? l.activity_id : null;
         line.run(id, l.id, l.name, l.price, l.quantity, activityId, l.category_id);
       }
+      // Made and paid without a connection, it arrives with how it was paid.
+      if (paid !== undefined) pay(sales('s.id = ?', id)[0], paid?.cash);
       return id;
     });
     return { status: 201, body: sales('s.id = ?', id)[0] };
@@ -236,9 +249,7 @@ export function addSalesRoutes(r, db) {
   r.add('POST', '/api/sales/:id/paid', (ctx) => {
     const sale = saleOf(ctx);
     if (sale.paid) throw new HttpError(409, 'sale_paid');
-    const { cash } = ctx.body ?? {};
-    if (typeof cash !== 'boolean' || (!cash && sale.qr === null)) throw new HttpError(400, 'invalid', { field: 'cash' });
-    db.prepare('UPDATE sales SET paid = 1, bank_account_id = CASE WHEN ? THEN NULL ELSE bank_account_id END WHERE id = ?').run(cash ? 1 : 0, sale.id);
+    pay(sale, ctx.body?.cash);
     return sales('s.id = ?', sale.id)[0];
   });
   // Once an income, the sale goes with its entry.
@@ -288,7 +299,7 @@ export function addSalesRoutes(r, db) {
             amount: total(group),
             activityId,
             categories: [...byCategory].map(([categoryId, ls]) => ({ categoryId, amount: total(ls) })),
-            description: cut(describe(sale.id, group), DESCRIPTION),
+            description: cut(describe(sale, group), DESCRIPTION),
             counterpartyId: null,
             repaidOn: null,
             bankAccountId: sale.bankAccountId,

@@ -24,12 +24,13 @@ export async function startUnit(servers, config = {}) {
   servers.push(server);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const call = async (path, { method = 'GET', body, token } = {}) => {
+  const call = async (path, { method = 'GET', body, token, key } = {}) => {
     const res = await fetch(base + path, {
       method,
       headers: {
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(key ? { 'Idempotency-Key': key } : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
     });

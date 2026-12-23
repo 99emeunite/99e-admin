@@ -28,8 +28,8 @@ async function withShop() {
   const waffles = (await article({ name: 'Gaufres', price: 350 })).data;
   const shop = async (who, branch = 'louveteaux') => call(`/api/sales/sections/${sections[branch]}`, { token: tokens[who] });
   // As the app sends it.
-  const sell = (lines, who = 'Raksha', date = '2026-12-12') =>
-    call(`/api/sales/sections/${sections.louveteaux}/sales`, { method: 'POST', token: tokens[who], body: { date, lines } });
+  const sell = (lines, who = 'Raksha', date = '2026-12-12', key) =>
+    call(`/api/sales/sections/${sections.louveteaux}/sales`, { method: 'POST', token: tokens[who], key, body: { date, lines } });
   const paid = (sale, cash, who = 'Raksha') => call(`/api/sales/${sale.id}/paid`, { method: 'POST', token: tokens[who], body: { cash } });
   return { ...s, account, article, editArticle, calendar, waffles, shop, sell, paid };
 }
@@ -98,6 +98,7 @@ describe('Ventes: selling', () => {
     const { id } = made.data;
     assert.deepEqual(made.data, {
       id,
+      reference: null,
       sectionId: made.data.sectionId,
       date: '2026-12-12',
       amount: 3700,
@@ -163,6 +164,61 @@ describe('Ventes: selling', () => {
       assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field: 'cash' }], who);
       assert.equal((await paid(sale, true, who)).data.bankAccountId, null, who);
     }
+  });
+
+  test('a sale made without a connection is called by the reference of the QR code its buyer was shown, in the books too', async () => {
+    const s = await withShop();
+    const { validate, into, activity, books } = await withBooks(s);
+    // As the app sends what it kept: the sale with its reference, not paid yet.
+    const made = await s.call(`/api/sales/sections/${s.sections.louveteaux}/sales`, {
+      method: 'POST',
+      token: s.tokens.Raksha,
+      body: { date: '2026-12-12', lines: [{ articleId: s.calendar.id, quantity: 3 }], reference: 'K7Q2MX' },
+    });
+    assert.equal(made.status, 201);
+    assert.equal(made.data.reference, 'K7Q2MX');
+    assert.equal(made.data.description, 'Vente K7Q2MX : 3 × Calendrier');
+    assert.equal(made.data.qr.split('\n').at(-1), 'Vente K7Q2MX : 3 x Calendrier');
+    assert.equal(made.data.paid, false);
+
+    await s.paid(made.data, false);
+    await validate(into([made.data], activity.id));
+    assert.deepEqual((await books()).entries.map((e) => e.description), ['Vente K7Q2MX : 3 × Calendrier']);
+  });
+
+  test('a sale made and paid without a connection arrives paid: in cash without an account, by the transfer with the account of its QR code', async () => {
+    const s = await withShop();
+    const offline = (reference, paid) =>
+      s.call(`/api/sales/sections/${s.sections.louveteaux}/sales`, {
+        method: 'POST',
+        token: s.tokens.Raksha,
+        body: { date: '2026-12-12', lines: [{ articleId: s.waffles.id, quantity: 2 }], reference, paid },
+      });
+    const cash = (await offline('AAAAAA', { cash: true })).data;
+    assert.deepEqual([cash.paid, cash.bankAccountId, cash.qr], [true, null, null]);
+    const transfer = (await offline('BBBBBB', { cash: false })).data;
+    assert.deepEqual([transfer.paid, transfer.bankAccountId, transfer.qr], [true, s.account.id, null]);
+
+    const unknown = await offline('CCCCCC', { cash: 'yes' });
+    assert.deepEqual([unknown.status, unknown.data.field], [400, 'cash']);
+    assert.equal((await s.shop('Raksha')).data.sales.length, 2);
+  });
+
+  test('a reference is six letters and digits that no one takes for another, and names one sale', async () => {
+    const s = await withShop();
+    const offline = (reference) =>
+      s.call(`/api/sales/sections/${s.sections.louveteaux}/sales`, {
+        method: 'POST',
+        token: s.tokens.Raksha,
+        body: { date: '2026-12-12', lines: [{ articleId: s.waffles.id, quantity: 1 }], reference },
+      });
+    for (const reference of ['K7Q2M', 'K7Q2MXX', 'k7q2mx', 'K7Q2M0', 'K7Q2MI', 12, null]) {
+      const refused = await offline(reference);
+      assert.deepEqual([refused.status, refused.data.field], [400, 'reference'], String(reference));
+    }
+    assert.equal((await offline('K7Q2MX')).status, 201);
+    const again = await offline('K7Q2MX');
+    assert.deepEqual([again.status, again.data.error], [409, 'sale_reference_taken']);
   });
 
   test('only a section’s animateurs sell, its own articles, each once in a sale, a whole number of them', async () => {
@@ -495,4 +551,67 @@ test('the income a sale became before is that of each of its lines', () => {
   assert.deepEqual(db.prepare('SELECT entry_id FROM sale_lines WHERE sale_id = 1').all().map((l) => l.entry_id), [null, null]);
   db.exec('DELETE FROM sales WHERE id = 2');
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sale_lines').get().n, 2);
+});
+
+describe('Ventes: a write sent again', () => {
+  // As the app sends a sale it kept: under a key of its own.
+  const KEY = 'b3a1c7e2-5d4f-4a60-9c1e-7f2d8a4b6c90';
+
+  test('a sale the app sends twice, not knowing whether the first arrived, is made once, and answered the same', async () => {
+    const s = await withShop();
+    const send = (key, who = 'Raksha') =>
+      s.call(`/api/sales/sections/${s.sections.louveteaux}/sales`, {
+        method: 'POST',
+        token: s.tokens[who],
+        key,
+        body: { date: '2026-12-12', lines: [{ articleId: s.calendar.id, quantity: 1 }], reference: 'K7Q2MX', paid: { cash: true } },
+      });
+    const first = await send(KEY);
+    assert.equal(first.status, 201);
+    const again = await send(KEY);
+    assert.deepEqual(again, first);
+    assert.equal((await s.shop('Raksha')).data.sales.length, 1);
+
+    // Another member's write under the same key is their own.
+    const other = await send(KEY, 'Baloo');
+    assert.deepEqual([other.status, other.data.error], [409, 'sale_reference_taken']);
+  });
+
+  test('a write the server refused is tried anew when sent again', async () => {
+    const s = await withShop();
+    const send = (quantity) =>
+      s.call(`/api/sales/sections/${s.sections.louveteaux}/sales`, {
+        method: 'POST',
+        token: s.tokens.Raksha,
+        key: KEY,
+        body: { date: '2026-12-12', lines: [{ articleId: s.calendar.id, quantity }] },
+      });
+    assert.equal((await send(0)).status, 400);
+    assert.equal((await send(1)).status, 201);
+  });
+
+  test('a write sent again while its first copy has no answer yet is told to come back; one a restart cut short, two minutes old, is done anew', async () => {
+    const s = await withShop();
+    const raksha = s.db.prepare('SELECT id FROM users WHERE email = ?').get('raksha@example.be').id;
+    const begun = (at) =>
+      s.db.prepare(`INSERT OR REPLACE INTO answered_writes (user_id, key, status, body, created_at) VALUES (?, ?, 0, '', ?)`).run(raksha, KEY, at);
+    const send = () => s.sell([{ articleId: s.calendar.id, quantity: 1 }], 'Raksha', '2026-12-12', KEY);
+
+    begun(Date.now());
+    const meanwhile = await send();
+    assert.deepEqual([meanwhile.status, meanwhile.data.error], [503, 'write_in_progress']);
+    assert.equal((await s.shop('Raksha')).data.sales.length, 0);
+
+    begun(Date.now() - 121_000);
+    assert.equal((await send()).status, 201);
+    assert.equal((await s.shop('Raksha')).data.sales.length, 1);
+  });
+
+  test('a key is 16 to 64 letters, digits, hyphens or underscores', async () => {
+    const s = await withShop();
+    for (const key of ['short', 'with spaces in the key', 'x'.repeat(65)]) {
+      const refused = await s.sell([{ articleId: s.calendar.id, quantity: 1 }], 'Raksha', '2026-12-12', key);
+      assert.deepEqual([refused.status, refused.data.field], [400, 'Idempotency-Key'], key);
+    }
+  });
 });
