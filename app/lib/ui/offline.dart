@@ -48,51 +48,55 @@ class _OfflineBannerState extends State<OfflineBanner> {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    if (!app.offline) return widget.child;
     final scheme = Theme.of(context).colorScheme;
     final since = app.keptSince;
+    // The same widgets around the pages with and without the banner: they keep their state when
+    // it comes and goes.
     return Column(
       children: [
-        Material(
-          color: scheme.inverseSurface,
-          child: SafeArea(
-            bottom: false,
-            child: InkWell(
-              onTap: app.reach,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 6,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      LineIcons.wifiSlash,
-                      size: 18,
-                      color: scheme.onInverseSurface,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        since == null
-                            ? 'Hors ligne'
-                            : 'Hors ligne · données du ${_dayAndTime(since)}',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: scheme.onInverseSurface,
+        if (app.offline)
+          Material(
+            color: scheme.inverseSurface,
+            child: SafeArea(
+              bottom: false,
+              // Not an InkWell: outside the pages, something to focus is measured, when the window
+              // takes the focus, before anything is laid out.
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: app.reach,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        LineIcons.wifiSlash,
+                        size: 18,
+                        color: scheme.onInverseSurface,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          since == null
+                              ? 'Hors ligne'
+                              : 'Hors ligne · données du ${_dayAndTime(since)}',
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: scheme.onInverseSurface),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        // The banner has taken the room of the status bar: the page's own bar starts under it.
         Expanded(
+          // The banner has taken the room of the status bar: a page's own bar starts under it.
           child: MediaQuery.removePadding(
             context: context,
-            removeTop: true,
+            removeTop: app.offline,
             child: widget.child,
           ),
         ),

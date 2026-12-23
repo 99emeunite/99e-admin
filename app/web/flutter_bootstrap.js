@@ -19,9 +19,20 @@
     document.getElementById('loading')?.remove();
   }, { once: true });
 
-  _flutter.loader.load({
-    serviceWorkerSettings: {
-      serviceWorkerVersion: {{flutter_service_worker_version}},
-    },
-  }).catch(showStuck);
+  // Flutter's own service worker only removes itself: given no settings, its loader leaves ours alone.
+  _flutter.loader.load().catch(showStuck);
+
+  // sw.js keeps the app's files, for the app to open without a connection. Absent from a page that
+  // is not served over HTTPS, localhost aside.
+  const workers = navigator.serviceWorker;
+  if (workers) {
+    // A first visit: the worker comes after the files, and has to be told which to keep.
+    const firstVisit = !workers.controller;
+    workers.register('sw.js');
+    window.addEventListener('flutter-first-frame', async () => {
+      if (!firstVisit) return;
+      const { active } = await workers.ready;
+      active.postMessage({ keep: [location.href, ...performance.getEntriesByType('resource').map((entry) => entry.name)] });
+    }, { once: true });
+  }
 }
