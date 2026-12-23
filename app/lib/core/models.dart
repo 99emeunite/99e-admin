@@ -137,7 +137,7 @@ String spacedCode(String code) =>
 
 /// The four logos of the youth branches come from Les Scouts' unit template
 /// (github.com/lesscouts/template-unite, images/logos); the route, the Iama and the unit staff take
-/// the app's own.
+/// the app's own, as do the délégués, who are no section.
 enum Branch {
   baladins('Baladins', 'assets/logos/baladins.png'),
   louveteaux('Louveteaux', 'assets/logos/louveteaux.png'),

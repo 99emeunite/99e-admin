@@ -8,7 +8,6 @@ import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'delegates_screen.dart';
 import 'member_search.dart';
 import 'section_screen.dart';
 
@@ -119,13 +118,14 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
     final theme = Theme.of(context);
     final admin = context.app.user?.isAdmin ?? false;
     final last = registry.lastDeskImport;
+    const unitBranches = {Branch.route, Branch.iama, Branch.staff};
     final youth = [
       for (final s in registry.sections)
-        if (s.branch != Branch.staff) s,
+        if (!unitBranches.contains(s.branch)) s,
     ];
-    final staff = [
+    final unit = [
       for (final s in registry.sections)
-        if (s.branch == Branch.staff) s,
+        if (unitBranches.contains(s.branch)) s,
     ];
     Widget heading(String text) => Padding(
       padding: const EdgeInsets.only(top: 24, bottom: 4),
@@ -200,17 +200,23 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                 style: theme.textTheme.bodySmall,
               ),
             ],
-            heading('Sections'),
-            if (youth.isEmpty) const Text('Aucune section pour l’instant.'),
+            if (youth.isNotEmpty || registry.canImport) heading('Sections'),
+            if (youth.isEmpty && registry.canImport)
+              const Text('Aucune section pour l’instant.'),
             for (final s in youth)
               section(s, '${s.branch.label} · ${membersText(s.members!)}'),
-            if (staff.isNotEmpty || registry.delegates != null)
-              heading('Unité'),
-            for (final s in staff) section(s, membersText(s.members!)),
+            if (unit.isNotEmpty || registry.delegates != null) heading('Unité'),
+            for (final s in unit)
+              section(
+                s,
+                s.branch == Branch.staff
+                    ? membersText(s.members!)
+                    : '${s.branch.label} · ${membersText(s.members!)}',
+              ),
             if (registry.delegates case final delegates?)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const DelegatesLogo(),
+                leading: const BranchLogo(Branch.staff),
                 title: const Text('Délégués'),
                 subtitle: Text(membersText(delegates)),
                 trailing: const Icon(LineIcons.caretRight),
@@ -319,7 +325,7 @@ class _DeskPreview extends StatelessWidget {
               tilePadding: EdgeInsets.zero,
               childrenPadding: const EdgeInsets.only(left: 8),
               expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
-              leading: const DelegatesLogo(size: 40),
+              leading: const BranchLogo(Branch.staff, size: 40),
               title: const Text('Délégués'),
               subtitle: Text(
                 p.delegates.length == 1

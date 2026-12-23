@@ -91,10 +91,6 @@ abstract final class DuoIcons {
     IconData(0xe2c3, fontFamily: _font),
     IconData(0xe2c2, fontFamily: _font),
   );
-  static const identificationBadge = DuoIconData(
-    IconData(0xe6f7, fontFamily: _font),
-    IconData(0xe6f6, fontFamily: _font),
-  );
   static const link = DuoIconData(
     IconData(0xe2e3, fontFamily: _font),
     IconData(0xe2e2, fontFamily: _font),

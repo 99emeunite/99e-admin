@@ -104,7 +104,7 @@ void main() {
   );
 
   testWidgets(
-    'the Membres module lists the sections, then under « Unité » the unit staff and the délégués, whose page lists the délégués and suppléants délégués, each with the sections they lead, their details opening as in their section',
+    'the Membres module lists the sections, then under « Unité » the Route, the unit staff and the délégués, all three with the app’s logo; the délégués’ page lists the délégués and suppléants délégués, each with the sections they lead, their details opening as in their section',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -113,6 +113,7 @@ void main() {
           registryJson([
             {'id': 1, 'name': 'Meute', 'branch': 'louveteaux', 'members': 4},
             {'id': 2, 'name': 'Troupe', 'branch': 'eclaireurs', 'members': 3},
+            {'id': 4, 'name': 'Clan', 'branch': 'iama', 'members': 13},
             {'id': 3, 'name': 'Équipe', 'branch': 'staff', 'members': 5},
           ], delegates: 2),
         ),
@@ -141,6 +142,7 @@ void main() {
         'Louveteaux · 4 membres',
         'Éclaireurs · 3 membres',
         'Unité',
+        'Iama · 13 membres',
         'Équipe',
         'Délégués',
       ];
@@ -148,6 +150,7 @@ void main() {
       expect(ys, orderedEquals([...ys]..sort()));
       expect(find.text('5 membres'), findsOneWidget);
       expect(find.text('2 membres'), findsOneWidget);
+      expect(logo('assets/logos/unite.png'), findsNWidgets(3));
       expect(find.textContaining('Baloo'), findsNothing);
 
       await tester.ensureVisible(find.text('Délégués'));
@@ -344,25 +347,51 @@ void main() {
     },
   );
 
-  testWidgets('the route, the Iama and the unit staff show the app’s logo', (
-    tester,
-  ) async {
-    final server = FakeServer({
-      'GET /api/me': (_) => (200, {'user': userJson()}),
-      'GET /api/members': (_) => (
-        200,
-        registryJson([
-          {'id': 1, 'name': 'Clan', 'branch': 'route', 'members': 1},
-          {'id': 2, 'name': 'Clan Iama', 'branch': 'iama', 'members': 13},
-          {'id': 3, 'name': 'Staff d’unité', 'branch': 'staff', 'members': 8},
-        ]),
-      ),
-    });
-    await pumpApp(tester, server, user: userJson(), location: '/members');
-    expect(find.text('Route · 1 membre'), findsOneWidget);
-    expect(find.text('Iama · 13 membres'), findsOneWidget);
-    expect(logo('assets/logos/unite.png'), findsNWidgets(3));
-  });
+  testWidgets(
+    'a member who reads the Route alone sees it under « Unité », and no empty « Sections »',
+    (tester) async {
+      final akru = userJson(id: 2, name: 'Akru', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': akru}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson(
+            [
+              {'id': 1, 'name': 'Clan', 'branch': 'route', 'members': 13},
+            ],
+            delegates: null,
+            canImport: false,
+          ),
+        ),
+      });
+      await pumpApp(tester, server, user: akru, location: '/members');
+      expect(find.text('Unité'), findsOneWidget);
+      expect(find.text('Route · 13 membres'), findsOneWidget);
+      expect(find.text('Sections'), findsNothing);
+      expect(find.text('Aucune section pour l’instant.'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the route, the Iama, the unit staff and the délégués show the app’s logo',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson([
+            {'id': 1, 'name': 'Clan', 'branch': 'route', 'members': 1},
+            {'id': 2, 'name': 'Clan Iama', 'branch': 'iama', 'members': 13},
+            {'id': 3, 'name': 'Staff d’unité', 'branch': 'staff', 'members': 8},
+          ]),
+        ),
+      });
+      await pumpApp(tester, server, user: userJson(), location: '/members');
+      expect(find.text('Route · 1 membre'), findsOneWidget);
+      expect(find.text('Iama · 13 membres'), findsOneWidget);
+      expect(logo('assets/logos/unite.png'), findsNWidgets(4));
+    },
+  );
 
   testWidgets(
     'a section opens on its members, each with their totem, Akela for the meute’s lead: its lead first, then the other staff, the Animés last; with its name in Desk',

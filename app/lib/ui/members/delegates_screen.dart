@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../branch_logo.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
@@ -68,7 +69,7 @@ class _DelegatesScreenState extends State<DelegatesScreen>
                 children: [
                   Row(
                     children: [
-                      const DelegatesLogo(),
+                      const BranchLogo(Branch.staff),
                       const SizedBox(width: 16),
                       Expanded(child: Text(membersText(delegates.length))),
                     ],
@@ -107,30 +108,6 @@ class _DelegatesScreenState extends State<DelegatesScreen>
                 ],
               ),
             ),
-    );
-  }
-}
-
-/// In place of a branch's logo: the délégués are no section of their own.
-class DelegatesLogo extends StatelessWidget {
-  const DelegatesLogo({super.key, this.size = 48});
-
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: scheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(size / 6),
-      ),
-      child: DuoIcon(
-        DuoIcons.identificationBadge,
-        color: scheme.onSecondaryContainer,
-      ),
     );
   }
 }
