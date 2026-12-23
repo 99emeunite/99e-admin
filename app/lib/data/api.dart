@@ -106,6 +106,29 @@ class Api {
     ),
   );
 
+  /// A write the server does once, however often it receives it under [key]: it is sent again when
+  /// its answer was lost with the connection.
+  Future<dynamic> write(
+    String method,
+    String path, {
+    Object? body,
+    required String key,
+    Duration within = timeout,
+  }) async {
+    final request = http.Request(method, _uri(path))
+      ..headers.addAll({
+        ..._headers(json: body != null),
+        'Idempotency-Key': key,
+      });
+    if (body != null) request.body = jsonEncode(body);
+    return _decode(
+      await _send(
+        () async => http.Response.fromStream(await _client.send(request)),
+        within,
+      ),
+    );
+  }
+
   Future<dynamic> delete(String path) async => _decode(
     await _send(() => _client.delete(_uri(path), headers: _headers())),
   );

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'dialogs.dart';
 import 'icons.dart';
 import 'messages.dart';
 import 'scope.dart';
@@ -65,6 +66,24 @@ class _AccountScreenState extends State<AccountScreen> {
     final token = await app.googleIdToken(_googleClientId!);
     if (token != null) await app.linkGoogle(token);
   }, 'Compte Google lié.');
+
+  /// What waits to be sent stays on the device, for the day the member signs in on it again.
+  Future<void> _signOut() async {
+    final app = context.readApp;
+    final waiting = app.waiting.length;
+    if (waiting > 0 &&
+        !await confirm(
+          context,
+          title: 'Se déconnecter ?',
+          message: waiting == 1
+              ? 'Une saisie attend d’être envoyée : elle restera sur cet appareil, et partira quand vous vous y reconnecterez.'
+              : '$waiting saisies attendent d’être envoyées : elles resteront sur cet appareil, et partiront quand vous vous y reconnecterez.',
+          action: 'Se déconnecter',
+        )) {
+      return;
+    }
+    await app.logout();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -151,7 +170,7 @@ class _AccountScreenState extends State<AccountScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            onPressed: _busy ? null : app.logout,
+            onPressed: _busy ? null : _signOut,
             icon: const DuoIcon(DuoIcons.signOut),
             label: const Text('Se déconnecter'),
           ),

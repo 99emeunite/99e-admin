@@ -16,6 +16,18 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 
 Les règles détaillées sont dans les tests et dans les messages de commit.
 
+## Hors ligne
+
+L'application et la webapp s'ouvrent sans connexion. Un bandeau, au-dessus de chaque page, dit « Hors ligne », de quand datent les données et combien de saisies attendent.
+
+| Sans connexion | |
+| --- | --- |
+| **Lire** | Toute page déjà ouverte sur l'appareil, telle que le serveur l'a donnée la dernière fois. |
+| **Saisir** | Une vente (avec son QR code), son paiement et son annulation ; une dépense ou une recette, avec un nouveau tiers ; un ticket photographié et sa dépense ; le paiement d'une cotisation et un montant solidaire. |
+| **Le reste** | Demande une connexion : l'application le dit. |
+
+Une saisie faite sans connexion s'affiche tout de suite dans ses pages, marquée « En attente d'envoi », et part d'elle-même, dans l'ordre, dès que le serveur répond. Une vente faite ainsi porte une référence de six caractères (« Vente K7Q2MX ») à la place d'un numéro, sur son QR code comme dans la comptabilité. Ce que le serveur refuse reste sous « En attente d'envoi » (le bandeau y mène), avec la raison, pour réessayer ou abandonner.
+
 ## Architecture
 
 ```
@@ -31,6 +43,7 @@ scripts/   mise en place de Fly, mot de passe oublié
 | Apparence | Thème dans `app/lib/ui/theme.dart`, icônes dans `app/lib/ui/icons.dart`. Polices Barlow (OFL) et icônes Phosphor (MIT) dans `app/assets/fonts/` ; logos des branches du [modèle de site d'unité des Scouts](https://github.com/lesscouts/template-unite/tree/main/images/logos) (MIT) dans `app/assets/logos/`. |
 | Serveur | Node.js ≥ 22.13 : `node:http`, SQLite par `node:sqlite`, scrypt. Il sert aussi l'application web compilée. |
 | Authentification | Mot de passe (8 caractères au moins, pas un [mot de passe courant](#mots-de-passe-courants)) ou Google (ID token vérifié par le serveur) ; session de 90 jours après sa dernière utilisation. |
+| Hors ligne | L'application garde sur l'appareil les réponses du serveur et les saisies en attente (`app/lib/data/device_store.dart` : son dossier sur un téléphone, IndexedDB dans un navigateur ; `app/lib/data/outbox.dart`). Les fichiers de la webapp sont gardés par son service worker (`app/web/sw.js`). Une saisie part sous une clé (`Idempotency-Key`) : renvoyée, le serveur ne la fait qu'une fois. |
 | Base de données | Un fichier SQLite (`/data/admin-scouts.db` sur Fly, sur un volume), migré par `MIGRATIONS` dans `server/db.js`. |
 
 ## Lancer en local

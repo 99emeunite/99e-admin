@@ -64,7 +64,13 @@ class _PaymentDialogState extends State<PaymentDialog> {
       // Saved again after an error, the dues only take their day again.
       if (_paysDues) {
         for (final d in widget.member.dues) {
-          if (d.repaidOn == null) await app.updateRepaidOn(d.entryId, _date);
+          if (d.repaidOn == null) {
+            await app.updateRepaidOn(
+              d.entryId,
+              _date,
+              of: 'Cotisation de ${widget.member.name}',
+            );
+          }
         }
       }
       if (_paysSolidarity) {
@@ -73,6 +79,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
           widget.member.id,
           _date,
           parseCents(_amount.text)!,
+          of: widget.member.name,
         );
       }
     });
@@ -167,7 +174,11 @@ class _PaymentDialogState extends State<PaymentDialog> {
                 onPressed: _busy
                     ? null
                     : () => _record(
-                        () => context.readApp.updateRepaidOn(d.entryId, null),
+                        () => context.readApp.updateRepaidOn(
+                          d.entryId,
+                          null,
+                          of: 'Cotisation de ${member.name}',
+                        ),
                       ),
                 child: const Text('Non payée'),
               ),

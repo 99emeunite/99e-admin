@@ -79,7 +79,14 @@ class _AdminAppState extends State<AdminApp> {
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       supportedLocales: const [Locale('fr')],
       routerConfig: _router,
-      builder: (_, child) => OfflineBanner(child: child!),
+      builder: (_, child) => OfflineBanner(
+        onWaiting: () {
+          if (_router.state.matchedLocation != waitingPath) {
+            _router.push(waitingPath);
+          }
+        },
+        child: child!,
+      ),
     ),
   );
 }

@@ -12,8 +12,10 @@ import 'home_screen.dart';
 import 'modules.dart';
 import 'shell.dart';
 import 'sign_in_screen.dart';
+import 'waiting_screen.dart';
 
 const signInPath = '/sign-in';
+const waitingPath = '/waiting';
 
 /// Every page has an address, so that a reload or a link opens the same page. Signed out, the app
 /// asks to sign in, then opens the page asked for.
@@ -58,6 +60,7 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
     },
     routes: [
       GoRoute(path: signInPath, builder: (_, _) => const SignInScreen()),
+      GoRoute(path: waitingPath, builder: (_, _) => const WaitingScreen()),
       ShellRoute(
         builder: (_, route, child) => Shell(
           location: route.matchedLocation,

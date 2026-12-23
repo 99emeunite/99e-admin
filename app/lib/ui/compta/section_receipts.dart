@@ -103,6 +103,7 @@ class _SectionReceiptsState extends State<SectionReceipts>
               1 => '1 dépense',
               _ => '$expenses dépenses',
             },
+          if (receipt.waiting) 'En attente d’envoi',
         ].join(' · '),
       ),
       trailing: Text(

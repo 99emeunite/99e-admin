@@ -26,20 +26,30 @@ class FakeServer {
 
   /// Every request fails as without a connection.
   bool offline;
-  final requests = <({String route, Map<String, dynamic> body})>[];
+
+  /// The server does what it receives, but the connection is lost before its answer comes back.
+  var answersLost = false;
+
+  /// [key]: what a write is sent under, for the server to do it once.
+  final requests = <({String route, Map<String, dynamic> body, String? key})>[];
 
   late final client = MockClient((req) async {
     final route = '${req.method} ${req.url.path}';
     final body = req.body.isEmpty
         ? <String, dynamic>{}
         : jsonDecode(req.body) as Map<String, dynamic>;
-    requests.add((route: route, body: body));
+    requests.add((
+      route: route,
+      body: body,
+      key: req.headers['Idempotency-Key'],
+    ));
     if (offline) throw http.ClientException('offline');
     final handler = routes[route];
     if (handler == null) {
       return http.Response(jsonEncode({'error': 'not_found'}), 404);
     }
     final (status, answer) = handler(body);
+    if (answersLost) throw http.ClientException('answer lost');
     if (answer is Uint8List) return http.Response.bytes(answer, status);
     return http.Response.bytes(
       utf8.encode(jsonEncode(answer)),

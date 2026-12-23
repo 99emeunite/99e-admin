@@ -41,7 +41,7 @@ class _ResultsTabState extends State<ResultsTab> {
   Future<void> _cancel(Sale sale) async {
     if (!await confirm(
       context,
-      title: 'Supprimer la vente ${sale.id} ?',
+      title: 'Supprimer la vente ${sale.number} ?',
       message:
           'Elle disparaîtra des ventes de la section, sans devenir une recette.',
       action: 'Supprimer',
@@ -50,7 +50,7 @@ class _ResultsTabState extends State<ResultsTab> {
     }
     if (!mounted) return;
     try {
-      await context.readApp.cancelSale(sale.id);
+      await context.readApp.cancelSale(sale);
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -66,10 +66,11 @@ class _ResultsTabState extends State<ResultsTab> {
       subtitle: Text(
         [
           frDate(s.date),
-          'Vente ${s.id}',
+          'Vente ${s.number}',
           ?s.seller,
           s.bankAccountId == null ? 'Espèces' : 'Virement',
           if (s.inBooks) 'Dans la comptabilité',
+          if (s.waiting) 'En attente d’envoi',
         ].join(' · '),
       ),
       trailing: Row(

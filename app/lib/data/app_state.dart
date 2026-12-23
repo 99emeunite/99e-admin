@@ -1,10 +1,14 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/epc.dart';
 import '../core/models.dart';
+import '../core/receipt_reading.dart';
 import '../core/shrink.dart';
 import 'receipt_device.dart';
 import 'api.dart';
@@ -12,6 +16,7 @@ import 'device_store.dart';
 import 'drive_picker.dart';
 import 'file_pick.dart';
 import 'google_auth.dart';
+import 'outbox.dart';
 
 typedef AuthStatus = ({
   bool needsSetup,
@@ -82,11 +87,29 @@ class AppState extends ChangeNotifier {
   Listenable get back => _back;
   final _back = ValueNotifier(0);
 
+  /// What the member entered that the server has not received yet, the oldest first.
+  List<Waiting> get waiting => List.unmodifiable(_waiting);
+  var _waiting = <Waiting>[];
+
+  /// Whether what waits is being sent.
+  bool get sending => _sending;
+  var _sending = false;
+
+  /// The server's ids of what was entered while waiting, by the rank it was kept under.
+  var _made = <int, int>{};
+  var _next = 1;
+  final _random = Random.secure();
+
   static const _tokenKey = 'token';
   static const _userKey = 'user';
   static const _pageKey = 'page:';
 
-  /// A page the device has kept is waited for this long, then read from the device.
+  /// By account: what waits stays on the device when its session ends, for the day it signs in again.
+  static const _waitingKey = 'waiting:';
+  static const _fileKey = 'file:';
+
+  /// A page the device has kept is waited for this long, then read from the device; so is the
+  /// answer to what the member enters, which the device then keeps to send later.
   static const _keptPageTimeout = Duration(seconds: 6);
 
   @override
@@ -103,8 +126,10 @@ class AppState extends ChangeNotifier {
     if (token == null || saved == null) return;
     api.token = token;
     user = User.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+    await _loadWaiting();
     try {
       await refreshUser();
+      unawaited(_sendWaiting());
     } on ApiException catch (e) {
       // Offline, the account last seen stays; a session the server no longer knows ends here.
       if (e.status == 401) await _endSession();
@@ -631,19 +656,40 @@ class AppState extends ChangeNotifier {
     'bankAccountId': f.bankAccountId,
   };
 
+  /// An entry as the server answers it, for the pages to show one that waits to be sent.
+  Map<String, dynamic> _waitingEntry(
+    int id,
+    int sectionId,
+    String kind,
+    Map<String, dynamic> body,
+  ) => {
+    'id': id,
+    'sectionId': sectionId,
+    'kind': kind,
+    ...body,
+    'batchId': null,
+    'receipts': body['receiptId'] == null ? 0 : 1,
+    'waiting': true,
+  }..remove('receiptId');
+
   /// A new entry of the section; an expense entered from the receipt [receiptId] is linked to it.
   Future<void> addEntry(
     int sectionId,
     CategoryKind kind,
     EntryFields f, {
     int? receiptId,
-  }) => _call(
-    () => api.post('/api/compta/sections/$sectionId/entries', {
-      'kind': kind.name,
-      ..._entryBody(f),
-      'receiptId': ?receiptId,
-    }),
-  );
+  }) {
+    final body = {'kind': kind.name, ..._entryBody(f), 'receiptId': ?receiptId};
+    return _enter(
+      _write(
+        WaitingKind.entry,
+        'POST',
+        '/api/compta/sections/$sectionId/entries',
+        body,
+        (n) => _waitingEntry(-n, sectionId, kind.name, body),
+      ),
+    );
+  }
 
   /// The income [f] for each of [personIds], due by them.
   Future<void> addMemberIncomes(
@@ -657,15 +703,43 @@ class AppState extends ChangeNotifier {
     }),
   );
 
-  Future<void> updateEntry(int id, EntryFields f) =>
-      _call(() => api.patch('/api/compta/entries/$id', _entryBody(f)));
+  Future<void> updateEntry(int id, EntryFields f) async {
+    if (_waitingThat(id) case final w?) {
+      w.body!.addAll(_entryBody(f));
+      w.shown = _waitingEntry(
+        id,
+        w.shown['sectionId'] as int,
+        w.shown['kind'] as String,
+        w.body!,
+      );
+      return _saveWaiting();
+    }
+    await _call(
+      () => api.patch('/api/compta/entries/${_named(id)}', _entryBody(f)),
+    );
+  }
 
-  /// All an entry of a closed activity may still change.
-  Future<void> updateRepaidOn(int id, DateTime? repaidOn) => _call(
-    () => api.patch('/api/compta/entries/$id/repaid', {
-      'repaidOn': repaidOn == null ? null : isoDate(repaidOn),
-    }),
-  );
+  /// The day a debtor paid the entry [id], or its creditor was repaid; null to take it back. All an
+  /// entry of a closed activity may still change. [of] tells what it is of where it waits to be
+  /// sent (« Cotisation de Mowgli Jungle »).
+  Future<void> updateRepaidOn(int id, DateTime? repaidOn, {String? of}) async {
+    final day = repaidOn == null ? null : isoDate(repaidOn);
+    if (_waitingThat(id) case final w?) {
+      w.body!['repaidOn'] = day;
+      w.shown['repaidOn'] = day;
+      return _saveWaiting();
+    }
+    final entryId = _named(id);
+    await _enter(
+      _write(
+        WaitingKind.repaid,
+        'PATCH',
+        '/api/compta/entries/$entryId/repaid',
+        {'repaidOn': day},
+        (_) => {'entryId': entryId, 'repaidOn': day, 'of': of},
+      ),
+    );
+  }
 
   /// [personId] for one of the unit's members.
   Future<Counterparty> addCounterparty({
@@ -674,40 +748,57 @@ class AppState extends ChangeNotifier {
     required String name,
     String? email,
     String? iban,
-  }) async => Counterparty.fromJson(
-    await _call(
-          () => api.post('/api/compta/counterparties', {
-            'kind': kind.name,
-            'personId': personId,
-            'name': name,
-            'email': email,
-            'iban': iban,
-          }),
-        )
-        as Map<String, dynamic>,
-  );
+  }) async {
+    final body = {
+      'kind': kind.name,
+      'personId': personId,
+      'name': name,
+      'email': email,
+      'iban': iban,
+    };
+    final w = _write(
+      WaitingKind.counterparty,
+      'POST',
+      '/api/compta/counterparties',
+      body,
+      (n) => {'id': -n, ...body},
+    );
+    return Counterparty.fromJson(
+      (await _enter(w) ?? w.shown) as Map<String, dynamic>,
+    );
+  }
 
   Future<Counterparty> updateCounterparty(
     int id, {
     required String name,
     String? email,
     String? iban,
-  }) async => Counterparty.fromJson(
-    await _call(
-          () => api.patch('/api/compta/counterparties/$id', {
-            'name': name,
-            'email': email,
-            'iban': iban,
-          }),
-        )
-        as Map<String, dynamic>,
-  );
+  }) async {
+    final body = {'name': name, 'email': email, 'iban': iban};
+    if (_waitingThat(id) case final w?) {
+      w.body!.addAll(body);
+      w.shown.addAll(body);
+      await _saveWaiting();
+      return Counterparty.fromJson(w.shown);
+    }
+    return Counterparty.fromJson(
+      await _call(
+            () => api.patch('/api/compta/counterparties/${_named(id)}', body),
+          )
+          as Map<String, dynamic>,
+    );
+  }
 
   Future<void> setDefaultBankAccount(int id) =>
       _call(() => api.post('/api/compta/bank-accounts/$id/default', {}));
 
-  Future<void> deleteEntry(int id) =>
-      _call(() => api.delete('/api/compta/entries/$id'));
+  Future<void> deleteEntry(int id) async {
+    if (_waitingThat(id) case final w?) {
+      _waiting.remove(w);
+      return _saveWaiting();
+    }
+    await _call(() => api.delete('/api/compta/entries/${_named(id)}'));
+  }
 
   Map<String, dynamic> _transferBody(TransferFields f) => {
     'date': isoDate(f.date),
@@ -754,49 +845,98 @@ class AppState extends ChangeNotifier {
     int sectionId,
     Uint8List file, [
     ReceiptReading? reading,
-  ]) async => Receipt.fromJson(
-    await _call(
-          () => api.post('/api/compta/sections/$sectionId/receipts', {
-            'file': base64Encode(file),
-            ..._receiptBody(
-              reading == null
-                  ? (name: null, date: null, amount: null)
-                  : reading.fields,
-            ),
-            'toReview': reading != null,
-            'otherAmounts': reading == null
-                ? const <int>[]
-                : reading.otherAmounts,
-          }, Api.uploadTimeout),
-        )
-        as Map<String, dynamic>,
-  );
+  ]) async {
+    final body = {
+      ..._receiptBody(
+        reading == null
+            ? (name: null, date: null, amount: null)
+            : reading.fields,
+      ),
+      'toReview': reading != null,
+      'otherAmounts': reading == null ? const <int>[] : reading.otherAmounts,
+    };
+    final w = _write(
+      WaitingKind.receipt,
+      'POST',
+      '/api/compta/sections/$sectionId/receipts',
+      body,
+      (n) => {
+        'id': -n,
+        'sectionId': sectionId,
+        ...body,
+        'mediaType': isPdf(file) ? 'application/pdf' : 'image/jpeg',
+        'entries': <Object>[],
+        'waiting': true,
+      },
+    );
+    return Receipt.fromJson(
+      (await _enter(w, file: base64Encode(file)) ?? w.shown)
+          as Map<String, dynamic>,
+    );
+  }
 
-  Future<void> updateReceipt(int id, ReceiptFields fields) =>
-      _call(() => api.patch('/api/compta/receipts/$id', _receiptBody(fields)));
+  Future<void> updateReceipt(int id, ReceiptFields fields) async {
+    if (_waitingThat(id) case final w?) {
+      // As the server does: saved by a treasurer, it is no longer to review.
+      final saved = {
+        ..._receiptBody(fields),
+        'toReview': false,
+        'otherAmounts': const <int>[],
+      };
+      w.body!.addAll(saved);
+      w.shown.addAll(saved);
+      return _saveWaiting();
+    }
+    await _call(
+      () =>
+          api.patch('/api/compta/receipts/${_named(id)}', _receiptBody(fields)),
+    );
+  }
 
   /// The receipt once linked to the expense [entryId] of its section.
   Future<Receipt> linkReceipt(int id, int entryId) async => Receipt.fromJson(
     await _call(
-          () => api.post('/api/compta/receipts/$id/entries', {
-            'entryId': entryId,
+          () => api.post('/api/compta/receipts/${_named(id)}/entries', {
+            'entryId': _named(entryId),
           }),
         )
         as Map<String, dynamic>,
   );
 
   Future<Receipt> unlinkReceipt(int id, int entryId) async => Receipt.fromJson(
-    await _call(() => api.delete('/api/compta/receipts/$id/entries/$entryId'))
+    await _call(
+          () => api.delete(
+            '/api/compta/receipts/${_named(id)}/entries/${_named(entryId)}',
+          ),
+        )
         as Map<String, dynamic>,
   );
 
-  Future<void> deleteReceipt(int id) =>
-      _call(() => api.delete('/api/compta/receipts/$id'));
+  /// With a receipt that waits to be sent, the expenses entered from it stay, without it.
+  Future<void> deleteReceipt(int id) async {
+    if (_waitingThat(id) case final w?) {
+      _waiting.remove(w);
+      for (final entry in _waiting) {
+        if (entry.body?['receiptId'] != id) continue;
+        entry.body!.remove('receiptId');
+        entry.shown['receipts'] = 0;
+      }
+      await _store.remove(_fileStore(w));
+      return _saveWaiting();
+    }
+    await _call(() => api.delete('/api/compta/receipts/${_named(id)}'));
+  }
 
   /// The receipt's photo, or its PDF.
-  Future<Uint8List> receiptFile(int id) async =>
-      await _call(() => api.getBytes('/api/compta/receipts/$id/file'))
-          as Uint8List;
+  Future<Uint8List> receiptFile(int id) async {
+    if (_waitingThat(id) case final w?) {
+      return base64Decode((await _store.read(_fileStore(w)))!);
+    }
+    return await _call(
+          () => api.getBytes('/api/compta/receipts/${_named(id)}/file'),
+        )
+        as Uint8List;
+  }
 
   DriveLink? _driveLink(dynamic data) {
     final drive = (data as Map)['drive'] as Map<String, dynamic>?;
@@ -958,27 +1098,124 @@ class AppState extends ChangeNotifier {
   Future<void> deleteArticle(int id) =>
       _call(() => api.delete('/api/sales/articles/$id'));
 
-  /// A sale of [quantities], by article id, made today: it waits to be paid.
-  Future<Sale> sell(int sectionId, Map<int, int> quantities) async =>
-      Sale.fromJson(
-        await _call(
-              () => api.post('/api/sales/sections/$sectionId/sales', {
-                'date': isoDate(DateTime.now()),
-                'lines': [
-                  for (final MapEntry(key: id, value: quantity)
-                      in quantities.entries)
-                    {'articleId': id, 'quantity': quantity},
-                ],
-              }),
-            )
-            as Map<String, dynamic>,
-      );
+  /// A sale of [quantities], by article id, made today in [shop]: it waits to be paid. Without a
+  /// connection, it is called by a reference drawn here, in place of the number the server gives,
+  /// and its QR code is written here, for the section's account as the device kept it.
+  Future<Sale> sell(Shop shop, Map<int, int> quantities) async {
+    final sectionId = shop.section.id;
+    final sold = [
+      for (final a in shop.articles)
+        if (quantities[a.id] case final quantity?) (a, quantity),
+    ];
+    // What the server makes a numbered sale of; with the reference, the one it is called by. Sent
+    // first without it, then, its answer lost, kept with it: should the first have arrived, the
+    // sale has the server's number, whatever the buyer's QR code said.
+    final numbered = {
+      'date': isoDate(DateTime.now()),
+      'lines': [
+        for (final (a, quantity) in sold)
+          {'articleId': a.id, 'quantity': quantity},
+      ],
+    };
+    final reference = newSaleReference(_random);
+    final amount = sold.fold(0, (sum, s) => sum + s.$1.price * s.$2);
+    final description =
+        'Vente $reference : ${sold.map((s) => '${s.$2} × ${s.$1.name}').join(', ')}';
+    final account = shop.account;
+    final w = _write(
+      WaitingKind.sale,
+      'POST',
+      '/api/sales/sections/$sectionId/sales',
+      {...numbered, 'reference': reference},
+      (n) => {
+        'id': -n,
+        'reference': reference,
+        'sectionId': sectionId,
+        'date': numbered['date'],
+        'amount': amount,
+        'lines': [
+          for (final (i, (a, quantity)) in sold.indexed)
+            {
+              'id': -(n * 1000 + i),
+              'articleId': a.id,
+              'name': a.name,
+              'price': a.price,
+              'quantity': quantity,
+              'activityId': a.activityIssue == null ? a.activityId : null,
+              'categoryId': a.categoryId,
+              'entryId': null,
+            },
+        ],
+        'description': cutDescription(description),
+        'bankAccountId': account?.id,
+        'paid': false,
+        'seller': user!.name,
+        'qr': switch (account) {
+          (:final holder?, :final iban, id: _, name: _) => epc(
+            holder: holder,
+            iban: iban,
+            amount: amount,
+            communication: sepa(description),
+          ),
+          _ => null,
+        },
+        'waiting': true,
+      },
+    );
+    return Sale.fromJson(
+      (await _enter(w, now: numbered) ?? w.shown) as Map<String, dynamic>,
+    );
+  }
 
   /// Paid by a transfer to the account of its QR code, or in [cash].
-  Future<void> salePaid(int id, {required bool cash}) =>
-      _call(() => api.post('/api/sales/$id/paid', {'cash': cash}));
+  Future<void> salePaid(Sale sale, {required bool cash}) async {
+    if (_waitingThat(sale.id) case final w?) {
+      w.body!['paid'] = {'cash': cash};
+      w.shown.addAll({
+        'paid': true,
+        'qr': null,
+        if (cash) 'bankAccountId': null,
+      });
+      return _saveWaiting();
+    }
+    final id = _named(sale.id);
+    await _enter(
+      _write(
+        WaitingKind.salePaid,
+        'POST',
+        '/api/sales/$id/paid',
+        {'cash': cash},
+        (_) => {
+          'saleId': id,
+          'sectionId': sale.sectionId,
+          'number': sale.number,
+          'cash': cash,
+        },
+      ),
+    );
+  }
 
-  Future<void> cancelSale(int id) => _call(() => api.delete('/api/sales/$id'));
+  Future<void> cancelSale(Sale sale) async {
+    if (_waitingThat(sale.id) case final w?) {
+      _waiting.remove(w);
+      return _saveWaiting();
+    }
+    final id = _named(sale.id);
+    await _enter(
+      _write(
+        WaitingKind.saleCancelled,
+        'DELETE',
+        '/api/sales/$id',
+        null,
+        (_) => {
+          'saleId': id,
+          'sectionId': sale.sectionId,
+          'number': sale.number,
+          'paid': sale.paid,
+        },
+      ),
+    );
+  }
 
   /// The sales of [lines] become incomes of the section, one per activity: each line goes into the
   /// activity and the category (null for « Autre ») given for its id.
@@ -1092,17 +1329,28 @@ class AppState extends ChangeNotifier {
   Future<void> sendDuesEmail(int yearId, int personId, DuesEmailKind kind) =>
       _call(() => api.post(_duesEmailPath(yearId, personId, kind)));
 
-  /// [amount], in cents, received from the member in solidarity on [date].
+  /// [amount], in cents, received from the member [personId], named [of], in solidarity on [date].
   Future<void> addSolidarity(
     int yearId,
     int personId,
     DateTime date,
-    int amount,
-  ) => _call(
-    () => api.post('/api/dues/years/$yearId/members/$personId/solidarity', {
-      'date': isoDate(date),
-      'amount': amount,
-    }),
+    int amount, {
+    required String of,
+  }) => _enter(
+    _write(
+      WaitingKind.solidarity,
+      'POST',
+      '/api/dues/years/$yearId/members/$personId/solidarity',
+      {'date': isoDate(date), 'amount': amount},
+      (n) => {
+        'yearId': yearId,
+        'personId': personId,
+        'entryId': -n,
+        'amount': amount,
+        'paidOn': isoDate(date),
+        'of': of,
+      },
+    ),
   );
 
   /// The dues of [personIds] become incomes of the unit staff's books in [activityId], dated today;
@@ -1170,7 +1418,7 @@ class AppState extends ChangeNotifier {
             'data': data,
           }),
         );
-        return data;
+        return _withWaiting(path, data);
       } on ApiException catch (e) {
         if (!e.isNetwork) {
           // A page the member may no longer read is not theirs to keep either.
@@ -1186,7 +1434,225 @@ class AppState extends ChangeNotifier {
       _keptSince = at;
       notifyListeners();
     }
-    return page['data'];
+    return _withWaiting(path, page['data']);
+  }
+
+  /// [page] with what waits to be sent, as it will read once the server has received it.
+  dynamic _withWaiting(String path, dynamic page) {
+    if (page is Map<String, dynamic>) {
+      for (final w in _waiting) {
+        if (w.refused == null) showWaiting(w, path, page);
+      }
+    }
+    return page;
+  }
+
+  String get _waitingStore => '$_waitingKey${user!.id}';
+
+  String _fileStore(Waiting w) => '$_fileKey${user!.id}:${w.n}';
+
+  Future<void> _loadWaiting() async {
+    final kept = await _store.read(_waitingStore);
+    if (kept == null) return;
+    final j = jsonDecode(kept) as Map<String, dynamic>;
+    _next = j['next'] as int;
+    _made = {
+      for (final MapEntry(:key, :value) in (j['made'] as Map).entries)
+        int.parse(key as String): value as int,
+    };
+    _waiting = [
+      for (final w in j['list'] as List)
+        Waiting.fromJson(w as Map<String, dynamic>),
+    ];
+  }
+
+  Future<void> _saveWaiting() async {
+    await _store.write(
+      _waitingStore,
+      jsonEncode({
+        'next': _next,
+        'made': {for (final e in _made.entries) '${e.key}': e.value},
+        'list': _waiting,
+      }),
+    );
+    notifyListeners();
+  }
+
+  Waiting _write(
+    WaitingKind kind,
+    String method,
+    String path,
+    Map<String, dynamic>? body,
+    Map<String, dynamic> Function(int n) shown,
+  ) {
+    final n = _next++;
+    return Waiting(
+      n: n,
+      key: newWriteKey(_random),
+      kind: kind,
+      method: method,
+      path: path,
+      body: body,
+      shown: shown(n),
+    );
+  }
+
+  /// What was entered under [id] and still waits; null for what the server has.
+  Waiting? _waitingThat(int id) =>
+      id > 0 ? null : _waiting.where((w) => w.n == -id).firstOrNull;
+
+  /// [id] as the server knows it: what was entered while waiting has been given its id since.
+  int _named(int id) =>
+      id > 0 ? id : _made[-id] ?? (throw ApiException(404, 'not_found'));
+
+  /// [w] to the server, the ids of what waited before it in its body ([WaitingKind.receipt]: with
+  /// its [file], kept on the device otherwise); [body] in its body's stead if given. [atOnce], as
+  /// the member enters it, the server is not waited for as long as when it is sent later, behind
+  /// the pages: the member goes on with what the device keeps.
+  Future<dynamic> _send(
+    Waiting w, {
+    Map<String, dynamic>? body,
+    String? file,
+    bool atOnce = false,
+  }) async {
+    final sent = body ?? w.body;
+    final named = sent == null ? null : {...sent};
+    if (named != null) {
+      for (final field in const ['receiptId', 'counterpartyId']) {
+        if (named[field] case final int id when id < 0) {
+          // What it stands on was refused, or given up.
+          named[field] =
+              _made[-id] ?? (throw ApiException(409, 'waiting_refused'));
+        }
+      }
+      if (w.kind == WaitingKind.receipt) {
+        named['file'] = file ?? await _store.read(_fileStore(w));
+      }
+    }
+    return api.write(
+      w.method,
+      w.path,
+      body: named,
+      key: w.key,
+      within: switch ((w.kind == WaitingKind.receipt, atOnce)) {
+        (true, false) => Api.uploadTimeout,
+        (false, true) => _keptPageTimeout,
+        _ => Api.timeout,
+      },
+    );
+  }
+
+  /// Sends [w] at once when the server answers and nothing waits before it, with [now] in its
+  /// body's stead if given; otherwise keeps it on the device, to send later. What the server
+  /// answered, null for what is kept.
+  Future<dynamic> _enter(
+    Waiting w, {
+    Map<String, dynamic>? now,
+    String? file,
+  }) async {
+    if (!_offline && _waiting.every((x) => x.refused != null)) {
+      try {
+        return await _call(() => _send(w, body: now, file: file, atOnce: true));
+      } on ApiException catch (e) {
+        if (!e.isNetwork) rethrow;
+      }
+    }
+    if (file != null) await _store.write(_fileStore(w), file);
+    _waiting.add(w);
+    await _saveWaiting();
+    if (!_offline) unawaited(_sendWaiting());
+    return null;
+  }
+
+  /// Sends what waits, in the order it was entered, until the server stops answering. What it
+  /// refuses stays, with its answer, for the member to see. The pages shown are then read anew.
+  Future<void> _sendWaiting() async {
+    if (_sending) return;
+    _sending = true;
+    var sent = false;
+    try {
+      for (;;) {
+        final next = _waiting.where((w) => w.refused == null).firstOrNull;
+        if (next == null) break;
+        final before = DateTime.now().millisecondsSinceEpoch;
+        try {
+          final answer = await _call(() => _send(next));
+          await _sent(next, answer, before);
+          sent = true;
+        } on ApiException catch (e) {
+          if (e.isNetwork || e.status == 401 || e.status >= 500) break;
+          next.refused = {...e.data, 'status': e.status, 'error': e.code};
+          await _saveWaiting();
+        }
+      }
+    } finally {
+      _sending = false;
+      notifyListeners();
+    }
+    if (sent) _back.value++;
+  }
+
+  /// [w] has reached the server, which answered [answer]: the pages kept [before] then show it as
+  /// the server has it, for the time they are read without a connection again.
+  Future<void> _sent(Waiting w, dynamic answer, int before) async {
+    _waiting.remove(w);
+    if (w.makes) _made[w.n] = (answer as Map)['id'] as int;
+    await _store.remove(_fileStore(w));
+    await _saveWaiting();
+    if (w.kind == WaitingKind.solidarity) {
+      // The server answers with the year's dues.
+      return _store.write(
+        '$_pageKey/api/dues/years/${w.shown['yearId']}',
+        jsonEncode({'at': before, 'data': answer}),
+      );
+    }
+    final done = Waiting(
+      n: w.n,
+      key: w.key,
+      kind: w.kind,
+      method: w.method,
+      path: w.path,
+      body: switch (w.body) {
+        {'receiptId': final int id} when id < 0 => {
+          ...w.body!,
+          'receiptId': _made[-id],
+        },
+        final body => body,
+      },
+      shown: w.makes ? answer as Map<String, dynamic> : w.shown,
+    );
+    for (final key in await _store.keys()) {
+      if (!key.startsWith(_pageKey)) continue;
+      final page =
+          jsonDecode((await _store.read(key))!) as Map<String, dynamic>;
+      final data = page['data'];
+      if ((page['at'] as int) < before &&
+          data is Map<String, dynamic> &&
+          showWaiting(done, key.substring(_pageKey.length), data)) {
+        await _store.write(key, jsonEncode(page));
+      }
+    }
+  }
+
+  /// Asks the server again, and sends it what waits.
+  Future<void> sendWaiting() async {
+    await reach();
+    if (!_offline) await _sendWaiting();
+  }
+
+  /// Sends again what the server refused.
+  Future<void> retryWaiting(Waiting w) async {
+    w.refused = null;
+    await _saveWaiting();
+    await _sendWaiting();
+  }
+
+  /// Gives up what waits, never to be sent.
+  Future<void> dropWaiting(Waiting w) async {
+    _waiting.remove(w);
+    await _store.remove(_fileStore(w));
+    await _saveWaiting();
+    _back.value++;
   }
 
   /// Asks the server whether it answers again.
@@ -1203,7 +1669,7 @@ class AppState extends ChangeNotifier {
     _offline = !answered;
     if (answered) _keptSince = null;
     notifyListeners();
-    if (answered) _back.value++;
+    if (answered) unawaited(_sendWaiting().then((_) => _back.value++));
   }
 
   /// A call that needs the session: one the server no longer knows signs out here.
@@ -1222,9 +1688,13 @@ class AppState extends ChangeNotifier {
   Future<void> _startSession(dynamic data) async {
     final map = data as Map;
     api.token = map['token'] as String;
-    _reached(true);
     await _prefs.setString(_tokenKey, api.token!);
     await _setUser(map);
+    await _loadWaiting();
+    _offline = false;
+    _keptSince = null;
+    notifyListeners();
+    unawaited(_sendWaiting());
   }
 
   Future<void> _setUser(Map data) async {
@@ -1242,6 +1712,9 @@ class AppState extends ChangeNotifier {
     for (final key in await _store.keys()) {
       if (key.startsWith(_pageKey)) await _store.remove(key);
     }
+    _waiting = [];
+    _made = {};
+    _next = 1;
     notifyListeners();
   }
 }

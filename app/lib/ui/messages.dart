@@ -110,6 +110,9 @@ String errorText(Object error) {
       'Ce serveur n’écrit qu’à ses adresses de test : ${(error.data['emails'] as List).join(', ')} n’en est pas.',
     'mail_unavailable' =>
       'L’e-mail n’est pas parti : le serveur d’envoi l’a refusé ou ne répond pas.',
+    'waiting_refused' =>
+      'Elle dépend d’une saisie que le serveur a refusée, ou que vous avez abandonnée.',
+    'sale_reference_taken' => 'Une vente porte déjà cette référence.',
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',

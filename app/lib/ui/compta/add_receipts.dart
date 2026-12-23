@@ -22,13 +22,6 @@ enum ReceiptSource {
   files,
 }
 
-bool _isPdf(Uint8List file) =>
-    file.length > 4 &&
-    file[0] == 0x25 &&
-    file[1] == 0x50 &&
-    file[2] == 0x44 &&
-    file[3] == 0x46;
-
 String _cameraText(CameraTrouble trouble) => switch (trouble) {
   CameraTrouble.denied =>
     'Le navigateur n’a pas donné accès à la caméra : autorisez-la pour ce site, ou importez plutôt un fichier.',
@@ -100,7 +93,7 @@ Future<List<Receipt>> addReceipts(
           ? 'du ticket'
           : 'du ticket ${i + 1} sur ${files.length}';
       step.value = 'Lecture $which…';
-      final pdf = _isPdf(file);
+      final pdf = isPdf(file);
       final stored = pdf
           ? (pdfPages == null ? null : file)
           : await app.shrink(file);

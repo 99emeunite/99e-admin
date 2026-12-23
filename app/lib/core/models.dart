@@ -464,6 +464,7 @@ class Receipt {
     required this.toReview,
     required this.otherAmounts,
     required this.expenses,
+    this.waiting = false,
   });
 
   factory Receipt.fromJson(Map<String, dynamic> j) => Receipt(
@@ -485,10 +486,14 @@ class Receipt {
           description: e['description'] as String,
         ),
     ],
+    waiting: j['waiting'] == true,
   );
 
   final int id;
   final ReceiptFields fields;
+
+  /// Kept on the device with its photo, for the server has not received it yet.
+  final bool waiting;
 
   /// An invoice kept as the PDF it came as, not a photo.
   final bool pdf;
@@ -634,6 +639,7 @@ class Entry {
     this.partyId,
     this.batchId,
     required this.receipts,
+    this.waiting = false,
   });
 
   factory Entry.fromJson(Map<String, dynamic> j) => Entry(
@@ -658,6 +664,7 @@ class Entry {
     partyId: j['partyId'] as int?,
     batchId: j['batchId'] as int?,
     receipts: j['receipts'] as int,
+    waiting: j['waiting'] == true,
   );
 
   final int id;
@@ -674,6 +681,9 @@ class Entry {
 
   /// How many receipts prove it.
   final int receipts;
+
+  /// Kept on the device, for the server has not received it yet.
+  final bool waiting;
 }
 
 /// Who advanced an expense in a section's stead, to be repaid (its creditor), or owes the section an
@@ -1266,6 +1276,9 @@ typedef SaleLine = ({
 class Sale {
   const Sale({
     required this.id,
+    required this.reference,
+    required this.sectionId,
+    this.waiting = false,
     required this.date,
     required this.amount,
     required this.lines,
@@ -1278,6 +1291,9 @@ class Sale {
 
   factory Sale.fromJson(Map<String, dynamic> j) => Sale(
     id: j['id'] as int,
+    reference: j['reference'] as String?,
+    sectionId: j['sectionId'] as int,
+    waiting: j['waiting'] == true,
     date: DateTime.parse(j['date'] as String),
     amount: j['amount'] as int,
     lines: [
@@ -1301,9 +1317,19 @@ class Sale {
   );
 
   final int id;
+
+  /// What a sale made without a connection is called in place of a number.
+  final String? reference;
+  final int sectionId;
+
+  /// Kept on the device, for the server has not received it yet.
+  final bool waiting;
   final DateTime date;
   final int amount;
   final List<SaleLine> lines;
+
+  /// « 12 », or « K7Q2MX »: what its QR code, the books and the app call it.
+  String get number => reference ?? '$id';
 
   /// « Vente 12 : 3 × Calendrier, 2 × Gaufres », the description of the income it becomes.
   final String description;
@@ -1322,8 +1348,8 @@ class Sale {
   /// Each of its lines is in an income of the section.
   bool get inBooks => lines.every((l) => l.entryId != null);
 
-  /// Paid, and not yet wholly in incomes of the section.
-  bool get toValidate => paid && !inBooks;
+  /// Paid, received by the server, and not yet wholly in incomes of the section.
+  bool get toValidate => paid && !inBooks && !waiting;
 
   /// What its lines not yet in the books amount to.
   int get amountToValidate => lines

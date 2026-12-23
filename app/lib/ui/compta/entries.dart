@@ -175,6 +175,7 @@ class EntryTile extends StatelessWidget {
             '${expense ? 'Avancée' : 'Due'} par $counterparty · ${_repayment(books, f)}'
           else
             '${expense ? 'Payée' : 'Reçue'} ${_where(books, f.bankAccountId)}',
+          if (entry.waiting) 'En attente d’envoi',
         ].join('\n'),
       ),
       isThreeLine: true,

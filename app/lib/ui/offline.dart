@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'icons.dart';
 import 'scope.dart';
+import 'waiting_screen.dart';
 
 /// 13/12 à 14:05.
 String _dayAndTime(DateTime d) {
@@ -11,11 +12,18 @@ String _dayAndTime(DateTime d) {
   return '${two(d.day)}/${two(d.month)} à ${two(d.hour)}:${two(d.minute)}';
 }
 
-/// Above every page while the server does not answer: the pages are those the device kept, and
-/// the server is asked again every few seconds.
+/// Above every page while the server does not answer, or while something the member entered has
+/// not reached it: the pages are then those the device kept, with what waits to be sent, and the
+/// server is asked again every few seconds. Tapped, it asks at once and opens what waits
+/// ([onWaiting]).
 class OfflineBanner extends StatefulWidget {
-  const OfflineBanner({super.key, required this.child});
+  const OfflineBanner({
+    super.key,
+    required this.onWaiting,
+    required this.child,
+  });
 
+  final VoidCallback onWaiting;
   final Widget child;
 
   @override
@@ -31,11 +39,12 @@ class _OfflineBannerState extends State<OfflineBanner> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     final app = context.app;
-    if (!app.offline) {
+    // Also while something waits with the server answering: it may have told a write to come back.
+    if (app.offline || app.waiting.any((w) => w.refused == null)) {
+      _asking ??= Timer.periodic(_every, (_) => app.sendWaiting());
+    } else {
       _asking?.cancel();
       _asking = null;
-    } else {
-      _asking ??= Timer.periodic(_every, (_) => app.reach());
     }
   }
 
@@ -50,11 +59,25 @@ class _OfflineBannerState extends State<OfflineBanner> {
     final app = context.app;
     final scheme = Theme.of(context).colorScheme;
     final since = app.keptSince;
+    final refused = app.waiting.where((w) => w.refused != null).length;
+    final toSend = app.waiting.length - refused;
+    final said = [
+      if (app.offline)
+        since == null
+            ? 'Hors ligne'
+            : 'Hors ligne · données du ${_dayAndTime(since)}',
+      if (toSend > 0)
+        app.offline
+            ? '${entered(toSend)} en attente'
+            : 'Envoi de ${entered(toSend)}…',
+      if (refused > 0)
+        refused == 1 ? '1 saisie refusée' : '$refused saisies refusées',
+    ];
     // The same widgets around the pages with and without the banner: they keep their state when
     // it comes and goes.
     return Column(
       children: [
-        if (app.offline)
+        if (said.isNotEmpty)
           Material(
             color: scheme.inverseSurface,
             child: SafeArea(
@@ -63,7 +86,10 @@ class _OfflineBannerState extends State<OfflineBanner> {
               // takes the focus, before anything is laid out.
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: app.reach,
+                onTap: () {
+                  if (app.offline) app.reach();
+                  if (app.waiting.isNotEmpty) widget.onWaiting();
+                },
                 child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -72,16 +98,16 @@ class _OfflineBannerState extends State<OfflineBanner> {
                   child: Row(
                     children: [
                       Icon(
-                        LineIcons.wifiSlash,
+                        app.offline
+                            ? LineIcons.wifiSlash
+                            : LineIcons.arrowsClockwise,
                         size: 18,
                         color: scheme.onInverseSurface,
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          since == null
-                              ? 'Hors ligne'
-                              : 'Hors ligne · données du ${_dayAndTime(since)}',
+                          said.join(' · '),
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(color: scheme.onInverseSurface),
                         ),
@@ -96,7 +122,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
           // The banner has taken the room of the status bar: a page's own bar starts under it.
           child: MediaQuery.removePadding(
             context: context,
-            removeTop: app.offline,
+            removeTop: said.isNotEmpty,
             child: widget.child,
           ),
         ),

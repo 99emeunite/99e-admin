@@ -36,7 +36,7 @@ class _SellTabState extends State<SellTab> {
   Future<void> _sell() async {
     setState(() => _busy = true);
     try {
-      final sale = await context.readApp.sell(widget.shop.section.id, {
+      final sale = await context.readApp.sell(widget.shop, {
         for (final a in widget.shop.articles) a.id: ?_quantities[a.id],
       });
       if (!mounted) return;
@@ -135,7 +135,7 @@ class _SellTabState extends State<SellTab> {
                 leading: const DuoIcon(DuoIcons.qrCode),
                 title: Text(s.lines.map(lineText).join(', ')),
                 subtitle: Text(
-                  '${frDate(s.date)} · Vente ${s.id}${s.seller == null ? '' : ' · ${s.seller}'}',
+                  '${frDate(s.date)} · Vente ${s.number}${s.seller == null ? '' : ' · ${s.seller}'}${s.waiting ? ' · En attente d’envoi' : ''}',
                 ),
                 trailing: Text(
                   euros(s.amount),
@@ -197,10 +197,10 @@ class _PaymentDialogState extends State<PaymentDialog> {
       context,
       title: 'Annuler la vente ?',
       message:
-          'La vente ${widget.sale.id} (${euros(widget.sale.amount)}) disparaîtra : l’acheteur ne doit pas la payer.',
+          'La vente ${widget.sale.number} (${euros(widget.sale.amount)}) disparaîtra : l’acheteur ne doit pas la payer.',
       action: 'Annuler la vente',
     )) {
-      await _do(() => app.cancelSale(widget.sale.id));
+      await _do(() => app.cancelSale(widget.sale));
     }
   }
 
@@ -211,7 +211,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
     final qr = sale.qr;
     final app = context.readApp;
     return ScreenDialog(
-      title: 'Vente ${sale.id}',
+      title: 'Vente ${sale.number}',
       close: 'Fermer : la vente attend son paiement',
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -283,7 +283,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
                 label: const Text('Virement reçu'),
                 onPressed: _busy
                     ? null
-                    : () => _do(() => app.salePaid(sale.id, cash: false)),
+                    : () => _do(() => app.salePaid(sale, cash: false)),
               ),
               const SizedBox(height: 8),
             ],
@@ -292,7 +292,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
               label: const Text('Payé en espèces'),
               onPressed: _busy
                   ? null
-                  : () => _do(() => app.salePaid(sale.id, cash: true)),
+                  : () => _do(() => app.salePaid(sale, cash: true)),
             ),
             const SizedBox(height: 8),
             TextButton(
