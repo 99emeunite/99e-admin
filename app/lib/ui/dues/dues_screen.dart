@@ -284,20 +284,20 @@ class _DuesScreenState extends State<DuesScreen> {
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              icon: const Icon(LineIcons.check),
+              label: Text(
+                'Générer ${duesText(chosen.length)} · ${euros(chosen.fold(0, (sum, m) => sum + m.amount))}',
+              ),
+              onPressed: chosen.isEmpty ? null : () => _generate(dues, chosen),
+            ),
+          ),
+          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              FilledButton.icon(
-                icon: const Icon(LineIcons.check),
-                label: Text(
-                  'Générer ${duesText(chosen.length)} · ${euros(chosen.fold(0, (sum, m) => sum + m.amount))}',
-                ),
-                onPressed: chosen.isEmpty
-                    ? null
-                    : () => _generate(dues, chosen),
-              ),
               TextButton(
                 onPressed: chosen.isEmpty
                     ? null

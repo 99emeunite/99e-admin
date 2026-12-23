@@ -386,6 +386,25 @@ void main() {
       await tap(uncheckAll);
       expect(find.text('Générer 0 cotisation · ${euros(0)}'), findsOneWidget);
       expect(enabled(uncheckAll), isFalse);
+      // The test font is wider than the app’s: the two do not fit side by side on a phone.
+      await tester.binding.setSurfaceSize(const Size(1000, 800));
+      await tester.pump();
+      expect(
+        tester.getTopLeft(uncheckAll).dy,
+        tester.getTopLeft(checkAll).dy,
+        reason: 'side by side',
+      );
+      expect(
+        tester.getTopLeft(uncheckAll).dy,
+        greaterThanOrEqualTo(
+          tester
+              .getBottomLeft(find.text('Générer 0 cotisation · ${euros(0)}'))
+              .dy,
+        ),
+        reason: 'under the button, however wide its amount',
+      );
+      await tester.binding.setSurfaceSize(const Size(400, 800));
+      await tester.pump();
 
       await tap(checkAll);
       expect(
