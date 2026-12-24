@@ -1546,6 +1546,9 @@ class DuesMember {
 
   /// What they are asked, or will be once their dues are generated.
   int get asked => dues.isEmpty ? ownAmount ?? amount : generated;
+
+  /// Not one who owes nothing.
+  bool get toGenerate => dues.isEmpty && asked > 0;
 }
 
 /// The members of one family, or a member alone.

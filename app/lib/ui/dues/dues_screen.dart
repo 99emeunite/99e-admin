@@ -20,7 +20,8 @@ enum _Shown {
   all('Tous'),
   paid('Payé'),
   unpaid('Non payé'),
-  toGenerate('À générer');
+  toGenerate('À générer'),
+  offRule('Montant hors règle');
 
   const _Shown(this.label);
 
@@ -30,13 +31,15 @@ enum _Shown {
     all => true,
     paid => m.dues.isNotEmpty && !m.owes,
     unpaid => m.owes,
-    toGenerate => m.dues.isEmpty,
+    toGenerate => m.toGenerate,
+    offRule => m.asked != m.amount,
   };
 }
 
 /// A scout year's dues, for the unit staff: their amounts, then what each member of the unit owes,
 /// by family, beside the dues already generated; a search by name or totem keeps the families of
-/// those it finds, whom it highlights, and the members are shown by whether they have paid. Its
+/// those it finds, whom it highlights, and the members are shown by whether they have paid, or
+/// owe another amount than the rule's. Its
 /// treasurers change the amounts, for all or for one member, generate the dues of the
 /// members checked, at first all those still without one, send the e-mails that ask for
 /// them and their reminders, and record what is paid.
@@ -297,8 +300,10 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
 
   String _status(DuesMember m) {
     return [
-      m.dues.isEmpty
+      m.toGenerate
           ? 'Pas encore générée'
+          : m.dues.isEmpty
+          ? 'Rien à payer'
           : m.owes
           ? 'Générée, pas encore payée'
           : 'Payée le ${frDate(m.dues.last.repaidOn!)}',
@@ -325,10 +330,13 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
       selectedTileColor: theme.colorScheme.secondaryContainer,
       leading: pending && dues.canEdit
           ? Checkbox(
-              value: !_unchecked.contains(m.id),
-              onChanged: (on) => setState(
-                () => on! ? _unchecked.remove(m.id) : _unchecked.add(m.id),
-              ),
+              value: m.toGenerate && !_unchecked.contains(m.id),
+              onChanged: m.toGenerate
+                  ? (on) => setState(
+                      () =>
+                          on! ? _unchecked.remove(m.id) : _unchecked.add(m.id),
+                    )
+                  : null,
             )
           : pending
           ? const DuoIcon(DuoIcons.user)
@@ -414,7 +422,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
     final members = [for (final f in dues.families) ...f.members];
     final pending = [
       for (final m in members)
-        if (m.dues.isEmpty) m,
+        if (m.toGenerate) m,
     ];
     final chosen = [
       for (final m in pending)
@@ -454,7 +462,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
         const SizedBox(height: 8),
         Text(
           pending.isEmpty
-              ? 'Chaque membre a sa cotisation de ${dues.year.label}.'
+              ? 'Toutes les cotisations de ${dues.year.label} sont générées.'
               : '${pending.length == 1 ? 'Un membre n’a' : '${pending.length} membres n’ont'} pas encore de cotisation pour ${dues.year.label}.',
         ),
         if (dues.canEdit && pending.isNotEmpty) ...[

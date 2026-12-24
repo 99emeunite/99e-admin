@@ -217,7 +217,7 @@ export function addDuesRoutes(r, db, mailer) {
   });
 
   // An income for each member chosen who has no due for the year yet, of their own amount or else the
-  // one the rule gives; the year keeps the amounts it was generated with.
+  // one the rule gives, unless they owe nothing; the year keeps the amounts it was generated with.
   r.add('POST', '/api/dues/years/:yearId/generate', (ctx) => {
     unitTreasurer(ctx);
     const year = yearOf(ctx);
@@ -232,7 +232,9 @@ export function addDuesRoutes(r, db, mailer) {
     const { rates, ratesFrom } = ratesOf(year);
     const due = new Map(
       familiesOf(year, rates).flatMap((f) =>
-        f.members.filter((m) => !m.dues.length).map((m) => [m.id, { amount: m.ownAmount ?? m.amount, description: describe(year, m, f.animes) }]),
+        f.members
+          .filter((m) => !m.dues.length && m.ownAmount !== 0)
+          .map((m) => [m.id, { amount: m.ownAmount ?? m.amount, description: describe(year, m, f.animes) }]),
       ),
     );
     const chosen =
@@ -270,13 +272,13 @@ export function addDuesRoutes(r, db, mailer) {
   };
 
   // What one member owes for the year, whatever the rule gives; the rule's amount is the way back to
-  // it. The income already generated follows until it is paid.
+  // it. The income already generated follows until it is paid, and goes when nothing is owed any more.
   r.add('PATCH', '/api/dues/years/:yearId/members/:personId/amount', (ctx) => {
     unitTreasurer(ctx);
     const year = yearOf(ctx);
     const member = memberOf(ctx, year, ratesOf(year).rates);
     const { amount } = ctx.body ?? {};
-    if (!isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
+    if (amount !== 0 && !isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
     const unpaid = member.dues.find((d) => d.repaidOn === null);
     if (member.dues.length && !unpaid) throw new HttpError(409, 'dues_paid');
     if (unpaid) {
@@ -284,7 +286,7 @@ export function addDuesRoutes(r, db, mailer) {
       readActivityId(db, due.activity_id, due.section_id);
       // The treasurer split it in the Compta: how to split another amount is theirs to say.
       const { n } = db.prepare('SELECT COUNT(*) AS n FROM entry_categories WHERE entry_id = ?').get(unpaid.entryId);
-      if (n > 1) throw new HttpError(409, 'dues_split');
+      if (n > 1 && amount > 0) throw new HttpError(409, 'dues_split');
     }
     tx(db, () => {
       if (amount === member.amount) {
@@ -295,7 +297,9 @@ export function addDuesRoutes(r, db, mailer) {
            ON CONFLICT (scout_year_id, person_id) DO UPDATE SET amount = excluded.amount`,
         ).run(year.id, member.id, amount);
       }
-      if (unpaid) {
+      if (unpaid && amount === 0) {
+        db.prepare('DELETE FROM entries WHERE id = ?').run(unpaid.entryId);
+      } else if (unpaid) {
         db.prepare('UPDATE entries SET amount = ? WHERE id = ?').run(amount, unpaid.entryId);
         db.prepare('UPDATE entry_categories SET amount = ? WHERE entry_id = ?').run(amount, unpaid.entryId);
       }

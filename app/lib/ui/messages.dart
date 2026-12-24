@@ -154,15 +154,15 @@ String euros(int cents) {
 }
 
 /// The cents of an amount as the person types it (« 42 », « 42,5 », « 1 234,50 € »), null when it is
-/// no amount above zero.
-int? parseCents(String text) {
+/// no amount above zero, or zero itself where [orZero].
+int? parseCents(String text, {bool orZero = false}) {
   final m = RegExp(
     r'^(\d+)(?:[.,](\d{1,2}))?$',
   ).firstMatch(text.replaceAll(RegExp(r'[\s€]'), ''));
   if (m == null) return null;
   final cents =
       int.parse(m[1]!) * 100 + int.parse((m[2] ?? '0').padRight(2, '0'));
-  return cents > 0 ? cents : null;
+  return cents > 0 || orZero ? cents : null;
 }
 
 /// 42,50 for 4250 cents: an amount as the person types it again.

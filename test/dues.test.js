@@ -507,10 +507,30 @@ describe('Cotisations: the amount of one member', () => {
     }
   });
 
-  test('one member’s amount is more than nothing, and the unit treasurer’s alone to set', async () => {
+  test('a member set to 0 € owes nothing: no dues are generated for them, those not paid yet leave the books, and an amount set again makes them due', async () => {
+    const s = await withEmails();
+    const setAmount = amountOf(s);
+    assert.equal((await setAmount('Mowgli', 0)).status, 200);
+    assert.equal((await s.member('Mowgli')).ownAmount, 0);
+    const refused = await s.charge('Mowgli', 'Gris');
+    assert.deepEqual([refused.status, refused.data.field], [400, 'personIds']);
+    assert.deepEqual((await s.books()).entries, []);
+
+    await s.charge('Gris', 'Akru');
+    assert.equal((await setAmount('Gris', 0)).status, 200);
+    assert.deepEqual((await s.member('Gris')).dues, []);
+    assert.deepEqual((await s.books()).entries.map((e) => e.counterpartyName), ['Akru Jungle']);
+    assert.equal((await s.preview('Gris')).data.error, 'dues_nothing_due');
+
+    await setAmount('Gris', 3000);
+    assert.equal((await s.charge('Gris')).status, 201);
+    assert.deepEqual((await s.member('Gris')).dues.map((d) => d.amount), [3000]);
+  });
+
+  test('one member’s amount is not below zero, and the unit treasurer’s alone to set', async () => {
     const s = await withEmails({ smtp: false });
     const setAmount = amountOf(s);
-    for (const wrong of [0, -100, 9.5, '60', null]) {
+    for (const wrong of [-100, 9.5, '60', null]) {
       const refused = await setAmount('Mowgli', wrong);
       assert.deepEqual([refused.status, refused.data.field], [400, 'amount'], `${wrong}`);
     }
@@ -556,6 +576,16 @@ describe('Cotisations: the payments', () => {
     await call(`/api/compta/sections/${sections.staff}/activities/${activity.id}/closed`, { method: 'PATCH', token: tokens.Hathi, body: { closed: true } });
     assert.equal((await solidarity('Mowgli')).data.error, 'activity_closed');
   });
+});
+
+test('the amounts set for one member before it could be 0 € stay', () => {
+  const db = new DatabaseSync(':memory:');
+  migrate(db, 41);
+  db.exec(`INSERT INTO scout_years (id, start_year, created_at) VALUES (1, 2026, 0);
+           INSERT INTO people (id, desk_id, first_name, last_name) VALUES (2, '1', 'Mowgli', 'Jungle');
+           INSERT INTO dues_amounts (scout_year_id, person_id, amount) VALUES (1, 2, 6000)`);
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT * FROM dues_amounts').all().map((a) => Object.values(a)), [[1, 2, 6000]]);
 });
 
 test('the text the unit treasurer wrote for the e-mail before there was a reminder stays the e-mail’s', () => {

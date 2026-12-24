@@ -592,6 +592,101 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a member set to 0 € cannot be checked nor counted among the dues to generate; a filter shows those whose amount is not the rule’s',
+    (tester) async {
+      int? own;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (
+          200,
+          {
+            ...yearDues(),
+            'families': [
+              {
+                'key': '1000001',
+                'animes': 3,
+                'members': [
+                  member(1, 'Mowgli', 'Jungle', 'Meute', 10000, ownAmount: own),
+                  member(2, 'Akru', 'Jungle', 'Meute', 10000),
+                  member(
+                    3,
+                    'Gris',
+                    'Jungle',
+                    'Meute',
+                    10000,
+                    ownAmount: 4000,
+                    dues: [
+                      {...paidDue, 'amount': 4000},
+                    ],
+                  ),
+                ],
+              },
+            ],
+          },
+        ),
+        'PATCH /api/dues/years/1/members/1/amount': (body) {
+          own = body['amount'] as int;
+          return (200, yearDues());
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      await tester.binding.setSurfaceSize(const Size(400, 3000));
+      await tester.pump();
+      Future<void> tap(Finder f) async {
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byTooltip('Modifier le montant de Mowgli Jungle'));
+      final field = find.widgetWithText(TextField, 'Montant pour 2026-2027');
+      for (final wrong in ['', '-5']) {
+        await tester.enterText(field, wrong);
+        await tester.pump();
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Enregistrer'),
+              )
+              .onPressed,
+          isNull,
+          reason: wrong,
+        );
+      }
+      await tester.enterText(field, '0');
+      await tester.pump();
+      await tap(find.text('Enregistrer'));
+      expect(server.bodiesOf('PATCH /api/dues/years/1/members/1/amount'), [
+        {'amount': 0},
+      ]);
+
+      final mowgli = tester.widget<Checkbox>(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Mowgli Jungle'),
+          matching: find.byType(Checkbox),
+        ),
+      );
+      expect((mowgli.value, mowgli.onChanged), (false, null));
+      expect(
+        find.text(
+          'Animé · Meute\nRien à payer · montant d’après la règle : ${euros(10000)}',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Générer 1 cotisation · ${euros(10000)}'),
+        findsOneWidget,
+      );
+      expect(find.text('À générer (1)'), findsOneWidget);
+
+      await tap(find.text('Montant hors règle (2)'));
+      expect(find.text('Mowgli Jungle'), findsOneWidget);
+      expect(find.text('Gris Jungle'), findsOneWidget);
+      expect(find.text('Akru Jungle'), findsNothing);
+    },
+  );
+
   testWidgets('the unit staff reads the dues without changing them', (
     tester,
   ) async {

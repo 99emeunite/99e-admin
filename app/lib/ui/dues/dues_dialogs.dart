@@ -157,7 +157,7 @@ class _AmountDialogState extends State<AmountDialog> {
       await context.readApp.setDuesAmount(
         widget.year.id,
         widget.member.id,
-        parseCents(_amount.text)!,
+        parseCents(_amount.text, orZero: true)!,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -174,7 +174,7 @@ class _AmountDialogState extends State<AmountDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final member = widget.member;
-    final cents = parseCents(_amount.text);
+    final cents = parseCents(_amount.text, orZero: true);
     return AlertDialog(
       title: Text('Cotisation de ${member.name}'),
       scrollable: true,
@@ -210,7 +210,10 @@ class _AmountDialogState extends State<AmountDialog> {
           Text(
             [
               'Pour ce membre et cette année seulement.',
-              if (member.owes) 'La recette change aussi dans la Compta.',
+              if (member.owes)
+                cents == 0
+                    ? 'La recette est supprimée de la Compta.'
+                    : 'La recette change aussi dans la Compta.',
               if (member.emailedAt != null || member.remindedAt != null)
                 'L’e-mail déjà envoyé demande l’ancien montant.',
             ].join(' '),

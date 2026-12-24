@@ -599,6 +599,19 @@ const MIGRATIONS = [
   );
   CREATE INDEX dues_amounts_person ON dues_amounts(person_id);
   `,
+  // v42. A member may owe nothing for a year.
+  `
+  CREATE TABLE dues_amounts_new (
+    scout_year_id INTEGER NOT NULL REFERENCES scout_years(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    amount INTEGER NOT NULL CHECK (amount >= 0),
+    PRIMARY KEY (scout_year_id, person_id)
+  );
+  INSERT INTO dues_amounts_new (scout_year_id, person_id, amount) SELECT scout_year_id, person_id, amount FROM dues_amounts;
+  DROP TABLE dues_amounts;
+  ALTER TABLE dues_amounts_new RENAME TO dues_amounts;
+  CREATE INDEX dues_amounts_person ON dues_amounts(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
