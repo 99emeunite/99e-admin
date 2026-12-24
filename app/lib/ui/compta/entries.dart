@@ -241,6 +241,15 @@ List<({DateTime date, Widget tile})> entryTiles(
   ];
 }
 
+/// The description of [entries], or when they differ what precedes « : », where the server puts what
+/// is particular to each member (« Cotisation 2026-2027 : animateur »).
+String _sharedDescription(List<Entry> entries) {
+  final description = entries.first.fields.description;
+  return entries.every((e) => e.fields.description == description)
+      ? description
+      : description.split(' : ').first;
+}
+
 /// The incomes charged at once to members of the section, on one line that opens on each of them.
 class EntryBatch extends StatefulWidget {
   const EntryBatch({
@@ -273,6 +282,7 @@ class _EntryBatchState extends State<EntryBatch> {
             (a.counterpartyName ?? '').compareTo(b.counterpartyName ?? ''),
       );
     final first = entries.first;
+    final title = _sharedDescription(entries);
     final due = entries
         .where((e) => e.counterpartyName != null && e.fields.repaidOn == null)
         .length;
@@ -284,7 +294,7 @@ class _EntryBatchState extends State<EntryBatch> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const DuoIcon(DuoIcons.plusCircle),
-          title: Text(first.fields.description),
+          title: Text(title),
           subtitle: Text(
             [
               ..._whenAndWhat(
@@ -316,9 +326,13 @@ class _EntryBatchState extends State<EntryBatch> {
               dense: true,
               title: Text(e.counterpartyName ?? 'Aucun débiteur'),
               subtitle: Text(
-                e.counterpartyName == null
-                    ? 'Reçue ${_where(books, e.fields.bankAccountId)}'
-                    : _repayment(books, e.fields),
+                [
+                  if (e.fields.description != title)
+                    e.fields.description.replaceFirst('$title : ', ''),
+                  e.counterpartyName == null
+                      ? 'Reçue ${_where(books, e.fields.bankAccountId)}'
+                      : _repayment(books, e.fields),
+                ].join(' · '),
               ),
               trailing: Text('+${euros(e.fields.amount)}', style: titleSmall),
               onTap: widget.edit == null ? null : () => widget.edit!(e),

@@ -816,6 +816,61 @@ void main() {
   );
 
   testWidgets(
+    'the dues generated at once are on one line named after the year, which opens on what each member’s amount is for',
+    (tester) async {
+      final server = books(
+        canWrite: true,
+        entries: () => [
+          for (final (i, (name, amount, description)) in const [
+            ('Baloo Ours', 5000, 'Cotisation 2026-2027 : animateur'),
+            (
+              'Akela Loup',
+              11000,
+              'Cotisation 2026-2027 : 2 animés de la famille',
+            ),
+            ('Mowgli Jungle', 12000, 'Cotisation 2026-2027'),
+          ].indexed)
+            {
+              'id': 9 + i,
+              'sectionId': 1,
+              'kind': 'income',
+              'receipts': 0,
+              'date': today,
+              'amount': amount,
+              'activityId': 5,
+              'categories': [
+                {'categoryId': null, 'amount': amount},
+              ],
+              'description': description,
+              'counterpartyId': 20 + i,
+              'counterpartyName': name,
+              'repaidOn': null,
+              'bankAccountId': null,
+              'batchId': 9,
+            },
+        ],
+      );
+      await openCamp(tester, server, baloo);
+      expect(find.textContaining('animés de la famille'), findsNothing);
+      await tester.tap(find.text('Cotisation 2026-2027'));
+      await tester.pumpAndSettle();
+
+      String under(String name) => tester
+          .widgetList<Text>(
+            find.descendant(
+              of: find.widgetWithText(ListTile, name),
+              matching: find.byType(Text),
+            ),
+          )
+          .map((t) => t.data!)
+          .elementAt(1);
+      expect(under('Akela Loup'), '2 animés de la famille · à rembourser');
+      expect(under('Baloo Ours'), 'animateur · à rembourser');
+      expect(under('Mowgli Jungle'), 'à rembourser');
+    },
+  );
+
+  testWidgets(
     'an income may have a debtor, chosen among the unit’s debtors and not its creditors, who owes it the section and says when they repaid it, and on which account only once they have',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
