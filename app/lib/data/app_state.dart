@@ -18,6 +18,15 @@ import 'file_pick.dart';
 import 'google_auth.dart';
 import 'outbox.dart';
 
+/// [emailTo] is null when no e-mail was to leave: a server that sends none, or no address known.
+/// [emailError] is why the one to [emailTo] did not.
+typedef NewInvite = ({
+  String code,
+  DateTime expiresAt,
+  String? emailTo,
+  ApiException? emailError,
+});
+
 typedef AuthStatus = ({
   bool needsSetup,
   bool setupCodeRequired,
@@ -271,17 +280,21 @@ class AppState extends ChangeNotifier {
   }
 
   /// For [personId], the code they were already given if it is still valid.
-  Future<({String code, DateTime expiresAt})> createInvite({
-    int? personId,
-  }) async {
+  Future<NewInvite> createInvite({int? personId}) async {
     final data =
         await _call(
               () => api.post('/api/admin/invites', {'personId': ?personId}),
             )
             as Map;
+    final email = data['email'] as Map?;
+    final error = email?['error'] as Map<String, dynamic>?;
     return (
       code: data['code'] as String,
       expiresAt: DateTime.fromMillisecondsSinceEpoch(data['expiresAt'] as int),
+      emailTo: email?['to'] as String?,
+      emailError: error == null
+          ? null
+          : ApiException(200, error['error'] as String, error),
     );
   }
 

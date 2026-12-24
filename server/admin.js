@@ -2,6 +2,7 @@ import { HttpError, int, str } from './http.js';
 import { hashPassword, readableCode } from './auth.js';
 import { tx } from './db.js';
 import { LED } from './desk.js';
+import { inviteEmail } from './invite-email.js';
 
 const DAY = 86_400_000;
 const INVITE_DAYS = 14;
@@ -24,7 +25,8 @@ export const sectionJson = (s) => ({
   deskName: s.desk_name,
 });
 
-export function addAdminRoutes(r, db) {
+/** [https]: whether the application is reached over HTTPS, by the proxy in front of the server. */
+export function addAdminRoutes(r, db, { mailer, https }) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
 
@@ -122,25 +124,47 @@ export function addAdminRoutes(r, db) {
     }),
     admin,
   );
+  // An e-mail that does not leave is told, not thrown: the administrator passes the code on themself.
+  const sendInvite = async (ctx, person, { code, expiresAt }) => {
+    if (!mailer.setup || !person?.email) return null;
+    const url = `${https ? 'https' : 'http'}://${ctx.req.headers.host}/`;
+    try {
+      await mailer.send({
+        kind: 'invite',
+        to: [person.email],
+        replyTo: { name: ctx.user.name, address: ctx.user.email },
+        ...inviteEmail({ firstName: person.first_name, code, expiresAt, url, admin: ctx.user.name }),
+        sentBy: ctx.user.id,
+      });
+      return { to: person.email, error: null };
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err;
+      return { to: person.email, error: { error: err.code, ...err.extra } };
+    }
+  };
   r.add(
     'POST',
     '/api/admin/invites',
-    (ctx) => {
+    async (ctx) => {
       const now = Date.now();
       const { personId = null } = ctx.body;
+      let person = null;
       if (personId !== null) {
         if (!Number.isInteger(personId)) throw new HttpError(400, 'invalid', { field: 'personId' });
-        const person = db.prepare('SELECT user_id FROM people WHERE id = ?').get(personId);
+        person = db.prepare('SELECT user_id, first_name, email FROM people WHERE id = ?').get(personId);
         if (!person) throw new HttpError(404, 'not_found');
         if (person.user_id !== null) throw new HttpError(409, 'person_has_account');
         if (!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND function <> ?').get(personId, LED)) {
           throw new HttpError(400, 'invite_not_a_leader');
         }
-        // Invited again, they get the code they may already have.
+        // Invited again, they are sent the code they may already have.
         const pending = db
           .prepare('SELECT code, expires_at FROM invites WHERE person_id = ? AND used_at IS NULL AND expires_at >= ?')
           .get(personId, now);
-        if (pending) return { code: pending.code, expiresAt: pending.expires_at };
+        if (pending) {
+          const invite = { code: pending.code, expiresAt: pending.expires_at };
+          return { ...invite, email: await sendInvite(ctx, person, invite) };
+        }
       }
       const code = readableCode(10);
       const expiresAt = now + INVITE_DAYS * DAY;
@@ -151,7 +175,7 @@ export function addAdminRoutes(r, db) {
         expiresAt,
         personId,
       );
-      return { status: 201, body: { code, expiresAt } };
+      return { status: 201, body: { code, expiresAt, email: await sendInvite(ctx, person, { code, expiresAt }) } };
     },
     admin,
   );

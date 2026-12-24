@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/models.dart';
+import '../../data/app_state.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
@@ -65,7 +66,7 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
       builder: (_) => PersonPicker(
         title: 'Nouvelle invitation',
         intro:
-            'Choisissez l’animateur à inviter : le compte ouvert avec ce code sera relié à sa fiche de membre.',
+            'Choisissez l’animateur à inviter : le compte ouvert avec ce code sera relié à sa fiche de membre. Il reçoit le code par e-mail, si Desk donne son adresse et si ce serveur envoie des e-mails.',
         people: [
           for (final p in people)
             if (p.leader && p.userId == null) p,
@@ -162,17 +163,26 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
   }
 }
 
-/// The code to pass on. [name]'s is valid until its date, which an invite given again keeps.
+/// The code, sent by e-mail to [name] if the server could, else to pass on. [name]'s is valid until
+/// its date, which an invite given again keeps.
 Future<void> showInvite(
   BuildContext context,
-  ({String code, DateTime expiresAt}) invite, {
+  NewInvite invite, {
   String? name,
   String? email,
-}) => showSecret(
-  context,
-  title: name == null ? 'Nouvelle invitation' : 'Invitation pour $name',
-  message: name == null
-      ? 'Envoyez ce code à la personne à inviter. Il sert une fois, pendant 14 jours : elle choisit « J’ai reçu un code d’invitation » à la connexion.'
-      : 'Envoyez ce code à $name${email == null ? '' : ', à $email'}. Il sert une fois, jusqu’au ${frDate(invite.expiresAt)} : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
-  secret: spacedCode(invite.code),
-);
+}) {
+  final passOn = 'Envoyez ce code à $name${email == null ? '' : ', à $email'}.';
+  final sent = invite.emailTo == null
+      ? passOn
+      : invite.emailError == null
+      ? 'Ce code a été envoyé par e-mail à $name, à ${invite.emailTo}.'
+      : '${errorText(invite.emailError!)} $passOn';
+  return showSecret(
+    context,
+    title: name == null ? 'Nouvelle invitation' : 'Invitation pour $name',
+    message: name == null
+        ? 'Envoyez ce code à la personne à inviter. Il sert une fois, pendant 14 jours : elle choisit « J’ai reçu un code d’invitation » à la connexion.'
+        : '$sent Il sert une fois, jusqu’au ${frDate(invite.expiresAt)} : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
+    secret: spacedCode(invite.code),
+  );
+}

@@ -351,7 +351,7 @@ export function createApp({ db, config = {} }) {
     from: cfg.mailFrom,
     onlyTo: cfg.mailOnlyTo,
   });
-  addAdminRoutes(r, db);
+  addAdminRoutes(r, db, { mailer, https: cfg.trustProxy });
   addDeskRoutes(r, db);
   addComptaRoutes(r, db, mailer);
   const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive, folderName: cfg.driveFolder });

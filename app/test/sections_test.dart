@@ -652,6 +652,70 @@ void main() {
   );
 
   testWidgets(
+    'the invite of an animateur says it was sent to them by e-mail; one whose e-mail did not leave says why, and is to pass on',
+    (tester) async {
+      Map<String, dynamic>? error;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/members/sections/3': (_) => (
+          200,
+          {
+            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
+            'people': [
+              person(2, 'Kaa', 'Python', ['Animateur']),
+            ],
+          },
+        ),
+        'POST /api/admin/invites': (_) => (
+          201,
+          {
+            'code': 'ABCDEFGHJK',
+            'expiresAt': DateTime(2026, 12, 28).millisecondsSinceEpoch,
+            'email': {'to': 'kaa@example.be', 'error': error},
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/members/sections/3',
+      );
+      Future<void> invite() async {
+        await tester.tap(find.text('Kaa Python'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Inviter'));
+        await tester.pumpAndSettle();
+        expect(find.text('ABCDE FGHJK'), findsOneWidget);
+      }
+
+      await invite();
+      expect(
+        find.textContaining(
+          'Ce code a été envoyé par e-mail à Kaa Python, à kaa@example.be. Il sert une fois, jusqu’au 28/12/2026',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Fermer').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+
+      error = {
+        'error': 'mail_tests_only',
+        'emails': ['kaa@example.be'],
+      };
+      await invite();
+      expect(
+        find.textContaining(
+          'Ce serveur n’écrit qu’à ses adresses de test : kaa@example.be n’en est pas. Envoyez ce code à Kaa Python, à kaa@example.be.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     'a meute’s animateur is given their louveteau totem in their details, Akela’s being fixed',
     (tester) async {
       var akru = person(

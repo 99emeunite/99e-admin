@@ -4,6 +4,8 @@ import http from 'node:http';
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 import { fakeSmtp } from './fake-smtp.js';
+import { startUnit } from './unit.js';
+import { csv, kaa, line } from './desk-file.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -119,5 +121,90 @@ describe('The e-mails of the server', () => {
     const config = { webDir: '/nonexistent', smtpHost: '127.0.0.1' };
     assert.throws(() => createApp({ db: openDb(':memory:'), config }), /MAIL_FROM/);
     assert.throws(() => createApp({ db: openDb(':memory:'), config: { ...config, mailFrom: '99e Admin' } }), /MAIL_FROM/);
+  });
+});
+
+describe('An invite by e-mail', () => {
+  const setup = (smtp) => ({ smtpHost: '127.0.0.1', smtpPort: smtp.port, mailFrom: '99e Admin <compta@99e.example>' });
+
+  /** The unit, and the invite of an animateur who has no account yet, Chil, whose address in Desk is [email]. */
+  async function startWithChil(config, email = 'chil@example.be') {
+    const unit = await startUnit(servers, config);
+    const chil = { ...kaa, 'ID Membre': '1000099', 'Membre : Nom': 'Vautour', 'Membre : Prénom': 'Chil', EMail: email };
+    await unit.importDesk(csv(line(chil, 'meute', 'Animateur')));
+    const id = (await unit.people('louveteaux')).find((p) => p.firstName === 'Chil').id;
+    const invite = (body = { personId: id }) => unit.call('/api/admin/invites', { method: 'POST', token: unit.admin, body });
+    return { ...unit, invite };
+  }
+
+  test('an animateur invited receives the code, where to use it and until when; invited again, they receive the same code', async () => {
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const { base, call, invite } = await startWithChil(setup(smtp));
+    const { status, data } = await invite();
+    assert.equal(status, 201);
+    assert.deepEqual(data.email, { to: 'chil@example.be', error: null });
+    const until = new Date(data.expiresAt).toLocaleDateString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Brussels' });
+    const [mail] = smtp.messages;
+    assert.deepEqual([mail.to, mail.subject, mail.headers['Reply-To']], [['chil@example.be'], 'Votre invitation à rejoindre 99e Admin', '"Akela" <akela@example.be>']);
+    const code = `${data.code.slice(0, 5)} ${data.code.slice(5)}`;
+    assert.equal(
+      mail.text.replaceAll('\r\n', '\n'),
+      `Bonjour Chil,
+
+Akela vous invite à rejoindre 99e Admin, l’application d’administration de la 99e unité scoute.
+
+Votre code d’invitation : ${code}
+
+Pour ouvrir votre compte, allez sur ${base}/, choisissez « J’ai reçu un code d’invitation » et entrez ce code.
+
+Il sert une fois, jusqu’au ${until}, et relie votre compte à votre fiche de membre : ne le transmettez à personne.
+
+Pour toute question, répondez à cet e-mail : il arrive chez Akela.
+`,
+    );
+    assert.ok(mail.html.includes(`<strong>${code}</strong>`));
+    assert.ok(mail.html.includes(`<a href="${base}/">`));
+
+    const again = await invite();
+    assert.deepEqual([again.status, again.data], [200, data]);
+    assert.equal(smtp.messages.length, 2);
+    assert.ok(smtp.messages[1].text.includes(code));
+
+    const opened = await call('/api/auth/register', { method: 'POST', body: { email: 'chil@example.be', name: 'Chil', password: 'correct horse', inviteCode: code } });
+    assert.equal(opened.status, 201);
+  });
+
+  test('behind its HTTPS proxy, the server gives the HTTPS address of the application', async () => {
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const { base, invite } = await startWithChil({ ...setup(smtp), trustProxy: true });
+    await invite();
+    assert.ok(smtp.messages[0].text.includes(`allez sur ${base.replace('http:', 'https:')}/, `));
+  });
+
+  test('an invite whose e-mail does not leave is made all the same, and says why', async () => {
+    const refusing = await fakeSmtp({ refused: ['chil@example.be'] });
+    servers.push(refusing);
+    const refused = await (await startWithChil(setup(refusing))).invite();
+    assert.equal(refused.status, 201);
+    assert.match(refused.data.code, /^[A-Z2-9]{10}$/);
+    assert.deepEqual(refused.data.email, { to: 'chil@example.be', error: { error: 'mail_unavailable' } });
+
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const tests = await (await startWithChil({ ...setup(smtp), mailOnlyTo: ['@tests.example'] })).invite();
+    assert.deepEqual(tests.data.email, { to: 'chil@example.be', error: { error: 'mail_tests_only', emails: ['chil@example.be'] } });
+    assert.deepEqual(smtp.messages, []);
+  });
+
+  test('no e-mail leaves for an animateur without an address, for an invite in no one’s name, nor from a server that sends none', async () => {
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const { invite } = await startWithChil(setup(smtp), '');
+    assert.equal((await invite()).data.email, null);
+    assert.equal((await invite({})).data.email, null);
+    assert.deepEqual(smtp.messages, []);
+    assert.equal((await (await startWithChil({})).invite()).data.email, null);
   });
 });
