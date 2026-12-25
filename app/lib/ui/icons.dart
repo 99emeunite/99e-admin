@@ -107,6 +107,10 @@ abstract final class DuoIcons {
     IconData(0xe30d, fontFamily: _font),
     IconData(0xe30c, fontFamily: _font),
   );
+  static const mapPin = DuoIconData(
+    IconData(0xe317, fontFamily: _font),
+    IconData(0xe316, fontFamily: _font),
+  );
   static const minusCircle = DuoIconData(
     IconData(0xe32d, fontFamily: _font),
     IconData(0xe32c, fontFamily: _font),

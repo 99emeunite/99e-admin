@@ -1,6 +1,8 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models.dart';
 import '../admin/invites_screen.dart';
@@ -165,7 +167,12 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
     final p = found.person;
     final admin = context.app.user?.isAdmin ?? false;
     final theme = Theme.of(context);
-    Widget row(DuoIconData icon, String text, {bool copy = false}) => ListTile(
+    Widget row(
+      DuoIconData icon,
+      String text, {
+      bool copy = false,
+      Widget? trailing,
+    }) => ListTile(
       contentPadding: EdgeInsets.zero,
       leading: DuoIcon(icon),
       title: SelectableText(text),
@@ -175,7 +182,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
               icon: const DuoIcon(DuoIcons.copy),
               onPressed: () => Clipboard.setData(ClipboardData(text: text)),
             )
-          : null,
+          : trailing,
     );
     Widget link({
       required Widget leading,
@@ -209,7 +216,8 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
       if (p.email != null) row(DuoIcons.envelopeSimple, p.email!, copy: true),
       if (p.mobile != null) row(DuoIcons.deviceMobile, p.mobile!, copy: true),
       if (p.phone != null) row(DuoIcons.phone, p.phone!, copy: true),
-      if (p.address != null) row(DuoIcons.house, p.address!),
+      if (p.address != null)
+        row(DuoIcons.house, p.address!, trailing: _mapButton(p.address!)),
       for (final c in p.contacts) ...[
         const Divider(),
         Text(c.title, style: theme.textTheme.titleSmall),
@@ -297,6 +305,24 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
       ],
     ];
   }
+}
+
+Widget _mapButton(String address) {
+  // Every iPhone has Plans; Google Maps may not be installed there.
+  final (app, url) = defaultTargetPlatform == TargetPlatform.iOS
+      ? ('Plans', Uri.https('maps.apple.com', '/', {'q': address}))
+      : (
+          'Google Maps',
+          Uri.https('www.google.com', '/maps/search/', {
+            'api': '1',
+            'query': address,
+          }),
+        );
+  return IconButton(
+    tooltip: 'Ouvrir dans $app',
+    icon: const DuoIcon(DuoIcons.mapPin),
+    onPressed: () => launchUrl(url, mode: LaunchMode.externalApplication),
+  );
 }
 
 class _CubTotemDialog extends StatefulWidget {

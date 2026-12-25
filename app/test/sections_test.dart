@@ -3,8 +3,24 @@ import 'dart:convert';
 import 'package:flutter/material.dart' hide Route;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'support.dart';
+
+/// The device, keeping what it is asked to open.
+class FakeUrlLauncher extends UrlLauncherPlatform {
+  final opened = <(String, PreferredLaunchMode)>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    opened.add((url, options.mode));
+    return true;
+  }
+}
 
 Finder field(String label) => find.widgetWithText(TextField, label);
 
@@ -334,6 +350,50 @@ void main() {
       );
     },
   );
+
+  for (final (platform, app, url) in [
+    (
+      TargetPlatform.android,
+      'Google Maps',
+      'https://www.google.com/maps/search/?api=1&query=Rue+des+Loups+7%2C+1080+Molenbeek-Saint-Jean',
+    ),
+    (
+      TargetPlatform.iOS,
+      'Plans',
+      'https://maps.apple.com/?q=Rue+des+Loups+7%2C+1080+Molenbeek-Saint-Jean',
+    ),
+  ]) {
+    testWidgets(
+      'a member’s address opens in $app on ${platform.name}',
+      (tester) async {
+        final launcher = FakeUrlLauncher();
+        final before = UrlLauncherPlatform.instance;
+        UrlLauncherPlatform.instance = launcher;
+        addTearDown(() => UrlLauncherPlatform.instance = before);
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          ...meuteRoutes(
+            () => [
+              person(1, 'Mowgli', 'Jungle', ['Scout']),
+            ],
+          ),
+        });
+        await pumpApp(
+          tester,
+          server,
+          user: userJson(),
+          location: '/members/people/1',
+        );
+
+        await tester.tap(find.byTooltip('Ouvrir dans $app'));
+        await tester.pumpAndSettle();
+        expect(launcher.opened, [
+          (url, PreferredLaunchMode.externalApplication),
+        ]);
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
+  }
 
   testWidgets(
     'a member’s page lists the sections they are in, what they are there, and the other members of their family, each opening on its page, whose address the browser shows; back returns the way one came',
