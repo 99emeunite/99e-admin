@@ -209,6 +209,16 @@ const _leads = ['Animateur responsable', "Animateur d'unité"];
 /// Desk's « Scout »: the members led, shown last.
 const _led = 'Scout';
 
+/// Desk names a function in the singular. One missing here keeps Desk's name.
+const _plurals = {
+  'Animateur': 'Animateurs',
+  'Animateur responsable': 'Animateurs responsables',
+  "Animateur d'unité": "Animateurs d'unité",
+  "Equipier d'unité": "Equipiers d'unité",
+  'Délégué': 'Délégués',
+  'Suppléant délégué': 'Suppléants délégués',
+};
+
 /// The leads first, then the other functions in alphabetical order, the members led (« Animés »)
 /// last.
 List<(String, List<T>)> byFunction<T>(
@@ -229,10 +239,13 @@ List<(String, List<T>)> byFunction<T>(
       final byRank = rank(a).compareTo(rank(b));
       return byRank != 0 ? byRank : a.compareTo(b);
     });
-  return [
-    for (final f in functions)
-      (f == _led ? 'Animés' : (f.isEmpty ? 'Sans fonction' : f), groups[f]!),
-  ];
+  String title(String f) {
+    if (f == _led) return 'Animés';
+    if (f.isEmpty) return 'Sans fonction';
+    return groups[f]!.length > 1 ? _plurals[f] ?? f : f;
+  }
+
+  return [for (final f in functions) (title(f), groups[f]!)];
 }
 
 /// « Baloo Peeters · Ours brun », the totem in the muted colour.

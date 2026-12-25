@@ -467,6 +467,51 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a function’s title is in the plural once several members hold it',
+    (tester) async {
+      const plurals = {
+        'Animateur': 'Animateurs',
+        'Animateur responsable': 'Animateurs responsables',
+        "Animateur d'unité": "Animateurs d'unité",
+        "Equipier d'unité": "Equipiers d'unité",
+        'Délégué': 'Délégués',
+        'Suppléant délégué': 'Suppléants délégués',
+      };
+      final functions = plurals.keys.toList();
+      var people = [person(1, 'Akru', 'Aigle', functions)];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/members/sections/3': (_) => (
+          200,
+          {
+            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
+            'people': people,
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/members/sections/3',
+      );
+      // Tall enough for every function to be built.
+      await tester.binding.setSurfaceSize(const Size(400, 3000));
+      await tester.pump();
+      for (final f in functions) {
+        expect(find.text('$f (1)'), findsOneWidget);
+      }
+
+      people = [...people, person(2, 'Baloo', 'Ours', functions)];
+      await tester.fling(find.byType(ListView), const Offset(0, 1500), 1000);
+      await tester.pumpAndSettle();
+      for (final title in plurals.values) {
+        expect(find.text('$title (2)'), findsOneWidget);
+      }
+    },
+  );
+
   testWidgets('a member is linked to an account that has no member yet', (
     tester,
   ) async {
