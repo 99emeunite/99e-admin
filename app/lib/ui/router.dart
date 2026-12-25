@@ -11,10 +11,15 @@ import 'admin/years_screen.dart';
 import 'home_screen.dart';
 import 'modules.dart';
 import 'shell.dart';
+import 'reset_password_screens.dart';
 import 'sign_in_screen.dart';
 import 'waiting_screen.dart';
 
 const signInPath = '/sign-in';
+const forgotPasswordPath = '/forgot-password';
+
+/// From the link of the e-mail (server/app.js).
+const resetPasswordPath = '/reset-password';
 const waitingPath = '/waiting';
 
 /// Every page has an address, so that a reload or a link opens the same page. Signed out, the app
@@ -43,6 +48,11 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
     initialLocation: initialLocation ?? '/',
     refreshListenable: state,
     redirect: (context, route) {
+      // Signed in or not: a member may have lost the password of an account still open here.
+      if (route.matchedLocation == forgotPasswordPath ||
+          route.matchedLocation == resetPasswordPath) {
+        return null;
+      }
       final atSignIn = route.matchedLocation == signInPath;
       if (!state.signedIn) {
         if (atSignIn) return null;
@@ -70,6 +80,17 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
         path: signInPath,
         builder: (_, route) =>
             SignInScreen(inviteCode: route.uri.queryParameters['invite']),
+      ),
+      GoRoute(
+        path: forgotPasswordPath,
+        builder: (_, route) =>
+            ForgotPasswordScreen(email: route.extra as String?),
+      ),
+      GoRoute(
+        path: resetPasswordPath,
+        builder: (_, route) => ResetPasswordScreen(
+          token: route.uri.queryParameters['token'] ?? '',
+        ),
       ),
       ShellRoute(
         builder: (_, route, child) => Shell(

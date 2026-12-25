@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../core/app_info.dart';
 import '../core/models.dart';
@@ -6,6 +7,7 @@ import '../data/api.dart';
 import '../data/app_state.dart';
 import 'branch_logo.dart';
 import 'messages.dart';
+import 'router.dart';
 import 'scope.dart';
 
 enum _Mode { signIn, signUp }
@@ -268,6 +270,16 @@ class _SignInScreenState extends State<SignInScreen> {
         ),
         if (!first) ...[
           const SizedBox(height: 8),
+          if (_mode == _Mode.signIn && status.passwordReset)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => context.go(
+                      forgotPasswordPath,
+                      extra: _email.text.trim(),
+                    ),
+              child: const Text('Mot de passe oublié ?'),
+            ),
           TextButton(
             onPressed: _busy
                 ? null

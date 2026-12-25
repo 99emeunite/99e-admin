@@ -49,6 +49,8 @@ describe('access to routes', () => {
         'POST /api/auth/google',
         'POST /api/auth/google/code',
         'POST /api/auth/login',
+        'POST /api/auth/password-reset',
+        'POST /api/auth/password-reset/confirm',
         'POST /api/auth/register',
       ],
     );

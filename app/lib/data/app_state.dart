@@ -30,6 +30,7 @@ typedef NewInvite = ({
 typedef AuthStatus = ({
   bool needsSetup,
   bool setupCodeRequired,
+  bool passwordReset,
   String? googleClientId,
   String? googleApiKey,
 });
@@ -162,6 +163,7 @@ class AppState extends ChangeNotifier {
     return (
       needsSetup: data['needsSetup'] == true,
       setupCodeRequired: data['setupCodeRequired'] == true,
+      passwordReset: data['passwordReset'] == true,
       googleClientId: clientId is String && clientId.isNotEmpty
           ? clientId
           : null,
@@ -172,6 +174,21 @@ class AppState extends ChangeNotifier {
   Future<void> login(String email, String password) async => _startSession(
     await api.post('/api/auth/login', {'email': email, 'password': password}),
   );
+
+  /// The server answers the same whether [email] has an account or not.
+  Future<void> requestPasswordReset(String email) =>
+      api.post('/api/auth/password-reset', {'email': email});
+
+  /// [token] is that of the link the member received. They are signed in with [password], in place of
+  /// whoever was on this device.
+  Future<void> choosePassword(String token, String password) async {
+    final data = await api.post('/api/auth/password-reset/confirm', {
+      'token': token,
+      'password': password,
+    });
+    if (signedIn) await logout();
+    await _startSession(data);
+  }
 
   Future<void> register({
     required String email,

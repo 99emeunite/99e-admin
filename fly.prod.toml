@@ -1,6 +1,6 @@
 # Fly.io config for the prod environment. Keep in sync with the other file:
 # only app, auto_stop_machines, min_machines_running, GOOGLE_CLIENT_ID, DRIVE_FOLDER, SMTP_HOST,
-# SMTP_PORT and MAIL_FROM may differ (scripts/check-fly-configs.sh).
+# SMTP_PORT, MAIL_FROM and APP_URL may differ (scripts/check-fly-configs.sh).
 app = "99eme-admin"
 primary_region = "fra"
 
@@ -18,6 +18,8 @@ primary_region = "fra"
   # Where the e-mails go. qa's go to the Mailpit of fly.mail.toml, which keeps them and delivers
   # none: qa never writes to a member, and is given no SMTP_USER nor SMTP_PASSWORD secret. prod is
   # given no SMTP server yet: it sends no e-mail.
+  # The application's address, for the links to reset a password.
+  APP_URL = "https://99eme-admin.fly.dev"
 
 [mounts]
   source = "admin_scouts_data"

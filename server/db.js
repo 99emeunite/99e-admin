@@ -617,6 +617,15 @@ const MIGRATIONS = [
   `
   ALTER TABLE entries ADD COLUMN due_on TEXT;
   `,
+  // v44. The links e-mailed to members who lost their password.
+  `
+  CREATE TABLE password_resets (
+    token_hash TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE INDEX password_resets_user ON password_resets(user_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

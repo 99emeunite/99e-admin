@@ -83,12 +83,14 @@ Map<String, dynamic> userJson({
 Map<String, dynamic> status({
   bool needsSetup = false,
   bool setupCodeRequired = false,
+  bool passwordReset = false,
   String? googleClientId,
   bool googleCode = false,
   String? googleApiKey,
 }) => {
   'needsSetup': needsSetup,
   'setupCodeRequired': setupCodeRequired,
+  'passwordReset': passwordReset,
   'googleClientId': googleClientId,
   'googleCode': googleCode,
   'googleApiKey': googleApiKey,

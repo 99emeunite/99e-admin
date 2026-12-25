@@ -130,10 +130,11 @@ admin.example.be {
 | `SMTP_USER`, `SMTP_PASSWORD` | _(aucun)_ | Identifiants SMTP, envoyés seulement sur une connexion chiffrée. Secrets Fly |
 | `MAIL_FROM` | _(aucun)_ | Expéditeur (`99e Admin <compta@example.be>`) ; obligatoire avec `SMTP_HOST` |
 | `MAIL_ONLY_TO` | _(aucun)_ | Seules adresses (`test@example.be`) ou domaines (`@example.be`) qui reçoivent des e-mails, séparés par des virgules : pour un serveur de test relié à un vrai serveur d'envoi |
+| `APP_URL` | _(aucun)_ | Adresse de l'application (`https://admin.example.be`), pour le lien d'un mot de passe oublié ; sans elle, il n'est pas proposé |
 
 ## E-mails
 
-Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Quatre e-mails existent : l'e-mail d'essai du mode admin, l'invitation d'un animateur (plus bas), l'e-mail de cotisation (plus bas) et le récapitulatif qu'un comptable envoie à un tiers depuis l'onglet « Tiers » ou depuis sa page, après l'avoir lu et avoir coché ses destinataires : ce que le tiers doit encore à la section et ce qu'elle lui doit encore, l'un compensant l'autre ; les réponses arrivent chez le comptable. Quand le solde est dû par le tiers et que la section a un compte bancaire dont le titulaire est connu, le récapitulatif porte un QR code de paiement de ce solde, que le serveur dessine lui-même (`server/qr.js`). Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
+Le serveur envoie en SMTP (`server/smtp.js`) et note chaque envoi dans la table `emails` (`server/mail.js`). Cinq e-mails existent : l'e-mail d'essai du mode admin, le lien pour un [mot de passe oublié](#mot-de-passe-oublié), l'invitation d'un animateur (plus bas), l'e-mail de cotisation (plus bas) et le récapitulatif qu'un comptable envoie à un tiers depuis l'onglet « Tiers » ou depuis sa page, après l'avoir lu et avoir coché ses destinataires : ce que le tiers doit encore à la section et ce qu'elle lui doit encore, l'un compensant l'autre ; les réponses arrivent chez le comptable. Quand le solde est dû par le tiers et que la section a un compte bancaire dont le titulaire est connu, le récapitulatif porte un QR code de paiement de ce solde, que le serveur dessine lui-même (`server/qr.js`). Un serveur de test n'écrit jamais à un membre : son `SMTP_HOST` est un [Mailpit](https://mailpit.axllent.org), qui garde les e-mails au lieu de les remettre, ou il a `MAIL_ONLY_TO`.
 
 L'**invitation** (`server/invite-email.js`) part quand un administrateur invite un animateur, à son adresse de Desk, au nom du staff d'unité, à qui vont les réponses (`su@99eme.be`), sans nommer l'administrateur. Son lien ouvre la création du compte, code déjà rempli, à l'adresse par laquelle l'administrateur est dans l'application. L'inviter à nouveau renvoie le même code tant qu'il est valable. Sans serveur d'envoi, sans adresse, ou si l'e-mail ne part pas, l'administrateur transmet lui-même le code affiché ; une invitation « Sans membre » se transmet toujours ainsi.
 
@@ -143,7 +144,7 @@ L'**e-mail de cotisation** (`server/dues-email.js`) part du module Cotisations, 
 
 ```sh
 docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
-SMTP_HOST=localhost SMTP_PORT=1025 MAIL_FROM="99e Admin <99e-admin@example.be>" npm start
+SMTP_HOST=localhost SMTP_PORT=1025 MAIL_FROM="99e Admin <99e-admin@example.be>" APP_URL=http://localhost:3000 npm start
 ```
 
 Les e-mails se lisent sur `http://localhost:8025` ; mode admin › **E-mails** en envoie un d'essai.
@@ -237,7 +238,7 @@ Jusqu'au bout de ces étapes, la recette de *Deliver* échoue sur `main` : c'est
 
    Il crée l'application, lance sa machine et affiche le mot de passe de sa page (une seule fois : gardez-le). Tant qu'il n'existe pas, les e-mails de qa ne partent pas, et la page **E-mails** de qa le dit.
 
-Le nom de chaque application est la ligne `app = "…"` de `fly.qa.toml` et `fly.prod.toml` (et l'adresse de chaque saveur dans `.github/workflows/android-build.yml`). Les deux fichiers ne diffèrent que par `app`, `auto_stop_machines`, `min_machines_running`, `GOOGLE_CLIENT_ID`, `DRIVE_FOLDER`, `SMTP_HOST`, `SMTP_PORT` et `MAIL_FROM` (`scripts/check-fly-configs.sh`).
+Le nom de chaque application est la ligne `app = "…"` de `fly.qa.toml` et `fly.prod.toml` (et l'adresse de chaque saveur dans `.github/workflows/android-build.yml`). Les deux fichiers ne diffèrent que par `app`, `auto_stop_machines`, `min_machines_running`, `GOOGLE_CLIENT_ID`, `DRIVE_FOLDER`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` et `APP_URL` (`scripts/check-fly-configs.sh`).
 
 ### Restaurer la base de prod
 
@@ -311,7 +312,9 @@ Leurs licences sont dans `server/common-passwords.LICENSE.md`.
 
 ## Mot de passe oublié
 
-Un administrateur génère un mot de passe temporaire depuis **Utilisateurs**, ou en ligne de commande, sur le serveur :
+Sur l'écran de connexion, **Mot de passe oublié ?** envoie à l'adresse du compte un lien pour choisir un nouveau mot de passe (`server/reset-email.js`). Il sert une fois, pendant une heure ; s'en servir déconnecte les autres appareils. La réponse est la même que l'adresse ait un compte ou non ; un e-mail qui n'est pas parti se voit dans mode admin › **E-mails**. Le bouton n'apparaît que si le serveur a `SMTP_HOST` et `APP_URL` : pas encore en prod.
+
+Sinon, un administrateur génère un mot de passe temporaire depuis **Utilisateurs**, ou en ligne de commande, sur le serveur :
 
 ```sh
 npm run reset-password -- prenom@example.be

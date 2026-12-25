@@ -26,6 +26,8 @@ String errorText(Object error) {
     'common_password' =>
       'Ce mot de passe est trop courant. Choisissez-en un autre.',
     'bad_password' => 'Le mot de passe actuel est incorrect.',
+    'invalid_reset' =>
+      'Ce lien n’est plus valable : déjà utilisé ou expiré. Demandez-en un nouveau.',
     'last_login_method' =>
       'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
     'scout_year_taken' => 'Cette année scoute existe déjà.',

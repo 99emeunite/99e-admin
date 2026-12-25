@@ -27,6 +27,7 @@ const handler = createApp({
     smtpPassword: env.SMTP_PASSWORD || null,
     mailFrom: env.MAIL_FROM?.trim() || null,
     mailOnlyTo: (env.MAIL_ONLY_TO ?? '').split(',').map((a) => a.trim()).filter(Boolean),
+    appUrl: env.APP_URL?.trim().replace(/\/+$/, '') || null,
     ...(env.DRIVE_FOLDER?.trim() ? { driveFolder: env.DRIVE_FOLDER.trim() } : {}),
     ...(env.WEB_DIR ? { webDir: path.resolve(env.WEB_DIR) } : {}),
   },

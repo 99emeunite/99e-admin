@@ -13,10 +13,13 @@ import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { addDuesRoutes } from './dues.js';
 import { createMailer, addMailRoutes } from './mail.js';
+import { resetEmail } from './reset-email.js';
+import { UNIT_STAFF } from './letter.js';
 import { createGoogleVerifier, fetchGoogleKeys } from './google.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DAY = 86_400_000;
+const RESET_MS = 3600_000;
 
 // Lower-cased, from 8 characters, the shorter ones being refused anyway: see README.md, « Mots de passe courants ».
 const COMMON_PASSWORDS = new Set(fs.readFileSync(path.join(ROOT, 'server', 'common-passwords.txt'), 'utf8').split('\n'));
@@ -71,6 +74,7 @@ export function createApp({ db, config = {} }) {
     smtpPassword: null,
     mailFrom: null,
     mailOnlyTo: [],
+    appUrl: null,
     webDir: path.join(ROOT, 'app', 'build', 'web'),
     ...config,
   };
@@ -85,6 +89,10 @@ export function createApp({ db, config = {} }) {
   // Google signs the tokens: nothing to guess here, the limit only spares the server. A web sign-in
   // counts twice (its code, then its ID token).
   const googleLimiter = new RateLimiter({ max: 200, windowMs: 15 * 60_000 });
+  const resetAddressLimiter = new RateLimiter({ max: 20, windowMs: 15 * 60_000 });
+  // Per e-mail typed, an unknown one too: nobody fills a member's mailbox, and a refusal does not
+  // tell which accounts exist.
+  const resetEmailLimiter = new RateLimiter({ max: 3, windowMs: 15 * 60_000 });
   // Per account, whatever the address. Keyed by the e-mail typed, an unknown one too, so that a wait
   // does not tell which accounts exist.
   const passwordThrottle = new AccountThrottle();
@@ -96,6 +104,12 @@ export function createApp({ db, config = {} }) {
         fetchToken: cfg.googleToken,
       })
     : null;
+  const mailer = createMailer(db, {
+    smtp: cfg.smtpHost ? { host: cfg.smtpHost, port: cfg.smtpPort, user: cfg.smtpUser, password: cfg.smtpPassword } : null,
+    from: cfg.mailFrom,
+    onlyTo: cfg.mailOnlyTo,
+  });
+  const resetsPasswords = !!(mailer.setup && cfg.appUrl);
   const security = securityHeaders({ google: !!google, picker: !!(google && cfg.googleApiKey), hsts: cfg.trustProxy });
   const r = new Router();
 
@@ -192,6 +206,7 @@ export function createApp({ db, config = {} }) {
     const needsSetup = userCount() === 0;
     return {
       needsSetup,
+      passwordReset: resetsPasswords,
       setupCodeRequired: needsSetup && cfg.setupCode != null,
       googleClientId: cfg.googleClientId,
       // The web app signs in through a code that only a server with the client secret can exchange.
@@ -285,6 +300,68 @@ export function createApp({ db, config = {} }) {
     { auth: 'none' },
   );
 
+  async function sendReset(email) {
+    const user = db.prepare('SELECT id, name, email FROM users WHERE email = ?').get(email);
+    if (!user) return;
+    const token = newToken();
+    const now = Date.now();
+    db.prepare('DELETE FROM password_resets WHERE expires_at < ?').run(now);
+    db.prepare('INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (?, ?, ?)').run(hashToken(token), user.id, now + RESET_MS);
+    await mailer.send({
+      kind: 'password_reset',
+      to: [user.email],
+      fromName: UNIT_STAFF.name,
+      replyTo: UNIT_STAFF,
+      // Not the request's Host, which whoever asks can forge: the link would take the member's token to them.
+      ...resetEmail({ name: user.name, link: `${cfg.appUrl}/reset-password?token=${token}` }),
+      sentBy: user.id,
+    });
+  }
+
+  r.add(
+    'POST',
+    '/api/auth/password-reset',
+    (ctx) => {
+      if (!resetAddressLimiter.hit(clientIp(ctx.req))) throw new HttpError(429, 'rate_limited');
+      if (!resetsPasswords) throw new HttpError(409, 'mail_off');
+      const email = str(ctx.body.email, { min: 3, max: 200, field: 'email' }).toLowerCase();
+      if (!EMAIL_RE.test(email)) throw new HttpError(400, 'invalid', { field: 'email' });
+      if (!resetEmailLimiter.hit(email)) throw new HttpError(429, 'rate_limited');
+      // After the answer, the same for every address: neither its delay nor a failure tells which accounts exist.
+      setImmediate(() => sendReset(email).catch((err) => console.error(`Password reset not sent: ${err.message}`)));
+      return { ok: true };
+    },
+    { auth: 'none' },
+  );
+
+  r.add(
+    'POST',
+    '/api/auth/password-reset/confirm',
+    async (ctx) => {
+      if (!resetAddressLimiter.hit(clientIp(ctx.req))) throw new HttpError(429, 'rate_limited');
+      const tokenHash = hashToken(str(ctx.body.token, { field: 'token' }));
+      const readUser = () => {
+        const user = db
+          .prepare('SELECT u.* FROM password_resets p JOIN users u ON u.id = p.user_id WHERE p.token_hash = ? AND p.expires_at > ?')
+          .get(tokenHash, Date.now());
+        if (!user) throw new HttpError(400, 'invalid_reset');
+        return user;
+      };
+      readUser();
+      const hash = await hashPassword(password(ctx.body.password));
+      // Read again: the link may have served while the password was hashed.
+      const id = tx(db, () => {
+        const user = readUser();
+        setPassword(db, user.id, hash);
+        return user.id;
+      });
+      const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+      passwordThrottle.reset(user.email.toLowerCase());
+      return authResponse(user, issueToken(id));
+    },
+    { auth: 'none' },
+  );
+
   // Returns the ID token rather than signing in: the code can be used once, and the app sends the
   // token again with the invite code after invite_required.
   r.add(
@@ -343,11 +420,6 @@ export function createApp({ db, config = {} }) {
     return { user: publicUser(ctx.user, db) };
   });
 
-  const mailer = createMailer(db, {
-    smtp: cfg.smtpHost ? { host: cfg.smtpHost, port: cfg.smtpPort, user: cfg.smtpUser, password: cfg.smtpPassword } : null,
-    from: cfg.mailFrom,
-    onlyTo: cfg.mailOnlyTo,
-  });
   addAdminRoutes(r, db, { mailer, https: cfg.trustProxy });
   addDeskRoutes(r, db);
   addComptaRoutes(r, db, mailer);

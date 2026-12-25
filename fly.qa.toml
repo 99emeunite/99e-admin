@@ -1,6 +1,6 @@
 # Fly.io config for the qa environment. Keep in sync with the other file:
 # only app, auto_stop_machines, min_machines_running, GOOGLE_CLIENT_ID, DRIVE_FOLDER, SMTP_HOST,
-# SMTP_PORT and MAIL_FROM may differ (scripts/check-fly-configs.sh).
+# SMTP_PORT, MAIL_FROM and APP_URL may differ (scripts/check-fly-configs.sh).
 app = "99eme-admin-test"
 primary_region = "fra"
 
@@ -21,6 +21,8 @@ primary_region = "fra"
   SMTP_HOST = "99eme-admin-mail.internal"
   SMTP_PORT = "1025"
   MAIL_FROM = "99e Admin QA <99e-admin-qa@example.be>"
+  # The application's address, for the links to reset a password.
+  APP_URL = "https://99eme-admin-test.fly.dev"
 
 [mounts]
   source = "admin_scouts_data"
