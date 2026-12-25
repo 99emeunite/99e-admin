@@ -11,9 +11,6 @@ import '../messages.dart';
 import '../scope.dart';
 import 'receipt_dialog.dart';
 
-/// The total of an invoice is on its first pages, or on none.
-const _pagesRead = 3;
-
 enum ReceiptSource {
   /// The device's scanner, or the browser's camera.
   camera,
@@ -31,37 +28,34 @@ String _cameraText(CameraTrouble trouble) => switch (trouble) {
     'La caméra n’a pas pu s’ouvrir, peut-être utilisée par une autre application : importez plutôt un fichier.',
 };
 
-/// Adds to the section [sectionId] the receipts a treasurer photographs or picks from [source]:
-/// photos, stored shrunk, or PDFs, stored as they are and read on their first pages. A window
-/// tells which is read or sent. The receipts added, in their order.
-Future<List<Receipt>> addReceipts(
+/// The files a treasurer photographs or picks from [source]; none if they give up, or when the
+/// device fails, which is told.
+Future<List<Uint8List>> pickReceiptFiles(
   BuildContext context,
-  int sectionId,
   ReceiptSource source,
 ) async {
   final app = context.readApp;
   final messenger = ScaffoldMessenger.of(context);
-  final navigator = Navigator.of(context, rootNavigator: true);
-  final pdfPages = app.pdfPages;
-  final added = <Receipt>[];
-  var unreadable = 0;
-  // Once the reading has failed (its files did not come), the files left are not tried.
-  var readText = app.readText;
-  final List<Uint8List> files;
   try {
     // A phone without Google Play services has no scanner to open.
-    files = source == ReceiptSource.camera
+    return source == ReceiptSource.camera
         ? await app.takePhotos!()
-        : await app.filePick.receipts(pdfs: pdfPages != null);
+        : await app.filePick.receipts(pdfs: app.pdfPages != null);
   } on CameraUnavailable catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(_cameraText(e.trouble))));
-    return added;
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
-    return added;
   }
-  if (files.isEmpty || !context.mounted) return added;
+  return const [];
+}
 
+/// Does [work] behind a window that tells the step it last gave; what fails is told, and gives null.
+Future<T?> withProgress<T>(
+  BuildContext context,
+  Future<T> Function(void Function(String step) tell) work,
+) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final navigator = Navigator.of(context, rootNavigator: true);
   final step = ValueNotifier('');
   showDialog<void>(
     context: context,
@@ -88,11 +82,44 @@ Future<List<Receipt>> addReceipts(
     ),
   );
   try {
+    return await work((text) => step.value = text);
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
+    return null;
+  } finally {
+    navigator.pop();
+    step.dispose();
+  }
+}
+
+/// What the device reads on the first pages of a document: a total is on them, or on none.
+Future<String> readPages(ReadText readText, Iterable<Uint8List> pages) async =>
+    [for (final page in pages.take(3)) await readText(page)].join('\n');
+
+/// Adds to the section [sectionId] the receipts a treasurer photographs or picks from [source]:
+/// photos, stored shrunk, or PDFs, stored as they are and read on their first pages. A window
+/// tells which is read or sent. The receipts added, in their order.
+Future<List<Receipt>> addReceipts(
+  BuildContext context,
+  int sectionId,
+  ReceiptSource source,
+) async {
+  final app = context.readApp;
+  final messenger = ScaffoldMessenger.of(context);
+  final pdfPages = app.pdfPages;
+  final added = <Receipt>[];
+  var unreadable = 0;
+  // Once the reading has failed (its files did not come), the files left are not tried.
+  var readText = app.readText;
+  final files = await pickReceiptFiles(context, source);
+  if (files.isEmpty || !context.mounted) return added;
+
+  await withProgress(context, (tell) async {
     for (final (i, file) in files.indexed) {
       final which = files.length == 1
           ? 'du ticket'
           : 'du ticket ${i + 1} sur ${files.length}';
-      step.value = 'Lecture $which…';
+      tell('Lecture $which…');
       final pdf = isPdf(file);
       final stored = pdf
           ? (pdfPages == null ? null : file)
@@ -104,11 +131,8 @@ Future<List<Receipt>> addReceipts(
       ReceiptReading? reading;
       if (readText != null) {
         try {
-          final images = pdf
-              ? (await pdfPages!(file)).take(_pagesRead)
-              : [file];
           reading = readReceipt(
-            [for (final image in images) await readText(image)].join('\n'),
+            await readPages(readText!, pdf ? await pdfPages!(file) : [file]),
           );
         } catch (_) {
           readText = null;
@@ -121,15 +145,10 @@ Future<List<Receipt>> addReceipts(
           );
         }
       }
-      step.value = 'Envoi $which…';
+      tell('Envoi $which…');
       added.add(await app.addReceipt(sectionId, stored, reading));
     }
-  } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text(errorText(e))));
-  } finally {
-    navigator.pop();
-    step.dispose();
-  }
+  });
   if (unreadable > 0) {
     messenger.showSnackBar(
       SnackBar(

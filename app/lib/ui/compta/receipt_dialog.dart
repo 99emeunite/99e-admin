@@ -1,14 +1,12 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
-import '../../data/api.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'entries.dart';
+import 'receipt_pages.dart';
 
 /// A receipt of [books]: its photo, the name of the place, the date and the amount, and the expenses
 /// it proves. A treasurer ([SectionBooks.canWrite]) enters the former, links it to expenses of the
@@ -25,10 +23,6 @@ class ReceiptDialog extends StatefulWidget {
 
 class _ReceiptDialogState extends State<ReceiptDialog> {
   late final _fields = widget.receipt.fields;
-
-  /// The receipt's photo, or the pages of its PDF; null where the device cannot draw a PDF.
-  late final Future<List<Uint8List>>? _pages = _draw();
-  var _page = 0;
   late final _name = TextEditingController(text: _fields.name);
   late final _amount = TextEditingController(
     text: _fields.amount == null ? '' : typedEuros(_fields.amount!),
@@ -43,16 +37,6 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
     _name.dispose();
     _amount.dispose();
     super.dispose();
-  }
-
-  Future<List<Uint8List>>? _draw() {
-    final app = context.readApp;
-    final id = widget.receipt.id;
-    if (!widget.receipt.pdf) {
-      return app.receiptFile(id).then((photo) => [photo]);
-    }
-    final pdfPages = app.pdfPages;
-    return pdfPages == null ? null : app.receiptFile(id).then(pdfPages);
   }
 
   /// What the form says now, saved or not.
@@ -166,66 +150,8 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
   }
 
   Widget _photoBox() {
-    final drawn = _pages;
-    if (drawn == null) {
-      return const Text(
-        'Ce ticket est un PDF : ouvrez-le dans l’application web pour le voir.',
-      );
-    }
-    return FutureBuilder(
-      future: drawn,
-      builder: (context, got) {
-        final pages = got.data;
-        return Column(
-          children: [
-            SizedBox(
-              height: 360,
-              child: got.hasError
-                  ? Center(
-                      child: Text(
-                        got.error is ApiException
-                            ? errorText(got.error!)
-                            : 'Ce PDF ne s’affiche pas.',
-                      ),
-                    )
-                  : pages == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : InteractiveViewer(
-                      maxScale: 6,
-                      child: Image.memory(
-                        pages[_page],
-                        fit: BoxFit.contain,
-                        semanticLabel: widget.receipt.pdf
-                            ? 'Page ${_page + 1} du ticket'
-                            : 'Photo du ticket',
-                      ),
-                    ),
-            ),
-            if (pages != null && pages.length > 1)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  IconButton(
-                    tooltip: 'Page précédente',
-                    icon: const Icon(LineIcons.caretLeft),
-                    onPressed: _page == 0
-                        ? null
-                        : () => setState(() => _page--),
-                  ),
-                  Text('Page ${_page + 1} sur ${pages.length}'),
-                  IconButton(
-                    tooltip: 'Page suivante',
-                    icon: const Icon(LineIcons.caretRight),
-                    onPressed: _page == pages.length - 1
-                        ? null
-                        : () => setState(() => _page++),
-                  ),
-                ],
-              ),
-          ],
-        );
-      },
-    );
+    final app = context.readApp;
+    return ReceiptPages(file: () => app.receiptFile(widget.receipt.id));
   }
 
   List<Widget> _expenseTiles({required bool canWrite}) => [

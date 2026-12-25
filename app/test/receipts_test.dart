@@ -288,6 +288,8 @@ void main() {
         'GET /api/me': (_) => (200, {'user': baloo}),
         'GET /api/compta/sections/1/years/1/entries': (_) =>
             (200, page(canWrite: true)),
+        'GET /api/compta/receipts/1/file': (_) =>
+            (200, Uint8List.fromList('%PDF-1.7 facture'.codeUnits)),
         'GET $receiptsPath': (_) => (
           200,
           {
