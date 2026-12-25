@@ -1,8 +1,8 @@
 // Usage: npm run reset-password -- prenom@example.be
 // Prints a temporary password and logs the user out everywhere.
 import path from 'node:path';
-import { openDb } from '../server/db.js';
-import { hashPassword, readableCode } from '../server/auth.js';
+import { openDb, tx } from '../server/db.js';
+import { hashPassword, readableCode, setPassword } from '../server/auth.js';
 
 const email = process.argv[2];
 if (!email) {
@@ -17,7 +17,7 @@ if (!user) {
   process.exit(1);
 }
 const temp = readableCode(12);
-db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(await hashPassword(temp), user.id);
-db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
+const hash = await hashPassword(temp);
+tx(db, () => setPassword(db, user.id, hash));
 console.log(`Temporary password: ${temp}`);
 db.close();

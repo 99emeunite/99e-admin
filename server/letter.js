@@ -23,3 +23,19 @@ export const page = (blocks) =>
     '</html>',
     '',
   ].join('\n');
+
+/** A paragraph of a [letter]. */
+export const paragraph = (text) => ({ text, html: `<p>${escaped(text).replaceAll('\n', '<br>')}</p>` });
+
+/** A paragraph of a [letter]: [text], then the [link] to open. */
+export const linkParagraph = (text, link) => ({
+  text: `${text}\n${link}`,
+  html: `<p>${escaped(text)}<br><a href="${escaped(link)}">${escaped(link)}</a></p>`,
+});
+
+/** The e-mail of [blocks], each in [text] and in [html]. */
+export const letter = (subject, blocks) => ({
+  subject,
+  text: `${blocks.map((b) => b.text).join('\n\n')}\n`,
+  html: page(blocks.map((b) => b.html)),
+});

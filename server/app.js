@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router, HttpError, readJson, sendJson, serveStatic, securityHeaders, str, EMAIL_RE } from './http.js';
-import { hashPassword, verifyPassword, dummyVerify, newToken, hashToken, RateLimiter, AccountThrottle } from './auth.js';
+import { hashPassword, setPassword, verifyPassword, dummyVerify, newToken, hashToken, RateLimiter, AccountThrottle } from './auth.js';
 import { tx } from './db.js';
 import { addAdminRoutes } from './admin.js';
 import { addDeskRoutes } from './desk.js';
@@ -317,10 +317,7 @@ export function createApp({ db, config = {} }) {
       passwordThrottle.reset(ctx.user.email.toLowerCase());
     }
     const hash = await hashPassword(password(ctx.body.next, 'next'));
-    tx(db, () => {
-      db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, ctx.user.id);
-      db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(ctx.user.id, ctx.user.session_hash);
-    });
+    tx(db, () => setPassword(db, ctx.user.id, hash, ctx.user.session_hash));
     passwordThrottle.reset(ctx.user.email.toLowerCase());
     return { ok: true };
   });

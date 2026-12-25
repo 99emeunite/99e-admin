@@ -1,5 +1,5 @@
 import { HttpError, int, str } from './http.js';
-import { hashPassword, readableCode } from './auth.js';
+import { hashPassword, readableCode, setPassword } from './auth.js';
 import { tx } from './db.js';
 import { LED } from './desk.js';
 import { inviteEmail } from './invite-email.js';
@@ -82,10 +82,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
       if (!db.prepare('SELECT 1 FROM users WHERE id = ?').get(id)) throw new HttpError(404, 'not_found');
       const temp = readableCode(12);
       const hash = await hashPassword(temp);
-      tx(db, () => {
-        db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, id);
-        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
-      });
+      tx(db, () => setPassword(db, id, hash));
       return { password: temp };
     },
     admin,

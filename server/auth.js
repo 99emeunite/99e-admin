@@ -25,6 +25,12 @@ export async function verifyPassword(password, stored) {
   return crypto.timingSafeEqual(key, expected);
 }
 
+/** Call inside a transaction. Signs the account out everywhere, but for the session [kept]. */
+export function setPassword(db, userId, hash, kept = '') {
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, userId);
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(userId, kept);
+}
+
 // Used to spend the same time when the e-mail is unknown.
 let dummyHash = null;
 export async function dummyVerify(password) {
