@@ -20,6 +20,8 @@ const waitingPath = '/waiting';
 /// Every page has an address, so that a reload or a link opens the same page. Signed out, the app
 /// asks to sign in, then opens the page asked for.
 GoRouter buildRouter(AppState state, {String? initialLocation}) {
+  // go_router leaves the address bar on the page beneath a pushed one unless told otherwise.
+  GoRouter.optionURLReflectsImperativeAPIs = true;
   final memory = ModeMemory();
   final root = GlobalKey<NavigatorState>();
   List<GoRoute> overModule(Map<String, ModulePage> pages) => [
@@ -27,7 +29,12 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
       GoRoute(
         path: path,
         parentNavigatorKey: root,
-        builder: (_, route) => page.build(route),
+        // The browser's back button may go from one section straight to another: without a key, the
+        // second would show the first one's content.
+        builder: (_, route) => KeyedSubtree(
+          key: ValueKey(route.matchedLocation),
+          child: page.build(route),
+        ),
         routes: overModule(page.pages),
       ),
   ];
@@ -64,7 +71,6 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
         builder: (_, route) =>
             SignInScreen(inviteCode: route.uri.queryParameters['invite']),
       ),
-      GoRoute(path: waitingPath, builder: (_, _) => const WaitingScreen()),
       ShellRoute(
         builder: (_, route, child) => Shell(
           location: route.matchedLocation,
@@ -72,7 +78,18 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           child: child,
         ),
         routes: [
-          GoRoute(path: '/', builder: (_, _) => const HomeScreen()),
+          GoRoute(
+            path: '/',
+            builder: (_, _) => const HomeScreen(),
+            routes: [
+              // Under the home page, for a reload to leave a way back.
+              GoRoute(
+                path: waitingPath,
+                parentNavigatorKey: root,
+                builder: (_, _) => const WaitingScreen(),
+              ),
+            ],
+          ),
           GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
           for (final m in modules)
             GoRoute(
