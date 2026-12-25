@@ -95,8 +95,9 @@ Future<bool> editEntry(
   return saved == true;
 }
 
-/// A treasurer's buttons to enter an expense or an income, unless [enter] is null, and a deposit,
-/// a withdrawal or a transfer, if [transfer] is given.
+/// A treasurer's buttons to enter an expense or an income, unless [enter] is null, a deposit, a
+/// withdrawal or a transfer, if [transfer] is given, and a receipt or an invoice, whichever of
+/// [addReceipt] and [addInvoice] is given.
 class EntryButtons extends StatelessWidget {
   const EntryButtons({
     super.key,
@@ -112,34 +113,147 @@ class EntryButtons extends StatelessWidget {
   final void Function(ReceiptSource source)? addInvoice;
 
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      if (enter case final enter?) ...[
-        FilledButton.tonalIcon(
-          icon: const Icon(LineIcons.minus),
-          label: const Text('Nouvelle dépense'),
-          onPressed: () => enter(CategoryKind.expense),
-        ),
-        FilledButton.tonalIcon(
-          icon: const Icon(LineIcons.plus),
-          label: const Text('Nouvelle recette'),
-          onPressed: () => enter(CategoryKind.income),
-        ),
-      ],
-      if (transfer case final transfer?)
-        FilledButton.tonalIcon(
-          icon: const DuoIcon(DuoIcons.arrowsLeftRight),
-          label: const Text('Dépôt ou retrait'),
-          onPressed: transfer,
-        ),
-      if (addReceipt case final addReceipt?)
-        ReceiptButton(label: 'Nouveau ticket', onAdd: addReceipt),
-      if (addInvoice case final addInvoice?)
-        ReceiptButton(label: 'Nouvelle facture', onAdd: addInvoice),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, space) {
+      final enter = this.enter;
+      // Four labels do not fit across a phone: beside the two entries, the others keep their icon.
+      final compact = enter != null && space.maxWidth < 640;
+      final entries = [
+        if (enter != null)
+          for (final (kind, icon, text) in const [
+            (CategoryKind.expense, LineIcons.minus, 'Dépense'),
+            (CategoryKind.income, LineIcons.plus, 'Recette'),
+          ])
+            FilledButton.tonalIcon(
+              style: compact
+                  ? FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    )
+                  : null,
+              icon: Icon(icon),
+              // Smaller on the narrowest phones rather than broken in two.
+              label: FittedBox(fit: BoxFit.scaleDown, child: Text(text)),
+              onPressed: () => enter(kind),
+            ),
+      ];
+      final others = [
+        if (transfer case final transfer?)
+          _button(
+            compact: compact,
+            icon: const DuoIcon(DuoIcons.arrowsLeftRight),
+            text: 'Dépôt ou retrait',
+            onPressed: transfer,
+          ),
+        if (addReceipt != null || addInvoice != null)
+          _FileMenu(
+            compact: compact,
+            addReceipt: addReceipt,
+            addInvoice: addInvoice,
+          ),
+      ];
+      return compact
+          ? Row(
+              spacing: 8,
+              children: [
+                for (final entry in entries) Expanded(child: entry),
+                ...others,
+              ],
+            )
+          : Wrap(spacing: 8, runSpacing: 8, children: [...entries, ...others]);
+    },
   );
+}
+
+/// [text] beside [icon], or under it as a tooltip when [compact]; [menu] adds the chevron of a
+/// button that opens one.
+Widget _button({
+  required bool compact,
+  required Widget icon,
+  required String text,
+  required VoidCallback onPressed,
+  bool menu = false,
+}) {
+  const chevron = Icon(LineIcons.caretDown, size: 18);
+  if (!compact) {
+    return FilledButton.tonalIcon(
+      icon: icon,
+      label: menu
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4,
+              children: [Text(text), chevron],
+            )
+          : Text(text),
+      onPressed: onPressed,
+    );
+  }
+  return Tooltip(
+    message: text,
+    child: FilledButton.tonal(
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        minimumSize: const Size(48, 48),
+      ),
+      onPressed: onPressed,
+      child: menu
+          ? Row(mainAxisSize: MainAxisSize.min, children: [icon, chevron])
+          : icon,
+    ),
+  );
+}
+
+/// A treasurer's button for a new receipt or a new invoice: its menu offers each from the camera,
+/// where the device has one, and from the files.
+class _FileMenu extends StatelessWidget {
+  const _FileMenu({
+    required this.compact,
+    required this.addReceipt,
+    required this.addInvoice,
+  });
+
+  final bool compact;
+  final void Function(ReceiptSource source)? addReceipt;
+  final void Function(ReceiptSource source)? addInvoice;
+
+  @override
+  Widget build(BuildContext context) {
+    final camera = context.readApp.takePhotos != null;
+    const cameraIcon = DuoIcon(DuoIcons.camera);
+    const fileIcon = DuoIcon(DuoIcons.fileArrowUp);
+    return MenuAnchor(
+      menuChildren: [
+        for (final source in [
+          if (camera) ReceiptSource.camera,
+          ReceiptSource.files,
+        ])
+          for (final (what, add) in [
+            ('un ticket', addReceipt),
+            ('une facture', addInvoice),
+          ])
+            if (add != null)
+              MenuItemButton(
+                leadingIcon: source == ReceiptSource.camera
+                    ? cameraIcon
+                    : fileIcon,
+                onPressed: () => add(source),
+                child: Text(
+                  '${source == ReceiptSource.camera ? 'Photographier' : 'Importer'} $what',
+                ),
+              ),
+      ],
+      builder: (context, menu, _) => _button(
+        compact: compact,
+        icon: camera ? cameraIcon : fileIcon,
+        text: addInvoice == null
+            ? 'Ticket'
+            : addReceipt == null
+            ? 'Facture'
+            : 'Ticket ou facture',
+        menu: true,
+        onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+      ),
+    );
+  }
 }
 
 /// « Autre » for none of the unit's categories.

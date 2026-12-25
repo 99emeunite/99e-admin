@@ -88,7 +88,9 @@ void main() {
             ? 'DECATHLON\nFacture du 05/10/2026\nÉchéance 04/12/2099\nÉchéance 04/11/2026'
             : 'TOTAL TVAC 129,90',
       );
-      await tester.tap(find.text('Nouvelle facture'));
+      await tester.tap(find.byTooltip('Facture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Photographier une facture'));
       await tester.pumpAndSettle();
       expect(asked, [true]);
       // Nothing leaves the device before the treasurer has checked it.
@@ -245,7 +247,9 @@ void main() {
         ),
         pdfPages: (_) async => [page1],
       );
-      await tester.tap(find.text('Nouvelle facture'));
+      await tester.tap(find.byTooltip('Ticket ou facture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Importer une facture'));
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -255,7 +259,9 @@ void main() {
       );
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Nouvelle facture'));
+      await tester.tap(find.byTooltip('Ticket ou facture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Importer une facture'));
       await tester.pumpAndSettle();
       expect(
         find.text('Une page n’est pas une photo lisible.'),
@@ -349,7 +355,9 @@ void main() {
             'DECATHLON\nFacture du 05/10/2026\nÉchéance 04/11/2026\nTOTAL TVAC 129,90',
       );
       server.offline = true;
-      await tester.tap(find.text('Nouvelle facture'));
+      await tester.tap(find.byTooltip('Ticket ou facture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Photographier une facture'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();

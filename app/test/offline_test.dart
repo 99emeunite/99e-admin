@@ -515,7 +515,7 @@ void main() {
         await openCamp(tester, server, baloo);
         server.offline = true;
 
-        await tester.tap(find.text('Nouvelle dépense'));
+        await tester.tap(find.text('Dépense'));
         await tester.pumpAndSettle();
         await tester.enterText(find.widgetWithText(TextField, 'Montant'), '12');
         await tester.enterText(

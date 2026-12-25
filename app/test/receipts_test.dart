@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-import 'books_test.dart' show baloo, books, entry, page, today;
+import 'books_test.dart' show accounts, baloo, books, entry, page, today;
 import 'support.dart';
 
 /// A photo as a phone takes it, wider than what is stored.
@@ -767,7 +767,7 @@ void main() {
   );
 
   testWidgets(
-    'on the section’s page « Nouveau ticket » stands beside the other buttons, even before any activity; while no Drive is linked it says who links one and opens no camera',
+    'on the section’s page « Ticket » stands beside the other buttons, even before any activity; while no Drive is linked it says who links one and opens no camera',
     (tester) async {
       final server = books(
         canWrite: true,
@@ -783,8 +783,10 @@ void main() {
         takePhotos: ({required pages}) async =>
             fail('the camera is not opened'),
       );
-      expect(find.text('Nouvelle dépense'), findsNothing);
-      await tester.tap(find.text('Nouveau ticket'));
+      expect(find.text('Dépense'), findsNothing);
+      await tester.tap(find.text('Ticket'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Photographier un ticket'));
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -807,8 +809,10 @@ void main() {
         takePhotos: ({required pages}) async =>
             throw const CameraUnavailable(CameraTrouble.denied),
       );
-      expect(find.text('Nouvelle dépense'), findsOneWidget);
-      await tester.tap(find.text('Nouveau ticket'));
+      expect(find.text('Dépense'), findsOneWidget);
+      await tester.tap(find.byTooltip('Ticket ou facture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Photographier un ticket'));
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -819,4 +823,84 @@ void main() {
       expect(server.bodiesOf('POST /api/compta/sections/1/receipts'), isEmpty);
     },
   );
+
+  testWidgets(
+    'on a phone the section’s buttons hold on one line, the deposits and the files by their icon only; the files’ menu imports tickets as it photographs them',
+    (tester) async {
+      var receipts = <Map<String, dynamic>>[];
+      final server = books(
+        canWrite: true,
+        entries: () => [],
+        bankAccounts: [accounts.first],
+        more: {
+          'POST /api/compta/sections/1/receipts': (body) {
+            receipts = [receipt(receipts.length + 1), ...receipts];
+            return (201, receipts.first);
+          },
+          'GET $receiptsPath': (_) => (
+            200,
+            {'canWrite': true, 'driveLinked': true, 'receipts': receipts},
+          ),
+        },
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        files: FakeFilePick(
+          [],
+          receiptPicks: [
+            [camera, camera],
+          ],
+        ),
+        location: '/compta/sections/1/years/1',
+        takePhotos: ({required pages}) async =>
+            fail('the camera is not opened'),
+      );
+      final line = tester.getCenter(find.text('Dépense')).dy;
+      for (final button in [
+        find.text('Recette'),
+        find.byTooltip('Dépôt ou retrait'),
+        find.byTooltip('Ticket ou facture'),
+      ]) {
+        expect(tester.getCenter(button).dy, closeTo(line, 1));
+      }
+      expect(find.text('Dépôt ou retrait'), findsNothing);
+      expect(find.text('Ticket ou facture'), findsNothing);
+
+      await tester.tap(find.byTooltip('Ticket ou facture'));
+      await tester.pumpAndSettle();
+      expect(find.text('Photographier un ticket'), findsOneWidget);
+      expect(find.text('Photographier une facture'), findsOneWidget);
+      expect(find.text('Importer une facture'), findsOneWidget);
+      await tester.tap(find.text('Importer un ticket'));
+      await tester.pumpAndSettle();
+      expect(
+        server.bodiesOf('POST /api/compta/sections/1/receipts'),
+        hasLength(2),
+      );
+      expect(find.text('2 tickets ajoutés, à vérifier.'), findsOneWidget);
+    },
+  );
+
+  testWidgets('on a wide screen each of the section’s buttons says its name', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      books(canWrite: true, entries: () => [], bankAccounts: [accounts.first]),
+      user: baloo,
+      location: '/compta/sections/1/years/1',
+    );
+    await tester.binding.setSurfaceSize(const Size(1000, 800));
+    await tester.pumpAndSettle();
+    for (final name in [
+      'Dépense',
+      'Recette',
+      'Dépôt ou retrait',
+      'Ticket ou facture',
+    ]) {
+      expect(find.text(name), findsOneWidget);
+    }
+  });
 }
