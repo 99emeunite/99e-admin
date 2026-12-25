@@ -170,7 +170,8 @@ Future<AppState> pumpApp(
     serverUrl: 'http://server.test',
     googleAuth: google,
     filePick: files ?? FakeFilePick([]),
-    shrink: (photo) async => shrinkPhoto(photo),
+    shrink: (photo, {side = maxPhotoSide}) async =>
+        shrinkPhoto(photo, side: side),
     readText: readText,
     pdfPages: pdfPages,
     pickDriveFolder: pickDriveFolder,

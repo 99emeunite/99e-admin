@@ -31,7 +31,7 @@ Widget _figures(Iterable<Entry> entries) {
   final (:due, :toRepay) = outstandingOf(entries);
   return Figures([
     (label: 'À recevoir', cents: due, negativeShown: false),
-    (label: 'À rembourser', cents: toRepay, negativeShown: false),
+    (label: 'À payer', cents: toRepay, negativeShown: false),
     (label: 'Solde', cents: due - toRepay, negativeShown: true),
   ]);
 }

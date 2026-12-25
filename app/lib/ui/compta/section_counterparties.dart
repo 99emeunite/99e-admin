@@ -13,10 +13,10 @@ String _tally(Tally t, CategoryKind kind) => switch (kind) {
   CategoryKind.income =>
     '${t.count} ${t.count == 1 ? 'recette' : 'recettes'} · ${euros(t.repaid)} reçus sur ${euros(t.total)}',
   CategoryKind.expense =>
-    '${t.count} ${t.count == 1 ? 'dépense' : 'dépenses'} · ${euros(t.repaid)} remboursés sur ${euros(t.total)}',
+    '${t.count} ${t.count == 1 ? 'dépense' : 'dépenses'} · ${euros(t.repaid)} payés sur ${euros(t.total)}',
 };
 
-/// Who owes a section income of a scout year or advanced it expenses, once each whether they owe
+/// Who owes a section income of a scout year, advanced it expenses or invoiced it, once each whether they owe
 /// it, are owed or both, the most outstanding first: what they still owe less what they are owed,
 /// which a treasurer sends them from here, and their page.
 class SectionCounterparties extends StatefulWidget {
@@ -84,13 +84,13 @@ class _SectionCounterpartiesState extends State<SectionCounterparties> {
       children: [
         Figures([
           (label: 'À recevoir', cents: due, negativeShown: false),
-          (label: 'À rembourser', cents: toRepay, negativeShown: false),
+          (label: 'À payer', cents: toRepay, negativeShown: false),
         ]),
         if (all.isEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
-              'Aucune recette due ni dépense avancée par un tiers en ${books.year.label}.',
+              'Aucune recette due ni dépense due à un tiers en ${books.year.label}.',
             ),
           )
         else ...[

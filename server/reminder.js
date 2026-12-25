@@ -8,7 +8,8 @@ const QR = { cid: 'qr@paiement', name: 'qr-paiement.png' };
 
 /**
  * The e-mail that tells someone where they stand with a section for a scout year: each income of
- * [due] they still owe it, and each expense of [owed] they advanced and are still to be repaid
+ * [due] they still owe it, and each expense of [owed] they advanced and are still to be repaid, or
+ * invoiced (its dueOn then not null) and are still to be paid
  * ({ date, amount, description, activity }, the oldest first), one at least of either. One makes up
  * for the other: only the balance is paid, or repaid. They pay it into [account] ({ holder, iban }),
  * undefined when the section has none a payer's bank would accept; with an account, its page shows
@@ -38,11 +39,18 @@ export function reminderEmail({ name, section, year, due, owed, account, iban, t
     p(`Sauf erreur de notre part, il reste à régler au nom de ${name} (${section}, année scoute ${year}) :`);
     listed(due);
   }
+  const invoices = owed.filter((e) => e.dueOn !== null).length;
   if (isOwed) {
+    const what =
+      invoices === 0
+        ? `rembourser ces dépenses, avancées par ${name}`
+        : invoices === owed.length
+          ? `payer ces factures de ${name}`
+          : `régler ces dépenses, avancées ou facturées par ${name}`;
     p(
       owes
-        ? `De son côté, ${section} doit encore rembourser ces dépenses, avancées par ${name} :`
-        : `Sauf erreur de notre part, ${section} doit encore rembourser ces dépenses, avancées par ${name} (année scoute ${year}) :`,
+        ? `De son côté, ${section} doit encore ${what} :`
+        : `Sauf erreur de notre part, ${section} doit encore ${what} (année scoute ${year}) :`,
     );
     listed(owed);
   }
@@ -64,8 +72,8 @@ export function reminderEmail({ name, section, year, due, owed, account, iban, t
   if (balance < 0) {
     p(
       iban
-        ? `Le remboursement sera versé sur le compte ${spaced(iban)}.`
-        : 'Pour recevoir ce remboursement, répondez à cet e-mail avec le numéro du compte où le verser.',
+        ? `${invoices ? 'Le paiement' : 'Le remboursement'} sera versé sur le compte ${spaced(iban)}.`
+        : `Pour recevoir ce ${invoices ? 'paiement' : 'remboursement'}, répondez à cet e-mail avec le numéro du compte où le verser.`,
     );
   }
   p(
@@ -73,7 +81,7 @@ export function reminderEmail({ name, section, year, due, owed, account, iban, t
   );
   blocks.push({ text: `Bien à vous,\n${treasurer}`, html: `<p>Bien à vous,<br>${escaped(treasurer)}</p>` });
   return {
-    subject: `${owes ? (isOwed ? 'Récapitulatif' : 'Rappel de paiement') : 'Remboursement'} : ${name} (${section})`,
+    subject: `${owes ? (isOwed ? 'Récapitulatif' : 'Rappel de paiement') : invoices ? 'Paiement' : 'Remboursement'} : ${name} (${section})`,
     text: `${blocks.flatMap((b) => b.text ?? []).join('\n\n')}\n`,
     html: page(blocks.map((b) => b.html)),
     images: qr ? [{ ...QR, png: qrPng(qr) }] : [],

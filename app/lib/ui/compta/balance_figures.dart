@@ -68,7 +68,7 @@ class BalanceFigures extends StatelessWidget {
         const SizedBox(height: 8),
         Figures([
           (label: 'À recevoir', cents: due, negativeShown: false),
-          (label: 'À rembourser', cents: toRepay, negativeShown: false),
+          (label: 'À payer', cents: toRepay, negativeShown: false),
           (
             label: 'Bilan actuel',
             cents: expected - due + toRepay,

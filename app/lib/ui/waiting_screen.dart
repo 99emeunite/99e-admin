@@ -27,7 +27,11 @@ String _what(Waiting w) {
       if (s['amount'] case final int amount) euros(amount),
     ].join(' · '),
     WaitingKind.entry =>
-      '${s['kind'] == CategoryKind.expense.name ? 'Dépense' : 'Recette'} : ${s['description']} · ${euros(s['amount'] as int)}',
+      '${s['dueOn'] != null
+          ? 'Facture'
+          : s['kind'] == CategoryKind.expense.name
+          ? 'Dépense'
+          : 'Recette'} : ${s['description']} · ${euros(s['amount'] as int)}',
     WaitingKind.repaid => [
       s['of'] ?? 'Remboursement',
       s['repaidOn'] == null

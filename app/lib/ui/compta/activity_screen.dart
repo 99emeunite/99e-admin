@@ -9,6 +9,8 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'activity_dialog.dart';
+import 'add_invoice.dart';
+import 'add_receipts.dart';
 import 'balance_figures.dart';
 import 'category_breakdown.dart';
 import 'edit_buttons.dart';
@@ -140,6 +142,22 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _addInvoice(
+    SectionBooks books,
+    Activity activity,
+    ReceiptSource source,
+  ) async {
+    if (await newInvoice(
+      context,
+      driveLinked: books.driveLinked,
+      books: () async => books,
+      source: source,
+      activity: activity,
+    )) {
+      await _load();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -209,6 +227,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
               const SizedBox(height: 16),
               EntryButtons(
                 enter: (kind) => _edit(books, kind, activity: activity),
+                addInvoice: (source) => _addInvoice(books, activity, source),
               ),
               Align(
                 alignment: Alignment.centerLeft,

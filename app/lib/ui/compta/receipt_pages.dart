@@ -10,9 +10,10 @@ import '../scope.dart';
 
 /// The photo that [file] gives, or the pages of its PDF, one at a time.
 class ReceiptPages extends StatefulWidget {
-  const ReceiptPages({super.key, required this.file});
+  const ReceiptPages({super.key, required this.file, this.invoice = false});
 
   final Future<Uint8List> Function() file;
+  final bool invoice;
 
   @override
   State<ReceiptPages> createState() => _ReceiptPagesState();
@@ -37,10 +38,13 @@ class _ReceiptPagesState extends State<ReceiptPages> {
       if (pages == null &&
           !got.hasError &&
           got.connectionState == ConnectionState.done) {
-        return const Text(
-          'Ce ticket est un PDF : ouvrez-le dans l’application web pour le voir.',
+        return Text(
+          widget.invoice
+              ? 'Cette facture est un PDF : ouvrez-la dans l’application web pour la voir.'
+              : 'Ce ticket est un PDF : ouvrez-le dans l’application web pour le voir.',
         );
       }
+      final of = widget.invoice ? 'de la facture' : 'du ticket';
       return Column(
         children: [
           SizedBox(
@@ -61,8 +65,8 @@ class _ReceiptPagesState extends State<ReceiptPages> {
                       pages[_page],
                       fit: BoxFit.contain,
                       semanticLabel: pages.length > 1
-                          ? 'Page ${_page + 1} du ticket'
-                          : 'Photo du ticket',
+                          ? 'Page ${_page + 1} $of'
+                          : 'Photo $of',
                     ),
                   ),
           ),

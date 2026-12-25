@@ -1496,7 +1496,7 @@ void main() {
       for (final (label, amount) in [
         ('Bilan espéré', euros(42000)),
         ('À recevoir', euros(77000)),
-        ('À rembourser', euros(40000)),
+        ('À payer', euros(40000)),
         ('Bilan actuel', euros(5000)),
       ]) {
         expect(
@@ -1579,7 +1579,7 @@ void main() {
       await openTab(tester, server, baloo, 'Tiers');
       for (final (label, amount) in [
         ('À recevoir', 77000),
-        ('À rembourser', 50000),
+        ('À payer', 50000),
       ]) {
         expect(
           find.descendant(
@@ -1595,18 +1595,18 @@ void main() {
       expect(find.text('Mowgli'), findsOneWidget);
       expect(
         find.text(
-          '2 recettes · ${euros(3000)} reçus sur ${euros(80000)}\n1 dépense · ${euros(0)} remboursés sur ${euros(10000)}',
+          '2 recettes · ${euros(3000)} reçus sur ${euros(80000)}\n1 dépense · ${euros(0)} payés sur ${euros(10000)}',
         ),
         findsOneWidget,
       );
       expect(find.text(euros(67000)), findsOneWidget);
       expect(
-        find.text('2 dépenses · ${euros(5000)} remboursés sur ${euros(45000)}'),
+        find.text('2 dépenses · ${euros(5000)} payés sur ${euros(45000)}'),
         findsOneWidget,
       );
       expect(find.text(euros(-40000)), findsOneWidget);
       expect(
-        find.text('1 dépense · ${euros(2000)} remboursés sur ${euros(2000)}'),
+        find.text('1 dépense · ${euros(2000)} payés sur ${euros(2000)}'),
         findsOneWidget,
       );
       expect(find.text('Réglé'), findsOneWidget);
@@ -1774,7 +1774,7 @@ void main() {
       );
       for (final (label, amount) in [
         ('À recevoir', 12000),
-        ('À rembourser', 2500),
+        ('À payer', 2500),
       ]) {
         expect(
           find.descendant(
@@ -1808,9 +1808,7 @@ void main() {
         'Tiers',
       );
       expect(
-        find.text(
-          'Aucune recette due ni dépense avancée par un tiers en 2026-2027.',
-        ),
+        find.text('Aucune recette due ni dépense due à un tiers en 2026-2027.'),
         findsOneWidget,
       );
       expect(find.byType(TextField), findsNothing);
@@ -2422,6 +2420,8 @@ void main() {
           'description': 'Cotisations en espèces',
         });
 
+        await tester.binding.setSurfaceSize(const Size(400, 1000));
+        await tester.pumpAndSettle();
         final deposit = find.text('Cotisations en espèces');
         expect(
           find.textContaining('Dépôt · Caisse → Compte camp'),

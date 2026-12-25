@@ -42,7 +42,7 @@ String errorText(Object error) {
     'activity_in_use' =>
       'Cette activité a des dépenses ou des recettes : elle ne peut pas être supprimée.',
     'activity_closed' =>
-      'Cette activité est clôturée : ses dépenses et recettes ne changent plus, sauf leur date de remboursement.',
+      'Cette activité est clôturée : ses dépenses et recettes ne changent plus, sauf leur date de remboursement ou de paiement.',
     'activity_section_in_use' =>
       'Une section que vous retirez a des dépenses ou des recettes pour cette activité.',
     'section_has_entries' =>

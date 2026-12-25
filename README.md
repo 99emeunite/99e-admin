@@ -7,7 +7,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | Module | |
 | --- | --- |
 | **Membres** | Le registre importé de Desk, par section et par fonction, avec les contacts, les familles et une recherche. |
-| **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive. |
+| **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive ; factures de plusieurs pages, scannées ou importées en PDF, qui sont des dépenses dues à un fournisseur jusqu'à leur échéance. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, ou celui que le comptable fixe pour un membre en particulier, même 0 €, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement et par des rappels ; qui a payé, qui n'a pas payé, et ce qui est reçu en solidarité. |
 | **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), le Google Drive des tickets et les e-mails envoyés. |
@@ -23,10 +23,14 @@ L'application et la webapp s'ouvrent sans connexion. Un bandeau, au-dessus de ch
 | Sans connexion | |
 | --- | --- |
 | **Lire** | Toute page déjà ouverte sur l'appareil, telle que le serveur l'a donnée la dernière fois. |
-| **Saisir** | Une vente (avec son QR code), son paiement et son annulation ; une dépense ou une recette, avec un nouveau tiers ; un ticket photographié et sa dépense ; le paiement d'une cotisation et un montant solidaire. |
+| **Saisir** | Une vente (avec son QR code), son paiement et son annulation ; une dépense ou une recette, avec un nouveau tiers ; un ticket photographié et sa dépense ; une facture ; le paiement d'une cotisation et un montant solidaire. |
 | **Le reste** | Demande une connexion : l'application le dit. |
 
 Une saisie faite sans connexion s'affiche tout de suite dans ses pages, marquée « En attente d'envoi », et part d'elle-même, dans l'ordre, dès que le serveur répond. Une vente faite ainsi porte une référence de six caractères (« Vente K7Q2MX ») à la place d'un numéro, sur son QR code comme dans la comptabilité. Ce que le serveur refuse reste sous « En attente d'envoi » (le bandeau y mène), avec la raison, pour réessayer ou abandonner.
+
+## Factures
+
+Une facture se photographie page par page, ou s'importe (un PDF, ou les photos de ses pages, réunies en un seul PDF). L'appareil y lit le fournisseur, la date, l'échéance et le montant ; le comptable vérifie, choisit l'activité et la catégorie, puis enregistre. Elle compte alors dans les dépenses de l'activité, « à payer » : elle ne sort de la caisse ou du compte bancaire que le jour noté comme celui de son paiement. Son fichier va dans le Google Drive, avec les tickets.
 
 ## Architecture
 

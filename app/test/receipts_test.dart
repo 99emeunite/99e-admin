@@ -698,7 +698,7 @@ void main() {
         server,
         user: baloo,
         location: '/compta',
-        takePhotos: () async {
+        takePhotos: ({required pages}) async {
           shots++;
           return [camera];
         },
@@ -744,9 +744,11 @@ void main() {
         user: baloo,
         files: files,
         location: '/compta',
-        takePhotos: () async => fail('the camera is not opened'),
+        takePhotos: ({required pages}) async =>
+            fail('the camera is not opened'),
       );
-      await tester.tap(find.byTooltip('Photo ou fichier'));
+      // The receipts' button, before the invoices'.
+      await tester.tap(find.byTooltip('Photo ou fichier').first);
       await tester.pumpAndSettle();
       expect(find.text('Prendre une photo'), findsOneWidget);
       await tester.tap(find.text('Importer un fichier'));
@@ -778,7 +780,8 @@ void main() {
         server,
         user: baloo,
         location: '/compta/sections/1/years/1',
-        takePhotos: () async => fail('the camera is not opened'),
+        takePhotos: ({required pages}) async =>
+            fail('the camera is not opened'),
       );
       expect(find.text('Nouvelle dépense'), findsNothing);
       await tester.tap(find.text('Nouveau ticket'));
@@ -801,7 +804,7 @@ void main() {
         server,
         user: baloo,
         location: '/compta/sections/1/years/1',
-        takePhotos: () async =>
+        takePhotos: ({required pages}) async =>
             throw const CameraUnavailable(CameraTrouble.denied),
       );
       expect(find.text('Nouvelle dépense'), findsOneWidget);

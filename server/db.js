@@ -612,6 +612,11 @@ const MIGRATIONS = [
   ALTER TABLE dues_amounts_new RENAME TO dues_amounts;
   CREATE INDEX dues_amounts_person ON dues_amounts(person_id);
   `,
+  // v43. An invoice the section received is an expense whose creditor is the supplier: due_on is the
+  // day it is to be paid by, null for any other entry, and repaid_on the day it was paid.
+  `
+  ALTER TABLE entries ADD COLUMN due_on TEXT;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

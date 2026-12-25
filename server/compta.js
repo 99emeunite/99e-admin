@@ -80,10 +80,10 @@ export function readIncomeCategoryId(db, categoryId) {
 export function insertEntry(db, sectionId, kind, e) {
   const { id } = db
     .prepare(
-      `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, counterparty_id, repaid_on, bank_account_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      `INSERT INTO entries (section_id, activity_id, kind, date, amount, description, counterparty_id, due_on, repaid_on, bank_account_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
     )
-    .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, Date.now());
+    .get(sectionId, e.activityId, kind, e.date, e.amount, e.description, e.counterpartyId, e.dueOn ?? null, e.repaidOn, e.bankAccountId, Date.now());
   splitInto(db, id, e.categories);
   return id;
 }
@@ -448,7 +448,8 @@ export function addComptaRoutes(r, db, mailer) {
   });
 
   const readEntry = (body, sectionId, kind) => {
-    const { date, amount, activityId, categories, description, counterpartyId, repaidOn, bankAccountId } = body ?? {};
+    // An invoice alone has a due date.
+    const { date, amount, activityId, categories, description, counterpartyId, dueOn = null, repaidOn, bankAccountId } = body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
     if (!isAmount(amount)) throw new HttpError(400, 'invalid', { field: 'amount' });
     readActivityId(db, activityId, sectionId);
@@ -467,6 +468,7 @@ export function addComptaRoutes(r, db, mailer) {
     if (!split) throw new HttpError(400, 'invalid', { field: 'categories' });
     const counterparty = counterpartyId === null || (Number.isInteger(counterpartyId) && db.prepare('SELECT 1 FROM counterparties WHERE id = ? AND kind = ?').get(counterpartyId, kind));
     if (!counterparty) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
+    if (dueOn !== null && !(kind === 'expense' && counterpartyId !== null && isDate(dueOn))) throw new HttpError(400, 'invalid', { field: 'dueOn' });
     if (repaidOn !== null && !(counterpartyId !== null && isDate(repaidOn))) throw new HttpError(400, 'invalid', { field: 'repaidOn' });
     const account =
       bankAccountId === null ||
@@ -479,6 +481,7 @@ export function addComptaRoutes(r, db, mailer) {
       categories: categories.map((c) => ({ categoryId: c.categoryId, amount: c.amount })),
       description: str(description, { min: 1, max: 200, field: 'description' }),
       counterpartyId,
+      dueOn,
       repaidOn,
       bankAccountId,
     };
@@ -489,7 +492,9 @@ export function addComptaRoutes(r, db, mailer) {
       .prepare(
         `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.counterparty_id, cr.name AS counterparty_name,
                 (SELECT MIN(p.id) FROM counterparties p WHERE ${SAME_PARTY}) AS party_id,
-                e.repaid_on, e.bank_account_id, e.batch_id, (SELECT COUNT(*) FROM entry_receipts r WHERE r.entry_id = e.id) AS receipts,
+                e.due_on, e.repaid_on, e.bank_account_id, e.batch_id,
+                (SELECT COUNT(*) FROM entry_receipts r WHERE r.entry_id = e.id) AS receipts,
+                (SELECT json_group_array(r.receipt_id ORDER BY r.receipt_id) FROM entry_receipts r WHERE r.entry_id = e.id) AS receipt_ids,
                 json_group_array(json_object('categoryId', c.category_id, 'amount', c.amount) ORDER BY c.rowid) AS categories
          FROM entries e JOIN entry_categories c ON c.entry_id = e.id JOIN activities a ON a.id = e.activity_id
          LEFT JOIN counterparties cr ON cr.id = e.counterparty_id
@@ -508,10 +513,13 @@ export function addComptaRoutes(r, db, mailer) {
         counterpartyId: e.counterparty_id,
         counterpartyName: e.counterparty_name,
         partyId: e.party_id,
+        dueOn: e.due_on,
         repaidOn: e.repaid_on,
         bankAccountId: e.bank_account_id,
         batchId: e.batch_id,
+        // The apps installed before receiptIds count them.
         receipts: e.receipts,
+        receiptIds: JSON.parse(e.receipt_ids),
       }));
   // Who owes the section by default, once for each section they are in: its members, or every member
   // of the unit for the unit staff's. Its animateurs are its creditors by default.
@@ -557,7 +565,7 @@ export function addComptaRoutes(r, db, mailer) {
 
   // What the section's cash and each of its accounts hold on the day, today or the last of the
   // year if it is over: what they held at first, and every operation of every year until then. An expense advanced by a
-  // creditor, or an income due by a debtor, moves money once repaid, on that day.
+  // creditor, an invoice or an income due by a debtor moves money once repaid, on that day.
   const balancesOf = (sectionId, year) => {
     const today = new Date().toISOString().slice(0, 10);
     const last = `${year.start_year + 1}-08-31`;
@@ -691,10 +699,13 @@ export function addComptaRoutes(r, db, mailer) {
   r.add('PATCH', '/api/compta/entries/:id', (ctx) => {
     const entry = openEntry(ctx);
     const e = readEntry(ctx.body, entry.sectionId, entry.kind);
+    // An app installed before the invoices sends no due date: the invoice keeps its own.
+    const dueOn = e.dueOn ?? entry.dueOn;
+    if (dueOn !== null && e.counterpartyId === null) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
     tx(db, () => {
       db.prepare(
-        'UPDATE entries SET activity_id = ?, date = ?, amount = ?, description = ?, counterparty_id = ?, repaid_on = ?, bank_account_id = ? WHERE id = ?',
-      ).run(e.activityId, e.date, e.amount, e.description, e.counterpartyId, e.repaidOn, e.bankAccountId, entry.id);
+        'UPDATE entries SET activity_id = ?, date = ?, amount = ?, description = ?, counterparty_id = ?, due_on = ?, repaid_on = ?, bank_account_id = ? WHERE id = ?',
+      ).run(e.activityId, e.date, e.amount, e.description, e.counterpartyId, dueOn, e.repaidOn, e.bankAccountId, entry.id);
       db.prepare('DELETE FROM entry_categories WHERE entry_id = ?').run(entry.id);
       splitInto(db, entry.id, e.categories);
     });
@@ -730,7 +741,7 @@ export function addComptaRoutes(r, db, mailer) {
     const activityName = new Map(activities().map((a) => [a.id, a.name]));
     const outstanding = entries(`e.section_id = ? AND a.scout_year_id = ? AND ${OF_PARTY} AND e.repaid_on IS NULL`, sectionId, yearId, ids)
       .reverse()
-      .map((e) => ({ kind: e.kind, date: e.date, amount: e.amount, description: e.description, activity: activityName.get(e.activityId) }));
+      .map((e) => ({ kind: e.kind, date: e.date, amount: e.amount, description: e.description, activity: activityName.get(e.activityId), dueOn: e.dueOn }));
     const due = outstanding.filter((e) => e.kind === 'income');
     const owed = outstanding.filter((e) => e.kind === 'expense');
     const personId = party[0].person_id;

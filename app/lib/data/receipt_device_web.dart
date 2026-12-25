@@ -25,12 +25,12 @@ extension type _Shots._(JSObject _) implements JSObject {
 }
 
 @JS('takeReceiptPhotos')
-external JSPromise<_Shots> _shoot();
+external JSPromise<_Shots> _shoot(bool pages);
 
 const TakePhotos takePhotos = _takePhotos;
 
-Future<List<Uint8List>> _takePhotos() async {
-  final shots = await _shoot().toDart;
+Future<List<Uint8List>> _takePhotos({required bool pages}) async {
+  final shots = await _shoot(pages).toDart;
   if (shots.error case final error?) {
     throw CameraUnavailable(CameraTrouble.values.byName(error.toDart));
   }

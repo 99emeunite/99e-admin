@@ -52,7 +52,7 @@ Future<String> _readText(Uint8List photo) async {
 /// Google's document scanner (ML Kit, Google Play services): it finds the edges of the receipt,
 /// lets the member move the corners, turn it and pick a filter, scans several in a row and takes
 /// photos already on the phone. No camera permission needed.
-Future<List<Uint8List>> _scanPhotos() async {
+Future<List<Uint8List>> _scanPhotos({required bool pages}) async {
   final scanner = DocumentScanner(
     options: DocumentScannerOptions(
       documentFormats: const {DocumentFormat.jpeg},

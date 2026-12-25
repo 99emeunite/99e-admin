@@ -126,6 +126,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen>
     }
     final owes = balance.income.count > 0;
     final owed = balance.expenses.count > 0;
+    final invoiced = entries.any((e) => e.invoice);
     final elsewhere = outstandingOf(_elsewhere.map((e) => e.entry));
     return Scaffold(
       appBar: AppBar(
@@ -166,17 +167,17 @@ class _CounterpartyScreenState extends State<CounterpartyScreen>
             if (owed)
               Figures([
                 (
-                  label: 'Avancé',
+                  label: invoiced ? 'Dû par la section' : 'Avancé',
                   cents: balance.expenses.total,
                   negativeShown: false,
                 ),
                 (
-                  label: 'Remboursé',
+                  label: invoiced ? 'Payé' : 'Remboursé',
                   cents: balance.expenses.repaid,
                   negativeShown: false,
                 ),
                 (
-                  label: 'Reste à rembourser',
+                  label: invoiced ? 'Reste à payer' : 'Reste à rembourser',
                   cents: remainingOf(balance.expenses),
                   negativeShown: false,
                 ),
@@ -249,7 +250,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen>
                   negativeShown: false,
                 ),
                 (
-                  label: 'À rembourser',
+                  label: 'À payer',
                   cents: elsewhere.toRepay,
                   negativeShown: false,
                 ),

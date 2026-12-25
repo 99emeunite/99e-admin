@@ -10,9 +10,9 @@ typedef ReadText = Future<String> Function(Uint8List photo);
 /// Draws the first pages of a PDF, each as a JPEG image.
 typedef PdfPages = Future<List<Uint8List>> Function(Uint8List pdf);
 
-/// Photographs receipts, one photo each; none if the member gives up. Throws [CameraUnavailable]
-/// when the camera does not open.
-typedef TakePhotos = Future<List<Uint8List>> Function();
+/// Photographs receipts, one photo each, or the [pages] of one invoice; none if the member gives up.
+/// Throws [CameraUnavailable] when the camera does not open.
+typedef TakePhotos = Future<List<Uint8List>> Function({required bool pages});
 
 enum CameraTrouble {
   /// The member, or the browser, did not let the app use it.

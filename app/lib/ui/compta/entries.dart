@@ -1,5 +1,8 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
+import '../../core/invoice_reading.dart';
 import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
@@ -10,7 +13,8 @@ import 'section_bank_accounts.dart';
 
 /// Lets a treasurer enter an expense or an income in [books], [activity]'s if given, or change or
 /// delete [entry], only its repayment date if the section closed its activity; true once done. A new expense
-/// entered from [receipt] starts from what it says and is linked to it.
+/// entered from [receipt] starts from what it says and is linked to it; one from [invoice], from what
+/// was read on its file, which is sent with it.
 Future<bool> editEntry(
   BuildContext context,
   SectionBooks books,
@@ -18,8 +22,11 @@ Future<bool> editEntry(
   Entry? entry,
   Activity? activity,
   ({int id, ReceiptFields fields})? receipt,
+  ({Uint8List file, InvoiceReading? read})? invoice,
 }) async {
   final app = context.readApp;
+  // Saved again after the server refused the expense, the file is not sent twice.
+  Receipt? sent;
   final closedIn = entry == null
       ? null
       : books.activities
@@ -45,7 +52,8 @@ Future<bool> editEntry(
       bankAccounts: books.bankAccounts,
       counterparties: books.counterparties,
       members: books.members,
-      from: receipt?.fields,
+      from: receipt?.fields ?? invoice?.read?.fields,
+      invoice: invoice,
       save: entry == null
           ? (fields) => app.addEntry(
               books.section.id,
@@ -56,6 +64,25 @@ Future<bool> editEntry(
           : closedIn != null
           ? (fields) => app.updateRepaidOn(entry.id, fields.repaidOn)
           : (fields) => app.updateEntry(entry.id, fields),
+      saveInvoice: invoice == null
+          ? null
+          : (fields, supplier) async {
+              final file = sent ??= await app.addReceipt(
+                books.section.id,
+                invoice.file,
+                checked: (
+                  name: supplier,
+                  date: fields.date,
+                  amount: fields.amount,
+                ),
+              );
+              await app.addEntry(
+                books.section.id,
+                kind,
+                fields,
+                receiptId: file.id,
+              );
+            },
       saveForMembers: entry == null && kind == CategoryKind.income
           ? (fields, personIds) =>
                 app.addMemberIncomes(books.section.id, fields, personIds)
@@ -76,11 +103,13 @@ class EntryButtons extends StatelessWidget {
     required this.enter,
     this.transfer,
     this.addReceipt,
+    this.addInvoice,
   });
 
   final void Function(CategoryKind kind)? enter;
   final VoidCallback? transfer;
   final void Function(ReceiptSource source)? addReceipt;
+  final void Function(ReceiptSource source)? addInvoice;
 
   @override
   Widget build(BuildContext context) => Wrap(
@@ -107,6 +136,8 @@ class EntryButtons extends StatelessWidget {
         ),
       if (addReceipt case final addReceipt?)
         ReceiptButton(label: 'Nouveau ticket', onAdd: addReceipt),
+      if (addInvoice case final addInvoice?)
+        ReceiptButton(label: 'Nouvelle facture', onAdd: addInvoice),
     ],
   );
 }
@@ -131,6 +162,16 @@ String _where(SectionBooks books, int? bankAccountId) => bankAccountId == null
 String _repayment(SectionBooks books, EntryFields f) => f.repaidOn == null
     ? 'à rembourser'
     : 'remboursée le ${frDate(f.repaidOn!)} ${_where(books, f.bankAccountId)}';
+
+/// « à payer pour le 04/11/2026 », « en retard, à payer pour le 04/11/2026 », « payée le 02/11/2026
+/// sur Compte courant ».
+String _payment(SectionBooks books, EntryFields f) => switch (f.repaidOn) {
+  null => _toPay(f.dueOn!),
+  final on => 'payée le ${frDate(on)} ${_where(books, f.bankAccountId)}',
+};
+
+String _toPay(DateTime dueOn) =>
+    '${dueOn.isBefore(DateUtils.dateOnly(DateTime.now())) ? 'en retard, ' : ''}à payer pour le ${frDate(dueOn)}';
 
 /// The date, the activity unless [withActivity] is false, and the categories of [f].
 List<String> _whenAndWhat(
@@ -171,7 +212,9 @@ class EntryTile extends StatelessWidget {
       subtitle: Text(
         [
           ..._whenAndWhat(books, f, withActivity: withActivity),
-          if (entry.counterpartyName case final counterparty?)
+          if (entry.invoice)
+            'Facture de ${entry.counterpartyName} · ${_payment(books, f)}'
+          else if (entry.counterpartyName case final counterparty?)
             '${expense ? 'Avancée' : 'Due'} par $counterparty · ${_repayment(books, f)}'
           else
             '${expense ? 'Payée' : 'Reçue'} ${_where(books, f.bankAccountId)}',
@@ -183,10 +226,10 @@ class EntryTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (entry.receipts > 0)
-            const DuoIcon(
+            DuoIcon(
               DuoIcons.paperclip,
               size: 18,
-              semanticLabel: 'Avec ticket',
+              semanticLabel: entry.invoice ? 'Avec facture' : 'Avec ticket',
             ),
           Text(
             expense ? euros(-f.amount) : '+${euros(f.amount)}',
@@ -355,6 +398,9 @@ class UnitEntryTile extends StatelessWidget {
     final f = entry.entry.fields;
     final expense = entry.entry.kind == CategoryKind.expense;
     final status = switch ((expense, f.repaidOn)) {
+      (true, null) when f.dueOn != null => 'Facture ${_toPay(f.dueOn!)}',
+      (true, final on?) when f.dueOn != null =>
+        'Facture payée le ${frDate(on)}',
       (false, null) => 'Due, pas encore reçue',
       (false, final on?) => 'Reçue le ${frDate(on)}',
       (true, null) => 'Avancée, à rembourser',

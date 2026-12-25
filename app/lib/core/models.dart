@@ -642,6 +642,11 @@ typedef EntryFields = ({
   List<EntryLine> categories,
   String description,
   int? counterpartyId,
+
+  /// The day an invoice is to be paid by, its supplier the counterparty; null for any other entry.
+  DateTime? dueOn,
+
+  /// The day the counterparty was repaid or paid, or paid what they owed.
   DateTime? repaidOn,
   int? bankAccountId,
 });
@@ -656,6 +661,7 @@ class Entry {
     this.partyId,
     this.batchId,
     required this.receipts,
+    required this.receiptIds,
     this.waiting = false,
   });
 
@@ -672,6 +678,7 @@ class Entry {
       ],
       description: j['description'] as String,
       counterpartyId: j['counterpartyId'] as int?,
+      dueOn: j['dueOn'] == null ? null : DateTime.parse(j['dueOn'] as String),
       repaidOn: j['repaidOn'] == null
           ? null
           : DateTime.parse(j['repaidOn'] as String),
@@ -681,6 +688,8 @@ class Entry {
     partyId: j['partyId'] as int?,
     batchId: j['batchId'] as int?,
     receipts: j['receipts'] as int,
+    // A page the device kept before the invoices has none.
+    receiptIds: (j['receiptIds'] as List? ?? const []).cast<int>(),
     waiting: j['waiting'] == true,
   );
 
@@ -698,13 +707,22 @@ class Entry {
 
   /// How many receipts prove it.
   final int receipts;
+  final List<int> receiptIds;
 
   /// Kept on the device, for the server has not received it yet.
   final bool waiting;
+
+  bool get invoice => fields.dueOn != null;
 }
 
-/// Who advanced an expense in a section's stead, to be repaid (its creditor), or owes the section an
-/// income (its debtor): one of the unit's members ([personId]) or someone from outside.
+/// The invoices of [entries] not paid yet, the first due first.
+List<Entry> unpaidInvoices(Iterable<Entry> entries) => [
+  for (final e in entries)
+    if (e.invoice && e.fields.repaidOn == null) e,
+]..sort((a, b) => a.fields.dueOn!.compareTo(b.fields.dueOn!));
+
+/// Who advanced an expense in a section's stead, to be repaid, or invoiced it (its creditor), or
+/// owes the section an income (its debtor): one of the unit's members ([personId]) or someone from outside.
 class Counterparty {
   const Counterparty({
     required this.id,
@@ -882,7 +900,7 @@ List<Activity> openActivities(SectionBooks books) => [
 ];
 
 /// Of some entries, in cents: the income their debtors still owe, and the expenses still to repay
-/// their creditors.
+/// their creditors, invoices included.
 typedef Outstanding = ({int due, int toRepay});
 
 Outstanding outstandingOf(Iterable<Entry> entries) {

@@ -29,17 +29,18 @@ String _cameraText(CameraTrouble trouble) => switch (trouble) {
 };
 
 /// The files a treasurer photographs or picks from [source]; none if they give up, or when the
-/// device fails, which is told.
+/// device fails, which is told. With [pages], they are those of one document.
 Future<List<Uint8List>> pickReceiptFiles(
   BuildContext context,
-  ReceiptSource source,
-) async {
+  ReceiptSource source, {
+  bool pages = false,
+}) async {
   final app = context.readApp;
   final messenger = ScaffoldMessenger.of(context);
   try {
     // A phone without Google Play services has no scanner to open.
     return source == ReceiptSource.camera
-        ? await app.takePhotos!()
+        ? await app.takePhotos!(pages: pages)
         : await app.filePick.receipts(pdfs: app.pdfPages != null);
   } on CameraUnavailable catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(_cameraText(e.trouble))));
@@ -146,7 +147,7 @@ Future<List<Receipt>> addReceipts(
         }
       }
       tell('Envoi $which…');
-      added.add(await app.addReceipt(sectionId, stored, reading));
+      added.add(await app.addReceipt(sectionId, stored, reading: reading));
     }
   });
   if (unreadable > 0) {

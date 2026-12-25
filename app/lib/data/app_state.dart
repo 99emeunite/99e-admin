@@ -49,8 +49,13 @@ class AppState extends ChangeNotifier {
   }) : api = Api(baseUrl: serverUrl, client: httpClient),
        _givenStore = store;
 
-  static Future<Uint8List?> _shrinkAside(Uint8List photo) =>
-      compute(shrinkPhoto, photo);
+  static Future<Uint8List?> _shrinkAside(
+    Uint8List photo, {
+    int side = maxPhotoSide,
+  }) => compute(_shrinkTo, (photo: photo, side: side));
+
+  static Uint8List? _shrinkTo(({Uint8List photo, int side}) to) =>
+      shrinkPhoto(to.photo, side: to.side);
 
   final String serverUrl;
 
@@ -60,7 +65,7 @@ class AppState extends ChangeNotifier {
 
   /// A photo as it is stored ([shrinkPhoto]), null if it is not an image. Away from the screen's
   /// thread, where there is another; a test shrinks in place.
-  final Future<Uint8List?> Function(Uint8List photo) shrink;
+  final Future<Uint8List?> Function(Uint8List photo, {int side}) shrink;
 
   /// Null where the device cannot read a receipt's photo.
   final ReadText? readText;
@@ -682,6 +687,7 @@ class AppState extends ChangeNotifier {
     ],
     'description': f.description,
     'counterpartyId': f.counterpartyId,
+    'dueOn': ?(f.dueOn == null ? null : isoDate(f.dueOn!)),
     'repaidOn': f.repaidOn == null ? null : isoDate(f.repaidOn!),
     'bankAccountId': f.bankAccountId,
   };
@@ -699,6 +705,7 @@ class AppState extends ChangeNotifier {
     ...body,
     'batchId': null,
     'receipts': body['receiptId'] == null ? 0 : 1,
+    'receiptIds': [?body['receiptId']],
     'waiting': true,
   }..remove('receiptId');
 
@@ -870,17 +877,16 @@ class AppState extends ChangeNotifier {
   };
 
   /// [file] is a photo as [shrink] gives it, or a PDF; with what the device read on it, [reading],
-  /// it waits for a treasurer to check it.
+  /// it waits for a treasurer to check it, unless they [checked] it already.
   Future<Receipt> addReceipt(
     int sectionId,
-    Uint8List file, [
+    Uint8List file, {
     ReceiptReading? reading,
-  ]) async {
+    ReceiptFields? checked,
+  }) async {
     final body = {
       ..._receiptBody(
-        reading == null
-            ? (name: null, date: null, amount: null)
-            : reading.fields,
+        checked ?? reading?.fields ?? (name: null, date: null, amount: null),
       ),
       'toReview': reading != null,
       'otherAmounts': reading == null ? const <int>[] : reading.otherAmounts,
@@ -950,6 +956,7 @@ class AppState extends ChangeNotifier {
         if (entry.body?['receiptId'] != id) continue;
         entry.body!.remove('receiptId');
         entry.shown['receipts'] = 0;
+        entry.shown['receiptIds'] = <int>[];
       }
       await _store.remove(_fileStore(w));
       return _saveWaiting();

@@ -1,10 +1,15 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
+import '../../core/invoice_reading.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../scope.dart';
 import 'counterparty_dialog.dart';
+import 'receipt_pages.dart';
 import 'section_bank_accounts.dart';
 
 // Ids start at 1: a dropdown cannot select null, so 0 stands for « Autre » among the categories and
@@ -29,6 +34,8 @@ class _Line {
 /// [branch] is the section's; [categories] are the unit's, of every kind; [bankAccounts] the
 /// section's. With [saveForMembers], a new income may be due by several of the section's
 /// [members], one each.
+/// An [invoice] shows its pages, starts from what was read on them, and is saved with the name of its
+/// supplier by [saveInvoice].
 /// The entry of a [closed] activity shows all it says, and only its repayment date changes.
 class EntryDialog extends StatefulWidget {
   const EntryDialog({
@@ -43,7 +50,9 @@ class EntryDialog extends StatefulWidget {
     required this.counterparties,
     required this.members,
     this.from,
+    this.invoice,
     required this.save,
+    this.saveInvoice,
     this.saveForMembers,
     this.delete,
   });
@@ -58,7 +67,9 @@ class EntryDialog extends StatefulWidget {
   final List<Counterparty> counterparties;
   final List<SectionMember> members;
   final ReceiptFields? from;
+  final ({Uint8List file, InvoiceReading? read})? invoice;
   final Future<void> Function(EntryFields fields) save;
+  final Future<void> Function(EntryFields fields, String supplier)? saveInvoice;
   final Future<void> Function(EntryFields fields, List<int> personIds)?
   saveForMembers;
   final Future<void> Function()? delete;
@@ -93,7 +104,9 @@ class _EntryDialogState extends State<EntryDialog> {
     for (final c in widget.counterparties)
       if (c.kind == widget.kind) c,
   ];
-  late var _counterpartyId = _fields?.counterpartyId;
+  late var _counterpartyId =
+      _fields?.counterpartyId ?? (_invoice ? _supplierRead?.id : null);
+  late var _dueOn = _fields?.dueOn ?? widget.invoice?.read?.dueOn;
   late var _repaidOn = _fields?.repaidOn;
   late var _accountId = _fields == null
       ? widget.bankAccounts.where((a) => a.isDefault).firstOrNull?.id ?? _cash
@@ -123,6 +136,33 @@ class _EntryDialogState extends State<EntryDialog> {
   }
 
   bool get _expense => widget.kind == CategoryKind.expense;
+
+  bool get _invoice =>
+      widget.invoice != null || (widget.entry?.invoice ?? false);
+
+  /// The creditor of the name read on the invoice.
+  Counterparty? get _supplierRead => _counterparties
+      .where((c) => c.name.toLowerCase() == widget.from?.name?.toLowerCase())
+      .firstOrNull;
+
+  void _showInvoice() {
+    final app = context.readApp;
+    final receiptId = widget.entry!.receiptIds.first;
+    showDialog<void>(
+      context: context,
+      builder: (_) => ScreenDialog(
+        title: 'Facture',
+        close: 'Fermer',
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: ReceiptPages(
+            file: () => app.receiptFile(receiptId),
+            invoice: true,
+          ),
+        ),
+      ),
+    );
+  }
 
   /// The amounts of the lines, as the server takes them; null while they do not add up.
   List<EntryLine>? _split(int total) {
@@ -173,9 +213,14 @@ class _EntryDialogState extends State<EntryDialog> {
   Future<void> _delete() async {
     if (!await confirm(
       context,
-      title: 'Supprimer ${_expense ? 'cette dépense' : 'cette recette'} ?',
+      title:
+          'Supprimer ${_invoice
+              ? 'cette facture'
+              : _expense
+              ? 'cette dépense'
+              : 'cette recette'} ?',
       message:
-          '« ${_description.text.trim()} » disparaîtra de la comptabilité de la section.',
+          '« ${_description.text.trim()} » disparaîtra de la comptabilité de la section.${_invoice ? ' Ses pages resteront parmi les tickets.' : ''}',
       action: 'Supprimer',
     )) {
       return;
@@ -196,6 +241,8 @@ class _EntryDialogState extends State<EntryDialog> {
         kind: widget.kind,
         counterparties: _counterparties,
         selectedId: _counterpartyId,
+        supplier: _invoice,
+        suggestedName: widget.from?.name,
         changed: (c) => setState(() {
           _counterparties.removeWhere((x) => savedAs(x, c));
           _counterparties.add(c);
@@ -365,16 +412,20 @@ class _EntryDialogState extends State<EntryDialog> {
         split != null &&
         activityId != null &&
         _description.text.trim().isNotEmpty &&
-        (!forMembers || chosen > 0);
+        (!forMembers || chosen > 0) &&
+        (!_invoice || (counterparty != null && _dueOn != null));
     final unused = [
       for (final id in [_other, for (final c in _categories) c.id])
         if (!_lines.any((l) => l.categoryId == id)) id,
     ];
+    final unpaid = _invoice ? 'Pas encore payée' : 'Pas encore remboursé';
     final spread = _lines.length > 1
         ? _lines.fold(0, (sum, l) => sum + (parseCents(l.amount.text) ?? 0))
         : null;
     return FormDialog(
-      title: widget.entry != null
+      title: _invoice
+          ? (widget.entry != null ? 'Modifier la facture' : 'Nouvelle facture')
+          : widget.entry != null
           ? (_expense ? 'Modifier la dépense' : 'Modifier la recette')
           : (_expense ? 'Nouvelle dépense' : 'Nouvelle recette'),
       save: ready
@@ -386,30 +437,53 @@ class _EntryDialogState extends State<EntryDialog> {
                 categories: split,
                 description: _description.text.trim(),
                 counterpartyId: counterpartyId,
+                dueOn: _dueOn,
                 repaidOn: counterpartyId == null ? null : _repaidOn,
                 bankAccountId: _accountId == _cash ? null : _accountId,
               );
               _save(
-                forMembers
+                widget.invoice != null
+                    ? () => widget.saveInvoice!(fields, counterparty!.name)
+                    : forMembers
                     ? () => widget.saveForMembers!(fields, [..._chosen])
                     : () => widget.save(fields),
               );
             }
           : null,
       children: [
+        if (widget.invoice case final invoice?) ...[
+          ReceiptPages(file: () async => invoice.file, invoice: true),
+          const SizedBox(height: 16),
+          if (invoice.read != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Lu sur la facture : vérifiez le fournisseur, les dates et le montant, puis enregistrez.',
+                style: TextStyle(color: theme.colorScheme.secondary),
+              ),
+            ),
+        ] else if (_invoice && widget.entry!.receiptIds.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const DuoIcon(DuoIcons.paperclip),
+              label: const Text('Voir la facture'),
+              onPressed: _showInvoice,
+            ),
+          ),
         if (widget.closed)
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const DuoIcon(DuoIcons.lock),
             title: Text(
-              'L’activité ${widget.activities.single.name} est clôturée : seule la date de remboursement peut encore changer.',
+              'L’activité ${widget.activities.single.name} est clôturée : seule la date de ${_invoice ? 'paiement' : 'remboursement'} peut encore changer.',
             ),
           ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const DuoIcon(DuoIcons.calendarBlank),
           title: Text(frDate(_date)),
-          subtitle: const Text('Date'),
+          subtitle: Text(_invoice ? 'Date de la facture' : 'Date'),
           onTap: widget.closed
               ? null
               : () async {
@@ -417,10 +491,25 @@ class _EntryDialogState extends State<EntryDialog> {
                   if (picked != null) setState(() => _date = picked);
                 },
         ),
+        if (_invoice)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const DuoIcon(DuoIcons.calendarDots),
+            title: Text(
+              _dueOn == null ? 'Choisir l’échéance' : frDate(_dueOn!),
+            ),
+            subtitle: const Text('Échéance : à payer au plus tard ce jour-là'),
+            onTap: widget.closed
+                ? null
+                : () async {
+                    final picked = await _pick(_dueOn ?? _date);
+                    if (picked != null) setState(() => _dueOn = picked);
+                  },
+          ),
         TextField(
           controller: _amount,
           enabled: !widget.closed,
-          autofocus: widget.entry == null,
+          autofocus: widget.entry == null && !_invoice,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: InputDecoration(
             labelText: forMembers ? 'Montant par membre' : 'Montant',
@@ -513,15 +602,21 @@ class _EntryDialogState extends State<EntryDialog> {
             leading: const DuoIcon(DuoIcons.user),
             title: Text(
               counterparty?.name ??
-                  (_expense ? 'Payée par la section' : 'Aucun débiteur'),
+                  (_invoice
+                      ? 'Choisir le fournisseur'
+                      : _expense
+                      ? 'Payée par la section'
+                      : 'Aucun débiteur'),
             ),
             subtitle: Text(
-              _expense
+              _invoice
+                  ? 'Fournisseur : qui l’a établie'
+                  : _expense
                   ? 'Créditeur : qui l’a avancée, à rembourser (facultatif)'
                   : 'Débiteur : qui la doit à la section (facultatif)',
             ),
             onTap: widget.closed ? null : _pickCounterparty,
-            trailing: counterpartyId == null || widget.closed
+            trailing: counterpartyId == null || widget.closed || _invoice
                 ? null
                 : IconButton(
                     tooltip: 'Aucun ${counterpartyRole(widget.kind)}',
@@ -536,12 +631,14 @@ class _EntryDialogState extends State<EntryDialog> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const DuoIcon(DuoIcons.calendarCheck),
-            title: Text(
-              _repaidOn == null
-                  ? 'Pas encore remboursé'
-                  : 'Remboursé le ${frDate(_repaidOn!)}',
+            title: Text(switch (_repaidOn) {
+              null => unpaid,
+              final on =>
+                '${_invoice ? 'Payée' : 'Remboursé'} le ${frDate(on)}',
+            }),
+            subtitle: Text(
+              _invoice ? 'Date de paiement' : 'Date de remboursement',
             ),
-            subtitle: const Text('Date de remboursement'),
             onTap: () async {
               final picked = await _pick(_repaidOn ?? _date);
               if (picked != null) setState(() => _repaidOn = picked);
@@ -549,7 +646,7 @@ class _EntryDialogState extends State<EntryDialog> {
             trailing: _repaidOn == null
                 ? null
                 : IconButton(
-                    tooltip: 'Pas encore remboursé',
+                    tooltip: unpaid,
                     icon: const Icon(LineIcons.x),
                     onPressed: () => setState(() => _repaidOn = null),
                   ),
@@ -560,7 +657,10 @@ class _EntryDialogState extends State<EntryDialog> {
             initialValue: _accountId,
             isExpanded: true,
             decoration: InputDecoration(
-              labelText: switch ((_expense, counterpartyId != null)) {
+              labelText: switch ((
+                _expense,
+                counterpartyId != null && !_invoice,
+              )) {
                 (true, false) => 'Payée depuis',
                 (true, true) => 'Remboursée depuis',
                 (false, false) => 'Reçue sur',
@@ -588,7 +688,11 @@ class _EntryDialogState extends State<EntryDialog> {
             child: TextButton.icon(
               icon: const DuoIcon(DuoIcons.trash),
               label: Text(
-                _expense ? 'Supprimer la dépense' : 'Supprimer la recette',
+                _invoice
+                    ? 'Supprimer la facture'
+                    : _expense
+                    ? 'Supprimer la dépense'
+                    : 'Supprimer la recette',
               ),
               onPressed: _busy ? null : _delete,
             ),

@@ -371,6 +371,92 @@ describe('Receipts', () => {
     }
   });
 
+  // The meute's books, with the supplier Decathlon among the creditors and a bank account.
+  async function withSupplier() {
+    const s = await start();
+    const { call, tokens, meute, yearId, designate } = s;
+    await designate('staff', 'Hathi');
+    const camp = (await call(`/api/compta/sections/${meute}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId, name: 'Camp' } })).data.id;
+    const account = (
+      await call(`/api/compta/sections/${meute}/bank-accounts`, {
+        method: 'POST',
+        token: tokens.Hathi,
+        body: { name: 'Compte courant', holder: 'Meute Fleur Rouge', iban: 'BE68 5390 0754 7034', openingBalance: 50000 },
+      })
+    ).data.id;
+    const supplier = (
+      await call('/api/compta/counterparties', { method: 'POST', token: tokens.Baloo, body: { kind: 'expense', personId: null, name: 'Decathlon', email: 'factures@decathlon.example', iban: null } })
+    ).data.id;
+    // As the app sends it.
+    const invoice = {
+      kind: 'expense',
+      date: '2026-10-05',
+      amount: 12990,
+      activityId: camp,
+      categories: [{ categoryId: null, amount: 12990 }],
+      description: 'Tentes',
+      counterpartyId: supplier,
+      dueOn: '2026-11-04',
+      repaidOn: null,
+      bankAccountId: account,
+    };
+    const enter = (body) => call(`/api/compta/sections/${meute}/entries`, { method: 'POST', token: tokens.Baloo, body });
+    const books = async (who = 'Raksha') => (await call(`/api/compta/sections/${meute}/years/${yearId}/entries`, { token: tokens[who] })).data;
+    return { ...s, camp, account, supplier, invoice, enter, books };
+  }
+
+  test('an invoice is an expense of its activity from the day it is entered, with its due date and its pages; it leaves the account the day it is paid only', async () => {
+    const { add, call, tokens, meute, invoice, enter, books, compta, account } = await withSupplier();
+    await add('Baloo', Buffer.from('%PDF-1.7 deux pages'), { name: 'Decathlon', date: '2026-10-05', amount: 12990 });
+    const made = await enter({ ...invoice, receiptId: 1 });
+    assert.equal(made.status, 201);
+    const held = (b) => b.balances.find((x) => x.bankAccountId === account).amount;
+
+    let seen = await books();
+    assert.deepEqual(
+      seen.entries.map((e) => [e.description, e.counterpartyName, e.dueOn, e.repaidOn, e.receiptIds]),
+      [['Tentes', 'Decathlon', '2026-11-04', null, [1]]],
+    );
+    assert.equal(held(seen), 50000);
+    assert.equal((await compta('Baloo')).sections.find((s) => s.id === meute).totals[0].expenses, 12990);
+
+    await call(`/api/compta/entries/${made.data.id}/repaid`, { method: 'PATCH', token: tokens.Baloo, body: { repaidOn: '2026-11-02' } });
+    seen = await books();
+    assert.deepEqual([seen.entries[0].dueOn, seen.entries[0].repaidOn], ['2026-11-04', '2026-11-02']);
+    assert.equal(held(seen), 50000 - 12990);
+  });
+
+  test('an invoice has a supplier and a valid due date, and is no income; changed by an app installed before the invoices, it keeps its due date', async () => {
+    const { call, tokens, invoice, enter, books } = await withSupplier();
+    for (const refused of [{ dueOn: '2026-02-30' }, { counterpartyId: null }, { kind: 'income', counterpartyId: null }]) {
+      const { status, data } = await enter({ ...invoice, ...refused });
+      assert.deepEqual([status, data.field], [400, 'dueOn'], JSON.stringify(refused));
+    }
+    const { id } = (await enter(invoice)).data;
+    const { kind, ...fields } = invoice;
+    const patch = (body) => call(`/api/compta/entries/${id}`, { method: 'PATCH', token: tokens.Baloo, body });
+    assert.equal((await patch({ ...fields, dueOn: '2026-11-30' })).data.dueOn, '2026-11-30');
+    const { dueOn, ...before } = fields;
+    assert.equal((await patch({ ...before, description: 'Deux tentes' })).status, 200);
+    assert.deepEqual((await books()).entries.map((e) => [e.description, e.dueOn]), [['Deux tentes', '2026-11-30']]);
+    const without = await patch({ ...before, counterpartyId: null });
+    assert.deepEqual([without.status, without.data.field], [400, 'counterpartyId']);
+  });
+
+  test('the récapitulatif of a supplier tells the invoices the section still has to pay them, not advances', async () => {
+    const { call, tokens, meute, yearId, supplier, invoice, enter } = await withSupplier();
+    await enter(invoice);
+    const read = async () => (await call(`/api/compta/sections/${meute}/years/${yearId}/counterparties/${supplier}/reminder`, { token: tokens.Baloo })).data.preview;
+    const { subject, text } = await read();
+    assert.equal(subject, 'Paiement : Decathlon (MEUTE FLEUR ROUGE)');
+    assert.match(text, /MEUTE FLEUR ROUGE doit encore payer ces factures de Decathlon \(année scoute 2026-2027\) :\n\n- 05\/10\/2026 · Camp · Tentes : 129,90/);
+    assert.match(text, /Pour recevoir ce paiement, répondez/);
+
+    const { dueOn, ...advanced } = invoice;
+    await enter({ ...advanced, description: 'Gourdes' });
+    assert.match((await read()).text, /doit encore régler ces dépenses, avancées ou facturées par Decathlon/);
+  });
+
   test('while there are receipts, no other account’s Drive is linked, and their section is not deleted', async () => {
     const google = fakeGoogle({
       'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' },

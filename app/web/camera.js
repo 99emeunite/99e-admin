@@ -1,7 +1,7 @@
 // The browser's camera, for the receipts: a phone's back camera, or a computer's webcam. The
-// member takes one photo per receipt, as many as they want, then ends. Drawn over the app, which
-// waits for window.takeReceiptPhotos() to resolve: { photos }, each a JPEG, none if the member
-// gives up, or { photos: [], error } when the camera does not open.
+// member takes one photo per receipt, or per page of one invoice ([pages]), as many as they want,
+// then ends. Drawn over the app, which waits for window.takeReceiptPhotos(pages) to resolve:
+// { photos }, each a JPEG, none if the member gives up, or { photos: [], error } when the camera does not open.
 (() => {
   const style = `
     .receipt-camera { position: fixed; inset: 0; z-index: 10000; display: flex; flex-direction: column;
@@ -42,7 +42,7 @@
         ? 'missing'
         : 'failed';
 
-  window.takeReceiptPhotos = async () => {
+  window.takeReceiptPhotos = async (pages) => {
     // Over plain HTTP, or in an old browser, there is no camera to ask for.
     if (!navigator.mediaDevices?.getUserMedia) return { photos: [], error: 'failed' };
     let stream;
@@ -61,9 +61,14 @@
     const overlay = make('div', { className: 'receipt-camera' });
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.setAttribute('aria-label', 'Photo des tickets');
+    overlay.setAttribute('aria-label', pages ? 'Photo des pages de la facture' : 'Photo des tickets');
     const video = make('video', { autoplay: true, muted: true, playsInline: true, srcObject: stream });
-    const hint = make('p', { className: 'hint', textContent: 'Cadrez le ticket entier, à plat et bien éclairé.' });
+    const hint = make('p', {
+      className: 'hint',
+      textContent: pages
+        ? 'Une photo par page de la facture : cadrez la page entière, à plat et bien éclairée.'
+        : 'Cadrez le ticket entier, à plat et bien éclairé.',
+    });
     const flash = make('div', { className: 'flash' });
     const cancel = make('button', { type: 'button', className: 'cancel', textContent: 'Annuler' });
     const shutter = make('button', { type: 'button', className: 'shutter' });

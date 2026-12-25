@@ -5,6 +5,7 @@ import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'add_invoice.dart';
 import 'add_receipts.dart';
 import 'balance_figures.dart';
 import 'category_breakdown.dart';
@@ -105,20 +106,50 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _addInvoice(SectionBooks books, ReceiptSource source) async {
+    if (await newInvoice(
+      context,
+      driveLinked: books.driveLinked,
+      books: () async => books,
+      source: source,
+    )) {
+      await _load();
+    }
+  }
+
+  Widget _heading(String text) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Text(
+        text,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: theme.colorScheme.secondary,
+        ),
+      ),
+    );
+  }
+
+  /// Its invoices still to pay, whatever their activity.
+  List<Widget> _invoices(SectionBooks books) {
+    final unpaid = unpaidInvoices(books.entries);
+    return [
+      if (unpaid.isNotEmpty) _heading('Factures à payer'),
+      for (final e in unpaid)
+        EntryTile(
+          books: books,
+          entry: e,
+          withActivity: true,
+          onTap: books.canWrite ? () => _edit(books, e.kind, e) : null,
+        ),
+    ];
+  }
+
   /// Its deposits, withdrawals and transfers, which belong to no activity, the latest first.
   List<Widget> _transfers(SectionBooks books) {
     if (books.transfers.isEmpty) return const [];
-    final theme = Theme.of(context);
     return [
-      Padding(
-        padding: const EdgeInsets.only(top: 16),
-        child: Text(
-          'Dépôts et retraits',
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.secondary,
-          ),
-        ),
-      ),
+      _heading('Dépôts et retraits'),
       for (final t in books.transfers)
         TransferTile(
           books: books,
@@ -190,9 +221,13 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
                             source,
                             DefaultTabController.of(context),
                           ),
+                          addInvoice: openActivities(books).isEmpty
+                              ? null
+                              : (source) => _addInvoice(books, source),
                         ),
                       ),
                     ],
+                    ..._invoices(books),
                     SectionActivities(books: books, onChanged: _load),
                     ..._transfers(books),
                   ]),

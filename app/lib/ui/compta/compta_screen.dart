@@ -8,6 +8,7 @@ import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'add_invoice.dart';
 import 'add_receipts.dart';
 import 'balance_figures.dart';
 import 'entries.dart';
@@ -106,6 +107,22 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _addInvoice(
+    ComptaSection c,
+    ScoutYear year,
+    ReceiptSource source,
+  ) async {
+    final app = context.readApp;
+    if (await newInvoice(
+      context,
+      driveLinked: _driveLinked,
+      books: () => app.books(c.section.id, year.id),
+      source: source,
+    )) {
+      await _load();
+    }
+  }
+
   Widget _card(ComptaSection c, ScoutYear? year) {
     final theme = Theme.of(context);
     return Card.outlined(
@@ -150,7 +167,7 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
                         a.yearId == year.id &&
                         a.sectionIds.contains(c.section.id),
                   ))
-                    // Three labels do not fit across a phone: the receipt's goes below.
+                    // Four labels do not fit across a phone: the files' go below.
                     LayoutBuilder(
                       builder: (context, space) {
                         final entries = [
@@ -172,20 +189,31 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
                             ),
                           ),
                         ];
-                        final receipt = _receiptButton(c, year);
-                        return space.maxWidth < 480
+                        final files = [
+                          Expanded(child: _receiptButton(c, year)),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ReceiptButton(
+                              label: 'Facture',
+                              filled: true,
+                              expand: true,
+                              onAdd: (source) => _addInvoice(c, year, source),
+                            ),
+                          ),
+                        ];
+                        return space.maxWidth < 640
                             ? Column(
                                 children: [
                                   Row(children: entries),
                                   const SizedBox(height: 8),
-                                  receipt,
+                                  Row(children: files),
                                 ],
                               )
                             : Row(
                                 children: [
                                   ...entries,
                                   const SizedBox(width: 8),
-                                  SizedBox(width: 150, child: receipt),
+                                  ...files,
                                 ],
                               );
                       },

@@ -33,12 +33,19 @@ class CounterpartyPicker extends StatefulWidget {
     required this.kind,
     required this.counterparties,
     this.selectedId,
+    this.supplier = false,
+    this.suggestedName,
     required this.changed,
   });
 
   final CategoryKind kind;
   final List<Counterparty> counterparties;
   final int? selectedId;
+
+  /// The creditor chosen is who invoiced the section; [suggestedName] is what was read of a new
+  /// one's name.
+  final bool supplier;
+  final String? suggestedName;
   final void Function(Counterparty counterparty) changed;
 
   @override
@@ -84,12 +91,17 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
       builder: (_) => CounterpartyDialog(
         kind: widget.kind,
         counterparty: counterparty,
+        supplier: widget.supplier,
+        suggestedName: widget.suggestedName,
         takenPersonIds: {for (final c in _counterparties) ?c.personId},
       ),
     );
     if (saved != null) _saved(saved);
     return saved;
   }
+
+  String get _role =>
+      widget.supplier ? 'fournisseur' : counterpartyRole(widget.kind);
 
   @override
   Widget build(BuildContext context) {
@@ -99,14 +111,16 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
         if (c.name.toLowerCase().contains(query)) c,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return ScreenDialog(
-      title: _capitalized(counterpartyRole(widget.kind)),
+      title: _capitalized(_role),
       body: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              widget.kind == CategoryKind.expense
+              widget.supplier
+                  ? 'Celui qui a établi la facture, et que la section paie.'
+                  : widget.kind == CategoryKind.expense
                   ? 'Celui qui a avancé la dépense à la place de la section, et que la section rembourse.'
                   : 'Celui qui doit la recette à la section, et la lui rembourse.',
             ),
@@ -122,7 +136,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
                 icon: const DuoIcon(DuoIcons.userPlus),
-                label: Text('Nouveau ${counterpartyRole(widget.kind)}'),
+                label: Text('Nouveau $_role'),
                 onPressed: () async {
                   final added = await _edit();
                   if (added != null && context.mounted) {
@@ -175,11 +189,17 @@ class CounterpartyDialog extends StatefulWidget {
     super.key,
     required this.kind,
     this.counterparty,
+    this.supplier = false,
+    this.suggestedName,
     required this.takenPersonIds,
   });
 
   final CategoryKind kind;
   final Counterparty? counterparty;
+
+  /// As in [CounterpartyPicker]: a new one is from outside the unit.
+  final bool supplier;
+  final String? suggestedName;
   final Set<int> takenPersonIds;
 
   @override
@@ -187,9 +207,11 @@ class CounterpartyDialog extends StatefulWidget {
 }
 
 class _CounterpartyDialogState extends State<CounterpartyDialog> {
-  late var _member = widget.counterparty == null;
+  late var _member = widget.counterparty == null && !widget.supplier;
   PersonSummary? _person;
-  late final _name = TextEditingController(text: widget.counterparty?.name);
+  late final _name = TextEditingController(
+    text: widget.counterparty?.name ?? widget.suggestedName,
+  );
   late final _email = TextEditingController(text: widget.counterparty?.email);
   late final _iban = TextEditingController(
     text: widget.counterparty?.iban == null
@@ -280,13 +302,14 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
         !_busy &&
         _name.text.trim().isNotEmpty &&
         (counterparty != null || !_member || _person != null);
+    final role = widget.supplier
+        ? 'fournisseur'
+        : counterpartyRole(widget.kind);
     return FormDialog(
-      title: counterparty == null
-          ? 'Nouveau ${counterpartyRole(widget.kind)}'
-          : 'Modifier le ${counterpartyRole(widget.kind)}',
+      title: counterparty == null ? 'Nouveau $role' : 'Modifier le $role',
       save: ready ? _save : null,
       children: [
-        if (counterparty == null) ...[
+        if (counterparty == null && !widget.supplier) ...[
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: true, label: Text('Membre de l’unité')),
@@ -305,7 +328,7 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
                   : const Text('Toucher pour en choisir un autre'),
               onTap: _pickMember,
             ),
-        ] else if (counterparty.personId != null)
+        ] else if (counterparty?.personId != null)
           const Text('Membre de l’unité'),
         TextField(
           controller: _name,
