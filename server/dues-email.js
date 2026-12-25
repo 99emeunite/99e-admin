@@ -1,12 +1,6 @@
 import { epc, sepa } from './epc.js';
-import { escaped, euros, page, spaced } from './letter.js';
+import { escaped, euros, page, SIGNATURE, spaced } from './letter.js';
 import { qrPng } from './qr.js';
-
-const SIGNATURE = `Le staff d’unité de la 99ème
-
-99ème Unité Mettewie Molenbeek
-Rue du Bon Pasteur, 50 – 1080 Bruxelles
-www.99eme.be – su@99eme.be`;
 
 const DUES = {
   subject: 'Cotisation {année} : {prénom} {nom}',
