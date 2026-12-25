@@ -145,7 +145,15 @@ FakeServer books({
       'activities': [
         activity(5, 1, 'Camp', [1]),
       ],
-      'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: canWrite)],
+      'sections': [
+        comptaSection(
+          1,
+          'Meute',
+          'louveteaux',
+          canWrite: canWrite,
+          hasBankAccount: bankAccounts.isNotEmpty,
+        ),
+      ],
       'unitTreasurer': false,
       'linked': true,
       'driveLinked': driveLinked,
@@ -2528,18 +2536,74 @@ void main() {
       },
     );
 
-    testWidgets('without a bank account a section has nothing to deposit to', (
-      tester,
-    ) async {
-      await openTab(
-        tester,
-        books(canWrite: true, entries: () => []),
-        baloo,
-        'Activités',
-      );
-      expect(find.text('Dépense'), findsOneWidget);
-      expect(find.byTooltip('Dépôt ou retrait'), findsNothing);
-    });
+    testWidgets(
+      'without a bank account a section has nothing to deposit to, on its page as on the Compta',
+      (tester) async {
+        final server = books(canWrite: true, entries: () => []);
+        await pumpApp(tester, server, user: baloo, location: '/compta');
+        expect(find.text('Dépense'), findsOneWidget);
+        expect(find.byTooltip('Dépôt ou retrait'), findsNothing);
+
+        await tester.tap(find.text('Meute'));
+        await tester.pumpAndSettle();
+        expect(find.text('Meute · 2026-2027'), findsOneWidget);
+        expect(find.text('Dépense'), findsOneWidget);
+        expect(find.byTooltip('Dépôt ou retrait'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'from the Compta, a treasurer deposits a section’s cash on its default account: it is told, with the way to the section’s deposits and withdrawals',
+      (tester) async {
+        var transfers = <Map<String, dynamic>>[];
+        final server = books(
+          canWrite: true,
+          entries: () => [],
+          bankAccounts: accounts,
+          transfers: () => transfers,
+          more: {
+            'POST /api/compta/sections/1/transfers': (body) {
+              transfers = [
+                {'id': 4, 'sectionId': 1, ...body},
+              ];
+              return (201, transfers.single);
+            },
+          },
+        );
+        await pumpApp(tester, server, user: baloo, location: '/compta');
+        await tester.tap(find.byTooltip('Dépôt ou retrait'));
+        await tester.pumpAndSettle();
+        expect(find.text('Nouveau dépôt'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Montant'),
+          '120',
+        );
+        await tester.pump();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(
+          {...server.bodiesOf('POST /api/compta/sections/1/transfers').single}
+            ..remove('date'),
+          {
+            'amount': 12000,
+            'fromAccountId': null,
+            'toAccountId': 8,
+            'description': null,
+          },
+        );
+        expect(
+          find.text('Enregistré parmi les dépôts et retraits de Meute.'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Voir'));
+        await tester.pumpAndSettle();
+        expect(find.text('Meute · 2026-2027'), findsOneWidget);
+        expect(find.text('Dépôts et retraits'), findsOneWidget);
+        expect(find.text('Dépôt'), findsOneWidget);
+        expect(find.textContaining('Caisse → Compte camp'), findsOneWidget);
+      },
+    );
 
     testWidgets(
       'a section with one bank account and no activity yet deposits or withdraws, but has no transfer between accounts',

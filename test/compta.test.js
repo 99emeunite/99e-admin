@@ -94,7 +94,7 @@ describe('Compta: bank accounts', () => {
     return { ...s, page };
   }
 
-  test('a unit staff treasurer records a section’s bank account, which all its readers see', async () => {
+  test('a unit staff treasurer records a section’s bank account, which all its readers see, the Compta saying which sections have one', async () => {
     const { call, sections, designate, compta, page, tokens } = await withAccounts();
     await designate('staff', 'Hathi');
     assert.equal((await compta('Hathi')).unitTreasurer, true);
@@ -119,6 +119,7 @@ describe('Compta: bank accounts', () => {
       assert.equal(meute.unitTreasurer, who === 'Hathi', who);
     }
     assert.deepEqual((await page('Kaa', 'eclaireurs')).bankAccounts, []);
+    assert.deepEqual((await compta('Hathi')).sections.map((s) => [s.branch, s.hasBankAccount]), [['staff', false], ['louveteaux', true], ['eclaireurs', false]]);
 
     const edited = await call(`/api/compta/bank-accounts/${made.data.id}`, {
       method: 'PATCH',

@@ -123,7 +123,13 @@ export function addComptaRoutes(r, db, mailer) {
         .all()
         .filter((s) => rights.reads(s.id))
         .sort((a, b) => ownFirst(rights, a.id) - ownFirst(rights, b.id) || BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
-        .map((s) => ({ ...sectionJson(s), canWrite: rights.writes(s.id), member: rights.leads(s.id), totals: totalsOf(s.id) })),
+        .map((s) => ({
+          ...sectionJson(s),
+          canWrite: rights.writes(s.id),
+          member: rights.leads(s.id),
+          hasBankAccount: !!db.prepare('SELECT 1 FROM bank_accounts WHERE section_id = ?').get(s.id),
+          totals: totalsOf(s.id),
+        })),
       unitTreasurer: rights.unitTreasurer,
       unitStaff: rights.unitStaff,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),

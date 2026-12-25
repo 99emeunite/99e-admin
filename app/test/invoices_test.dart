@@ -179,7 +179,9 @@ void main() {
         pdfPages: (_) async => [page1],
         readText: (_) async => 'DECATHLON\nTOTAL TVAC 129,90',
       );
-      await tester.tap(find.text('Facture'));
+      await tester.tap(find.byTooltip('Ticket ou facture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Importer une facture'));
       await tester.pumpAndSettle();
       bool mayBeSaved() =>
           tester

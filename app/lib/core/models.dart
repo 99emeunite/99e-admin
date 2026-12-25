@@ -1065,6 +1065,7 @@ class ComptaSection {
     required this.section,
     required this.canWrite,
     required this.member,
+    required this.hasBankAccount,
     required this.totals,
   });
 
@@ -1072,6 +1073,7 @@ class ComptaSection {
     section: Section.fromJson(j),
     canWrite: j['canWrite'] == true,
     member: j['member'] == true,
+    hasBankAccount: j['hasBankAccount'] == true,
     totals: {
       for (final t in (j['totals'] as List).cast<Map<String, dynamic>>())
         t['yearId'] as int: (
@@ -1088,6 +1090,9 @@ class ComptaSection {
 
   /// The member is one of its animateurs, rather than reading it from the unit staff.
   final bool member;
+
+  /// A deposit or a withdrawal needs one of its accounts at least.
+  final bool hasBankAccount;
 
   /// By the id of each scout year.
   final Map<int, Balance> totals;

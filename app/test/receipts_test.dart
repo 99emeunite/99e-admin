@@ -704,7 +704,9 @@ void main() {
         },
         readText: (_) async => 'COLRUYT\nTOTAL TVAC 42,50\n03/11/2026 14:32',
       );
-      await tester.tap(find.text('Ticket'));
+      await tester.tap(find.byTooltip('Ticket ou facture'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Photographier un ticket'));
       await tester.pumpAndSettle();
       expect(shots, 1);
       final sent = server.bodiesOf('POST /api/compta/sections/1/receipts');
@@ -715,7 +717,7 @@ void main() {
   );
 
   testWidgets(
-    'its chevron offers the files instead of the camera; several receipts added are told, and listed on the section’s « Tickets » tab',
+    'its menu offers the files instead of the camera; several receipts added are told, and listed on the section’s « Tickets » tab',
     (tester) async {
       var receipts = <Map<String, dynamic>>[];
       final server = books(
@@ -747,11 +749,10 @@ void main() {
         takePhotos: ({required pages}) async =>
             fail('the camera is not opened'),
       );
-      // The receipts' button, before the invoices'.
-      await tester.tap(find.byTooltip('Photo ou fichier').first);
+      await tester.tap(find.byTooltip('Ticket ou facture'));
       await tester.pumpAndSettle();
-      expect(find.text('Prendre une photo'), findsOneWidget);
-      await tester.tap(find.text('Importer un fichier'));
+      expect(find.text('Photographier un ticket'), findsOneWidget);
+      await tester.tap(find.text('Importer un ticket'));
       await tester.pumpAndSettle();
       expect(
         server.bodiesOf('POST /api/compta/sections/1/receipts'),

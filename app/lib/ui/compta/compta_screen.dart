@@ -12,6 +12,7 @@ import 'add_invoice.dart';
 import 'add_receipts.dart';
 import 'balance_figures.dart';
 import 'entries.dart';
+import 'transfers.dart';
 
 /// The balance, by scout year, of each section whose books the member may read: their own
 /// section's for an animateur, every section's for the unit staff, their own first.
@@ -64,18 +65,42 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
     }
   }
 
-  Future<void> _enter(
+  /// Opens, on the books of the section [c] for [year], what [edit] lets a treasurer enter.
+  Future<void> _edit(
     ComptaSection c,
     ScoutYear year,
-    CategoryKind kind,
+    Future<bool> Function(SectionBooks books) edit,
   ) async {
     try {
       final books = await context.readApp.books(c.section.id, year.id);
       if (!mounted) return;
-      if (await editEntry(context, books, kind)) await _load();
+      if (await edit(books)) await _load();
     } catch (e) {
       if (mounted) showError(context, e);
     }
+  }
+
+  /// The card shows no deposit: one entered from it is told, with the way to its section's.
+  Future<bool> _transfer(
+    ComptaSection c,
+    ScoutYear year,
+    SectionBooks books,
+  ) async {
+    final saved = await editTransfer(context, books);
+    if (saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Enregistré parmi les dépôts et retraits de ${c.section.name}.',
+          ),
+          action: SnackBarAction(
+            label: 'Voir',
+            onPressed: () => _open(c, year),
+          ),
+        ),
+      );
+    }
+    return saved;
   }
 
   Future<void> _open(
@@ -125,6 +150,9 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
 
   Widget _card(ComptaSection c, ScoutYear? year) {
     final theme = Theme.of(context);
+    final active = _activities.any(
+      (a) => a.yearId == year?.id && a.sectionIds.contains(c.section.id),
+    );
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
       clipBehavior: Clip.antiAlias,
@@ -162,70 +190,34 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
                 BalanceFigures(c.totals[year.id]!),
                 if (c.canWrite) ...[
                   const SizedBox(height: 12),
-                  if (_activities.any(
-                    (a) =>
-                        a.yearId == year.id &&
-                        a.sectionIds.contains(c.section.id),
-                  ))
-                    // Four labels do not fit across a phone: the files' go below.
-                    LayoutBuilder(
-                      builder: (context, space) {
-                        final entries = [
-                          Expanded(
-                            child: FilledButton.icon(
-                              icon: const Icon(LineIcons.minus),
-                              label: const Text('Dépense'),
-                              onPressed: () =>
-                                  _enter(c, year, CategoryKind.expense),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: FilledButton.icon(
-                              icon: const Icon(LineIcons.plus),
-                              label: const Text('Recette'),
-                              onPressed: () =>
-                                  _enter(c, year, CategoryKind.income),
-                            ),
-                          ),
-                        ];
-                        final files = [
-                          Expanded(child: _receiptButton(c, year)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: ReceiptButton(
-                              label: 'Facture',
-                              filled: true,
-                              expand: true,
-                              onAdd: (source) => _addInvoice(c, year, source),
-                            ),
-                          ),
-                        ];
-                        return space.maxWidth < 640
-                            ? Column(
-                                children: [
-                                  Row(children: entries),
-                                  const SizedBox(height: 8),
-                                  Row(children: files),
-                                ],
-                              )
-                            : Row(
-                                children: [
-                                  ...entries,
-                                  const SizedBox(width: 8),
-                                  ...files,
-                                ],
-                              );
-                      },
-                    )
-                  else ...[
+                  if (!active) ...[
                     Text(
                       'Ajoutez d’abord une activité à ${c.section.name} pour ${year.label}, dans l’onglet « Activités » de la section : chaque dépense ou recette est celle d’une activité.',
                       style: theme.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 12),
-                    _receiptButton(c, year),
                   ],
+                  EntryButtons(
+                    filled: true,
+                    enter: active
+                        ? (kind) => _edit(
+                            c,
+                            year,
+                            (books) => editEntry(context, books, kind),
+                          )
+                        : null,
+                    transfer: c.hasBankAccount
+                        ? () => _edit(
+                            c,
+                            year,
+                            (books) => _transfer(c, year, books),
+                          )
+                        : null,
+                    addReceipt: (source) => _addReceipts(c, year, source),
+                    addInvoice: active
+                        ? (source) => _addInvoice(c, year, source)
+                        : null,
+                  ),
                 ],
               ],
             ],
@@ -234,13 +226,6 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
       ),
     );
   }
-
-  Widget _receiptButton(ComptaSection c, ScoutYear year) => ReceiptButton(
-    label: 'Ticket',
-    filled: true,
-    expand: true,
-    onAdd: (source) => _addReceipts(c, year, source),
-  );
 
   Widget _heading(String text) {
     final theme = Theme.of(context);

@@ -105,12 +105,16 @@ class EntryButtons extends StatelessWidget {
     this.transfer,
     this.addReceipt,
     this.addInvoice,
+    this.filled = false,
   });
 
   final void Function(CategoryKind kind)? enter;
   final VoidCallback? transfer;
   final void Function(ReceiptSource source)? addReceipt;
   final void Function(ReceiptSource source)? addInvoice;
+
+  /// Filled, as on the Compta's cards, rather than tonal.
+  final bool filled;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -124,7 +128,7 @@ class EntryButtons extends StatelessWidget {
             (CategoryKind.expense, LineIcons.minus, 'Dépense'),
             (CategoryKind.income, LineIcons.plus, 'Recette'),
           ])
-            FilledButton.tonalIcon(
+            (filled ? FilledButton.icon : FilledButton.tonalIcon)(
               style: compact
                   ? FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -140,6 +144,7 @@ class EntryButtons extends StatelessWidget {
         if (transfer case final transfer?)
           _button(
             compact: compact,
+            filled: filled,
             icon: const DuoIcon(DuoIcons.arrowsLeftRight),
             text: 'Dépôt ou retrait',
             onPressed: transfer,
@@ -147,6 +152,7 @@ class EntryButtons extends StatelessWidget {
         if (addReceipt != null || addInvoice != null)
           _FileMenu(
             compact: compact,
+            filled: filled,
             addReceipt: addReceipt,
             addInvoice: addInvoice,
           ),
@@ -168,6 +174,7 @@ class EntryButtons extends StatelessWidget {
 /// button that opens one.
 Widget _button({
   required bool compact,
+  required bool filled,
   required Widget icon,
   required String text,
   required VoidCallback onPressed,
@@ -175,7 +182,7 @@ Widget _button({
 }) {
   const chevron = Icon(LineIcons.caretDown, size: 18);
   if (!compact) {
-    return FilledButton.tonalIcon(
+    return (filled ? FilledButton.icon : FilledButton.tonalIcon)(
       icon: icon,
       label: menu
           ? Row(
@@ -189,7 +196,7 @@ Widget _button({
   }
   return Tooltip(
     message: text,
-    child: FilledButton.tonal(
+    child: (filled ? FilledButton.new : FilledButton.tonal)(
       style: FilledButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         minimumSize: const Size(48, 48),
@@ -207,11 +214,13 @@ Widget _button({
 class _FileMenu extends StatelessWidget {
   const _FileMenu({
     required this.compact,
+    required this.filled,
     required this.addReceipt,
     required this.addInvoice,
   });
 
   final bool compact;
+  final bool filled;
   final void Function(ReceiptSource source)? addReceipt;
   final void Function(ReceiptSource source)? addInvoice;
 
@@ -243,6 +252,7 @@ class _FileMenu extends StatelessWidget {
       ],
       builder: (context, menu, _) => _button(
         compact: compact,
+        filled: filled,
         icon: camera ? cameraIcon : fileIcon,
         text: addInvoice == null
             ? 'Ticket'

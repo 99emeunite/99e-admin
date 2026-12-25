@@ -208,22 +208,10 @@ Future<bool> newReceipts(
 /// A treasurer's button for new receipts: it opens the camera where the device has one, its
 /// chevron offering the files instead; elsewhere it opens the files.
 class ReceiptButton extends StatelessWidget {
-  const ReceiptButton({
-    super.key,
-    required this.label,
-    required this.onAdd,
-    this.filled = false,
-    this.expand = false,
-  });
+  const ReceiptButton({super.key, required this.label, required this.onAdd});
 
   final String label;
   final void Function(ReceiptSource source) onAdd;
-
-  /// Beside filled buttons, as on the Compta's page, rather than tonal ones.
-  final bool filled;
-
-  /// As wide as its place.
-  final bool expand;
 
   @override
   Widget build(BuildContext context) {
@@ -251,10 +239,10 @@ class ReceiptButton extends StatelessWidget {
     );
     return IntrinsicHeight(
       child: Row(
-        mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          expand ? Expanded(child: camera) : Flexible(child: camera),
+          Flexible(child: camera),
           const SizedBox(width: 2),
           MenuAnchor(
             menuChildren: [
@@ -304,18 +292,8 @@ class ReceiptButton extends StatelessWidget {
           ? const WidgetStatePropertyAll(Size(40, 0))
           : null,
     );
-    if (label == null) {
-      return filled
-          ? FilledButton(style: style, onPressed: onPressed, child: icon)
-          : FilledButton.tonal(style: style, onPressed: onPressed, child: icon);
-    }
-    return filled
-        ? FilledButton.icon(
-            style: style,
-            icon: icon,
-            label: label,
-            onPressed: onPressed,
-          )
+    return label == null
+        ? FilledButton.tonal(style: style, onPressed: onPressed, child: icon)
         : FilledButton.tonalIcon(
             style: style,
             icon: icon,

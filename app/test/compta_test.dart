@@ -11,6 +11,7 @@ Map<String, dynamic> comptaSection(
   String branch, {
   bool canWrite = false,
   bool member = true,
+  bool hasBankAccount = false,
   Map<int, (int, int)> totals = const {},
 }) => {
   'id': id,
@@ -20,6 +21,7 @@ Map<String, dynamic> comptaSection(
   'deskName': null,
   'canWrite': canWrite,
   'member': member,
+  'hasBankAccount': hasBankAccount,
   'totals': [
     for (final yearId in [2, 1])
       {
