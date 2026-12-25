@@ -310,18 +310,20 @@ describe('Desk import', () => {
       true,
     );
     const [meute, troupe] = await sections();
-    const family = async (section, firstName) => (await people(section.id)).find((p) => p.firstName === firstName).family;
+    const inSection = async (section, firstName) => (await people(section.id)).find((p) => p.firstName === firstName);
+    const family = async (section, firstName) => (await inSection(section, firstName)).family;
+    const id = async (section, firstName) => (await inSection(section, firstName)).id;
     assert.deepEqual(await family(meute, 'Mowgli'), [
-      { firstName: 'Raksha', lastName: 'Louve', sections: ['MEUTE FLEUR ROUGE'] },
-      { firstName: 'Baloo', lastName: 'Ours', sections: ['MEUTE FLEUR ROUGE', 'Staff d’unité'] },
-      { firstName: 'Kaa', lastName: 'Python', sections: ['LA TROUPE RANGERS'] },
+      { id: await id(meute, 'Raksha'), firstName: 'Raksha', lastName: 'Louve', sections: ['MEUTE FLEUR ROUGE'] },
+      { id: await id(meute, 'Baloo'), firstName: 'Baloo', lastName: 'Ours', sections: ['MEUTE FLEUR ROUGE', 'Staff d’unité'] },
+      { id: await id(troupe, 'Kaa'), firstName: 'Kaa', lastName: 'Python', sections: ['LA TROUPE RANGERS'] },
     ]);
     assert.deepEqual((await family(troupe, 'Kaa')).map((f) => f.firstName), ['Mowgli', 'Raksha', 'Baloo']);
     assert.deepEqual(await family(meute, 'Hathi'), []);
 
     // Each import works the families out again.
     await importDesk(csv(line(mowgli, 'meute'), line(raksha, 'meute', 'Animateur'), line(hathi, 'meute', 'Scout', { EMail: 'MOWGLI@example.be' })), true);
-    assert.deepEqual(await family(meute, 'Mowgli'), [{ firstName: 'Hathi', lastName: 'Éléphant', sections: ['MEUTE FLEUR ROUGE'] }]);
+    assert.deepEqual(await family(meute, 'Mowgli'), [{ id: await id(meute, 'Hathi'), firstName: 'Hathi', lastName: 'Éléphant', sections: ['MEUTE FLEUR ROUGE'] }]);
     assert.deepEqual(await family(meute, 'Raksha'), []);
   });
 
@@ -501,25 +503,30 @@ describe('the members, a module', () => {
     }
   });
 
-  test('a member searches among the members of the sections they read, each given with their whole card, their louveteau totem and their sections; among no one else', async () => {
-    const { call, people, tokens, importDesk } = await startUnit(servers);
+  test('a member searches among the members of the sections they read, each given with their whole card, their louveteau totem and what they are in each of their sections; among no one else', async () => {
+    const { call, people, sections: ids, tokens, importDesk, designate } = await startUnit(servers);
     // Baloo is in the unit staff too, and Mowgli has a mother.
     await importDesk(csv(
       ...UNIT,
       line(baloo, 'unit', "Equipier d'unité"),
       line(mowgli, 'meute', 'Scout', contact('Mère', 'Louve', 'Raksha', { GSM: '0470 11 22 33' })),
     ));
+    await designate('louveteaux', 'Baloo');
     const found = async (firstName) => (await call('/api/members', { token: tokens[firstName] })).data.people;
     const inMeute = await people('louveteaux');
-    const asListed = (firstName, sections, functions) => {
+    const asListed = (firstName, memberships) => {
       const { treasurer, ...card } = inMeute.find((p) => p.firstName === firstName);
-      return { ...card, functions, sections };
+      return { ...card, functions: memberships.flatMap((m) => m.functions), sections: memberships.map((m) => m.name), memberships };
     };
+    const inThe = (branch, name, functions, treasurer) => ({ sectionId: ids[branch], name, branch, functions, treasurer });
     const [cub, animateur, lead, ...others] = await found('Raksha');
-    assert.deepEqual(cub, asListed('Mowgli', ['MEUTE FLEUR ROUGE'], ['Scout']));
+    assert.deepEqual(cub, asListed('Mowgli', [inThe('louveteaux', 'MEUTE FLEUR ROUGE', ['Scout'], false)]));
     assert.deepEqual(cub.contacts.map((c) => [c.kind, c.firstName, c.mobile]), [['Mère', 'Raksha', '0470 11 22 33']]);
     assert.deepEqual([animateur.firstName, animateur.cubTotem], ['Raksha', { name: null, fixed: false }]);
-    assert.deepEqual(lead, asListed('Baloo', ['MEUTE FLEUR ROUGE', 'Staff d’unité'], ['Animateur responsable', "Equipier d'unité"]));
+    assert.deepEqual(lead, asListed('Baloo', [
+      inThe('louveteaux', 'MEUTE FLEUR ROUGE', ['Animateur responsable'], true),
+      inThe('staff', 'Staff d’unité', ["Equipier d'unité"], false),
+    ]));
     assert.deepEqual(lead.cubTotem, { name: 'Akela', fixed: true });
     assert.deepEqual(others, []);
 

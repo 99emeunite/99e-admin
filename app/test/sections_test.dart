@@ -1,7 +1,8 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Route;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 
 import 'support.dart';
 
@@ -65,6 +66,71 @@ Map<String, dynamic> person(
   'functions': functions,
 };
 
+const meute = {'id': 3, 'name': 'Meute', 'branch': 'louveteaux', 'members': 3};
+const troupe = {
+  'id': 4,
+  'name': 'Troupe',
+  'branch': 'eclaireurs',
+  'members': 1,
+};
+
+/// [person] as the registry gives them, in each of [sections] with the functions they hold there.
+Map<String, dynamic> registered(
+  Map<String, dynamic> person, [
+  List<Map<String, dynamic>> sections = const [meute],
+]) => {
+  ...person,
+  'sections': [for (final s in sections) s['name']],
+  'memberships': [
+    for (final s in sections)
+      {
+        'sectionId': s['id'],
+        'name': s['name'],
+        'branch': s['branch'],
+        'functions': person['functions'],
+        'treasurer': person['treasurer'] ?? false,
+      },
+  ],
+};
+
+/// The registry and the page of the Meute, whose members are [people].
+Map<String, Route> meuteRoutes(
+  List<Map<String, dynamic>> Function() people, {
+  bool admin = true,
+}) => {
+  'GET /api/members': (_) => (
+    200,
+    registryJson(
+      [meute],
+      delegates: admin ? 0 : null,
+      canImport: admin,
+      people: [for (final p in people()) registered(p)],
+    ),
+  ),
+  'GET /api/members/sections/3': (_) =>
+      (200, {'section': meute, 'people': people()}),
+};
+
+Future<void> back(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('Retour'));
+  await tester.pumpAndSettle();
+}
+
+/// Tall enough for a member's whole page to be built.
+Future<void> tall(WidgetTester tester) async {
+  await tester.binding.setSurfaceSize(const Size(400, 1600));
+  await tester.pumpAndSettle();
+}
+
+/// The address the browser shows.
+String address(WidgetTester tester) {
+  final router = GoRouter.of(tester.element(find.byType(Scaffold).last));
+  return router.routeInformationParser
+      .restoreRouteInformation(router.routerDelegate.currentConfiguration)!
+      .uri
+      .toString();
+}
+
 void main() {
   testWidgets(
     'a new section is sent with its name and branch, and listed with its branch’s logo',
@@ -110,12 +176,20 @@ void main() {
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/members': (_) => (
           200,
-          registryJson([
-            {'id': 1, 'name': 'Meute', 'branch': 'louveteaux', 'members': 4},
-            {'id': 2, 'name': 'Troupe', 'branch': 'eclaireurs', 'members': 3},
-            {'id': 4, 'name': 'Clan', 'branch': 'iama', 'members': 13},
-            {'id': 3, 'name': 'Équipe', 'branch': 'staff', 'members': 5},
-          ], delegates: 2),
+          registryJson(
+            [
+              {'id': 1, 'name': 'Meute', 'branch': 'louveteaux', 'members': 4},
+              {'id': 2, 'name': 'Troupe', 'branch': 'eclaireurs', 'members': 3},
+              {'id': 4, 'name': 'Clan', 'branch': 'iama', 'members': 13},
+              {'id': 3, 'name': 'Équipe', 'branch': 'staff', 'members': 5},
+            ],
+            delegates: 2,
+            people: [
+              registered(
+                person(4, 'Baloo', 'Ours', ['Animateur'], totem: 'Ours brun'),
+              ),
+            ],
+          ),
         ),
         'GET /api/members/delegates': (_) => (
           200,
@@ -176,12 +250,9 @@ void main() {
 
       await tester.tap(find.text('Baloo Ours · Ours brun'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AlertDialog, 'Baloo Ours'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, 'Baloo Ours'), findsOneWidget);
       expect(find.text('Totem : Ours brun'), findsOneWidget);
-      // The books are kept by section: designated from the section's list.
-      expect(find.text('Comptable de la section'), findsNothing);
-      await tester.tap(find.text('Fermer'));
-      await tester.pumpAndSettle();
+      await back(tester);
 
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
@@ -194,51 +265,41 @@ void main() {
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/members/sections/3': (_) => (
-          200,
-          {
-            'section': {
-              'id': 3,
-              'name': 'Meute',
-              'branch': 'louveteaux',
-              'deskCode': 'BH099L1',
-              'deskName': 'MEUTE FLEUR ROUGE',
-            },
-            'people': [
-              person(
-                1,
-                'Mowgli',
-                'Jungle',
-                ['Scout'],
-                contacts: [
-                  {
-                    'kind': 'Père',
-                    'lastName': 'Jungle',
-                    'firstName': 'Shere',
-                    'email': 'shere@example.be',
-                    'phone': null,
-                    'mobile': '+32470123456',
-                  },
-                  {
-                    'kind': 'Mère',
-                    'lastName': 'Louve',
-                    'firstName': null,
-                    'email': null,
-                    'phone': '024123456',
-                    'mobile': null,
-                  },
-                  {
-                    'kind': 'Autre',
-                    'lastName': 'Panthère',
-                    'firstName': 'Bagheera',
-                    'email': 'bagheera@example.be',
-                    'phone': null,
-                    'mobile': null,
-                  },
-                ],
-              ),
-            ],
-          },
+        ...meuteRoutes(
+          () => [
+            person(
+              1,
+              'Mowgli',
+              'Jungle',
+              ['Scout'],
+              contacts: [
+                {
+                  'kind': 'Père',
+                  'lastName': 'Jungle',
+                  'firstName': 'Shere',
+                  'email': 'shere@example.be',
+                  'phone': null,
+                  'mobile': '+32470123456',
+                },
+                {
+                  'kind': 'Mère',
+                  'lastName': 'Louve',
+                  'firstName': null,
+                  'email': null,
+                  'phone': '024123456',
+                  'mobile': null,
+                },
+                {
+                  'kind': 'Autre',
+                  'lastName': 'Panthère',
+                  'firstName': 'Bagheera',
+                  'email': 'bagheera@example.be',
+                  'phone': null,
+                  'mobile': null,
+                },
+              ],
+            ),
+          ],
         ),
       });
       await pumpApp(
@@ -261,7 +322,7 @@ void main() {
         'bagheera@example.be',
         'Pas de compte dans 99e Admin.',
       ];
-      await tester.ensureVisible(find.text(lines.last));
+      await tall(tester);
       final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
       expect(ys, orderedEquals([...ys]..sort()));
       expect(
@@ -275,72 +336,151 @@ void main() {
   );
 
   testWidgets(
-    'a member’s card lists the other members of their family, each with their sections; a member alone has no such list',
+    'a member’s page lists the sections they are in, what they are there, and the other members of their family, each opening on its page, whose address the browser shows; back returns the way one came',
     (tester) async {
+      final mowgli = person(
+        1,
+        'Mowgli',
+        'Jungle',
+        ['Scout'],
+        family: [
+          {
+            'id': 2,
+            'firstName': 'Kaa',
+            'lastName': 'Python',
+            'sections': ['Meute', 'Troupe'],
+          },
+        ],
+      );
+      final kaa = person(2, 'Kaa', 'Python', ['Animateur']);
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson(
+            [meute, troupe],
+            people: [
+              registered(mowgli),
+              registered(kaa, [meute, troupe]),
+            ],
+          ),
+        ),
         'GET /api/members/sections/3': (_) => (
           200,
           {
-            'section': {
-              'id': 3,
-              'name': 'Meute',
-              'branch': 'louveteaux',
-              'deskCode': 'BH099L1',
-              'deskName': 'MEUTE FLEUR ROUGE',
-            },
-            'people': [
-              person(
-                1,
-                'Mowgli',
-                'Jungle',
-                ['Scout'],
-                family: [
-                  {
-                    'firstName': 'Raksha',
-                    'lastName': 'Louve',
-                    'sections': ['Meute', 'Équipe'],
-                  },
-                  {
-                    'firstName': 'Kaa',
-                    'lastName': 'Python',
-                    'sections': ['Troupe'],
-                  },
-                ],
-              ),
-              person(2, 'Hathi', 'Éléphant', ['Scout']),
-            ],
+            'section': meute,
+            'people': [mowgli, kaa],
           },
         ),
+        'GET /api/members/sections/4': (_) => (
+          200,
+          {
+            'section': troupe,
+            'people': [kaa],
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: userJson(), location: '/members');
+      await tall(tester);
+      await tester.tap(find.text('Meute'));
+      await tester.pumpAndSettle();
+      expect(address(tester), '/members/sections/3');
+      await tester.tap(find.text('Mowgli Jungle'));
+      await tester.pumpAndSettle();
+      expect(address(tester), '/members/people/1');
+      expect(find.widgetWithText(ListTile, 'Animé'), findsOneWidget);
+
+      await tester.tap(find.text('Kaa Python'));
+      await tester.pumpAndSettle();
+      expect(address(tester), '/members/people/2');
+      expect(find.widgetWithText(AppBar, 'Kaa Python'), findsOneWidget);
+      expect(find.text('De la même famille'), findsNothing);
+      expect(find.widgetWithText(ListTile, 'Meute'), findsOneWidget);
+
+      await tester.tap(find.text('Troupe'));
+      await tester.pumpAndSettle();
+      expect(address(tester), '/members/sections/4');
+      expect(find.widgetWithText(AppBar, 'Troupe'), findsOneWidget);
+
+      await back(tester);
+      expect(find.widgetWithText(AppBar, 'Kaa Python'), findsOneWidget);
+      await back(tester);
+      expect(find.widgetWithText(AppBar, 'Mowgli Jungle'), findsOneWidget);
+      await back(tester);
+      expect(address(tester), '/members/sections/3');
+    },
+  );
+
+  testWidgets(
+    'a member’s address opens their page, with the way back to Membres; an animateur sees there the other sections and the family they have no access to, without a link',
+    (tester) async {
+      final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson(
+            [meute],
+            delegates: null,
+            canImport: false,
+            people: [
+              registered(
+                person(
+                  1,
+                  'Mowgli',
+                  'Jungle',
+                  ['Scout'],
+                  family: [
+                    {
+                      'id': 2,
+                      'firstName': 'Kaa',
+                      'lastName': 'Python',
+                      'sections': ['Troupe'],
+                    },
+                  ],
+                ),
+                [meute, troupe],
+              ),
+            ],
+          ),
+        ),
+      });
+      await pumpApp(tester, server, user: baloo, location: '/members/people/1');
+      await tall(tester);
+      expect(find.widgetWithText(AppBar, 'Mowgli Jungle'), findsOneWidget);
+      for (final (title, opens) in [('Meute', true), ('Kaa Python', false)]) {
+        final tile = tester.widget<ListTile>(
+          find.widgetWithText(ListTile, title),
+        );
+        expect(tile.onTap != null, opens, reason: title);
+      }
+      expect(
+        tester
+            .widgetList<ListTile>(find.widgetWithText(ListTile, 'Troupe'))
+            .map((t) => t.onTap),
+        everyElement(isNull),
+      );
+      await back(tester);
+      expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the address of a member the reader has no access to, or who left the unit, says so',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        ...meuteRoutes(() => []),
       });
       await pumpApp(
         tester,
         server,
         user: userJson(),
-        location: '/members/sections/3',
-      );
-      await tester.tap(find.text('Hathi Éléphant'));
-      await tester.pumpAndSettle();
-      expect(find.text('De la même famille'), findsNothing);
-      await tester.tap(find.text('Fermer'));
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Mowgli Jungle'));
-      await tester.pumpAndSettle();
-      final lines = ['De la même famille', 'Raksha Louve', 'Kaa Python'];
-      final ys = [for (final l in lines) tester.getTopLeft(find.text(l)).dy];
-      expect(ys, orderedEquals([...ys]..sort()));
-      expect(
-        find.descendant(
-          of: find.widgetWithText(ListTile, 'Raksha Louve'),
-          matching: find.text('Meute, Équipe'),
-        ),
-        findsOneWidget,
+        location: '/members/people/7',
       );
       expect(
-        find.descendant(
-          of: find.widgetWithText(ListTile, 'Kaa Python'),
-          matching: find.text('Troupe'),
+        find.text(
+          'Ce membre n’est plus dans le registre, ou vous n’avez pas accès à sa fiche.',
         ),
         findsOneWidget,
       );
@@ -518,13 +658,7 @@ void main() {
     var baloo = person(2, 'Baloo', 'Ours', ['Animateur']);
     final server = FakeServer({
       'GET /api/me': (_) => (200, {'user': userJson()}),
-      'GET /api/members/sections/3': (_) => (
-        200,
-        {
-          'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
-          'people': [baloo],
-        },
-      ),
+      ...meuteRoutes(() => [baloo]),
       'GET /api/admin/users': (_) => (
         200,
         {
@@ -570,7 +704,8 @@ void main() {
     expect(server.bodiesOf('PATCH /api/admin/people/2'), [
       {'userId': 5},
     ]);
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Compte : Baloo O.'), findsOneWidget);
+    await back(tester);
     expect(find.byTooltip('Compte : Baloo O.'), findsOneWidget);
   });
 
@@ -586,15 +721,11 @@ void main() {
       );
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/members/sections/3': (_) => (
-          200,
-          {
-            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
-            'people': [
-              raksha,
-              person(4, 'Mowgli', 'Jungle', ['Scout']),
-            ],
-          },
+        ...meuteRoutes(
+          () => [
+            raksha,
+            person(4, 'Mowgli', 'Jungle', ['Scout']),
+          ],
         ),
         'PATCH /api/admin/sections/3/people/2': (body) {
           raksha = {...raksha, 'treasurer': body['treasurer']};
@@ -612,8 +743,7 @@ void main() {
       await tester.tap(find.text('Mowgli Jungle'));
       await tester.pumpAndSettle();
       expect(find.text('Comptable de la section'), findsNothing);
-      await tester.tap(find.text('Fermer'));
-      await tester.pumpAndSettle();
+      await back(tester);
 
       await tester.tap(find.text('Raksha Louve'));
       await tester.pumpAndSettle();
@@ -622,7 +752,8 @@ void main() {
       expect(server.bodiesOf('PATCH /api/admin/sections/3/people/2'), [
         {'treasurer': true},
       ]);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      await back(tester);
       expect(find.byTooltip('Comptable de la section'), findsOneWidget);
 
       await tester.tap(find.text('Raksha Louve'));
@@ -632,6 +763,7 @@ void main() {
       expect(server.bodiesOf('PATCH /api/admin/sections/3/people/2').last, {
         'treasurer': false,
       });
+      await back(tester);
       expect(find.byTooltip('Comptable de la section'), findsNothing);
     },
   );
@@ -641,22 +773,18 @@ void main() {
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/members/sections/3': (_) => (
-          200,
-          {
-            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
-            'people': [
-              person(2, 'Kaa', 'Python', ['Animateur']),
-              person(
-                5,
-                'Raksha',
-                'Louve',
-                ['Animateur'],
-                user: {'id': 5, 'name': 'Raksha'},
-              ),
-              person(4, 'Mowgli', 'Jungle', ['Scout']),
-            ],
-          },
+        ...meuteRoutes(
+          () => [
+            person(2, 'Kaa', 'Python', ['Animateur']),
+            person(
+              5,
+              'Raksha',
+              'Louve',
+              ['Animateur'],
+              user: {'id': 5, 'name': 'Raksha'},
+            ),
+            person(4, 'Mowgli', 'Jungle', ['Scout']),
+          ],
         ),
         'POST /api/admin/invites': (_) => (
           201,
@@ -676,8 +804,7 @@ void main() {
         await tester.tap(find.text(name));
         await tester.pumpAndSettle();
         expect(find.text('Inviter'), findsNothing);
-        await tester.tap(find.text('Fermer'));
-        await tester.pumpAndSettle();
+        await back(tester);
       }
 
       await tester.tap(find.text('Kaa Python'));
@@ -702,14 +829,10 @@ void main() {
       Map<String, dynamic>? error;
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/members/sections/3': (_) => (
-          200,
-          {
-            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
-            'people': [
-              person(2, 'Kaa', 'Python', ['Animateur']),
-            ],
-          },
+        ...meuteRoutes(
+          () => [
+            person(2, 'Kaa', 'Python', ['Animateur']),
+          ],
         ),
         'POST /api/admin/invites': (_) => (
           201,
@@ -741,10 +864,9 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Fermer').last);
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Fermer'));
       await tester.pumpAndSettle();
+      await back(tester);
 
       error = {
         'error': 'mail_tests_only',
@@ -773,22 +895,18 @@ void main() {
       );
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/members/sections/3': (_) => (
-          200,
-          {
-            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
-            'people': [
-              akru,
-              person(
-                4,
-                'Baloo',
-                'Ours',
-                ['Animateur responsable'],
-                totem: 'Ours brun',
-                cubTotem: {'name': 'Akela', 'fixed': true},
-              ),
-            ],
-          },
+        ...meuteRoutes(
+          () => [
+            akru,
+            person(
+              4,
+              'Baloo',
+              'Ours',
+              ['Animateur responsable'],
+              totem: 'Ours brun',
+              cubTotem: {'name': 'Akela', 'fixed': true},
+            ),
+          ],
         ),
         'PATCH /api/admin/people/2': (body) {
           akru = {
@@ -810,8 +928,7 @@ void main() {
       expect(find.text('Totem : Ours brun'), findsOneWidget);
       expect(find.text('Totem louveteau : Akela'), findsOneWidget);
       expect(find.byTooltip('Modifier le totem louveteau'), findsNothing);
-      await tester.tap(find.text('Fermer'));
-      await tester.pumpAndSettle();
+      await back(tester);
 
       await tester.tap(find.text('Akru Aigle · Aigle royal'));
       await tester.pumpAndSettle();
@@ -825,7 +942,8 @@ void main() {
       expect(server.bodiesOf('PATCH /api/admin/people/2'), [
         {'cubTotem': 'Chil'},
       ]);
-      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Totem louveteau : Chil'), findsOneWidget);
+      await back(tester);
       expect(find.text('Akru Aigle · Chil'), findsOneWidget);
     },
   );
@@ -1106,34 +1224,22 @@ void main() {
       final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': baloo}),
-        'GET /api/members': (_) => (
-          200,
-          registryJson(
-            [
-              {'id': 3, 'name': 'Meute', 'branch': 'louveteaux', 'members': 3},
-            ],
-            delegates: null,
-            canImport: false,
-          ),
-        ),
-        'GET /api/members/sections/3': (_) => (
-          200,
-          {
-            'section': {'id': 3, 'name': 'Meute', 'branch': 'louveteaux'},
-            'people': [
-              person(1, 'Mowgli', 'Jungle', ['Scout']),
-              {
-                ...person(
-                  2,
-                  'Raksha',
-                  'Louve',
-                  ['Animateur'],
-                  cubTotem: {'name': null, 'fixed': false},
-                ),
-                'treasurer': true,
-              },
-            ],
-          },
+
+        ...meuteRoutes(
+          () => [
+            person(1, 'Mowgli', 'Jungle', ['Scout']),
+            {
+              ...person(
+                2,
+                'Raksha',
+                'Louve',
+                ['Animateur'],
+                cubTotem: {'name': null, 'fixed': false},
+              ),
+              'treasurer': true,
+            },
+          ],
+          admin: false,
         ),
       });
       await pumpApp(tester, server, user: baloo);
@@ -1160,8 +1266,7 @@ void main() {
       expect(find.text('mowgli@example.be'), findsOneWidget);
       expect(find.text('Pas de compte dans 99e Admin.'), findsOneWidget);
       expect(find.text('Relier à un compte'), findsNothing);
-      await tester.tap(find.text('Fermer'));
-      await tester.pumpAndSettle();
+      await back(tester);
 
       await tester.tap(find.text('Raksha Louve'));
       await tester.pumpAndSettle();
@@ -1241,12 +1346,12 @@ void main() {
             delegates: null,
             canImport: false,
             people: [
-              {
-                ...person(1, 'Hathi', 'Éléphant', ['Scout']),
-                'sections': ['Meute', 'Équipe'],
-              },
-              {
-                ...person(
+              registered(person(1, 'Hathi', 'Éléphant', ['Scout']), [
+                meute,
+                {'id': 9, 'name': 'Équipe', 'branch': 'staff'},
+              ]),
+              registered(
+                person(
                   2,
                   'Baloo',
                   'Ours',
@@ -1254,10 +1359,9 @@ void main() {
                   totem: 'Ours brun',
                   cubTotem: {'name': 'Akela', 'fixed': true},
                 ),
-                'sections': ['Meute'],
-              },
-              {
-                ...person(
+              ),
+              registered(
+                person(
                   3,
                   'Mowgli',
                   'Jungle',
@@ -1273,8 +1377,7 @@ void main() {
                     },
                   ],
                 ),
-                'sections': ['Meute'],
-              },
+              ),
             ],
           ),
         ),
@@ -1336,10 +1439,9 @@ void main() {
       );
       await tester.tap(find.text(hathi));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(AlertDialog, hathi), findsOneWidget);
+      expect(find.widgetWithText(AppBar, hathi), findsOneWidget);
       expect(find.text('hathi@example.be'), findsOneWidget);
-      await tester.tap(find.text('Fermer'));
-      await tester.pumpAndSettle();
+      await back(tester);
 
       await tester.tap(find.byTooltip('Effacer'));
       await tester.pump();

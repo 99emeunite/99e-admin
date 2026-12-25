@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
 import '../branch_logo.dart';
@@ -8,7 +9,6 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'members_screen.dart';
-import 'person_screen.dart';
 import 'section_screen.dart';
 
 /// The délégués and suppléants délégués, grouped by role, each with the sections they lead.
@@ -47,11 +47,8 @@ class _DelegatesScreenState extends State<DelegatesScreen>
   }
 
   Future<void> _show(Person person) async {
-    final changed = await showDialog<bool>(
-      context: context,
-      builder: (_) => PersonDialog(person),
-    );
-    if (changed == true) await _load();
+    await context.push('/members/people/${person.id}');
+    await _load();
   }
 
   @override

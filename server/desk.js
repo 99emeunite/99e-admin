@@ -464,7 +464,7 @@ export function addDeskRoutes(r, db) {
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const contacts = db.prepare('SELECT kind, last_name, first_name, email, phone, mobile FROM contacts WHERE person_id = ? ORDER BY id');
   const family = db.prepare(
-    `SELECT p.first_name, p.last_name, json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections
+    `SELECT p.id, p.first_name, p.last_name, json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections
      FROM people p LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
      WHERE p.family = ? AND p.id <> ? GROUP BY p.id`,
   );
@@ -473,7 +473,7 @@ export function addDeskRoutes(r, db) {
     contacts: contacts.all(p.id).map(contactJson),
     family: family
       .all(p.family, p.id)
-      .map((f) => ({ firstName: f.first_name, lastName: f.last_name, sections: JSON.parse(f.sections) }))
+      .map((f) => ({ id: f.id, firstName: f.first_name, lastName: f.last_name, sections: JSON.parse(f.sections) }))
       .sort(byPerson),
   });
 
@@ -485,13 +485,18 @@ export function addDeskRoutes(r, db) {
   };
   /**
    * The members of the sections [rights] reads, each with their whole card, for a search to read
-   * every field of it, the functions they hold in any section and these sections.
+   * every field of it, the functions they hold in any section, these sections, and what they are in each.
    */
   const peopleRead = (rights) => {
     const held = Map.groupBy(
       db
-        .prepare('SELECT m.person_id, m.section_id, m.function, s.name, s.branch FROM memberships m JOIN sections s ON s.id = m.section_id')
-        .all(),
+        .prepare(
+          `SELECT m.person_id, m.section_id, m.function, s.name, s.branch,
+                  EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = m.person_id AND t.section_id = m.section_id) AS treasurer
+           FROM memberships m JOIN sections s ON s.id = m.section_id`,
+        )
+        .all()
+        .sort(bySection),
       (m) => m.person_id,
     );
     return db
@@ -504,7 +509,14 @@ export function addDeskRoutes(r, db) {
         ...card(p),
         cubTotem: cubTotem(held, p.cub_totem),
         functions: [...new Set(held.map((m) => m.function))],
-        sections: [...new Set(held.sort(bySection).map((m) => m.name))],
+        sections: [...new Set(held.map((m) => m.name))],
+        memberships: [...Map.groupBy(held, (m) => m.section_id).values()].map((ms) => ({
+          sectionId: ms[0].section_id,
+          name: ms[0].name,
+          branch: ms[0].branch,
+          functions: ms.map((m) => m.function),
+          treasurer: !!ms[0].treasurer,
+        })),
       }))
       .sort(byPerson);
   };

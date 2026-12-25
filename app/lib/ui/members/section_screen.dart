@@ -11,7 +11,6 @@ import '../scope.dart';
 import '../shell.dart';
 import 'member_search.dart';
 import 'members_screen.dart';
-import 'person_screen.dart';
 
 /// A section and its members, as Desk lists them, grouped by function.
 class SectionScreen extends StatefulWidget {
@@ -89,11 +88,8 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
   ];
 
   Future<void> _show(Person person) async {
-    final changed = await showDialog<bool>(
-      context: context,
-      builder: (_) => PersonDialog(person, sectionId: widget.sectionId),
-    );
-    if (changed == true) await _load();
+    await context.push('/members/people/${person.id}');
+    await _load();
   }
 
   @override

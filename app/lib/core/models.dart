@@ -192,13 +192,29 @@ class Section {
 /// A member with the names of the sections they are in.
 typedef PersonInSections = ({Person person, List<String> sections});
 
+/// What a member is in one of their sections; [treasurer]: they keep its books.
+typedef Membership = ({
+  int sectionId,
+  String name,
+  Branch branch,
+  List<String> functions,
+  bool treasurer,
+});
+
+/// A member as the registry gives them, with what they are in each of their sections.
+typedef RegisteredPerson = ({
+  Person person,
+  List<String> sections,
+  List<Membership> memberships,
+});
+
 /// What a member reads of the unit's registry: their [sections] and the [people] in them, to
 /// search among, [Person.functions] those they hold in any section; how many délégués it counts
 /// (null unless they read every section), whether they may import Desk's file, and whether their
 /// account is [linked] to a member.
 typedef Registry = ({
   List<Section> sections,
-  List<PersonInSections> people,
+  List<RegisteredPerson> people,
   int? delegates,
   bool canImport,
   bool linked,
@@ -291,6 +307,7 @@ class Person {
       family: [
         for (final f in (j['family'] as List).cast<Map<String, dynamic>>())
           (
+            id: f['id'] as int,
             name: '${f['firstName']} ${f['lastName']}',
             sections: [for (final s in f['sections'] as List) s as String],
           ),
@@ -324,7 +341,7 @@ class Person {
 
   /// The other members of their family: those who share an e-mail address, a phone number or an
   /// address with them, in Desk.
-  final List<({String name, List<String> sections})> family;
+  final List<({int id, String name, List<String> sections})> family;
   final String? totem;
 
   /// In a meute's staff: Akela for the animateur responsable, fixed; the others' entered here,

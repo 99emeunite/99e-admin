@@ -1,29 +1,65 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
 import '../admin/invites_screen.dart';
+import '../branch_logo.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../scope.dart';
+import '../shell.dart';
 import 'section_screen.dart';
 
-/// A member's details, their contacts, their family, the account linked to them and, for an animateur of the section
-/// [sectionId], whether they keep its books. An administrator changes the account, the books' keeper
-/// and the louveteau totem from it: pops true once one of them changed.
-class PersonDialog extends StatelessWidget {
-  const PersonDialog(this.person, {super.key, this.sectionId});
+/// A member's details, their contacts, the sections they are in and the other members of their
+/// family, each opening on its page where the reader may open it, and the account linked to them.
+/// An administrator changes the account, who keeps a section's books and the louveteau totem here.
+class PersonScreen extends StatefulWidget {
+  const PersonScreen({super.key, required this.personId});
 
-  final Person person;
+  final int personId;
 
-  /// Null outside a section: the books are kept by section.
-  final int? sectionId;
+  @override
+  State<PersonScreen> createState() => _PersonScreenState();
+}
 
-  Future<void> _link(BuildContext context) async {
+class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
+  Registry? _registry;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void reload() => _load();
+
+  Future<void> _load() async {
+    try {
+      final got = await context.readApp.registry();
+      if (!mounted) return;
+      setState(() {
+        _registry = got;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _open(String location) async {
+    await context.push(location);
+    await _load();
+  }
+
+  Future<void> _link(Person person) async {
     final app = context.readApp;
     try {
       final users = await app.members();
-      if (!context.mounted) return;
+      if (!mounted) return;
       final free = [
         for (final m in users)
           if (m.personId == null) m.user,
@@ -52,56 +88,83 @@ class PersonDialog extends StatelessWidget {
       );
       if (chosen == null) return;
       await app.linkPerson(person.id, chosen.id);
-      if (context.mounted) Navigator.pop(context, true);
+      await _load();
     } catch (e) {
-      if (context.mounted) showError(context, e);
+      if (mounted) showError(context, e);
     }
   }
 
-  Future<void> _invite(BuildContext context) async {
+  Future<void> _invite(Person person) async {
     try {
       final invite = await context.readApp.createInvite(personId: person.id);
-      if (!context.mounted) return;
+      if (!mounted) return;
       await showInvite(context, invite, name: person.name, email: person.email);
     } catch (e) {
-      if (context.mounted) showError(context, e);
+      if (mounted) showError(context, e);
     }
   }
 
-  Future<void> _nameCub(BuildContext context) async {
+  Future<void> _nameCub(Person person) async {
     final saved = await showDialog<bool>(
       context: context,
       builder: (_) => _CubTotemDialog(person),
     );
-    if (saved == true && context.mounted) Navigator.pop(context, true);
+    if (saved == true) await _load();
   }
 
   Future<void> _setTreasurer(
-    BuildContext context,
+    Person person,
     int sectionId,
     bool treasurer,
   ) async {
     try {
       await context.readApp.setTreasurer(sectionId, person.id, treasurer);
-      if (context.mounted) Navigator.pop(context, true);
+      await _load();
     } catch (e) {
-      if (context.mounted) showError(context, e);
+      if (mounted) showError(context, e);
     }
   }
 
-  Future<void> _unlink(BuildContext context) async {
+  Future<void> _unlink(Person person) async {
     try {
       await context.readApp.linkPerson(person.id, null);
-      if (context.mounted) Navigator.pop(context, true);
+      await _load();
     } catch (e) {
-      if (context.mounted) showError(context, e);
+      if (mounted) showError(context, e);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final p = person;
+    final registry = _registry;
+    final found = registry?.people
+        .where((r) => r.person.id == widget.personId)
+        .firstOrNull;
+    return Scaffold(
+      appBar: AppBar(title: Text(found?.person.name ?? '')),
+      body: registry == null
+          ? _error == null
+                ? const Center(child: CircularProgressIndicator())
+                : PageBody(children: [Text(errorText(_error!))])
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: PageBody(
+                children: found == null
+                    ? const [
+                        Text(
+                          'Ce membre n’est plus dans le registre, ou vous n’avez pas accès à sa fiche.',
+                        ),
+                      ]
+                    : _card(registry, found),
+              ),
+            ),
+    );
+  }
+
+  List<Widget> _card(Registry registry, RegisteredPerson found) {
+    final p = found.person;
     final admin = context.app.user?.isAdmin ?? false;
+    final theme = Theme.of(context);
     Widget row(DuoIconData icon, String text, {bool copy = false}) => ListTile(
       contentPadding: EdgeInsets.zero,
       leading: DuoIcon(icon),
@@ -114,106 +177,125 @@ class PersonDialog extends StatelessWidget {
             )
           : null,
     );
-    return AlertDialog(
-      title: Text(p.name),
-      scrollable: true,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (p.totem != null) row(DuoIcons.pawPrint, 'Totem : ${p.totem}'),
-          if (p.cubTotem case final cub?)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const DuoIcon(DuoIcons.tree),
-              title: Text('Totem louveteau : ${cub.name ?? 'à définir'}'),
-              trailing: cub.fixed || !admin
-                  ? null
-                  : IconButton(
-                      tooltip: 'Modifier le totem louveteau',
-                      icon: const DuoIcon(DuoIcons.pencilSimple),
-                      onPressed: () => _nameCub(context),
-                    ),
-            ),
-          if (p.birthDate != null) row(DuoIcons.cake, bornText(p.birthDate!)),
-          if (p.email != null)
-            row(DuoIcons.envelopeSimple, p.email!, copy: true),
-          if (p.mobile != null)
-            row(DuoIcons.deviceMobile, p.mobile!, copy: true),
-          if (p.phone != null) row(DuoIcons.phone, p.phone!, copy: true),
-          if (p.address != null) row(DuoIcons.house, p.address!),
-          for (final c in p.contacts) ...[
-            const Divider(),
-            Text(c.title, style: Theme.of(context).textTheme.titleSmall),
-            if (c.email != null)
-              row(DuoIcons.envelopeSimple, c.email!, copy: true),
-            if (c.mobile != null)
-              row(DuoIcons.deviceMobile, c.mobile!, copy: true),
-            if (c.phone != null) row(DuoIcons.phone, c.phone!, copy: true),
-          ],
-          if (p.family.isNotEmpty) ...[
-            const Divider(),
-            Text(
-              'De la même famille',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            for (final f in p.family)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const DuoIcon(DuoIcons.usersFour),
-                title: Text(f.name),
-                subtitle: Text(f.sections.join(', ')),
-              ),
-          ],
-          const Divider(),
-          if (sectionId case final sectionId?
-              when admin && p.functions.any((f) => f != ledFunction))
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: const DuoIcon(DuoIcons.wallet),
-              title: const Text('Comptable de la section'),
-              subtitle: p.userName == null
-                  ? const Text('Sans compte relié, la Compta lui reste fermée.')
-                  : null,
-              value: p.treasurer,
-              onChanged: (v) => _setTreasurer(context, sectionId, v),
-            )
-          else if (p.treasurer)
-            const ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: DuoIcon(DuoIcons.wallet),
-              title: Text('Comptable de la section'),
-            ),
-          if (p.userName == null)
-            const Text('Pas de compte dans 99e Admin.')
-          else
-            Text('Compte : ${p.userName}'),
-        ],
+    Widget link({
+      required Widget leading,
+      required String title,
+      required String subtitle,
+      required String? to,
+    }) => ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: leading,
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: to == null ? null : const Icon(LineIcons.caretRight),
+      onTap: to == null ? null : () => _open(to),
+    );
+    return [
+      if (p.totem != null) row(DuoIcons.pawPrint, 'Totem : ${p.totem}'),
+      if (p.cubTotem case final cub?)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const DuoIcon(DuoIcons.tree),
+          title: Text('Totem louveteau : ${cub.name ?? 'à définir'}'),
+          trailing: cub.fixed || !admin
+              ? null
+              : IconButton(
+                  tooltip: 'Modifier le totem louveteau',
+                  icon: const DuoIcon(DuoIcons.pencilSimple),
+                  onPressed: () => _nameCub(p),
+                ),
+        ),
+      if (p.birthDate != null) row(DuoIcons.cake, bornText(p.birthDate!)),
+      if (p.email != null) row(DuoIcons.envelopeSimple, p.email!, copy: true),
+      if (p.mobile != null) row(DuoIcons.deviceMobile, p.mobile!, copy: true),
+      if (p.phone != null) row(DuoIcons.phone, p.phone!, copy: true),
+      if (p.address != null) row(DuoIcons.house, p.address!),
+      for (final c in p.contacts) ...[
+        const Divider(),
+        Text(c.title, style: theme.textTheme.titleSmall),
+        if (c.email != null) row(DuoIcons.envelopeSimple, c.email!, copy: true),
+        if (c.mobile != null) row(DuoIcons.deviceMobile, c.mobile!, copy: true),
+        if (c.phone != null) row(DuoIcons.phone, c.phone!, copy: true),
+      ],
+      const Divider(),
+      Text(
+        found.memberships.length > 1 ? 'Sections' : 'Section',
+        style: theme.textTheme.titleSmall,
       ),
-      actions: [
-        if (admin &&
-            p.userName == null &&
-            p.functions.any((f) => f != ledFunction))
-          TextButton(
-            onPressed: () => _invite(context),
-            child: const Text('Inviter'),
-          ),
-        if (admin && p.userName == null)
-          TextButton(
-            onPressed: () => _link(context),
-            child: const Text('Relier à un compte'),
+      if (found.memberships.isEmpty) const Text('Dans aucune section'),
+      for (final m in found.memberships) ...[
+        link(
+          leading: BranchLogo(m.branch, size: 40),
+          title: m.name,
+          subtitle: [
+            for (final f in m.functions) f == ledFunction ? 'Animé' : f,
+          ].join(', '),
+          to: registry.sections.any((s) => s.id == m.sectionId)
+              ? '/members/sections/${m.sectionId}'
+              : null,
+        ),
+        if (admin && m.functions.any((f) => f != ledFunction))
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: const DuoIcon(DuoIcons.wallet),
+            title: const Text('Comptable de la section'),
+            subtitle: p.userName == null
+                ? const Text('Sans compte relié, la Compta lui reste fermée.')
+                : null,
+            value: m.treasurer,
+            onChanged: (v) => _setTreasurer(p, m.sectionId, v),
           )
-        else if (admin)
-          TextButton(
-            onPressed: () => _unlink(context),
-            child: const Text('Délier le compte'),
+        else if (m.treasurer)
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: DuoIcon(DuoIcons.wallet),
+            title: Text('Comptable de la section'),
           ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Fermer'),
+      ],
+      if (p.family.isNotEmpty) ...[
+        const Divider(),
+        Text('De la même famille', style: theme.textTheme.titleSmall),
+        for (final f in p.family)
+          link(
+            leading: const DuoIcon(DuoIcons.usersFour),
+            title: f.name,
+            subtitle: f.sections.join(', '),
+            to: registry.people.any((r) => r.person.id == f.id)
+                ? '/members/people/${f.id}'
+                : null,
+          ),
+      ],
+      const Divider(),
+      if (p.userName == null)
+        const Text('Pas de compte dans 99e Admin.')
+      else
+        Text('Compte : ${p.userName}'),
+      if (admin) ...[
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (p.userName != null)
+              OutlinedButton(
+                onPressed: () => _unlink(p),
+                child: const Text('Délier le compte'),
+              )
+            else ...[
+              if (p.functions.any((f) => f != ledFunction))
+                FilledButton(
+                  onPressed: () => _invite(p),
+                  child: const Text('Inviter'),
+                ),
+              OutlinedButton(
+                onPressed: () => _link(p),
+                child: const Text('Relier à un compte'),
+              ),
+            ],
+          ],
         ),
       ],
-    );
+    ];
   }
 }
 

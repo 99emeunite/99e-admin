@@ -312,7 +312,26 @@ class AppState extends ChangeNotifier {
         for (final s in data['sections'] as List)
           Section.fromJson(s as Map<String, dynamic>),
       ],
-      people: _inSections(data['people']),
+      people: [
+        for (final p in (data['people'] as List).cast<Map<String, dynamic>>())
+          (
+            person: Person.fromJson(p),
+            sections: [for (final s in p['sections'] as List) s as String],
+            memberships: [
+              for (final m
+                  in (p['memberships'] as List).cast<Map<String, dynamic>>())
+                (
+                  sectionId: m['sectionId'] as int,
+                  name: m['name'] as String,
+                  branch: Branch.values.byName(m['branch'] as String),
+                  functions: [
+                    for (final f in m['functions'] as List) f as String,
+                  ],
+                  treasurer: m['treasurer'] == true,
+                ),
+            ],
+          ),
+      ],
       delegates: data['delegates'] as int?,
       canImport: data['canImport'] == true,
       linked: data['linked'] == true,
@@ -337,16 +356,14 @@ class AppState extends ChangeNotifier {
   /// lead.
   Future<List<PersonInSections>> delegates() async {
     final data = await _read('/api/members/delegates') as Map;
-    return _inSections(data['delegates']);
+    return [
+      for (final p in (data['delegates'] as List).cast<Map<String, dynamic>>())
+        (
+          person: Person.fromJson(p),
+          sections: [for (final s in p['sections'] as List) s as String],
+        ),
+    ];
   }
-
-  List<PersonInSections> _inSections(Object? people) => [
-    for (final p in (people as List).cast<Map<String, dynamic>>())
-      (
-        person: Person.fromJson(p),
-        sections: [for (final s in p['sections'] as List) s as String],
-      ),
-  ];
 
   /// What importing [file] would do; with [apply], done.
   Future<DeskImport> deskImport(Uint8List file, {required bool apply}) async =>

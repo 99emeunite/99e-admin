@@ -9,7 +9,6 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'member_search.dart';
-import 'person_screen.dart';
 import 'section_screen.dart';
 
 /// The sections whose members the member may read: their own for an animateur, every one for the
@@ -71,11 +70,8 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
   }
 
   Future<void> _show(Person person) async {
-    final changed = await showDialog<bool>(
-      context: context,
-      builder: (_) => PersonDialog(person),
-    );
-    if (changed == true) await _load();
+    await context.push('/members/people/${person.id}');
+    await _load();
   }
 
   /// The file is read twice by the server: first to show what the import would do, then, once
@@ -162,7 +158,7 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
           ],
           if (searching) ...[
             if (found.isEmpty) const Text('Aucun membre ne correspond.'),
-            for (final (:person, :sections) in found)
+            for (final (:person, :sections, memberships: _) in found)
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: NameWithTotem(person.name, _totems(person)),
