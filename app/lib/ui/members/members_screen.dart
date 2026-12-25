@@ -9,6 +9,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'member_search.dart';
+import 'person_screen.dart';
 import 'section_screen.dart';
 
 /// The sections whose members the member may read: their own for an animateur, every one for the

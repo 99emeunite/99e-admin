@@ -8,6 +8,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'members_screen.dart';
+import 'person_screen.dart';
 import 'section_screen.dart';
 
 /// The délégués and suppléants délégués, grouped by role, each with the sections they lead.
