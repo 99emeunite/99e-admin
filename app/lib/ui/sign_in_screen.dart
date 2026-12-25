@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/app_info.dart';
+import '../core/models.dart';
 import '../data/api.dart';
 import '../data/app_state.dart';
 import 'branch_logo.dart';
@@ -10,7 +11,10 @@ import 'scope.dart';
 enum _Mode { signIn, signUp }
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key});
+  const SignInScreen({super.key, this.inviteCode});
+
+  /// From the link of an invite's e-mail (server/admin.js).
+  final String? inviteCode;
 
   @override
   State<SignInScreen> createState() => _SignInScreenState();
@@ -36,6 +40,10 @@ class _SignInScreenState extends State<SignInScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.inviteCode case final code?) {
+      _mode = _Mode.signUp;
+      _invite.text = spacedCode(code);
+    }
     _load();
   }
 

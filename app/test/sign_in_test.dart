@@ -36,6 +36,36 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the link of an invite’s e-mail opens on the new account, its code filled in',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/auth/status': (_) => (200, status()),
+        'POST /api/auth/register': (_) => (
+          201,
+          {'token': 't' * 43, 'user': userJson(isAdmin: false, name: 'Baloo')},
+        ),
+      });
+      await pumpApp(tester, server, location: '/sign-in?invite=ABCDEFGHJK');
+      expect(find.text('Créer mon compte'), findsOneWidget);
+      expect(find.text('ABCDE FGHJK'), findsOneWidget);
+
+      await tester.enterText(field('Nom'), 'Baloo');
+      await tester.enterText(field('Adresse e-mail'), 'baloo@example.be');
+      await tester.enterText(field('Mot de passe'), 'correct horse');
+      await tester.ensureVisible(find.text('Créer le compte'));
+      await tester.tap(find.text('Créer le compte'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/auth/register').single, {
+        'email': 'baloo@example.be',
+        'password': 'correct horse',
+        'name': 'Baloo',
+        'inviteCode': 'ABCDE FGHJK',
+      });
+      expect(find.text('Bonjour Baloo'), findsOneWidget);
+    },
+  );
+
   testWidgets('a wrong password says so and stays on the sign-in', (
     tester,
   ) async {

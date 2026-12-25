@@ -59,7 +59,11 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
       return null;
     },
     routes: [
-      GoRoute(path: signInPath, builder: (_, _) => const SignInScreen()),
+      GoRoute(
+        path: signInPath,
+        builder: (_, route) =>
+            SignInScreen(inviteCode: route.uri.queryParameters['invite']),
+      ),
       GoRoute(path: waitingPath, builder: (_, _) => const WaitingScreen()),
       ShellRoute(
         builder: (_, route, child) => Shell(

@@ -3,6 +3,7 @@ import { hashPassword, readableCode } from './auth.js';
 import { tx } from './db.js';
 import { LED } from './desk.js';
 import { inviteEmail } from './invite-email.js';
+import { UNIT_STAFF } from './letter.js';
 
 const DAY = 86_400_000;
 const INVITE_DAYS = 14;
@@ -127,13 +128,14 @@ export function addAdminRoutes(r, db, { mailer, https }) {
   // An e-mail that does not leave is told, not thrown: the administrator passes the code on themself.
   const sendInvite = async (ctx, person, { code, expiresAt }) => {
     if (!mailer.setup || !person?.email) return null;
-    const url = `${https ? 'https' : 'http'}://${ctx.req.headers.host}/`;
+    const link = `${https ? 'https' : 'http'}://${ctx.req.headers.host}/sign-in?invite=${code}`;
     try {
       await mailer.send({
         kind: 'invite',
         to: [person.email],
-        replyTo: { name: ctx.user.name, address: ctx.user.email },
-        ...inviteEmail({ firstName: person.first_name, code, expiresAt, url, admin: ctx.user.name }),
+        fromName: UNIT_STAFF.name,
+        replyTo: UNIT_STAFF,
+        ...inviteEmail({ firstName: person.first_name, code, expiresAt, link }),
         sentBy: ctx.user.id,
       });
       return { to: person.email, error: null };

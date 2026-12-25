@@ -137,7 +137,7 @@ describe('An invite by e-mail', () => {
     return { ...unit, invite };
   }
 
-  test('an animateur invited receives the code, where to use it and until when; invited again, they receive the same code', async () => {
+  test('an animateur invited receives a link that holds their code, from the unit staff, the administrator not named; invited again, they receive the same code', async () => {
     const smtp = await fakeSmtp();
     servers.push(smtp);
     const { base, call, invite } = await startWithChil(setup(smtp));
@@ -146,25 +146,34 @@ describe('An invite by e-mail', () => {
     assert.deepEqual(data.email, { to: 'chil@example.be', error: null });
     const until = new Date(data.expiresAt).toLocaleDateString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Brussels' });
     const [mail] = smtp.messages;
-    assert.deepEqual([mail.to, mail.subject, mail.headers['Reply-To']], [['chil@example.be'], 'Votre invitation à rejoindre 99e Admin', '"Akela" <akela@example.be>']);
+    assert.deepEqual([mail.to, mail.subject], [['chil@example.be'], 'Votre invitation à rejoindre 99e Admin']);
+    assert.deepEqual([mail.headers.From, mail.headers['Reply-To']], ['Staff d’unité de la 99ème <compta@99e.example>', 'Staff d’unité de la 99ème <su@99eme.be>']);
     const code = `${data.code.slice(0, 5)} ${data.code.slice(5)}`;
     assert.equal(
       mail.text.replaceAll('\r\n', '\n'),
       `Bonjour Chil,
 
-Akela vous invite à rejoindre 99e Admin, l’application d’administration de la 99e unité scoute.
+Le staff d’unité vous invite à rejoindre 99e Admin, l’application d’administration de la 99e unité scoute.
 
-Votre code d’invitation : ${code}
+Pour créer votre compte, ouvrez ce lien :
+${base}/sign-in?invite=${data.code}
 
-Pour ouvrir votre compte, allez sur ${base}/, choisissez « J’ai reçu un code d’invitation » et entrez ce code.
+Votre code d’invitation y est déjà rempli. Si l’application vous le demande : ${code}
 
-Il sert une fois, jusqu’au ${until}, et relie votre compte à votre fiche de membre : ne le transmettez à personne.
+Cette invitation sert une fois, jusqu’au ${until}, et relie votre compte à votre fiche de membre : ne la transmettez à personne.
 
-Pour toute question, répondez à cet e-mail : il arrive chez Akela.
+Pour toute question, répondez à cet e-mail.
+
+Le staff d’unité de la 99ème
+
+99ème Unité Mettewie Molenbeek
+Rue du Bon Pasteur, 50 – 1080 Bruxelles
+www.99eme.be – su@99eme.be
 `,
     );
     assert.ok(mail.html.includes(`<strong>${code}</strong>`));
-    assert.ok(mail.html.includes(`<a href="${base}/">`));
+    assert.ok(mail.html.includes(`<a href="${base}/sign-in?invite=${data.code}">`));
+    assert.doesNotMatch(JSON.stringify([mail.headers, mail.text, mail.html]), /akela/i);
 
     const again = await invite();
     assert.deepEqual([again.status, again.data], [200, data]);
@@ -180,7 +189,7 @@ Pour toute question, répondez à cet e-mail : il arrive chez Akela.
     servers.push(smtp);
     const { base, invite } = await startWithChil({ ...setup(smtp), trustProxy: true });
     await invite();
-    assert.ok(smtp.messages[0].text.includes(`allez sur ${base.replace('http:', 'https:')}/, `));
+    assert.ok(smtp.messages[0].text.includes(`${base.replace('http:', 'https:')}/sign-in?invite=`));
   });
 
   test('an invite whose e-mail does not leave is made all the same, and says why', async () => {
