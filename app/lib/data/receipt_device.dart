@@ -36,7 +36,7 @@ class CameraUnavailable implements Exception {
 final ReadText? deviceReadText = device.readText;
 
 /// Null where the device cannot draw a PDF: it then neither adds nor shows one.
-const PdfPages? devicePdfPages = device.pdfPages;
+final PdfPages? devicePdfPages = device.pdfPages;
 
 /// The device's own scanner of documents, or the browser's camera; null where photos are chosen
 /// among its files.

@@ -3,7 +3,8 @@
 // (scripts/ocr-files.sh). Called by app/lib/data/receipt_device_web.dart.
 (() => {
   const dir = new URL('pdfjs/', document.currentScript.src).href;
-  const MAX_PAGES = 10;
+  // As many as the scanner of an Android phone takes in a row (receipt_device_io.dart).
+  const MAX_PAGES = 20;
   // The longest side of a page drawn, in pixels: an A4 invoice stays readable, and Tesseract reads it.
   const SIDE = 2000;
   let pdfjs;

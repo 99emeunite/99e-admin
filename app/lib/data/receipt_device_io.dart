@@ -10,8 +10,16 @@ import 'receipt_device.dart';
 // ML Kit, as in ticket-scanner (its app/lib/data/reader.dart and scanner.dart). On Android only:
 // the iOS project does not carry ML Kit's model yet (see the README).
 final ReadText? readText = Platform.isAndroid ? _readText : null;
-const PdfPages? pdfPages = null;
+final PdfPages? pdfPages = Platform.isAndroid ? _pdfPages : null;
 final TakePhotos? takePhotos = Platform.isAndroid ? _scanPhotos : null;
+
+/// Android's own renderer of PDFs (MainActivity.kt), as many pages and as large as pdf.js draws them
+/// in the browser (web/ocr/pdf-pages.js).
+Future<List<Uint8List>> _pdfPages(Uint8List pdf) async =>
+    (await const MethodChannel('admin-scouts/pdf').invokeListMethod<Uint8List>(
+      'pages',
+      {'pdf': pdf, 'maxPages': 20, 'side': 2000},
+    ))!;
 
 /// ML Kit's text recognition (Latin script), on the phone, offline.
 Future<String> _readText(Uint8List photo) async {
