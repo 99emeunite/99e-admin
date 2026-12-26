@@ -55,15 +55,15 @@ describe('The Google Drive of the receipts', () => {
       'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' },
       'code-2': { email: 'unite@gmail.com' },
     });
-    const { link, drive } = await start(google, { driveFolder: '99e Admin QA' });
+    const { link, drive } = await start(google, { driveFolder: '99e Admin Test' });
     await link('code-1');
-    assert.deepEqual(google.listed('unite@gmail.com', undefined), ['99e Admin QA/']);
+    assert.deepEqual(google.listed('unite@gmail.com', undefined), ['99e Admin Test/']);
 
-    google.files.get('file-1').name = 'Tickets QA';
+    google.files.get('file-1').name = 'Tickets Test';
     assert.equal((await link('code-2')).status, 200);
     const { folderId, folderName } = await drive();
-    assert.deepEqual({ folderId, folderName }, { folderId: 'file-1', folderName: 'Tickets QA' });
-    assert.deepEqual(google.listed('unite@gmail.com', undefined), ['Tickets QA/']);
+    assert.deepEqual({ folderId, folderName }, { folderId: 'file-1', folderName: 'Tickets Test' });
+    assert.deepEqual(google.listed('unite@gmail.com', undefined), ['Tickets Test/']);
   });
 
   test('the folder an administrator chooses must be a folder of the linked account, and not one the app made in it', async () => {

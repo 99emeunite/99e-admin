@@ -9,7 +9,7 @@ primary_region = "fra"
   TRUST_PROXY = "true"
   # Fly's header for the client's address: its X-Forwarded-For ends with the app's own address.
   CLIENT_IP_HEADER = "Fly-Client-IP"
-  # Web OAuth client id: Google Cloud project "99e Admin" for prod, "99e Admin QA" for qa; see the
+  # Web OAuth client id: Google Cloud project "99e Admin" for prod, "99e Admin Test" for qa; see the
   # README. Empty: Google sign-in stays off.
   # The app's folder in the Google Drive of the receipts, until an administrator chooses another:
   # qa and prod may be linked to the same account.

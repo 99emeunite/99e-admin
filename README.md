@@ -177,7 +177,7 @@ admin.example.be {
 | `GOOGLE_CLIENT_ID` | _(aucun)_ | Client OAuth web ; active la connexion avec Google |
 | `GOOGLE_CLIENT_SECRET` | _(aucun)_ | Son secret ; sans lui, pas de bouton Google sur le web, ni de Drive, ni d'agenda. Secret Fly |
 | `GOOGLE_API_KEY` | _(aucun)_ | Clé d'API du même projet, pour choisir le dossier du Drive. Secret Fly |
-| `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin QA » en qa) |
+| `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin Test » en qa). Un Drive déjà relié garde son dossier et le nom de celui-ci : renommez-le dans Google Drive |
 | `ROOMS_CALENDAR` | `99e Admin – Locaux` | Agenda que l'application crée pour les locaux dans le compte Google relié (« 99e Admin Test - Locaux » en qa). Un agenda déjà créé garde son nom : renommez-le dans Google Agenda |
 | `SETUP_CODE` | _(aucun)_ | Code exigé pour créer le premier compte. À définir sur tout serveur public |
 | `TEST_ICONS` | `false` | Sert les icônes de la webapp avec un bandeau « TEST » (`true` en qa) |
@@ -236,19 +236,19 @@ Un compte Google dédié à l'application possède ses deux projets Google Cloud
 
 Facultative pour le serveur, attendue par les tests de recette. Un compte Google ne crée un compte qu'avec un code d'invitation ; il n'est pas lié d'office à un compte existant de même adresse, que son propriétaire lie depuis **Mon compte**.
 
-Chaque environnement a son projet Google Cloud, pour séparer les utilisateurs de test : **99e Admin** (prod) et **99e Admin QA** (qa). Dans la [console Google Cloud](https://console.cloud.google.com/) (Google Auth Platform), dans chaque projet :
+Chaque environnement a son projet Google Cloud, pour séparer les utilisateurs de test : **99e Admin** (prod) et **99e Admin Test** (qa). Dans la [console Google Cloud](https://console.cloud.google.com/) (Google Auth Platform), dans chaque projet :
 
 1. **Écran de consentement OAuth** : type d'utilisateur *Externe*, champs d'application `openid email profile` et, pour le Drive des tickets et des attestations, `…/auth/drive.file` (non sensible : l'application ne voit que les fichiers qu'elle crée) et, pour l'agenda des locaux, `…/auth/calendar.app.created` (l'application ne voit que les calendriers qu'elle crée ; la page **Accès aux données** de la console dit si Google le range parmi les champs sensibles, qu'il demande alors de vérifier). Le calendrier des réunions demande en plus `…/auth/calendar.calendarlist.readonly` et `…/auth/calendar.events.readonly` : ils ouvrent en lecture tous les agendas du compte relié, et la même page de la console dit s'ils sont sensibles ; tant que Google n'a pas vérifié un champ sensible, il affiche un avertissement à l'administrateur qui relie le compte. Pour le publier (sortir du mode *Test*), la page **Branding** demande la page d'accueil (`https://<app>.fly.dev/`), le lien de la politique de confidentialité (`https://<app>.fly.dev/privacy.html`, de `app/web/privacy.html`) et le domaine autorisé `<app>.fly.dev`, ainsi que `99eme.be`. Sans logo et sans champ d'application sensible, Google ne demande pas de vérification.
 2. **API et services → Bibliothèque** : activez **Google Drive API** (sans elle, relier un Drive échoue), **Google Picker API** (pour choisir le dossier du Drive) et **Google Calendar API** (sans elle, relier un agenda échoue).
 3. **Identifiants → ID client OAuth → Application Web**, avec ces origines JavaScript autorisées : l'adresse de l'environnement (`https://admin.99eme.be` et `https://99eme-admin.fly.dev` en prod, `https://admin-test.99eme.be` et `https://99eme-admin-test.fly.dev` en qa), `http://localhost:3000` et `http://localhost`. Aucune URI de redirection. Puis **Ajouter un secret** : Google ne le montre qu'une fois.
-4. **ID client OAuth → Android** : un client par package et par clé de signature (un client ne tient qu'un SHA-1). Package `be.scouts99eme.admin` dans 99e Admin, `be.scouts99eme.admin.qa` dans 99e Admin QA (Google refuse le même package et le même SHA-1 dans deux projets) ; clés : la clé release de la CI (voir [Builds Android](#builds-android)) et la clé de debug de chaque machine qui lance `flutter run` (`cd app/android && ./gradlew signingReport`).
+4. **ID client OAuth → Android** : un client par package et par clé de signature (un client ne tient qu'un SHA-1). Package `be.scouts99eme.admin` dans 99e Admin, `be.scouts99eme.admin.qa` dans 99e Admin Test (Google refuse le même package et le même SHA-1 dans deux projets) ; clés : la clé release de la CI (voir [Builds Android](#builds-android)) et la clé de debug de chaque machine qui lance `flutter run` (`cd app/android && ./gradlew signingReport`).
 
 5. **Identifiants → Créer des identifiants → Clé API**, restreinte aux sites web `https://<app>.fly.dev/*` et `https://admin.99eme.be/*` (en qa, `https://admin-test.99eme.be/*`) et à la seule Google Picker API.
 
 L'id du client **web** va dans `GOOGLE_CLIENT_ID` (section `[env]` de `fly.prod.toml` et `fly.qa.toml`, ou `compose.yaml`) ; son secret et la clé d'API en secrets Fly, appliqués au déploiement suivant :
 
 ```sh
-fly secrets set --stage GOOGLE_CLIENT_SECRET=… GOOGLE_API_KEY=… -a 99eme-admin   # et -a 99eme-admin-test, avec ceux de 99e Admin QA
+fly secrets set --stage GOOGLE_CLIENT_SECRET=… GOOGLE_API_KEY=… -a 99eme-admin   # et -a 99eme-admin-test, avec ceux de 99e Admin Test
 ```
 
 Tant que l'écran de consentement est en mode *Test*, seuls les **Utilisateurs test** du projet se connectent avec Google, et l'autorisation du Drive et de l'agenda expire après 7 jours : publiez l'écran avant de relier ceux de l'unité.

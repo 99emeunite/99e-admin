@@ -9,11 +9,11 @@ primary_region = "fra"
   TRUST_PROXY = "true"
   # Fly's header for the client's address: its X-Forwarded-For ends with the app's own address.
   CLIENT_IP_HEADER = "Fly-Client-IP"
-  # Web OAuth client id: Google Cloud project "99e Admin" for prod, "99e Admin QA" for qa; see the
+  # Web OAuth client id: Google Cloud project "99e Admin" for prod, "99e Admin Test" for qa; see the
   # README. Empty: Google sign-in stays off.
   # The app's folder in the Google Drive of the receipts, until an administrator chooses another:
   # qa and prod may be linked to the same account.
-  DRIVE_FOLDER = "99e Admin QA"
+  DRIVE_FOLDER = "99e Admin Test"
   # The Google Calendar the app makes for the rooms, in the account an administrator links.
   ROOMS_CALENDAR = "99e Admin Test - Locaux"
   GOOGLE_CLIENT_ID = "558783836960-7igmunllmssg577l2rd26rht8rlfejrl.apps.googleusercontent.com"
@@ -22,7 +22,7 @@ primary_region = "fra"
   # leave from a mailbox of the unit at OVH, whose SMTP_USER and SMTP_PASSWORD are Fly secrets.
   SMTP_HOST = "99eme-admin-mail.internal"
   SMTP_PORT = "1025"
-  MAIL_FROM = "99e Admin QA <99e-admin-qa@example.be>"
+  MAIL_FROM = "99e Admin Test <99e-admin-test@example.be>"
   # The application's address, for the links to reset a password.
   APP_URL = "https://admin-test.99eme.be"
   # The « TEST » banner on the web app's icons: qa only.
