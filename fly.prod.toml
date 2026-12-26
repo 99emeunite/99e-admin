@@ -24,7 +24,7 @@ primary_region = "fra"
   SMTP_PORT = "465"
   MAIL_FROM = "99e Admin <admin@99eme.be>"
   # The application's address, for the links to reset a password.
-  APP_URL = "https://99eme-admin.fly.dev"
+  APP_URL = "https://admin.99eme.be"
 
 [mounts]
   source = "admin_scouts_data"

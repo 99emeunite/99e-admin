@@ -15,11 +15,14 @@ if [ "$(sed -nE 's/^[[:space:]]*SMTP_HOST = "(.*)"/\1/p' fly.qa.toml)" != "$mail
   echo "fly.qa.toml must send qa's e-mails to its Mailpit: SMTP_HOST = \"$mailpit.internal\" (fly.mail.toml)." >&2
   exit 1
 fi
-for f in fly.qa.toml fly.prod.toml; do
-  app=$(sed -n 's/^app = "\(.*\)"/\1/p' "$f")
-  if ! grep -qE "^[[:space:]]*APP_URL = \"https://$app\.fly\.dev\"" "$f"; then
-    echo "$f must give its own address to its members: APP_URL = \"https://$app.fly.dev\"." >&2
+qa=$(sed -n 's/^app = "\(.*\)"/\1/p' fly.qa.toml)
+while read -r f url; do
+  if [ "$(sed -nE 's/^[[:space:]]*APP_URL = "(.*)"/\1/p' "$f")" != "$url" ]; then
+    echo "$f must give its own address to its members: APP_URL = \"$url\"." >&2
     exit 1
   fi
-done
+done <<EOF
+fly.qa.toml https://$qa.fly.dev
+fly.prod.toml https://admin.99eme.be
+EOF
 echo "Fly configs in sync."
