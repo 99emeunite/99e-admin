@@ -1,6 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, sectionJson } from './admin.js';
+import { ADDRESS } from './smtp.js';
 
 // Desk's branch names, as its export writes them (with or without accents), to ours. Desk lists the
 // unit staff with no branch.
@@ -263,6 +264,20 @@ export const cubTotems = (db) =>
   );
 
 const bySection = (a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch) || byName.compare(a.name, b.name);
+
+/** The fathers and mothers Desk lists beside each member, by person. */
+export const parentsByPerson = (db) =>
+  Map.groupBy(db.prepare("SELECT person_id, email FROM contacts WHERE kind IN ('Père', 'Mère') ORDER BY id").all(), (c) => c.person_id);
+
+/**
+ * Whom an e-mail about a member goes to: their [parents], or the member themself at [own] when the
+ * e-mail is for [themself], or when Desk gives no parent's address.
+ */
+export const recipientsOf = (themself, own, parents) => {
+  const reachable = parents.filter((c) => c.email && ADDRESS.test(c.email));
+  const to = !themself && reachable.length ? reachable.map((c) => c.email) : own && ADDRESS.test(own) ? [own] : [];
+  return [...new Map(to.map((email) => [email.toLowerCase(), email])).values()];
+};
 
 export const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
 

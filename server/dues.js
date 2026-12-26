@@ -3,8 +3,7 @@ import { tx } from './db.js';
 import { scoutYearJson, sectionJson } from './admin.js';
 import { comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
 import { DEFAULT_TEMPLATES, duesEmail, showsDuesQr, unknownFields } from './dues-email.js';
-import { ADDRESS } from './smtp.js';
-import { LED, byPerson, cubTotems, sectionsLed } from './desk.js';
+import { LED, byPerson, cubTotems, parentsByPerson, recipientsOf, sectionsLed } from './desk.js';
 
 // The unit's amounts, in cents, for a year before any was entered.
 const DEFAULT_RATES = { one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500, solidarity: 1000 };
@@ -26,16 +25,6 @@ const yearLabel = (year) => `${year.start_year}-${year.start_year + 1}`;
 const describe = (year, m, animes) => {
   const indication = m.staff ? 'SU' : m.leader ? 'Animateur' : m.route ? 'Route' : animes;
   return `Cotisation ${yearLabel(year)} - ${m.firstName} ${m.lastName} (${indication})`;
-};
-
-/**
- * Whom the e-mail for a member's dues goes to: an animé's parents, and the member themself when they
- * are an animateur or of the Route, or when Desk gives no parent's address.
- */
-const recipientsOf = (m, own, parents) => {
-  const reachable = parents.filter((c) => c.email && ADDRESS.test(c.email));
-  const to = !m.leader && !m.route && reachable.length ? reachable.map((c) => c.email) : own && ADDRESS.test(own) ? [own] : [];
-  return [...new Map(to.map((email) => [email.toLowerCase(), email])).values()];
 };
 
 export function addDuesRoutes(r, db, mailer) {
@@ -95,10 +84,7 @@ export function addDuesRoutes(r, db, mailer) {
       (d) => d.person_id,
     );
     const inMeute = cubTotems(db);
-    const parents = Map.groupBy(
-      db.prepare("SELECT person_id, email FROM contacts WHERE kind IN ('Père', 'Mère') ORDER BY id").all(),
-      (c) => c.person_id,
-    );
+    const parents = parentsByPerson(db);
     const emailed = Object.fromEntries(
       Object.keys(DEFAULT_TEMPLATES).map((kind) => [
         kind,
@@ -153,7 +139,7 @@ export function addDuesRoutes(r, db, mailer) {
           ...m,
           amount: amountOf(rates, m, animes),
           ownAmount: own.get(m.id) ?? null,
-          emailTo: recipientsOf(m, email, parents.get(m.id) ?? []),
+          emailTo: recipientsOf(m.leader || m.route, email, parents.get(m.id) ?? []),
           emailedAt: emailed.dues.get(m.id) ?? null,
           remindedAt: emailed.dues_reminder.get(m.id) ?? null,
         })),
