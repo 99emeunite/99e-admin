@@ -4,7 +4,7 @@
 #   1. web: the image of that commit deployed to qa, checked, acceptance tests run on it (the same
 #      deploy as Deliver's). Skipped when qa already runs that image and it passed them;
 #   2. Android, optional, once the acceptance tests passed: the qa and prod APKs built together,
-#      from that commit and with the same version code; the qa one sent to the Firebase group "qa",
+#      from that commit and with the same version code; the qa one sent to the Firebase group "admin-test",
 #      the prod one kept for Promote to prod (which ships it, not a new build).
 # A run without Android is named "… (web only)": the pipeline page reads it in the name.
 # For any version that passed the commit stage: also to go back to an earlier one. Each push to
@@ -151,7 +151,7 @@ jobs:
     with:
       flavor: qa
       sha: ${{ inputs.sha }}
-      group: qa
+      group: admin-test
       firebase_app_id: ${{ vars.FIREBASE_APP_ID_QA }}
     secrets:
       firebase_service_account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

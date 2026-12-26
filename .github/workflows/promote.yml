@@ -1,5 +1,5 @@
 # Release stage: deploys to prod the image that passed the acceptance stage in qa (the same image,
-# by digest) and sends to the Firebase group "membres" the prod APK built with the
+# by digest) and sends to the Firebase group "admin-prod" the prod APK built with the
 # qa one that was tested (sent to the testers by "Deploy to qa"); nothing is rebuilt. A version
 # whose qa APK never reached the testers is refused.
 # Android is optional (input android): without it, only the web goes to prod, and the version
@@ -235,7 +235,7 @@ jobs:
     with:
       flavor: prod
       sha: ${{ needs.resolve.outputs.sha }}
-      group: membres
+      group: admin-prod
       firebase_app_id: ${{ vars.FIREBASE_APP_ID_PROD }}
     secrets:
       firebase_service_account: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

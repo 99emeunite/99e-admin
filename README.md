@@ -259,8 +259,8 @@ Deux environnements, chacun avec sa base : **qa** (`https://99eme-admin-test.fly
 | --- | --- | --- | --- |
 | 1. Commit | à chaque push sur `main` | Deliver | les tests, et l'image Docker construite une fois (`ghcr.io/xdeclercq/admin-scouts:<sha>`) |
 | 2. Recette | juste après | Deliver | l'image déployée en qa, puis les tests de recette contre elle ; tag `qa-<sha>` |
-| 3. qa | à la main | *Deploy to qa* (`deploy-qa.yml`) | le web (s'il n'y est pas déjà), puis les APK qa et prod, celui de qa envoyé au groupe Firebase `qa` |
-| 4. Production | à la main : c'est l'approbation | *Promote to prod* (`promote.yml`) | la même image en prod, après un instantané du volume ; l'APK prod envoyé au groupe Firebase `membres` |
+| 3. qa | à la main | *Deploy to qa* (`deploy-qa.yml`) | le web (s'il n'y est pas déjà), puis les APK qa et prod, celui de qa envoyé au groupe Firebase `admin-test` |
+| 4. Production | à la main : c'est l'approbation | *Promote to prod* (`promote.yml`) | la même image en prod, après un instantané du volume ; l'APK prod envoyé au groupe Firebase `admin-prod` |
 
 - Une pull request ne lance que l'étape 1 ; un changement de la seule documentation ne lance rien.
 - Android est facultatif aux étapes 3 et 4 (entrée `android`, activée par défaut).
@@ -317,7 +317,7 @@ Vérifiez l'application, puis supprimez l'ancien volume (`flyctl volumes destroy
 
 ## Builds Android
 
-*Deploy to qa* construit les deux APK (ARM 64 bits) et les distribue par [Firebase App Distribution](https://firebase.google.com/docs/app-distribution) : celui de qa au groupe `qa`, celui de prod au groupe `membres` quand *Promote to prod* met ce commit en prod. Le *version code* est le nombre de minutes depuis le 01/01/2026 (UTC). Sans les ids Firebase, les jobs Android ne font qu'avertir.
+*Deploy to qa* construit les deux APK (ARM 64 bits) et les distribue par [Firebase App Distribution](https://firebase.google.com/docs/app-distribution) : celui de qa au groupe `admin-test`, celui de prod au groupe `admin-prod` quand *Promote to prod* met ce commit en prod. Le *version code* est le nombre de minutes depuis le 01/01/2026 (UTC). Sans les ids Firebase, les jobs Android ne font qu'avertir.
 
 Un testeur s'ajoute au groupe Firebase et, tant que l'écran de consentement Google est en mode *Test*, aux utilisateurs test du projet correspondant ; il installe par Firebase App Tester.
 
@@ -330,7 +330,7 @@ Un testeur s'ajoute au groupe Firebase et, tant que l'écran de consentement Goo
    keytool -list -v -keystore release.p12 -alias release   # son SHA-1, pour les clients Android de Google
    ```
 
-2. Un projet Firebase (il peut être le projet Google Cloud « 99e Admin »), avec deux applications Android : `be.scouts99eme.admin.qa` et `be.scouts99eme.admin`. Dans App Distribution, les groupes `qa` et `membres`.
+2. Un projet Firebase (il peut être le projet Google Cloud « 99e Admin »), avec deux applications Android : `be.scouts99eme.admin.qa` et `be.scouts99eme.admin`. Dans App Distribution, les groupes `admin-test` et `admin-prod`.
 3. Un compte de service avec le seul rôle *Firebase App Distribution Admin*, et sa clé JSON.
 4. Dans GitHub → Settings → Secrets and variables → Actions :
 
