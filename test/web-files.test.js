@@ -72,3 +72,23 @@ test('a page address the app opens on is checked against index.html', async () =
   const again = await get('/books/3', { 'If-None-Match': first.headers.get('etag') });
   assert.equal(again.status, 304);
 });
+
+test('the qa web app has its « TEST » icons, and prod the plain ones', async () => {
+  const appWeb = path.resolve(import.meta.dirname, '../app/web');
+  const { icons } = JSON.parse(fs.readFileSync(path.join(appWeb, 'manifest.json'), 'utf8'));
+  const served = ['favicon.png', ...icons.map((icon) => icon.src)];
+  for (const [testIcons, folder] of [[true, 'test'], [false, '']]) {
+    const env = http.createServer(createApp({ db: openDb(':memory:'), config: { webDir: appWeb, testIcons } }));
+    await new Promise((r) => env.listen(0, '127.0.0.1', r));
+    const address = `http://127.0.0.1:${env.address().port}`;
+    try {
+      for (const icon of served) {
+        const body = Buffer.from(await (await fetch(`${address}/${icon}`)).arrayBuffer());
+        assert.ok(body.equals(fs.readFileSync(path.join(appWeb, folder, icon))), `${icon}, testIcons ${testIcons}`);
+      }
+      assert.equal(await (await fetch(`${address}/home`)).text(), fs.readFileSync(path.join(appWeb, 'index.html'), 'utf8'));
+    } finally {
+      env.close();
+    }
+  }
+});

@@ -93,13 +93,13 @@ Dans un navigateur, les notifications passent par le Web Push (`server/push.js`,
 app/       application Flutter : web, Android et iOS
 server/    serveur Node.js : comptes, invitations, connexion Google (aucune dépendance npm)
 test/      tests du serveur ; test/acceptance : tests de recette, contre l'environnement déployé
-scripts/   mise en place de Fly, mot de passe oublié
+scripts/   mise en place de Fly, icônes de qa, mot de passe oublié
 ```
 
 | | |
 | --- | --- |
 | Application | Flutter. Pages et adresses dans `app/lib/ui/router.dart` (go_router). La session est gardée sur l'appareil (shared_preferences). |
-| Apparence | Thème dans `app/lib/ui/theme.dart`, icônes dans `app/lib/ui/icons.dart`. Polices Barlow (OFL) et icônes Phosphor (MIT) dans `app/assets/fonts/` ; logos des branches du [modèle de site d'unité des Scouts](https://github.com/lesscouts/template-unite/tree/main/images/logos) (MIT) dans `app/assets/logos/`. |
+| Apparence | Thème dans `app/lib/ui/theme.dart`, icônes dans `app/lib/ui/icons.dart`. Polices Barlow (OFL) et icônes Phosphor (MIT) dans `app/assets/fonts/` ; les icônes de qa portent un bandeau « TEST » (`app/web/test/`, `app/android/app/src/qa/`), dessiné par `scripts/test-icons.sh` à relancer quand une icône change ; logos des branches du [modèle de site d'unité des Scouts](https://github.com/lesscouts/template-unite/tree/main/images/logos) (MIT) dans `app/assets/logos/`. |
 | Serveur | Node.js ≥ 22.13 : `node:http`, SQLite par `node:sqlite`, scrypt. Il sert aussi l'application web compilée. |
 | Authentification | Mot de passe (8 caractères au moins, pas un [mot de passe courant](#mots-de-passe-courants)) ou Google (ID token vérifié par le serveur) ; session de 90 jours après sa dernière utilisation. |
 | Hors ligne | L'application garde sur l'appareil les réponses du serveur et les saisies en attente (`app/lib/data/device_store.dart` : son dossier sur un téléphone, IndexedDB dans un navigateur ; `app/lib/data/outbox.dart`). Les fichiers de la webapp sont gardés par son service worker (`app/web/sw.js`). Une saisie part sous une clé (`Idempotency-Key`) : renvoyée, le serveur ne la fait qu'une fois. |
@@ -180,6 +180,7 @@ admin.example.be {
 | `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin QA » en qa) |
 | `ROOMS_CALENDAR` | `99e Admin – Locaux` | Agenda que l'application crée pour les locaux dans le compte Google relié (« 99e Admin Test - Locaux » en qa). Un agenda déjà créé garde son nom : renommez-le dans Google Agenda |
 | `SETUP_CODE` | _(aucun)_ | Code exigé pour créer le premier compte. À définir sur tout serveur public |
+| `TEST_ICONS` | `false` | Sert les icônes de la webapp avec un bandeau « TEST » (`true` en qa) |
 | `REVISION` | _(aucun)_ | Commit du serveur, renvoyé par `/api/auth/status`. Mis par la CI, qui le compile aussi dans la webapp (`--dart-define=REVISION`) pour qu’elle sache quand le serveur en a une autre version |
 | `SMTP_HOST` | _(aucun)_ | Serveur d'envoi des e-mails ; sans lui, aucun e-mail ne part |
 | `SMTP_PORT` | `587` | TLS dès le départ sur `465`, STARTTLS sinon |
@@ -301,7 +302,7 @@ Jusqu'au bout de ces étapes, la recette de *Deliver* échoue sur `main` : c'est
 
    Il crée l'application, lance sa machine et affiche le mot de passe de sa page (une seule fois : gardez-le). Tant qu'il n'existe pas, les e-mails de qa ne partent pas, et la page **E-mails** de qa le dit.
 
-Le nom de chaque application est la ligne `app = "…"` de `fly.qa.toml` et `fly.prod.toml` (et l'adresse de chaque saveur dans `.github/workflows/android-build.yml`). Les deux fichiers ne diffèrent que par `app`, `auto_stop_machines`, `min_machines_running`, `GOOGLE_CLIENT_ID`, `DRIVE_FOLDER`, `ROOMS_CALENDAR`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` et `APP_URL` (`scripts/check-fly-configs.sh`).
+Le nom de chaque application est la ligne `app = "…"` de `fly.qa.toml` et `fly.prod.toml` (et l'adresse de chaque saveur dans `.github/workflows/android-build.yml`). Les deux fichiers ne diffèrent que par `app`, `auto_stop_machines`, `min_machines_running`, `GOOGLE_CLIENT_ID`, `DRIVE_FOLDER`, `ROOMS_CALENDAR`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`, `APP_URL` et `TEST_ICONS` (`scripts/check-fly-configs.sh`).
 
 ### Restaurer la base de prod
 

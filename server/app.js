@@ -86,6 +86,7 @@ export function createApp({ db, config = {} }) {
     mailFrom: null,
     mailOnlyTo: [],
     appUrl: null,
+    testIcons: false,
     webDir: path.join(ROOT, 'app', 'build', 'web'),
     ...config,
   };
@@ -504,6 +505,7 @@ export function createApp({ db, config = {} }) {
 
     if (!pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: 'method_not_allowed' }, security);
+      if (cfg.testIcons && serveStatic(path.join(cfg.webDir, 'test'), req, res, pathname, security)) return;
       if (fs.existsSync(cfg.webDir) && serveStatic(cfg.webDir, req, res, pathname, security)) return;
       return sendJson(res, 404, { error: 'not_found' }, security);
     }

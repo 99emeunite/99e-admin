@@ -28,6 +28,7 @@ const handler = createApp({
     mailFrom: env.MAIL_FROM?.trim() || null,
     mailOnlyTo: (env.MAIL_ONLY_TO ?? '').split(',').map((a) => a.trim()).filter(Boolean),
     appUrl: env.APP_URL?.trim().replace(/\/+$/, '') || null,
+    testIcons: env.TEST_ICONS === 'true' || env.TEST_ICONS === '1',
     firebaseAccount: env.FIREBASE_ACCOUNT?.trim() ? JSON.parse(env.FIREBASE_ACCOUNT) : null,
     ...(env.DRIVE_FOLDER?.trim() ? { driveFolder: env.DRIVE_FOLDER.trim() } : {}),
     ...(env.ROOMS_CALENDAR?.trim() ? { roomsCalendar: env.ROOMS_CALENDAR.trim() } : {}),

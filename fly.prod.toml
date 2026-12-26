@@ -1,6 +1,6 @@
 # Fly.io config for the prod environment. Keep in sync with the other file:
 # only app, auto_stop_machines, min_machines_running, GOOGLE_CLIENT_ID, DRIVE_FOLDER,
-# ROOMS_CALENDAR, SMTP_HOST, SMTP_PORT, MAIL_FROM and APP_URL may differ (scripts/check-fly-configs.sh).
+# ROOMS_CALENDAR, SMTP_HOST, SMTP_PORT, MAIL_FROM, APP_URL and TEST_ICONS may differ (scripts/check-fly-configs.sh).
 app = "99eme-admin"
 primary_region = "fra"
 
@@ -25,6 +25,8 @@ primary_region = "fra"
   MAIL_FROM = "99e Admin <admin@99eme.be>"
   # The application's address, for the links to reset a password.
   APP_URL = "https://admin.99eme.be"
+  # The « TEST » banner on the web app's icons: qa only.
+  TEST_ICONS = "false"
 
 [mounts]
   source = "admin_scouts_data"
