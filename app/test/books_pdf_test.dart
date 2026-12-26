@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'books_test.dart' show accounts, baloo, books, entry, raksha;
+import 'books_test.dart' show accounts, baloo, books, entry, raksha, today;
 import 'compta_test.dart' show activity;
 import 'pdf_text.dart';
 import 'support.dart';
@@ -100,7 +100,7 @@ void main() {
           ],
         ),
       );
-      expect(name, 'Compta Meute 2026-2027.pdf');
+      expect(name, 'Compta Meute 2026-2027 - $today.pdf');
       final summary = text.substring(
         text.indexOf('Récapitulatif'),
         text.indexOf('Répartition'),

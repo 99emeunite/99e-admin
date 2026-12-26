@@ -125,14 +125,15 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
     setState(() => _exporting = true);
     try {
       final books = await app.books(widget.sectionId, widget.yearId);
-      final pdf = await booksPdf(books, asOf: app.keptSince ?? DateTime.now());
+      final asOf = app.keptSince ?? DateTime.now();
+      final pdf = await booksPdf(books, asOf: asOf);
       // A section's name may hold what a file's cannot.
       final section = books.section.name.replaceAll(
         RegExp(r'[\\/:*?"<>|]'),
         '-',
       );
       await app.filePick.savePdf(
-        'Compta $section ${books.year.label}.pdf',
+        'Compta $section ${books.year.label} - ${isoDate(asOf)}.pdf',
         pdf,
       );
     } catch (e) {
