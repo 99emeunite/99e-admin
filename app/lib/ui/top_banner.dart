@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// [child], the pages, under a line that says [text] and is tapped as a whole; null shows none.
 class TopBanner extends StatelessWidget {

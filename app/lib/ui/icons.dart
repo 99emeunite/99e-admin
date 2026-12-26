@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// An icon of Phosphor's duotone set, by the code points of its two glyphs in the font: its line
 /// and, under it, the shape its wash fills.

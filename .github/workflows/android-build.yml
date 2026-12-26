@@ -39,7 +39,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: 3.44.0 # keep equal to deliver.yml
+  FLUTTER_VERSION: 3.50.4 # keep equal to deliver.yml
   # NDK and CMake that this Flutter version's Android build installs on first use (~1 min);
   # cached below. If Flutter asks for others, the build installs them and the cache misses.
   ANDROID_NDK: 28.2.13676358

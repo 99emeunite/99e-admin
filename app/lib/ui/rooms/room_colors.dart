@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The colours of the rooms, by Google Calendar's number for them, under the names it gives them:
 /// a booking has the same here and there. In the order new rooms take them.

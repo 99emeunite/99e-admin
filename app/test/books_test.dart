@@ -4,8 +4,8 @@ import 'package:admin_scouts/core/models.dart';
 import 'package:admin_scouts/ui/compta/balance_figures.dart';
 import 'package:admin_scouts/ui/dialogs.dart';
 import 'package:admin_scouts/ui/messages.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'compta_test.dart' show activity, comptaSection, hathi;
 import 'support.dart';

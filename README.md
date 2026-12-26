@@ -111,7 +111,7 @@ scripts/   mise en place de Fly, icônes de qa, mot de passe oublié
 
 ## Lancer en local
 
-Il faut Node.js ≥ 22.13 et Flutter 3.44 (ou seulement Docker, voir plus bas).
+Il faut Node.js ≥ 22.13 et Flutter 3.50 (ou seulement Docker, voir plus bas).
 
 ```sh
 cd app && flutter build web --wasm --no-web-resources-cdn && cd ..

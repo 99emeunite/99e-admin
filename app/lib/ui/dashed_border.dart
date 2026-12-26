@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A rounded outline drawn in dashes, as the rope around the unit's logo.
 class DashedBorder extends OutlinedBorder {

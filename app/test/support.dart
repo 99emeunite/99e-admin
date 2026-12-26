@@ -12,10 +12,10 @@ import 'package:admin_scouts/data/push_device.dart';
 import 'package:admin_scouts/data/receipt_device.dart';
 import 'package:admin_scouts/data/web_version.dart';
 import 'package:admin_scouts/main.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef Route = (int, Object) Function(Map<String, dynamic> body);
