@@ -290,6 +290,7 @@ void main() {
           'toDay': '2099-03-30',
           'skippedDays': [],
           'turnWeeks': 2,
+          'turnStarts': null,
           'sectionIds': [8, 7],
         },
       ]);
@@ -338,6 +339,122 @@ void main() {
         '2099-01-12',
         '2099-02-09',
       ]);
+    },
+  );
+
+  testWidgets(
+    'a task to do once between two meetings: its turns go from a meeting of the unit to the next, but for those the unit staff unticks',
+    (tester) async {
+      var down = false;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (200, _page([], plans: true, meetings: true)),
+        'GET /api/tasks/meetings': (_) => down
+            ? (503, {'error': 'calendar_unavailable'})
+            : (
+                200,
+                {
+                  'meetings': [
+                    _meeting('Réunion', '2099-01-11'),
+                    _meeting('Conseil', '2099-01-17'),
+                    _meeting('Réunion', '2099-01-25'),
+                    _meeting('Autre réunion', '2099-01-25'),
+                    _meeting('Hike', '2099-01-31', toDay: '2099-02-01'),
+                    _meeting('Réunion', '2099-02-08'),
+                  ],
+                },
+              ),
+        'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 5}),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Planifier une tâche'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
+      expect(find.byType(CheckboxListTile), findsNothing);
+
+      await tester.ensureVisible(find.text('1 semaine'));
+      await tester.tap(find.text('1 semaine'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('D’une réunion à la suivante').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining(
+          'une seule fois avant la réunion suivante, un lundi',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(CheckboxListTile), findsNWidgets(4));
+
+      await tester.ensureVisible(find.text('Samedi 17 : Conseil'));
+      await tester.tap(find.text('Samedi 17 : Conseil'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Troupe'));
+      await tester.tap(find.text('Troupe'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Meute Fleur Rouge'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+
+      final sent = server.bodiesOf('POST /api/tasks').single;
+      expect(sent['turnWeeks'], isNull);
+      expect(sent['turnStarts'], [
+        '2099-01-11',
+        '2099-01-25',
+        '2099-01-31',
+        '2099-02-08',
+      ]);
+      expect(sent['sectionIds'], [8, 7]);
+
+      // Without the meetings, there is nothing to cut the turns at.
+      down = true;
+      await tester.tap(find.text('Planifier une tâche'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
+      await tester.ensureVisible(find.text('1 semaine'));
+      await tester.tap(find.text('1 semaine'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('D’une réunion à la suivante').last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Troupe'));
+      await tester.tap(find.text('Troupe'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Enregistrer'),
+            )
+            .onPressed,
+        isNull,
+      );
+    },
+  );
+
+  testWidgets(
+    'without the calendar of the meetings, turns from a meeting to the next cannot be chosen, and the form says what is missing',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (200, _page([], plans: true)),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Planifier une tâche'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('1 semaine'));
+      await tester.tap(find.text('1 semaine'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.textContaining('agenda des réunions à relier').last,
+        warnIfMissed: false,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('2 semaines').last);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('pendant son tour, un lundi'), findsOneWidget);
     },
   );
 

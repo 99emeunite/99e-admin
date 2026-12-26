@@ -1158,6 +1158,7 @@ class AppState extends ChangeNotifier {
 
   /// A task from [fromDay] to [toDay], whose turns, [turnWeeks] long each, or the whole period for
   /// one, go to the sections of [sectionIds] one after the other; it is not done on [skippedDays].
+  /// With [turnStarts], the days the unit meets, a turn goes from one of them to the next instead.
   Future<void> planTask({
     required String name,
     required int? weekday,
@@ -1167,6 +1168,7 @@ class AppState extends ChangeNotifier {
     required DateTime toDay,
     required List<DateTime> skippedDays,
     required int? turnWeeks,
+    required List<DateTime>? turnStarts,
     required List<int> sectionIds,
   }) => _call(
     () => api.post('/api/tasks', {
@@ -1178,6 +1180,7 @@ class AppState extends ChangeNotifier {
       'toDay': isoDate(toDay),
       'skippedDays': [for (final d in skippedDays) isoDate(d)],
       'turnWeeks': turnWeeks,
+      'turnStarts': turnStarts?.map(isoDate).toList(),
       'sectionIds': sectionIds,
     }),
   );

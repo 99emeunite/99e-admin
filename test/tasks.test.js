@@ -24,7 +24,7 @@ async function start(config = {}) {
     call('/api/tasks', {
       method: 'POST',
       token: tokens[firstName],
-      body: { name: 'Sortie des poubelles', weekday: null, startsAt: null, endsAt: null, skippedDays: [], turnWeeks: null, ...task, sectionIds: branches.map((b) => sections[b]) },
+      body: { name: 'Sortie des poubelles', weekday: null, startsAt: null, endsAt: null, skippedDays: [], turnWeeks: null, turnStarts: null, ...task, sectionIds: branches.map((b) => sections[b]) },
     });
   const page = async (firstName) => (await call('/api/tasks', { token: tokens[firstName] })).data;
   /** Each turn as « MEUTE from to », with « ✓ day » once done. */
@@ -60,6 +60,24 @@ describe('The tasks of the premises', () => {
     assert.deepEqual([seen.reads, seen.plans, seen.sections.map((s) => s.id), seen.everySection], [true, false, [sections.eclaireurs], []]);
     const staff = await page('Hathi');
     assert.deepEqual([staff.plans, staff.everySection.length, staff.turns.every((t) => t.canDo), staff.turns.some((t) => t.canOffer)], [true, 3, true, false]);
+  });
+
+  test('a task to do once between two meetings: each section has the Mondays from a meeting to the next, one or several, and the first one those before any meeting', async () => {
+    const { plan, turns } = await start();
+    // Meetings on Sunday the 4th, on Saturday the 17th and Sunday the 18th, and on Sunday the 25th.
+    const planned = await plan('Hathi', { ...MONDAYS, turnStarts: ['2099-01-25', '2099-01-04', '2099-01-17', '2099-01-18', '2099-01-18'], branches: ['louveteaux', 'eclaireurs'] });
+    assert.equal(planned.data.turns, 3);
+    assert.deepEqual(await turns(), ['MEUTE 2099-01-05 2099-01-12', 'TROUPE 2099-01-19 2099-01-19', 'MEUTE 2099-01-26 2099-01-26']);
+
+    // A meeting on the task's own day: that evening is the next section's.
+    await plan('Hathi', { name: 'Nettoyage', ...MONDAYS, fromDay: '2099-02-01', toDay: '2099-02-28', turnStarts: ['2099-02-16'], branches: ['eclaireurs', 'louveteaux'] });
+    assert.deepEqual((await turns()).slice(3), ['TROUPE 2099-02-02 2099-02-09', 'MEUTE 2099-02-16 2099-02-23']);
+
+    // With a day taken off, and no meeting at all: one turn.
+    await plan('Hathi', { name: 'Vaisselle', ...MONDAYS, fromDay: '2099-03-01', toDay: '2099-03-31', skippedDays: ['2099-03-09'], turnStarts: ['2099-03-08', '2099-03-15'], branches: ['louveteaux', 'eclaireurs'] });
+    assert.deepEqual((await turns()).slice(5), ['MEUTE 2099-03-02 2099-03-02', 'TROUPE 2099-03-16 2099-03-30']);
+    await plan('Hathi', { name: 'Tonte', ...MONDAYS, fromDay: '2099-04-01', toDay: '2099-04-30', turnStarts: [], branches: ['louveteaux', 'eclaireurs'] });
+    assert.deepEqual((await turns()).slice(7), ['MEUTE 2099-04-06 2099-04-27']);
   });
 
   test('a cub reads no task, and only the unit staff plans them', async () => {
@@ -116,6 +134,11 @@ describe('The tasks of the premises', () => {
     assert.equal(await refused({ startsAt: '18:00', endsAt: '18:00' }), 'endsAt');
     assert.equal(await refused({ startsAt: '24:00', endsAt: '25:00' }), 'startsAt');
     assert.equal(await refused({ turnWeeks: 0 }), 'turnWeeks');
+    assert.equal(await refused({ turnStarts: ['2099-01-04'], turnWeeks: 1 }), 'turnStarts');
+    assert.equal(await refused({ turnStarts: ['2099-02-01'] }), 'turnStarts');
+    assert.equal(await refused({ turnStarts: ['2098-12-31'] }), 'turnStarts');
+    assert.equal(await refused({ turnStarts: ['dimanche'] }), 'turnStarts');
+    assert.equal(await refused({ turnStarts: '2099-01-04' }), 'turnStarts');
     assert.equal(await refused({ branches: [] }), 'sectionIds');
     assert.equal(await refused({ branches: ['louveteaux', 'louveteaux'] }), 'sectionIds');
   });

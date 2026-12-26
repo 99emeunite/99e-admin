@@ -222,18 +222,23 @@ export function addTaskRoutes(r, db, calendar, meetings) {
   };
 
   // The sections take the turns one after the other, each [turnWeeks] long, or the whole period for
-  // one turn. A turn without a day of the task's, at either end of the period or because its days
-  // are skipped, is left out: the next one is still the next section's.
+  // one turn; or each from one of the [turnStarts], the days the unit meets, to the next: the task
+  // is then done once after a meeting and before the next. A turn without a day of the task's, at
+  // either end of the period or because its days are skipped, is left out: the next one is still
+  // the next section's.
   r.add('POST', '/api/tasks', (ctx) => {
     planner(ctx);
     const { name, startsAt, endsAt } = readTask(ctx.body);
-    const { weekday = null, fromDay, toDay, skippedDays = [], turnWeeks = null, sectionIds } = ctx.body;
+    const { weekday = null, fromDay, toDay, skippedDays = [], turnWeeks = null, turnStarts = null, sectionIds } = ctx.body;
     if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid', { field: 'weekday' });
     readPeriod(fromDay, toDay);
     if (toDay < today()) throw new HttpError(400, 'invalid', { field: 'toDay' });
     const possible = daysBetween(fromDay, toDay, weekday);
     if (!Array.isArray(skippedDays) || !skippedDays.every((day) => possible.includes(day))) throw new HttpError(400, 'invalid', { field: 'skippedDays' });
     if (turnWeeks !== null && !(Number.isInteger(turnWeeks) && turnWeeks >= 1 && turnWeeks <= MAX_TURN_WEEKS)) throw new HttpError(400, 'invalid', { field: 'turnWeeks' });
+    if (turnStarts !== null && (turnWeeks !== null || !Array.isArray(turnStarts) || !turnStarts.every((day) => isDate(day) && day >= fromDay && day <= toDay))) {
+      throw new HttpError(400, 'invalid', { field: 'turnStarts' });
+    }
     if (!Array.isArray(sectionIds) || sectionIds.length === 0 || new Set(sectionIds).size !== sectionIds.length) throw new HttpError(400, 'invalid', { field: 'sectionIds' });
     sectionIds.forEach(readSectionId);
 
@@ -241,6 +246,8 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     const length = turnWeeks === null ? dayNumber(toDay) - dayNumber(fromDay) + 1 : turnWeeks * 7;
     const starts = [];
     for (let start = fromDay; start <= toDay; start = addDays(start, length)) starts.push(start);
+    // The period's first turn waits for no meeting.
+    if (turnStarts !== null) starts.splice(0, 1, ...[...new Set([fromDay, ...turnStarts])].sort());
     const days = possible.filter((day) => !skippedDays.includes(day));
     const planned = starts
       .map((start, i) => days.filter((day) => day >= start && (i + 1 === starts.length || day < starts[i + 1])))

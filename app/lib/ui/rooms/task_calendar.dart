@@ -6,6 +6,8 @@ import '../messages.dart';
 
 /// The [days] a task may be done on, month by month from [from] to [to]: a tap takes one off, among
 /// the [skipped], or puts it back. A dot marks the days of the unit's [meetings], listed under them.
+/// With [notCounted], each day a meeting starts on is ticked, unless it is among them: [onCount]
+/// takes it off or puts it back.
 class TaskCalendar extends StatefulWidget {
   const TaskCalendar({
     super.key,
@@ -15,6 +17,8 @@ class TaskCalendar extends StatefulWidget {
     required this.skipped,
     required this.meetings,
     required this.onToggle,
+    this.notCounted,
+    required this.onCount,
   });
 
   final DateTime from;
@@ -23,6 +27,8 @@ class TaskCalendar extends StatefulWidget {
   final Set<DateTime> skipped;
   final List<Meeting> meetings;
   final ValueChanged<DateTime> onToggle;
+  final Set<DateTime>? notCounted;
+  final ValueChanged<DateTime> onCount;
 
   @override
   State<TaskCalendar> createState() => _TaskCalendarState();
@@ -97,15 +103,16 @@ class _TaskCalendarState extends State<TaskCalendar> {
   }
 
   /// The month's meetings, a line for each day one starts on, « Dimanche 4 : Réunion, de 14:00 à
-  /// 17:00 ; Conseil »; one begun before is on the first of the month.
-  List<String> get _meetingLines {
+  /// 17:00 ; Conseil »; those begun before the month are on its first day, on a line of their own,
+  /// which starts nothing ([starts] false).
+  List<({DateTime day, bool starts, String text})> get _meetingLines {
     final last = DateTime(_month.year, _month.month + 1, 0);
-    final byDay = <DateTime, List<String>>{};
+    final byDay = <({DateTime day, bool starts}), List<String>>{};
     for (final m in widget.meetings) {
       if (m.fromDay.isAfter(last) || m.toDay.isBefore(_month)) continue;
-      final day = m.fromDay.isBefore(_month) ? _month : m.fromDay;
+      final starts = !m.fromDay.isBefore(_month);
       final title = m.title ?? 'Réunion sans titre';
-      (byDay[day] ??= []).add(
+      (byDay[(day: starts ? m.fromDay : _month, starts: starts)] ??= []).add(
         m.toDay.isAfter(m.fromDay)
             ? '$title, jusqu’au ${frDate(m.toDay)}'
             : m.startsAt == null
@@ -114,8 +121,13 @@ class _TaskCalendarState extends State<TaskCalendar> {
       );
     }
     return [
-      for (final MapEntry(key: day, value: texts) in byDay.entries)
-        '${frWeekday(day.weekday)[0].toUpperCase()}${frWeekday(day.weekday).substring(1)} ${day.day} : ${texts.join(' ; ')}',
+      for (final MapEntry(key: (:day, :starts), value: texts) in byDay.entries)
+        (
+          day: day,
+          starts: starts,
+          text:
+              '${frWeekday(day.weekday)[0].toUpperCase()}${frWeekday(day.weekday).substring(1)} ${day.day} : ${texts.join(' ; ')}',
+        ),
     ];
   }
 
@@ -204,7 +216,25 @@ class _TaskCalendarState extends State<TaskCalendar> {
           const SizedBox(height: 8),
           Text('Réunions du mois', style: theme.textTheme.titleSmall),
           for (final line in lines)
-            Text(line, style: theme.textTheme.bodySmall),
+            if (widget.notCounted case final notCounted?
+                when line.starts &&
+                    !line.day.isBefore(widget.from) &&
+                    !line.day.isAfter(widget.to))
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(line.text),
+                value: !notCounted.contains(line.day),
+                onChanged: (_) => widget.onCount(line.day),
+              )
+            else
+              Text(line.text, style: theme.textTheme.bodySmall),
+          if (widget.notCounted != null)
+            Text(
+              'Un tour finit à chaque réunion cochée : décochez celles qui n’en sont pas une pour cette tâche.',
+              style: theme.textTheme.bodySmall,
+            ),
         ],
       ],
     );

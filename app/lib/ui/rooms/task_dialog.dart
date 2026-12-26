@@ -34,9 +34,24 @@ class _TaskDialogState extends State<TaskDialog> {
 
   var _meetings = <Meeting>[];
   String? _meetingsError;
+  var _meetingsAsked = false;
 
-  /// 0 for one turn over the whole period.
+  /// The days of meetings that end no turn: a council, a party.
+  final _notCounted = <DateTime>{};
+
+  /// 0 for one turn over the whole period; [_untilNextMeeting] for turns that go from a meeting of
+  /// the unit to the next.
   var _turnWeeks = 1;
+  static const _untilNextMeeting = -1;
+
+  /// The first day of each turn but the period's first: the days a meeting that counts starts on.
+  List<DateTime> get _turnStarts => {
+    for (final m in _meetings)
+      if (!m.fromDay.isBefore(_fromDay) &&
+          !m.fromDay.isAfter(_toDay) &&
+          !_notCounted.contains(m.fromDay))
+        m.fromDay,
+  }.toList()..sort();
 
   /// In the order they take the turns.
   final _sectionIds = <int>[];
@@ -68,6 +83,7 @@ class _TaskDialogState extends State<TaskDialog> {
   Future<void> _loadMeetings() async {
     final (from, to) = (_fromDay, _toDay);
     if (!widget.page.meetingsLinked || to.isBefore(from)) return;
+    setState(() => _meetingsAsked = true);
     var meetings = <Meeting>[];
     String? error;
     try {
@@ -80,6 +96,7 @@ class _TaskDialogState extends State<TaskDialog> {
     setState(() {
       _meetings = meetings;
       _meetingsError = error;
+      _meetingsAsked = false;
     });
   }
 
@@ -115,7 +132,8 @@ class _TaskDialogState extends State<TaskDialog> {
           fromDay: _fromDay,
           toDay: _toDay,
           skippedDays: _days.where(_skipped.contains).toList(),
-          turnWeeks: _turnWeeks == 0 ? null : _turnWeeks,
+          turnWeeks: _turnWeeks > 0 ? _turnWeeks : null,
+          turnStarts: _turnWeeks == _untilNextMeeting ? _turnStarts : null,
           sectionIds: _sectionIds,
         );
       }
@@ -163,6 +181,11 @@ class _TaskDialogState extends State<TaskDialog> {
     if (_turnWeeks == 0) {
       return 'Un seul tour : la section fait la tâche une seule fois dans la période, $day.';
     }
+    if (_turnWeeks == _untilNextMeeting) {
+      return _turnStarts.isEmpty
+          ? 'Aucune réunion ne coupe la période : un seul tour, pour la première section choisie.'
+          : 'Les sections se relaient à chaque réunion cochée sous le calendrier, dans l’ordre où vous les choisissez : chacune fait la tâche une seule fois avant la réunion suivante, $day. Le premier tour va du début de la période à la première réunion.';
+    }
     if (_turnWeeks == 1 && _weekday != 0) {
       return 'Chaque ${frWeekday(_weekday)}, une section à tour de rôle, dans l’ordre où vous les choisissez.';
     }
@@ -178,10 +201,14 @@ class _TaskDialogState extends State<TaskDialog> {
         _endsAt.hour * 60 + _endsAt.minute >
             _startsAt.hour * 60 + _startsAt.minute;
     final daysOrdered = !_toDay.isBefore(_fromDay);
+    // Turns cut at the meetings wait for the meetings to be read.
+    final meetingsRead =
+        _turnWeeks != _untilNextMeeting ||
+        (!_meetingsAsked && _meetingsError == null);
     final complete =
         _name.text.trim().isNotEmpty &&
         hoursOrdered &&
-        (!planning || (daysOrdered && _sectionIds.isNotEmpty));
+        (!planning || (daysOrdered && _sectionIds.isNotEmpty && meetingsRead));
     return FormDialog(
       title: planning ? 'Planifier une tâche' : 'Modifier la tâche',
       save: !_busy && complete ? _save : null,
@@ -284,6 +311,10 @@ class _TaskDialogState extends State<TaskDialog> {
               onToggle: (day) => setState(() {
                 if (!_skipped.remove(day)) _skipped.add(day);
               }),
+              notCounted: _turnWeeks == _untilNextMeeting ? _notCounted : null,
+              onCount: (day) => setState(() {
+                if (!_notCounted.remove(day)) _notCounted.add(day);
+              }),
             )
           else
             Text(
@@ -297,11 +328,21 @@ class _TaskDialogState extends State<TaskDialog> {
             decoration: const InputDecoration(
               labelText: 'Le tour d’une section dure',
             ),
-            items: const [
-              DropdownMenuItem(value: 1, child: Text('1 semaine')),
-              DropdownMenuItem(value: 2, child: Text('2 semaines')),
-              DropdownMenuItem(value: 4, child: Text('4 semaines')),
-              DropdownMenuItem(value: 0, child: Text('Toute la période')),
+            items: [
+              const DropdownMenuItem(value: 1, child: Text('1 semaine')),
+              const DropdownMenuItem(value: 2, child: Text('2 semaines')),
+              const DropdownMenuItem(value: 4, child: Text('4 semaines')),
+              DropdownMenuItem(
+                value: _untilNextMeeting,
+                enabled: widget.page.meetingsLinked,
+                child: Text(
+                  widget.page.meetingsLinked
+                      ? 'D’une réunion à la suivante'
+                      : 'D’une réunion à la suivante (agenda des réunions à relier, mode admin › Locaux)',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const DropdownMenuItem(value: 0, child: Text('Toute la période')),
             ],
             onChanged: (weeks) => setState(() {
               _turnWeeks = weeks!;
