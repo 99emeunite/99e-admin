@@ -11,7 +11,10 @@ import 'package:google_sign_in/google_sign_in.dart';
 /// What the unit's Google account lets the app do.
 enum GoogleAccess {
   /// The Drive files this app makes there or is given.
-  drive('https://www.googleapis.com/auth/drive.file');
+  drive('https://www.googleapis.com/auth/drive.file'),
+
+  /// The calendars this app makes there.
+  calendar('https://www.googleapis.com/auth/calendar.app.created');
 
   const GoogleAccess(this.scope);
 

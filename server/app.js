@@ -11,6 +11,8 @@ import { addComptaRoutes } from './compta.js';
 import { createDrive, addDriveRoutes } from './drive.js';
 import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
+import { createCalendar } from './calendar.js';
+import { addRoomRoutes } from './rooms.js';
 import { addDuesRoutes } from './dues.js';
 import { createMailer, addMailRoutes } from './mail.js';
 import { resetEmail } from './reset-email.js';
@@ -67,6 +69,7 @@ export function createApp({ db, config = {} }) {
     googleKeys: fetchGoogleKeys,
     googleToken: globalThis.fetch,
     googleDrive: globalThis.fetch,
+    googleCalendar: globalThis.fetch,
     driveFolder: '99e Admin',
     smtpHost: null,
     smtpPort: 587,
@@ -427,6 +430,12 @@ export function createApp({ db, config = {} }) {
   addDriveRoutes(r, drive);
   addReceiptRoutes(r, db, drive);
   addSalesRoutes(r, db);
+  const calendar = createCalendar(db, {
+    google: cfg.googleClientSecret ? google : null,
+    fetchCalendar: cfg.googleCalendar,
+    calendarName: `${cfg.driveFolder} – Locaux`,
+  });
+  addRoomRoutes(r, db, calendar);
   addDuesRoutes(r, db, mailer);
   addMailRoutes(r, mailer);
 
@@ -535,5 +544,6 @@ export function createApp({ db, config = {} }) {
   }
   /** Every API route with who may call it ('none', 'user' or 'admin'): read by the security tests. */
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
+  handle.sendToCalendar = calendar.sendLater;
   return handle;
 }

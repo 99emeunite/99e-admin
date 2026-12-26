@@ -111,6 +111,27 @@ String errorText(Object error) {
       'Champs inconnus, ou QR code dans l’objet : ${(error.data['fields'] as List).map((f) => '{$f}').join(', ')}.',
     'dues_template_qr' =>
       'Le message doit garder {QR cotisation}, le QR code de paiement.',
+    'room_name_taken' => 'Un local porte déjà ce nom.',
+    'room_taken' =>
+      'Ce local est déjà réservé par ${error.data['section']}, ${periodText(DateTime.parse(error.data['startsAt'] as String), DateTime.parse(error.data['endsAt'] as String))}.',
+    'room_has_bookings' =>
+      'Ce local a des réservations à venir : annulez-les d’abord.',
+    'section_has_bookings' =>
+      'Cette section a des réservations de locaux à venir : annulez-les d’abord.',
+    'booking_decided' => 'Cette réservation a déjà reçu une réponse.',
+    'calendar_not_granted' =>
+      'Google n’a pas donné l’accès à Google Agenda : cochez-le dans sa fenêtre.',
+    'calendar_grant_missing' =>
+      'Google n’a pas redonné d’accès durable à ce compte. Retirez-y l’accès de 99e Admin (myaccount.google.com/connections), puis reliez-le à nouveau, ainsi que le Drive des tickets s’il est de ce compte.',
+    'calendar_unavailable' =>
+      'Google Agenda ne répond pas : réessayez plus tard.',
+    'calendar_api_disabled' =>
+      'L’API Google Calendar n’est pas activée dans le projet Google Cloud de ce serveur : activez-la (API et services › Bibliothèque › Google Calendar API), puis réessayez.',
+    'calendar_not_linked' => 'Aucun Google Agenda n’est relié.',
+    'calendar_access_lost' =>
+      'L’accès au Google Agenda a été retiré : un administrateur doit le relier à nouveau.',
+    'calendar_gone' =>
+      'Le calendrier des locaux n’est plus dans le Google Agenda : un administrateur doit le relier à nouveau.',
     'mail_off' => 'Ce serveur n’envoie pas d’e-mails.',
     'mail_tests_only' =>
       'Ce serveur n’écrit qu’à ses adresses de test : ${(error.data['emails'] as List).join(', ')} n’en est pas.',
@@ -123,6 +144,8 @@ String errorText(Object error) {
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
     'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',
+    'invalid' when error.data['field'] == 'endsAt' =>
+      'La fin doit venir après le début, et ne pas être passée.',
     'invalid' when error.data['field'] == 'sectionIds' =>
       'Choisissez au moins une section.',
     'invalid' when error.data['field'] == 'categories' =>
@@ -144,6 +167,15 @@ void showError(BuildContext context, Object error) {
 /// 13/12/2026.
 String frDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+/// 14:05.
+String frTime(DateTime d) =>
+    '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+/// « le 16/01/2027 de 14:00 à 17:00 », « du 16/01/2027 14:00 au 17/01/2027 10:00 ».
+String periodText(DateTime from, DateTime to) => frDate(from) == frDate(to)
+    ? 'le ${frDate(from)} de ${frTime(from)} à ${frTime(to)}'
+    : 'du ${frDate(from)} ${frTime(from)} au ${frDate(to)} ${frTime(to)}';
 
 /// 1 234,50 € for 123450 cents.
 String euros(int cents) {

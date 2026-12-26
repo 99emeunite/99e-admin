@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { HttpError } from './http.js';
-import { createGoogleAccount, json } from './google-account.js';
+import { createGoogleAccount, json, revokeUnused } from './google-account.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FILES = 'https://www.googleapis.com/drive/v3/files';
@@ -34,7 +34,6 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     if (before && !account.same && db.prepare('SELECT 1 FROM receipts').get()) throw new HttpError(409, 'drive_in_use');
     const kept = account.same ? await standing(account.accessToken, before.folder_id, 'name') : null;
     const folder = kept ? { id: before.folder_id, name: kept.name } : { id: await createFolder(account.accessToken, { name: folderName }), name: folderName };
-    if (before && !account.same) await google.revoke(before.refresh_token);
     db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, folder_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
       account.email,
       account.refreshToken,
@@ -42,13 +41,14 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
       folder.name,
       Date.now(),
     );
+    if (before && !account.same) await revokeUnused(db, google, before);
   }
 
   async function unlink() {
     const before = linked();
     if (!before) return;
-    if (google) await google.revoke(before.refresh_token);
     db.exec('DELETE FROM drive');
+    if (google) await revokeUnused(db, google, before);
   }
 
   const gone = () => new HttpError(409, 'drive_folder_gone');

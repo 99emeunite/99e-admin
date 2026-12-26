@@ -10,7 +10,8 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive ; factures de plusieurs pages, scannées ou importées en PDF, qui sont des dépenses dues à un fournisseur jusqu'à leur échéance. L'année d'une section s'exporte en PDF : récapitulatif et état de ses activités, totaux, catégories, puis le détail de chaque activité. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, ou celui que le comptable fixe pour un membre en particulier, même 0 €, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement et par des rappels ; qui a payé, qui n'a pas payé, et ce qui est reçu en solidarité. |
-| **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), le Google Drive des tickets et les e-mails envoyés. |
+| **Locaux** | Les locaux de l'unité, que les animateurs réservent pour leur section, d'une heure à une autre, sur un ou plusieurs jours ; selon le local, la réservation est confirmée d'office ou attend l'accord du staff d'unité. Les réservations confirmées s'affichent dans un Google Agenda. |
+| **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), les locaux et leur Google Agenda, le Google Drive des tickets et les e-mails envoyés. |
 
 **Import Desk** : dans [Desk](https://desk.lesscouts.be), « Export des membres avec contacts » (CSV), puis **Membres › Importer de Desk**. L'application montre ce qui change avant de l'appliquer ; le registre devient celui du fichier.
 
@@ -31,6 +32,15 @@ Une saisie faite sans connexion s'affiche tout de suite dans ses pages, marquée
 ## Factures
 
 Une facture se photographie page par page, ou s'importe (un PDF, ou les photos de ses pages, réunies en un seul PDF). L'appareil y lit le fournisseur, la date, l'échéance et le montant ; le comptable vérifie, choisit l'activité et la catégorie, puis enregistre. Elle compte alors dans les dépenses de l'activité, « à payer » : elle ne sort de la caisse ou du compte bancaire que le jour noté comme celui de son paiement. Son fichier va dans le Google Drive, avec les tickets.
+
+## Locaux et Google Agenda
+
+Un administrateur définit les locaux dans mode admin › **Locaux** et y relie le compte Google de l'unité (depuis l'application web). L'application y crée un seul calendrier, « 99e Admin – Locaux » (« 99e Admin QA – Locaux » en qa, d'après `DRIVE_FOLDER`), à partager ensuite depuis Google Agenda.
+
+- Les réservations vont de l'application vers l'agenda, jamais l'inverse : un événement ajouté ou changé à la main dans Google ne réserve ni ne libère un local.
+- Une réservation est faite même si Google ne répond pas : l'agenda la reçoit au changement suivant, au redémarrage du serveur ou dans les 10 minutes. La page **Locaux** du mode admin dit combien de changements attendent.
+- Une réservation à approuver retient sa plage en attendant la réponse, et n'entre dans l'agenda qu'une fois acceptée.
+- Les heures sont celles de Belgique, où que soit le serveur.
 
 ## Architecture
 
@@ -120,9 +130,9 @@ admin.example.be {
 | `CLIENT_IP_HEADER` | _(aucun)_ | En-tête du proxy qui donne l'adresse du client (`Fly-Client-IP` sur Fly), seulement derrière un proxy qui l'écrase |
 | `SESSION_DAYS` | `90` | Jours de validité d'une session après sa dernière utilisation |
 | `GOOGLE_CLIENT_ID` | _(aucun)_ | Client OAuth web ; active la connexion avec Google |
-| `GOOGLE_CLIENT_SECRET` | _(aucun)_ | Son secret ; sans lui, pas de bouton Google sur le web ni de Drive. Secret Fly |
+| `GOOGLE_CLIENT_SECRET` | _(aucun)_ | Son secret ; sans lui, pas de bouton Google sur le web, ni de Drive, ni d'agenda. Secret Fly |
 | `GOOGLE_API_KEY` | _(aucun)_ | Clé d'API du même projet, pour choisir le dossier du Drive. Secret Fly |
-| `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin QA » en qa) |
+| `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin QA » en qa) ; le calendrier des locaux en prend le nom |
 | `SETUP_CODE` | _(aucun)_ | Code exigé pour créer le premier compte. À définir sur tout serveur public |
 | `REVISION` | _(aucun)_ | Commit du serveur, renvoyé par `/api/auth/status`. Mis par la CI |
 | `SMTP_HOST` | _(aucun)_ | Serveur d'envoi des e-mails ; sans lui, aucun e-mail ne part |
@@ -180,8 +190,8 @@ Facultative pour le serveur, attendue par les tests de recette. Un compte Google
 
 Chaque environnement a son projet Google Cloud, pour séparer les utilisateurs de test : **99e Admin** (prod) et **99e Admin QA** (qa). Dans la [console Google Cloud](https://console.cloud.google.com/) (Google Auth Platform), dans chaque projet :
 
-1. **Écran de consentement OAuth** : type d'utilisateur *Externe*, champs d'application `openid email profile` et, pour le Drive des tickets, `…/auth/drive.file` (non sensible : l'application ne voit que les fichiers qu'elle crée). Pour le publier (sortir du mode *Test*), la page **Branding** demande la page d'accueil (`https://<app>.fly.dev/`), le lien de la politique de confidentialité (`https://<app>.fly.dev/privacy.html`, de `app/web/privacy.html`) et le domaine autorisé `<app>.fly.dev`. Sans logo et avec ces seuls champs d'application, Google ne demande pas de vérification.
-2. **API et services → Bibliothèque** : activez **Google Drive API** (sans elle, relier un Drive échoue) et **Google Picker API** (pour choisir le dossier du Drive).
+1. **Écran de consentement OAuth** : type d'utilisateur *Externe*, champs d'application `openid email profile` et, pour le Drive des tickets, `…/auth/drive.file` (non sensible : l'application ne voit que les fichiers qu'elle crée) et, pour l'agenda des locaux, `…/auth/calendar.app.created` (l'application ne voit que les calendriers qu'elle crée ; la page **Accès aux données** de la console dit si Google le range parmi les champs sensibles, qu'il demande alors de vérifier). Pour le publier (sortir du mode *Test*), la page **Branding** demande la page d'accueil (`https://<app>.fly.dev/`), le lien de la politique de confidentialité (`https://<app>.fly.dev/privacy.html`, de `app/web/privacy.html`) et le domaine autorisé `<app>.fly.dev`. Sans logo et avec ces seuls champs d'application, Google ne demande pas de vérification.
+2. **API et services → Bibliothèque** : activez **Google Drive API** (sans elle, relier un Drive échoue), **Google Picker API** (pour choisir le dossier du Drive) et **Google Calendar API** (sans elle, relier un agenda échoue).
 3. **Identifiants → ID client OAuth → Application Web**, avec ces origines JavaScript autorisées : l'adresse de l'environnement (`https://99eme-admin.fly.dev` ou `https://99eme-admin-test.fly.dev`), `http://localhost:3000` et `http://localhost`. Aucune URI de redirection. Puis **Ajouter un secret** : Google ne le montre qu'une fois.
 4. **ID client OAuth → Android** : un client par package et par clé de signature (un client ne tient qu'un SHA-1). Package `be.scouts99eme.admin` dans 99e Admin, `be.scouts99eme.admin.qa` dans 99e Admin QA (Google refuse le même package et le même SHA-1 dans deux projets) ; clés : la clé release de la CI (voir [Builds Android](#builds-android)) et la clé de debug de chaque machine qui lance `flutter run` (`cd app/android && ./gradlew signingReport`).
 
@@ -193,7 +203,7 @@ L'id du client **web** va dans `GOOGLE_CLIENT_ID` (section `[env]` de `fly.prod.
 fly secrets set --stage GOOGLE_CLIENT_SECRET=… GOOGLE_API_KEY=… -a 99eme-admin   # et -a 99eme-admin-test, avec ceux de 99e Admin QA
 ```
 
-Tant que l'écran de consentement est en mode *Test*, seuls les **Utilisateurs test** du projet se connectent avec Google, et l'autorisation du Drive expire après 7 jours : publiez l'écran avant de relier le Drive de l'unité.
+Tant que l'écran de consentement est en mode *Test*, seuls les **Utilisateurs test** du projet se connectent avec Google, et l'autorisation du Drive et de l'agenda expire après 7 jours : publiez l'écran avant de relier ceux de l'unité.
 
 **iOS** : la connexion Google n'y est pas encore branchée (`app/lib/main.dart`). Pour l'ajouter : un ID client OAuth **iOS** (bundle `be.scouts99eme.admin`) dans le projet 99e Admin, son id en `GIDClientID` et son id inversé en schéma d'URL dans `app/ios/Runner/Info.plist`, puis `PluginGoogleAuth` aussi pour iOS dans `main.dart`.
 

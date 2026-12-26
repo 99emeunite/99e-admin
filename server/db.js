@@ -626,6 +626,40 @@ const MIGRATIONS = [
   );
   CREATE INDEX password_resets_user ON password_resets(user_id);
   `,
+  // v45. The unit's premises, which the sections book: starts_at and ends_at are the time in Belgium,
+  // « 2027-01-16T14:00 ». The Google Calendar an administrator linked, one at most: the account's
+  // lasting grant and the calendar made there. calendar_due counts the changes of a booking that
+  // calendar has not received (calendar.js).
+  `
+  CREATE TABLE rooms (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    needs_approval INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE bookings (
+    id INTEGER PRIMARY KEY,
+    room_id INTEGER NOT NULL REFERENCES rooms(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    starts_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL CHECK (ends_at > starts_at),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'refused', 'cancelled')),
+    booked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    calendar_due INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX bookings_room ON bookings(room_id, ends_at);
+  CREATE INDEX bookings_section ON bookings(section_id);
+  CREATE INDEX bookings_booked_by ON bookings(booked_by);
+  CREATE TABLE calendar (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    email TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    calendar_id TEXT NOT NULL,
+    linked_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -1,0 +1,227 @@
+import { test, describe, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startUnit } from './unit.js';
+import { fakeGoogle, googleConfig } from './fake-google.js';
+
+const servers = [];
+after(() => servers.forEach((s) => s.close()));
+
+const CALENDAR = 'openid email https://www.googleapis.com/auth/calendar.app.created';
+const DRIVE = 'openid email https://www.googleapis.com/auth/drive.file';
+
+// « Grand local » is booked at once, « Chalet » once approved.
+async function start(config = {}) {
+  const unit = await startUnit(servers, config);
+  const { call, admin, tokens, sections } = unit;
+  const addRoom = async (name, needsApproval) => (await call('/api/admin/rooms', { method: 'POST', token: admin, body: { name, needsApproval } })).data.id;
+  const hall = await addRoom('Grand local', false);
+  const chalet = await addRoom('Chalet', true);
+  const book = (firstName, branch, roomId, startsAt, endsAt, title = 'Réunion') =>
+    call(`/api/rooms/${roomId}/bookings`, { method: 'POST', token: tokens[firstName], body: { sectionId: sections[branch], title, startsAt, endsAt } });
+  const page = async (firstName) => (await call('/api/rooms', { token: tokens[firstName] })).data;
+  const decide = (firstName, id, accept) => call(`/api/rooms/bookings/${id}/decision`, { method: 'POST', token: tokens[firstName], body: { accept } });
+  const cancel = (firstName, id) => call(`/api/rooms/bookings/${id}`, { method: 'DELETE', token: tokens[firstName] });
+  const link = (code) => call('/api/admin/calendar', { method: 'POST', token: admin, body: { code } });
+  const adminPage = async () => (await call('/api/admin/rooms', { token: admin })).data;
+  // Google is written to after the answer.
+  const sent = () => call('/api/admin/calendar/send', { method: 'POST', token: admin });
+  return { ...unit, hall, chalet, book, page, decide, cancel, link, adminPage, sent };
+}
+
+const linkedGoogle = () => fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1', scope: CALENDAR } });
+const events = (google) => [...google.calendars.values()].flatMap((c) => [...c.events.values()].map((e) => `${e.summary} ${e.start.dateTime} ${e.end.dateTime}`));
+
+describe('The rooms the sections book', () => {
+  test('an animateur books a room for their section: every animateur sees it, at the hours typed', async () => {
+    const { hall, book, page, sections } = await start();
+    const booked = await book('Raksha', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00');
+    assert.equal(booked.status, 201);
+    const seen = await page('Kaa');
+    assert.deepEqual(seen.bookings, [
+      {
+        id: booked.data.id,
+        roomId: hall,
+        section: 'MEUTE FLEUR ROUGE',
+        title: 'Réunion',
+        startsAt: '2099-01-18T14:00',
+        endsAt: '2099-01-18T17:00',
+        status: 'confirmed',
+        bookedBy: 'Raksha',
+        canCancel: false,
+      },
+    ]);
+    assert.deepEqual(seen.rooms.map((r) => [r.name, r.needsApproval]), [['Chalet', true], ['Grand local', false]]);
+    assert.deepEqual(seen.sections.map((s) => s.id), [sections.eclaireurs]);
+    assert.equal(seen.decides, false);
+    assert.equal((await page('Baloo')).bookings[0].canCancel, true);
+  });
+
+  test('a cub neither sees nor books the rooms, and an animateur books for their own section only', async () => {
+    const { hall, book, page } = await start();
+    await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00');
+    const { reads, rooms, bookings } = await page('Mowgli');
+    assert.deepEqual({ reads, rooms, bookings }, { reads: false, rooms: [], bookings: [] });
+    assert.equal((await book('Mowgli', 'louveteaux', hall, '2099-01-19T14:00', '2099-01-19T17:00')).status, 403);
+    assert.equal((await book('Kaa', 'louveteaux', hall, '2099-01-19T14:00', '2099-01-19T17:00')).status, 403);
+  });
+
+  test('a room is held once at a time: a booking that overlaps another is refused and names it, one that follows it is not', async () => {
+    const { hall, chalet, book } = await start();
+    await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00');
+    for (const [from, to] of [['14:00', '17:00'], ['16:59', '18:00'], ['13:00', '14:01'], ['15:00', '16:00'], ['12:00', '20:00']]) {
+      const refused = await book('Kaa', 'eclaireurs', hall, `2099-01-18T${from}`, `2099-01-18T${to}`);
+      assert.equal(refused.status, 409);
+      assert.deepEqual(refused.data, { error: 'room_taken', section: 'MEUTE FLEUR ROUGE', startsAt: '2099-01-18T14:00', endsAt: '2099-01-18T17:00' });
+    }
+    assert.equal((await book('Kaa', 'eclaireurs', hall, '2099-01-18T17:00', '2099-01-19T10:00')).status, 201);
+    assert.equal((await book('Kaa', 'eclaireurs', chalet, '2099-01-18T14:00', '2099-01-18T17:00')).status, 201);
+  });
+
+  test('a booking ends after it starts, and is not over', async () => {
+    const { hall, book } = await start();
+    for (const [from, to] of [['2099-01-18T17:00', '2099-01-18T14:00'], ['2099-01-18T14:00', '2099-01-18T14:00'], ['2020-01-18T14:00', '2020-01-18T17:00'], ['2099-01-18T14:00', '2099-02-30T14:00'], ['2099-01-18T14:00', '2099-01-18T24:00']]) {
+      assert.deepEqual((await book('Baloo', 'louveteaux', hall, from, to)).data, { error: 'invalid', field: 'endsAt' }, to);
+    }
+  });
+
+  test('a room to approve: the booking waits and holds the room, until the unit staff accepts it, or refuses it and frees the room', async () => {
+    const { chalet, book, page, decide } = await start();
+    const asked = await book('Baloo', 'louveteaux', chalet, '2099-01-18T14:00', '2099-01-18T17:00');
+    assert.equal(asked.data.status, 'pending');
+    assert.equal((await book('Kaa', 'eclaireurs', chalet, '2099-01-18T16:00', '2099-01-18T18:00')).data.error, 'room_taken');
+    assert.equal((await decide('Baloo', asked.data.id, true)).status, 403);
+    assert.equal((await page('Hathi')).decides, true);
+
+    assert.equal((await decide('Hathi', asked.data.id, false)).status, 200);
+    assert.deepEqual((await page('Baloo')).bookings.map((b) => b.status), ['refused']);
+    assert.deepEqual((await page('Kaa')).bookings, []);
+
+    const other = await book('Kaa', 'eclaireurs', chalet, '2099-01-18T16:00', '2099-01-18T18:00');
+    assert.equal((await decide('Hathi', other.data.id, true)).status, 200);
+    assert.deepEqual((await page('Kaa')).bookings.map((b) => b.status), ['confirmed']);
+    assert.equal((await decide('Hathi', other.data.id, false)).data.error, 'booking_decided');
+  });
+
+  test('the unit staff’s own booking of a room to approve is confirmed at once', async () => {
+    const { chalet, book } = await start();
+    assert.equal((await book('Hathi', 'staff', chalet, '2099-01-18T14:00', '2099-01-18T17:00')).data.status, 'confirmed');
+  });
+
+  test('a booking is cancelled by its section or by the unit staff, and frees the room', async () => {
+    const { hall, book, cancel } = await start();
+    const first = (await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00')).data.id;
+    assert.equal((await cancel('Kaa', first)).status, 403);
+    assert.equal((await cancel('Raksha', first)).status, 200);
+    assert.equal((await cancel('Raksha', first)).status, 404);
+    const second = await book('Kaa', 'eclaireurs', hall, '2099-01-18T14:00', '2099-01-18T17:00');
+    assert.equal(second.status, 201);
+    assert.equal((await cancel('Hathi', second.data.id)).status, 200);
+  });
+
+  test('an administrator renames a room and deletes one without bookings to come; two rooms do not share a name, and a section with bookings to come is kept', async () => {
+    const { call, admin, hall, chalet, book, cancel, adminPage, sections } = await start();
+    const edit = (id, name) => call(`/api/admin/rooms/${id}`, { method: 'PATCH', token: admin, body: { name, needsApproval: false } });
+    assert.equal((await edit(chalet, 'grand LOCAL')).data.error, 'room_name_taken');
+    assert.deepEqual((await edit(chalet, 'Cabane')).data, { id: chalet, name: 'Cabane', needsApproval: false });
+
+    const { id } = (await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00')).data;
+    const remove = () => call(`/api/admin/rooms/${hall}`, { method: 'DELETE', token: admin });
+    assert.equal((await remove()).data.error, 'room_has_bookings');
+    assert.equal((await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin })).data.error, 'section_has_bookings');
+    await cancel('Baloo', id);
+    assert.equal((await remove()).status, 200);
+    assert.deepEqual((await adminPage()).rooms.map((r) => r.name), ['Cabane']);
+  });
+});
+
+describe('The Google Calendar of the rooms', () => {
+  test('an administrator links a Google account: one calendar is made in it, with the bookings confirmed until then and those after, each at Belgium’s time', async () => {
+    const google = linkedGoogle();
+    const { hall, chalet, book, decide, cancel, link, adminPage, sent } = await start(googleConfig(google));
+    const kept = (await book('Baloo', 'louveteaux', hall, '2099-07-18T14:00', '2099-07-18T17:00')).data.id;
+    const waiting = (await book('Kaa', 'eclaireurs', chalet, '2099-07-18T14:00', '2099-07-19T10:00', 'Hike')).data.id;
+
+    const { calendar } = (await link('code-1')).data;
+    await sent();
+    assert.equal(calendar.email, 'unite@gmail.com');
+    assert.deepEqual([...google.calendars.values()].map((c) => [c.summary, c.timeZone]), [['99e Admin – Locaux', 'Europe/Brussels']]);
+    assert.deepEqual(events(google), ['Grand local · MEUTE FLEUR ROUGE : Réunion 2099-07-18T14:00:00 2099-07-18T17:00:00']);
+    assert.equal([...google.calendars.values()][0].events.get(`booking${kept}`).start.timeZone, 'Europe/Brussels');
+
+    await decide('Hathi', waiting, true);
+    await sent();
+    assert.equal(events(google).length, 2);
+    assert.match(events(google)[1], /^Chalet · .+ : Hike 2099-07-18T14:00:00 2099-07-19T10:00:00$/);
+
+    await cancel('Baloo', kept);
+    await sent();
+    assert.equal(events(google).length, 1);
+    assert.equal((await adminPage()).calendar.due, 0);
+  });
+
+  test('a room renamed is renamed in the calendar’s bookings to come', async () => {
+    const google = linkedGoogle();
+    const { call, admin, hall, book, link, sent } = await start(googleConfig(google));
+    await link('code-1');
+    await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00');
+    await sent();
+    await call(`/api/admin/rooms/${hall}`, { method: 'PATCH', token: admin, body: { name: 'Salle', needsApproval: false } });
+    await sent();
+    assert.deepEqual(events(google), ['Salle · MEUTE FLEUR ROUGE : Réunion 2099-01-18T14:00:00 2099-01-18T17:00:00']);
+  });
+
+  test('with Google not answering, a section books and cancels all the same; the calendar receives it later, and the administrator reads what it misses', async () => {
+    const google = linkedGoogle();
+    const { hall, book, cancel, link, adminPage, sent } = await start(googleConfig(google));
+    await link('code-1');
+    const first = (await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00')).data.id;
+    await sent();
+    google.down = true;
+    assert.equal((await cancel('Baloo', first)).status, 200);
+    assert.equal((await book('Kaa', 'eclaireurs', hall, '2099-01-18T14:00', '2099-01-18T17:00')).status, 201);
+    assert.deepEqual([(await sent()).data.error, (await adminPage()).calendar.due], ['calendar_unavailable', 2]);
+    google.down = false;
+    assert.equal((await sent()).data.calendar.due, 0);
+    assert.equal(events(google).length, 1);
+    assert.doesNotMatch(events(google)[0], /MEUTE/);
+  });
+
+  test('linked again, the account keeps its calendar, or gets a new one with the bookings to come if someone deleted it', async () => {
+    const google = linkedGoogle();
+    const { hall, book, link, sent } = await start(googleConfig(google));
+    await link('code-1');
+    await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00');
+    await sent();
+    await link('code-1');
+    assert.equal(google.calendars.size, 1);
+
+    google.calendars.clear();
+    await book('Baloo', 'louveteaux', hall, '2099-01-25T14:00', '2099-01-25T17:00');
+    assert.equal((await sent()).data.error, 'calendar_gone');
+    await link('code-1');
+    await sent();
+    assert.equal(events(google).length, 2);
+  });
+
+  test('without the Calendar’s access granted, nothing is linked', async () => {
+    const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1', scope: DRIVE } });
+    const { link, adminPage } = await start(googleConfig(google));
+    assert.equal((await link('code-1')).data.error, 'calendar_not_granted');
+    assert.equal((await adminPage()).calendar, null);
+  });
+
+  test('unlinked, the calendar leaves the receipts’ Drive its access when both are of the same account; the last one unlinked takes it back', async () => {
+    const google = fakeGoogle({
+      'code-drive': { email: 'unite@gmail.com', refreshToken: 'lasting-drive', scope: DRIVE },
+      'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-calendar', scope: CALENDAR },
+    });
+    const { call, admin, link, adminPage } = await start(googleConfig(google));
+    await call('/api/admin/drive', { method: 'POST', token: admin, body: { code: 'code-drive' } });
+    await link('code-1');
+    await call('/api/admin/calendar', { method: 'DELETE', token: admin });
+    assert.equal((await adminPage()).calendar, null);
+    assert.deepEqual(google.revoked, []);
+    await call('/api/admin/drive', { method: 'DELETE', token: admin });
+    assert.deepEqual(google.revoked, ['lasting-drive']);
+  });
+});

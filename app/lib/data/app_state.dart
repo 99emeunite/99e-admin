@@ -1037,6 +1037,96 @@ class AppState extends ChangeNotifier {
 
   Future<void> unlinkDrive() => _call(() => api.delete('/api/admin/drive'));
 
+  Future<RoomsPage> rooms() async {
+    final data = await _read('/api/rooms') as Map;
+    return (
+      reads: data['reads'] as bool,
+      decides: data['decides'] as bool,
+      linked: data['linked'] as bool,
+      sections: [
+        for (final s in data['sections'] as List)
+          Section.fromJson(s as Map<String, dynamic>),
+      ],
+      rooms: _roomList(data),
+      bookings: [
+        for (final b in data['bookings'] as List)
+          Booking.fromJson(b as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  List<Room> _roomList(Map data) => [
+    for (final r in data['rooms'] as List)
+      Room.fromJson(r as Map<String, dynamic>),
+  ];
+
+  Future<void> bookRoom(
+    int roomId, {
+    required int sectionId,
+    required String title,
+    required DateTime startsAt,
+    required DateTime endsAt,
+  }) => _call(
+    () => api.post('/api/rooms/$roomId/bookings', {
+      'sectionId': sectionId,
+      'title': title,
+      'startsAt': isoTime(startsAt),
+      'endsAt': isoTime(endsAt),
+    }),
+  );
+
+  Future<void> decideBooking(int id, {required bool accept}) => _call(
+    () => api.post('/api/rooms/bookings/$id/decision', {'accept': accept}),
+  );
+
+  Future<void> cancelBooking(int id) =>
+      _call(() => api.delete('/api/rooms/bookings/$id'));
+
+  /// The rooms as an administrator keeps them, and the calendar linked, null when none is.
+  Future<({List<Room> rooms, CalendarLink? calendar})> adminRooms() async {
+    final data = await _read('/api/admin/rooms') as Map;
+    return (rooms: _roomList(data), calendar: _calendarLink(data));
+  }
+
+  CalendarLink? _calendarLink(dynamic data) {
+    final calendar = (data as Map)['calendar'] as Map<String, dynamic>?;
+    return calendar == null ? null : CalendarLink.fromJson(calendar);
+  }
+
+  /// A new room with [id] null.
+  Future<void> saveRoom(
+    int? id, {
+    required String name,
+    required bool needsApproval,
+  }) {
+    final body = {'name': name, 'needsApproval': needsApproval};
+    return _call(
+      () => id == null
+          ? api.post('/api/admin/rooms', body)
+          : api.patch('/api/admin/rooms/$id', body),
+    );
+  }
+
+  Future<void> deleteRoom(int id) =>
+      _call(() => api.delete('/api/admin/rooms/$id'));
+
+  /// Links the calendar of the account picked in Google's window; null if cancelled.
+  Future<CalendarLink?> linkCalendar(String clientId) async {
+    final code = await _accessCode(clientId, GoogleAccess.calendar);
+    if (code == null) return null;
+    return _calendarLink(
+      await _call(() => api.post('/api/admin/calendar', {'code': code})),
+    );
+  }
+
+  /// Sends the calendar what it has yet to receive.
+  Future<CalendarLink?> sendToCalendar() async => _calendarLink(
+    await _call(() => api.post('/api/admin/calendar/send', {})),
+  );
+
+  Future<void> unlinkCalendar() =>
+      _call(() => api.delete('/api/admin/calendar'));
+
   /// Where the server sends its e-mails, null when it sends none, and the latest it was asked to
   /// send, the last first.
   Future<({MailSetup? setup, List<SentEmail> emails})> mail() async {

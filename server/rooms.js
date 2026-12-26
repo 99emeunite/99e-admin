@@ -1,0 +1,204 @@
+import { HttpError, int, str } from './http.js';
+import { tx } from './db.js';
+import { BRANCHES, sectionJson } from './admin.js';
+import { comptaRights, isDate } from './compta.js';
+import { belgianNow } from './calendar.js';
+
+const isTime = (v) => typeof v === 'string' && /T([01]\d|2[0-3]):[0-5]\d$/.test(v) && isDate(v.slice(0, -6));
+
+// Not over yet nor cancelled, the first to start first; [where] on b, a booking.
+const bookingsToCome = (db, where, ...args) =>
+  db
+    .prepare(
+      `SELECT b.id, b.room_id, b.section_id, b.title, b.starts_at, b.ends_at, b.status, s.name AS section, u.name AS booked_by
+       FROM bookings b JOIN sections s ON s.id = b.section_id LEFT JOIN users u ON u.id = b.booked_by
+       WHERE b.status <> 'cancelled' AND b.ends_at > ? AND ${where} ORDER BY b.starts_at, b.id`,
+    )
+    .all(belgianNow(), ...args);
+
+/** Those that hold their room, one that waits for its approval too. */
+export const upcomingBookings = (db, where, ...args) => bookingsToCome(db, `b.status <> 'refused' AND ${where}`, ...args);
+
+export function addRoomRoutes(r, db, calendar) {
+  const admin = { auth: 'admin' };
+  const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
+  const roomJson = (room) => ({ id: room.id, name: room.name, needsApproval: !!room.needs_approval });
+  const rooms = () => db.prepare('SELECT id, name, needs_approval FROM rooms ORDER BY name COLLATE NOCASE').all().map(roomJson);
+
+  // The animateurs book for the sections they lead; the unit staff and the administrators decide on
+  // the bookings to approve.
+  const rightsOf = (user) => {
+    const { leads, unitStaff } = comptaRights(db, user.id);
+    return { leads, decides: unitStaff || !!user.is_admin };
+  };
+  const bookingJson = (b, { leads, decides }) => ({
+    id: b.id,
+    roomId: b.room_id,
+    section: b.section,
+    title: b.title,
+    startsAt: b.starts_at,
+    endsAt: b.ends_at,
+    status: b.status,
+    bookedBy: b.booked_by,
+    canCancel: decides || leads(b.section_id),
+  });
+  const bookingOf = (ctx) => {
+    const [booking] = bookingsToCome(db, 'b.id = ?', readId(ctx));
+    if (!booking) throw new HttpError(404, 'not_found');
+    return booking;
+  };
+
+  r.add('GET', '/api/rooms', (ctx) => {
+    const rights = rightsOf(ctx.user);
+    const sections = db
+      .prepare('SELECT id, name, branch, desk_code, desk_name FROM sections ORDER BY name COLLATE NOCASE')
+      .all()
+      .filter((s) => rights.leads(s.id))
+      .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch));
+    const reads = rights.decides || sections.length > 0;
+    return {
+      reads,
+      decides: rights.decides,
+      sections: sections.map(sectionJson),
+      rooms: reads ? rooms() : [],
+      // A refusal is for the section that asked.
+      bookings: reads
+        ? bookingsToCome(db, 'TRUE')
+            .filter((b) => b.status !== 'refused' || rights.leads(b.section_id))
+            .map((b) => bookingJson(b, rights))
+        : [],
+      linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
+    };
+  });
+
+  r.add('POST', '/api/rooms/:id/bookings', (ctx) => {
+    const { sectionId, title: given, startsAt, endsAt } = ctx.body ?? {};
+    const room = db.prepare('SELECT id, needs_approval FROM rooms WHERE id = ?').get(readId(ctx));
+    if (!room) throw new HttpError(404, 'not_found');
+    const rights = rightsOf(ctx.user);
+    if (!rights.leads(sectionId)) throw new HttpError(403, 'forbidden');
+    const title = str(given, { min: 1, max: 80, field: 'title' });
+    if (!isTime(startsAt)) throw new HttpError(400, 'invalid', { field: 'startsAt' });
+    if (!isTime(endsAt) || endsAt <= startsAt || endsAt <= belgianNow()) throw new HttpError(400, 'invalid', { field: 'endsAt' });
+    // Whoever decides needs no one's approval.
+    const confirmed = !room.needs_approval || rights.decides;
+    const id = tx(db, () => {
+      const [taken] = upcomingBookings(db, 'b.room_id = ? AND b.starts_at < ? AND b.ends_at > ?', room.id, endsAt, startsAt);
+      if (taken) throw new HttpError(409, 'room_taken', { section: taken.section, startsAt: taken.starts_at, endsAt: taken.ends_at });
+      return db
+        .prepare(
+          `INSERT INTO bookings (room_id, section_id, title, starts_at, ends_at, status, booked_by, calendar_due, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        )
+        .get(room.id, sectionId, title, startsAt, endsAt, confirmed ? 'confirmed' : 'pending', ctx.user.id, confirmed ? 1 : 0, Date.now()).id;
+    });
+    calendar.sendLater();
+    return { status: 201, body: bookingJson(upcomingBookings(db, 'b.id = ?', id)[0], rights) };
+  });
+
+  r.add('POST', '/api/rooms/bookings/:id/decision', (ctx) => {
+    if (!rightsOf(ctx.user).decides) throw new HttpError(403, 'forbidden');
+    const { accept } = ctx.body ?? {};
+    if (typeof accept !== 'boolean') throw new HttpError(400, 'invalid', { field: 'accept' });
+    const { id, status } = bookingOf(ctx);
+    if (status !== 'pending') throw new HttpError(409, 'booking_decided');
+    if (accept) db.prepare(`UPDATE bookings SET status = 'confirmed', calendar_due = calendar_due + 1 WHERE id = ?`).run(id);
+    else db.prepare(`UPDATE bookings SET status = 'refused' WHERE id = ?`).run(id);
+    calendar.sendLater();
+    return { ok: true };
+  });
+
+  r.add('DELETE', '/api/rooms/bookings/:id', (ctx) => {
+    const booking = bookingOf(ctx);
+    const { leads, decides } = rightsOf(ctx.user);
+    if (!decides && !leads(booking.section_id)) throw new HttpError(403, 'forbidden');
+    db.prepare(`UPDATE bookings SET calendar_due = calendar_due + (status = 'confirmed'), status = 'cancelled' WHERE id = ?`).run(booking.id);
+    calendar.sendLater();
+    return { ok: true };
+  });
+
+  const calendarJson = () => {
+    const c = calendar.linked();
+    if (!c) return null;
+    const { due } = db.prepare('SELECT COUNT(*) AS due FROM bookings WHERE calendar_due > 0').get();
+    return { email: c.email, calendarId: c.calendar_id, linkedAt: c.linked_at, due };
+  };
+  r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), calendar: calendarJson() }), admin);
+
+  const readRoom = (body, id = 0) => {
+    const { name: given, needsApproval } = body ?? {};
+    const name = str(given, { min: 1, max: 60, field: 'name' });
+    if (typeof needsApproval !== 'boolean') throw new HttpError(400, 'invalid', { field: 'needsApproval' });
+    if (db.prepare('SELECT 1 FROM rooms WHERE name = ? AND id <> ?').get(name, id)) throw new HttpError(409, 'room_name_taken');
+    return { name, needsApproval: needsApproval ? 1 : 0 };
+  };
+  r.add(
+    'POST',
+    '/api/admin/rooms',
+    (ctx) => {
+      const { name, needsApproval } = readRoom(ctx.body);
+      const room = db.prepare('INSERT INTO rooms (name, needs_approval, created_at) VALUES (?, ?, ?) RETURNING id, name, needs_approval').get(name, needsApproval, Date.now());
+      return { status: 201, body: roomJson(room) };
+    },
+    admin,
+  );
+  r.add(
+    'PATCH',
+    '/api/admin/rooms/:id',
+    (ctx) => {
+      const id = readId(ctx);
+      const { name, needsApproval } = readRoom(ctx.body, id);
+      const before = db.prepare('SELECT name FROM rooms WHERE id = ?').get(id);
+      if (!before) throw new HttpError(404, 'not_found');
+      const room = db.prepare('UPDATE rooms SET name = ?, needs_approval = ? WHERE id = ? RETURNING id, name, needs_approval').get(name, needsApproval, id);
+      if (name !== before.name) {
+        db.prepare(`UPDATE bookings SET calendar_due = calendar_due + 1 WHERE room_id = ? AND status = 'confirmed' AND ends_at > ?`).run(id, belgianNow());
+        calendar.sendLater();
+      }
+      return roomJson(room);
+    },
+    admin,
+  );
+  r.add(
+    'DELETE',
+    '/api/admin/rooms/:id',
+    async (ctx) => {
+      const id = readId(ctx);
+      if (upcomingBookings(db, 'b.room_id = ?', id).length) throw new HttpError(409, 'room_has_bookings');
+      // The bookings go with the room: one cancelled a moment ago leaves the calendar first.
+      if (calendar.linked()) await calendar.send();
+      if (!db.prepare('DELETE FROM rooms WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
+      return { ok: true };
+    },
+    admin,
+  );
+
+  r.add(
+    'POST',
+    '/api/admin/calendar',
+    async (ctx) => {
+      await calendar.link(ctx.body.code);
+      calendar.sendLater();
+      return { calendar: calendarJson() };
+    },
+    admin,
+  );
+  r.add(
+    'POST',
+    '/api/admin/calendar/send',
+    async () => {
+      await calendar.send();
+      return { calendar: calendarJson() };
+    },
+    admin,
+  );
+  r.add(
+    'DELETE',
+    '/api/admin/calendar',
+    async () => {
+      await calendar.unlink();
+      return { ok: true };
+    },
+    admin,
+  );
+}

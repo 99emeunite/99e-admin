@@ -63,7 +63,7 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// The admin mode: accounts, invites, scout years, the Drive and the e-mails, under a bar of its own
+/// The admin mode: accounts, invites, scout years, rooms, the Drive and the e-mails, under a bar of its own
 /// colour, at the bottom on a phone, at the side on a wider screen.
 class AdminShell extends StatelessWidget {
   const AdminShell({
@@ -85,6 +85,7 @@ class AdminShell extends StatelessWidget {
       label: 'Invitations',
     ),
     (path: '/admin/years', icon: DuoIcons.calendarDots, label: 'Années'),
+    (path: '/admin/rooms', icon: DuoIcons.house, label: 'Locaux'),
     (path: '/admin/drive', icon: DuoIcons.googleDriveLogo, label: 'Drive'),
     (path: '/admin/mail', icon: DuoIcons.paperPlaneTilt, label: 'E-mails'),
   ];
@@ -130,6 +131,13 @@ class AdminShell extends StatelessWidget {
           : NavigationBar(
               selectedIndex: selected < 0 ? 0 : selected,
               onDestinationSelected: go,
+              // For six labels to hold side by side on a phone 360 wide.
+              labelTextStyle: WidgetStatePropertyAll(
+                Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontSize: 10,
+                  letterSpacing: 0,
+                ),
+              ),
               destinations: [
                 for (final d in _destinations)
                   NavigationDestination(icon: DuoIcon(d.icon), label: d.label),

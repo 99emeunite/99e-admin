@@ -45,6 +45,10 @@ server.listen(port, host, () => {
   console.log(`Admin Scouts listening on http://${host}:${port} (db: ${dbFile})`);
 });
 
+// What Google Calendar did not receive when it changed, Google not answering or the server stopping.
+handler.sendToCalendar();
+setInterval(handler.sendToCalendar, 10 * 60_000).unref();
+
 function shutdown() {
   server.close(() => {
     db.close();

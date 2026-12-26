@@ -6,6 +6,7 @@ import 'account_screen.dart';
 import 'admin/drive_screen.dart';
 import 'admin/invites_screen.dart';
 import 'admin/mail_screen.dart';
+import 'admin/rooms_screen.dart';
 import 'admin/users_screen.dart';
 import 'admin/years_screen.dart';
 import 'home_screen.dart';
@@ -133,6 +134,10 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
             builder: (_, _) => const InvitesScreen(),
           ),
           GoRoute(path: '/admin/years', builder: (_, _) => const YearsScreen()),
+          GoRoute(
+            path: '/admin/rooms',
+            builder: (_, _) => const AdminRoomsScreen(),
+          ),
           GoRoute(path: '/admin/drive', builder: (_, _) => const DriveScreen()),
           GoRoute(path: '/admin/mail', builder: (_, _) => const MailScreen()),
         ],

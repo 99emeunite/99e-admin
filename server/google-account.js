@@ -1,8 +1,8 @@
 import { HttpError } from './http.js';
 
 /**
- * What an administrator lets the app do on a Google account, through the API named [api] (« drive »),
- * which starts the codes of its errors: [scope], and the lasting grant kept with the account.
+ * What an administrator lets the app do on a Google account, through the API named [api] (« drive »,
+ * « calendar »), which starts the codes of its errors: [scope], and the lasting grant kept with the account.
  * [linked] gives that account ({ email, refresh_token }), if any; [google] is null on a server that
  * cannot exchange a code (no client secret).
  */
@@ -20,7 +20,8 @@ export function createGoogleAccount({ google, fetchApi, api, scope, linked }) {
     } catch {
       throw new HttpError(503, `${api}_unavailable`);
     }
-    if (res.status === 404) return null;
+    // The Calendar answers 410 for an event deleted already.
+    if (res.status === 404 || res.status === 410) return null;
     if (!res.ok) {
       const answer = await res.text().catch(() => '');
       console.error(`Google's ${api} API answered ${res.status}: ${answer}`);
@@ -62,6 +63,16 @@ export function createGoogleAccount({ google, fetchApi, api, scope, linked }) {
   }
 
   return { call, accept, accessToken };
+}
+
+/**
+ * Takes back the grant of [account], a linked one its table no longer holds. Google forgets with it
+ * whatever else the same account lets the app do: it stands while the Drive or the calendar is
+ * still linked to that account.
+ */
+export async function revokeUnused(db, google, account) {
+  if (db.prepare('SELECT 1 FROM drive WHERE email = ? UNION ALL SELECT 1 FROM calendar WHERE email = ?').get(account.email, account.email)) return;
+  await google.revoke(account.refresh_token);
 }
 
 export const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

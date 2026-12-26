@@ -65,9 +65,7 @@ class _MailScreenState extends State<MailScreen> with ReloadsWhenBack {
 
   String _sent(SentEmail e) {
     final d = e.sentAt;
-    final time =
-        '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-    return '${frDate(d)} $time · à ${e.to.join(', ')} · par ${e.sentBy ?? 'un compte supprimé'}';
+    return '${frDate(d)} ${frTime(d)} · à ${e.to.join(', ')} · par ${e.sentBy ?? 'un compte supprimé'}';
   }
 
   @override

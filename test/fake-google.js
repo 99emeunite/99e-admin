@@ -1,4 +1,4 @@
-// Google as the server reaches it: its token endpoint and its Drive, for the tests.
+// Google as the server reaches it: its token endpoint, its Drive and its Calendar, for the tests.
 import crypto from 'node:crypto';
 
 // ID tokens signed as in test/google.test.js.
@@ -19,10 +19,11 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
  * [codes]: what the popup's code stands for, by code: { email, scope, refreshToken }.
  * [files] is what the accounts' Drives hold, by id: { email, name, mimeType, parents, appProperties,
  * trashed, bytes }; an account reads its own only. [enabled] false: the Drive API refuses every call, as
- * in a project where it is not enabled; [down]: it fails every call.
+ * in a project where it is not enabled; [down]: it fails every call, and so does the Calendar.
+ * [calendars] is what the app made in the accounts' Calendars, by id: { email, summary, timeZone, events }.
  */
 export function fakeGoogle(codes) {
-  const google = { files: new Map(), revoked: [], refreshed: 0, enabled: true };
+  const google = { files: new Map(), calendars: new Map(), revoked: [], refreshed: 0, enabled: true };
   const grants = new Map(Object.values(codes).filter((c) => c.refreshToken).map((c) => [c.refreshToken, c.email]));
 
   google.token = async (url, init) => {
@@ -107,6 +108,30 @@ export function fakeGoogle(codes) {
     return json(Object.fromEntries(searchParams.get('fields').split(',').map((field) => [field, file[field]])));
   };
 
+  google.calendar = async (url, init = {}) => {
+    if (google.down) return json({ error: { code: 500, status: 'INTERNAL' } }, 500);
+    const email = init.headers.Authorization.replace('Bearer access-', '');
+    const [, , , , id, , eventId] = new URL(url).pathname.split('/').map(decodeURIComponent);
+    if (!id) {
+      const made = `calendar-${google.calendars.size + 1}@group.calendar.google.com`;
+      google.calendars.set(made, { email, ...JSON.parse(init.body), events: new Map() });
+      return json({ id: made });
+    }
+    const calendar = google.calendars.get(id);
+    if (calendar?.email !== email) return json({}, 404);
+    if (init.method === 'POST') {
+      const event = JSON.parse(init.body);
+      if (!/^[a-v0-9]{5,1024}$/.test(event.id)) return json({}, 400);
+      if (calendar.events.has(event.id)) return json({}, 409);
+      calendar.events.set(event.id, event);
+    } else if (init.method) {
+      if (!calendar.events.has(eventId)) return json({}, 404);
+      if (init.method === 'PUT') calendar.events.set(eventId, JSON.parse(init.body));
+      else calendar.events.delete(eventId);
+    }
+    return init.method === 'DELETE' ? new Response(null, { status: 204 }) : json({ id: eventId ?? id });
+  };
+
   /** The Drive of [email] as its owner browses it: the names under [parent], folders with a slash. */
   google.listed = (email, parent) =>
     [...google.files]
@@ -129,4 +154,5 @@ export const googleConfig = (google) => ({
   googleKeys: async () => ({ keys: [jwk], maxAgeMs: 3_600_000 }),
   googleToken: google.token,
   googleDrive: google.drive,
+  googleCalendar: google.calendar,
 });

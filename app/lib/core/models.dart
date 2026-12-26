@@ -828,6 +828,10 @@ class Transfer {
 String isoDate(DateTime d) =>
     '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+/// 2026-09-14T14:00, as the server keeps the hour of a booking.
+String isoTime(DateTime d) =>
+    '${isoDate(d)}T${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
 /// A bank account as a treasurer of the unit staff enters it: its IBAN as typed.
 typedef BankAccountFields = ({
   String name,
@@ -1638,3 +1642,98 @@ typedef YearDues = ({
   List<DuesFamily> families,
   int solidarityPaid,
 });
+
+/// A place of the unit's that the sections book; [needsApproval]: by the unit staff, before the
+/// booking is confirmed.
+class Room {
+  const Room({
+    required this.id,
+    required this.name,
+    required this.needsApproval,
+  });
+
+  factory Room.fromJson(Map<String, dynamic> j) => Room(
+    id: j['id'] as int,
+    name: j['name'] as String,
+    needsApproval: j['needsApproval'] as bool,
+  );
+
+  final int id;
+  final String name;
+  final bool needsApproval;
+}
+
+enum BookingStatus { pending, confirmed, refused }
+
+/// A room held by a section, from [startsAt] to [endsAt] on Belgium's clocks.
+class Booking {
+  const Booking({
+    required this.id,
+    required this.roomId,
+    required this.section,
+    required this.title,
+    required this.startsAt,
+    required this.endsAt,
+    required this.status,
+    required this.bookedBy,
+    required this.canCancel,
+  });
+
+  factory Booking.fromJson(Map<String, dynamic> j) => Booking(
+    id: j['id'] as int,
+    roomId: j['roomId'] as int,
+    section: j['section'] as String,
+    title: j['title'] as String,
+    startsAt: DateTime.parse(j['startsAt'] as String),
+    endsAt: DateTime.parse(j['endsAt'] as String),
+    status: BookingStatus.values.byName(j['status'] as String),
+    bookedBy: j['bookedBy'] as String?,
+    canCancel: j['canCancel'] as bool,
+  );
+
+  final int id;
+  final int roomId;
+  final String section;
+  final String title;
+  final DateTime startsAt;
+  final DateTime endsAt;
+  final BookingStatus status;
+
+  /// Null once their account is deleted.
+  final String? bookedBy;
+  final bool canCancel;
+}
+
+/// The rooms and their bookings to come, the first to start first. [reads] is false for whoever
+/// leads no section; [sections] are those the member books for, and [decides] whether they approve.
+typedef RoomsPage = ({
+  bool reads,
+  bool decides,
+  bool linked,
+  List<Section> sections,
+  List<Room> rooms,
+  List<Booking> bookings,
+});
+
+/// The Google Calendar an administrator linked, which shows the bookings; [due]: how many it has
+/// yet to receive.
+class CalendarLink {
+  const CalendarLink({
+    required this.email,
+    required this.calendarId,
+    required this.linkedAt,
+    required this.due,
+  });
+
+  factory CalendarLink.fromJson(Map<String, dynamic> j) => CalendarLink(
+    email: j['email'] as String,
+    calendarId: j['calendarId'] as String,
+    linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
+    due: j['due'] as int,
+  );
+
+  final String email;
+  final String calendarId;
+  final DateTime linkedAt;
+  final int due;
+}
