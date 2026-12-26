@@ -20,7 +20,8 @@ export const UNIT = [
 /** The unit on a server of its own, added to [servers] for the caller to close; [config] over the server's. */
 export async function startUnit(servers, config = {}) {
   const db = openDb(':memory:');
-  const server = http.createServer(createApp({ db, config: { webDir: '/nonexistent', ...config } }));
+  const app = createApp({ db, config: { webDir: '/nonexistent', ...config } });
+  const server = http.createServer(app);
   servers.push(server);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -67,5 +68,5 @@ export async function startUnit(servers, config = {}) {
       body: { treasurer },
     });
   const compta = async (firstName) => (await call('/api/compta', { token: tokens[firstName] })).data;
-  return { db, base, call, admin, importDesk, sections, people, designate, compta, tokens };
+  return { db, app, base, call, admin, importDesk, sections, people, designate, compta, tokens };
 }

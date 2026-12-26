@@ -54,6 +54,17 @@ Dans **Locaux › Tâches des locaux**, le staff d'unité (ou un administrateur)
 - **Échanger** : un animateur propose un tour de sa section par un QR code, qu'un téléphone lit avec son appareil photo, ou par le lien que le code contient ; tous deux ouvrent l'application web. L'animateur d'une autre section qui l'ouvre reprend le tour pour sa section, et choisit de donner en retour un des tours à venir de celle-ci, ou rien. C'est fait dès qu'il accepte, sans autre validation. Le lien reste le même, et valable, jusqu'à ce que le tour soit repris, fait ou retiré, ou la proposition retirée.
 - Les tours s'affichent dans le Google Agenda des locaux, au nom de la tâche et de la section, sur la journée entière ou aux heures de la tâche : un tour à faire, à chaque jour où il peut se faire (un événement répété, ou un seul événement sur toute la période pour une tâche de n'importe quel jour sans heures) ; un tour fait, seulement au jour où il a été fait, précédé de « ✓ ». Comme pour les réservations, rien ne revient de l'agenda vers l'application.
 - Une section qui a des tours à venir ne se supprime pas.
+- **Notifications** : chaque animateur les active appareil par appareil, sur la page des tâches (« Notifications sur cet appareil »), et peut s'en envoyer une d'essai. Tous les animateurs de la section dont c'est le tour sont prévenus la veille à partir de 18 h et le jour même à partir de 8 h (heures de Belgique), pour chaque jour où le tour peut se faire, tant qu'il n'est pas coché ; un tour repris la veille au soir est annoncé à la section qui l'a repris. Toucher la notification ouvre la page des tâches.
+
+### Notifications
+
+Les notifications passent par le Web Push des navigateurs (`server/push.js`, sans compte ni service tiers à configurer) : le navigateur s'abonne auprès de son propre service (Google pour Chrome, Mozilla pour Firefox, Apple pour Safari), le serveur y poste un message chiffré pour ce navigateur seul, et `app/web/sw.js` l'affiche, application fermée. La paire de clés par laquelle ces services reconnaissent le serveur est créée au premier usage et gardée dans la base.
+
+- **Android, ordinateur** : dans le navigateur, ou dans la webapp installée.
+- **iPhone, iPad** : seulement dans la webapp ajoutée à l'écran d'accueil (Partager › Sur l'écran d'accueil), iOS 16.4 au moins ; l'application le dit dans Safari.
+- **Application Android** : pas encore ; l'interrupteur n'y apparaît pas.
+- Le serveur regarde toutes les 5 minutes ce qui est à annoncer, et à son démarrage : un serveur arrêté à l'heure dite (qa s'endort sans visite) annonce à son réveil ce qui vaut encore pour le jour même.
+- Un abonnement que son service ne connaît plus (navigateur désinstallé, notifications retirées) est oublié au premier envoi. Se déconnecter désabonne l'appareil.
 
 ## Architecture
 

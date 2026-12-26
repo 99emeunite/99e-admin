@@ -49,6 +49,11 @@ server.listen(port, host, () => {
 handler.sendToCalendar();
 setInterval(handler.sendToCalendar, 10 * 60_000).unref();
 
+// The notifications of the tasks, within minutes of their hour, or of the server's start after it.
+const remindOfTasks = () => handler.remindOfTasks().catch((err) => console.error(`The tasks' notifications were not sent: ${err.message}`));
+remindOfTasks();
+setInterval(remindOfTasks, 5 * 60_000).unref();
+
 function shutdown() {
   server.close(() => {
     db.close();

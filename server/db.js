@@ -699,6 +699,36 @@ const MIGRATIONS = [
   CREATE INDEX task_turns_section ON task_turns(section_id);
   CREATE INDEX task_turns_done_by ON task_turns(done_by);
   `,
+  // v48. The notifications of the tasks. push_devices: the browsers that asked for them, each by
+  // its subscription to its push service: the address the server posts to, and the keys only that
+  // browser reads a message with. push_keys: the key pair by which the push services know the
+  // server, made at the first use. task_reminders: what a section was already told about a turn,
+  // for a day it may be done on, that day or the day before (eve).
+  `
+  CREATE TABLE push_devices (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX push_devices_user ON push_devices(user_id);
+  CREATE TABLE push_keys (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    public_key TEXT NOT NULL,
+    private_key TEXT NOT NULL
+  );
+  CREATE TABLE task_reminders (
+    turn_id INTEGER NOT NULL REFERENCES task_turns(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    day TEXT NOT NULL,
+    eve INTEGER NOT NULL,
+    sent_at INTEGER NOT NULL,
+    PRIMARY KEY (turn_id, section_id, day, eve)
+  );
+  CREATE INDEX task_reminders_section ON task_reminders(section_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

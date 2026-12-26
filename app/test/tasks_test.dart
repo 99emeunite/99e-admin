@@ -567,6 +567,144 @@ void main() {
     );
   });
 
+  group('the notifications of the tasks', () {
+    FakeServer serverOf(List<String> asked) => FakeServer({
+      'GET /api/me': (_) => (200, {'user': _baloo}),
+      'GET /api/auth/status': (_) => (200, status()),
+      'GET /api/tasks': (_) => (200, _page([_turn()])),
+      'GET /api/push': (_) => (200, {'key': 'server-key'}),
+      'POST /api/push/devices': (body) {
+        asked.add(body['endpoint'] as String);
+        return (201, {'ok': true});
+      },
+      'DELETE /api/push/devices': (_) {
+        asked.clear();
+        return (200, {'ok': true});
+      },
+      'POST /api/push/test': (_) => (200, {'sent': asked.length}),
+      'POST /api/auth/logout': (_) => (200, {'ok': true}),
+    });
+
+    testWidgets(
+      'an animateur asks for them on this device, tries one, and gives them up',
+      (tester) async {
+        final asked = <String>[];
+        final server = serverOf(asked);
+        final device = FakePushDevice();
+        await pumpApp(
+          tester,
+          server,
+          user: _baloo,
+          push: device,
+          location: '/rooms/tasks',
+        );
+        expect(
+          find.textContaining('La veille à 18 h et le jour même à 8 h'),
+          findsOneWidget,
+        );
+        expect(find.text('Envoyer une notification d’essai'), findsNothing);
+        expect(asked, isEmpty);
+
+        await tester.tap(find.text('Notifications sur cet appareil'));
+        await tester.pumpAndSettle();
+        expect(device.keys, ['server-key']);
+        expect(server.bodiesOf('POST /api/push/devices'), [
+          {
+            'endpoint': 'https://push.test/1',
+            'p256dh': 'point',
+            'auth': 'secret',
+          },
+        ]);
+
+        await tester.tap(find.text('Envoyer une notification d’essai'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Notification d’essai envoyée'),
+          findsOneWidget,
+        );
+
+        await tester.tap(find.text('Notifications sur cet appareil'));
+        await tester.pumpAndSettle();
+        expect(device.subscribed, isNull);
+        expect(asked, isEmpty);
+        expect(find.text('Envoyer une notification d’essai'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'a member whose browser refuses them reads how to allow them, and nothing is asked of the server',
+      (tester) async {
+        final asked = <String>[];
+        await pumpApp(
+          tester,
+          serverOf(asked),
+          user: _baloo,
+          push: FakePushDevice(granted: false),
+          location: '/rooms/tasks',
+        );
+        await tester.tap(find.text('Notifications sur cet appareil'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Les notifications sont refusées'),
+          findsOneWidget,
+        );
+        expect(asked, isEmpty);
+        expect(find.text('Envoyer une notification d’essai'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'a device that asked for them before is the member’s who opens the tasks on it, until they sign out',
+      (tester) async {
+        final asked = <String>[];
+        final device = FakePushDevice(subscribed: 'https://push.test/9');
+        await pumpApp(
+          tester,
+          serverOf(asked),
+          user: _baloo,
+          push: device,
+          location: '/rooms/tasks',
+        );
+        expect(asked, ['https://push.test/9']);
+        expect(find.text('Envoyer une notification d’essai'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('Retour'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Mon compte'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Se déconnecter'));
+        await tester.tap(find.text('Se déconnecter'));
+        await tester.pumpAndSettle();
+        expect(device.subscribed, isNull);
+        expect(asked, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'a browser that shows none says how an iPhone gets them; an app no push service reaches says nothing',
+      (tester) async {
+        await pumpApp(
+          tester,
+          serverOf([]),
+          user: _baloo,
+          push: FakePushDevice(supported: false),
+          location: '/rooms/tasks',
+        );
+        expect(find.textContaining('à l’écran d’accueil'), findsOneWidget);
+        expect(find.text('Notifications sur cet appareil'), findsNothing);
+
+        await tester.pumpWidget(const SizedBox());
+        await pumpApp(
+          tester,
+          serverOf([]),
+          user: _baloo,
+          location: '/rooms/tasks',
+        );
+        expect(find.textContaining('otification'), findsNothing);
+      },
+    );
+  });
+
   testWidgets('a cub reads whose the tasks are, and none of them', (
     tester,
   ) async {

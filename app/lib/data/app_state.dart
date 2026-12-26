@@ -17,6 +17,7 @@ import 'drive_picker.dart';
 import 'file_pick.dart';
 import 'google_auth.dart';
 import 'outbox.dart';
+import 'push_device.dart';
 
 /// [emailTo] is null when no e-mail was to leave: a server that sends none, or no address known.
 /// [emailError] is why the one to [emailTo] did not.
@@ -45,6 +46,7 @@ class AppState extends ChangeNotifier {
     this.pdfPages,
     this.pickDriveFolder,
     this.takePhotos,
+    this.push,
     DeviceStore? store,
     http.Client? httpClient,
   }) : api = Api(baseUrl: serverUrl, client: httpClient),
@@ -80,6 +82,9 @@ class AppState extends ChangeNotifier {
   /// The device's scanner of documents, or the browser's camera; null where photos are chosen
   /// among its files.
   final TakePhotos? takePhotos;
+
+  /// Null where no push service reaches the app.
+  final PushDevice? push;
   final Api api;
   late final SharedPreferences _prefs;
 
@@ -251,6 +256,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> logout() async {
     try {
+      // The next member of this device is not shown this one's notifications.
+      if (push?.supported ?? false) await setNotified(false);
       await api.post('/api/auth/logout');
     } catch (_) {
       // Offline: the session stays unused on the server until it expires.
@@ -1220,6 +1227,54 @@ class AppState extends ChangeNotifier {
       'turnId': turnId,
     }),
   );
+
+  /// Whether this device receives the notifications of the member's tasks; null where it shows
+  /// none. A device that does is the member's from now on, whoever asked for them on it.
+  Future<bool?> notified() async {
+    final device = push;
+    if (device == null || !device.supported) return null;
+    final subscription = await device.subscription();
+    if (subscription == null) return false;
+    await _register(subscription);
+    return true;
+  }
+
+  Future<void> _register(PushSubscription s) => _call(
+    () => api.post('/api/push/devices', {
+      'endpoint': s.endpoint,
+      'p256dh': s.p256dh,
+      'auth': s.auth,
+    }),
+  );
+
+  /// Asks for the notifications on this device, or gives them up. False when the member, or their
+  /// browser, refuses them.
+  Future<bool> setNotified(bool on) async {
+    final device = push!;
+    if (on) {
+      final data = await _call(() => api.get('/api/push')) as Map;
+      final subscription = await device.subscribe(data['key'] as String);
+      if (subscription == null) return false;
+      await _register(subscription);
+      return true;
+    }
+    final subscription = await device.subscription();
+    if (subscription == null) return true;
+    // First on the device: a server that is not told now learns it from the push service.
+    await device.unsubscribe();
+    await _call(
+      () => api.delete(
+        '/api/push/devices?endpoint=${Uri.encodeQueryComponent(subscription.endpoint)}',
+      ),
+    );
+    return true;
+  }
+
+  /// A notification for the member to see that their devices receive them: on how many it was sent.
+  Future<int> tryNotification() async {
+    final data = await _call(() => api.post('/api/push/test')) as Map;
+    return data['sent'] as int;
+  }
 
   /// The rooms as an administrator keeps them, and the calendar linked, null when none is.
   Future<({List<Room> rooms, CalendarLink? calendar})> adminRooms() async {

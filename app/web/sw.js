@@ -46,3 +46,22 @@ self.addEventListener('message', (event) => {
   };
   event.waitUntil(Promise.all(event.data.keep.map((address) => keep(address).catch(() => {}))));
 });
+
+// A notification of the server (server/push.js), shown even with the app closed: touched, it opens
+// its page of the app, in the app's window if there is one.
+self.addEventListener('push', (event) => {
+  const { title, body, url } = event.data.json();
+  event.waitUntil(self.registration.showNotification(title, { body, icon: 'icons/Icon-192.png', badge: 'icons/Icon-192.png', data: { url } }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const address = new URL(event.notification.data.url, self.location.origin).href;
+  const show = async () => {
+    const [open] = await self.clients.matchAll({ type: 'window' });
+    if (!open) return self.clients.openWindow(address);
+    await open.navigate(address);
+    return open.focus();
+  };
+  event.waitUntil(show());
+});

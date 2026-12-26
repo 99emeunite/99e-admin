@@ -3,6 +3,7 @@ import { tx } from './db.js';
 import { newToken } from './auth.js';
 import { sectionJson } from './admin.js';
 import { isDate } from './compta.js';
+import { LED } from './desk.js';
 import { belgianNow, TIME_ZONE } from './calendar.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 
@@ -25,6 +26,8 @@ const firstOn = (day, weekday) => (weekday === null ? day : addDays(day, (weekda
 const stepOf = (weekday) => (weekday === null ? 1 : 7);
 /** On how many days a turn may be done: from_day and to_day are the first and the last of them. */
 const daysOf = (t) => (dayNumber(t.to_day) - dayNumber(t.from_day)) / stepOf(t.weekday) + 1;
+/** Whether [day] is one of them. */
+const holds = (t, day) => day >= t.from_day && day <= t.to_day && (dayNumber(day) - dayNumber(t.from_day)) % stepOf(t.weekday) === 0;
 
 const TURN = `t.id, t.task_id, t.section_id, t.from_day, t.to_day, t.done_on, t.offer, t.calendar_due,
               k.name, k.weekday, k.starts_at, k.ends_at, s.name AS section, u.name AS done_by`;
@@ -76,6 +79,46 @@ export function taskEvents(db) {
       db.exec('UPDATE task_turns SET calendar_due = 0 WHERE removed = 1');
       db.prepare('UPDATE task_turns SET calendar_due = calendar_due + 1 WHERE removed = 0 AND to_day >= ?').run(today());
     },
+  };
+}
+
+// When the animateurs are told, in Belgium: the day before in the evening, the day itself in the morning.
+const EVE_FROM = '18:00';
+const DAY_FROM = '08:00';
+
+/**
+ * The notifications of the turns: a section's animateurs are told the day before and on each day
+ * their turn may be done, until it is, once each. [push] sends them (push.js).
+ */
+export function createTaskReminders(db, push) {
+  const toDo = db.prepare(`SELECT ${TURN} ${TURNS} AND t.done_on IS NULL AND t.from_day <= ? AND t.to_day >= ? ORDER BY t.id`);
+  const told = db.prepare('INSERT INTO task_reminders (turn_id, section_id, day, eve, sent_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING');
+  const animateurs = db.prepare(
+    `SELECT DISTINCT p.user_id FROM people p JOIN memberships m ON m.person_id = p.id
+     WHERE m.section_id = ? AND m.function <> ? AND p.user_id IS NOT NULL`,
+  );
+  const message = (t, day, eve) => {
+    const hours = t.starts_at === null ? '' : `, de ${t.starts_at} à ${t.ends_at}`;
+    const once =
+      daysOf(t) === 1
+        ? ''
+        : day === t.to_day
+          ? ' C’est le dernier jour pour la faire.'
+          : ` À faire une seule fois, d’ici le ${frDay(t.to_day)} : cochez « Fait » pour ne plus être prévenu.`;
+    return { title: `${eve ? 'Demain' : 'Aujourd’hui'} : ${t.name}`, body: `C’est le tour de ${t.section}${hours}.${once}`, url: '/rooms/tasks' };
+  };
+
+  /** Sends what is due at [now] (« 2027-01-16T18:00 », in Belgium) and was not sent yet. */
+  return async function remind(now = belgianNow()) {
+    const date = now.slice(0, 10);
+    const hour = now.slice(11);
+    const due = [...(hour >= DAY_FROM ? [{ day: date, eve: 0 }] : []), ...(hour >= EVE_FROM ? [{ day: addDays(date, 1), eve: 1 }] : [])];
+    for (const { day, eve } of due) {
+      for (const turn of toDo.all(day, day).filter((t) => holds(t, day))) {
+        if (!told.run(turn.id, turn.section_id, day, eve, Date.now()).changes) continue;
+        await push.notify(animateurs.all(turn.section_id, LED).map((a) => a.user_id), message(turn, day, eve));
+      }
+    }
   };
 }
 
@@ -237,8 +280,7 @@ export function addTaskRoutes(r, db, calendar) {
     if (!decides && !leads(turn.section_id)) throw new HttpError(403, 'forbidden');
     const { doneOn } = ctx.body;
     if (doneOn !== null) {
-      const fits = isDate(doneOn) && doneOn >= turn.from_day && doneOn <= turn.to_day && (dayNumber(doneOn) - dayNumber(turn.from_day)) % stepOf(turn.weekday) === 0;
-      if (!fits || doneOn > today()) throw new HttpError(400, 'invalid', { field: 'doneOn' });
+      if (!isDate(doneOn) || !holds(turn, doneOn) || doneOn > today()) throw new HttpError(400, 'invalid', { field: 'doneOn' });
     }
     db.prepare('UPDATE task_turns SET done_on = ?, done_by = ?, offer = NULL WHERE id = ?').run(doneOn, doneOn === null ? null : ctx.user.id, turn.id);
     changed('id = ?', turn.id);

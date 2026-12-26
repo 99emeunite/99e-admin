@@ -13,7 +13,8 @@ import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { createCalendar } from './calendar.js';
 import { addRoomRoutes, bookingEvents } from './rooms.js';
-import { addTaskRoutes, taskEvents } from './tasks.js';
+import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
+import { addPushRoutes, createPush } from './push.js';
 import { addDuesRoutes } from './dues.js';
 import { createMailer, addMailRoutes } from './mail.js';
 import { resetEmail } from './reset-email.js';
@@ -71,6 +72,7 @@ export function createApp({ db, config = {} }) {
     googleToken: globalThis.fetch,
     googleDrive: globalThis.fetch,
     googleCalendar: globalThis.fetch,
+    pushService: globalThis.fetch,
     driveFolder: '99e Admin',
     smtpHost: null,
     smtpPort: 587,
@@ -439,6 +441,9 @@ export function createApp({ db, config = {} }) {
   });
   addRoomRoutes(r, db, calendar);
   addTaskRoutes(r, db, calendar);
+  const push = createPush(db, { fetchPush: cfg.pushService });
+  addPushRoutes(r, push);
+  const remindOfTasks = createTaskReminders(db, push);
   addDuesRoutes(r, db, mailer);
   addMailRoutes(r, mailer);
 
@@ -548,5 +553,6 @@ export function createApp({ db, config = {} }) {
   /** Every API route with who may call it ('none', 'user' or 'admin'): read by the security tests. */
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
   handle.sendToCalendar = calendar.sendLater;
+  handle.remindOfTasks = remindOfTasks;
   return handle;
 }

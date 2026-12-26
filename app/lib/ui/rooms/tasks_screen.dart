@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../data/api.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
@@ -31,6 +32,10 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
 
   /// Asks again while the calendar has yet to receive a turn: it does so seconds after a change.
   Timer? _again;
+
+  /// Whether this device receives the notifications of the member's turns; null until it is known,
+  /// and where the device shows none.
+  bool? _notified;
 
   @override
   void initState() {
@@ -61,9 +66,97 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         _again?.cancel();
         _again = Timer(const Duration(seconds: 5), _load);
       }
+      if (page.sections.isNotEmpty && _notified == null) {
+        final notified = await context.readApp.notified();
+        if (mounted) setState(() => _notified = notified);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
+  }
+
+  Future<void> _notify(bool on) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final done = await context.readApp.setNotified(on);
+      if (!mounted) return;
+      setState(() => _notified = on && done);
+      if (!done) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Les notifications sont refusées sur cet appareil : autorisez-les pour 99e Admin dans les réglages du navigateur, puis réessayez.',
+            ),
+          ),
+        );
+      }
+    } on ApiException catch (e) {
+      if (mounted) showError(context, e);
+    } catch (_) {
+      // The browser's own refusal: some block every push service.
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Ce navigateur n’a pas pu s’abonner aux notifications : il bloque peut-être son service de notifications.',
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _tryNotification() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final sent = await context.readApp.tryNotification();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            sent == 0
+                ? 'La notification d’essai n’est pas partie : désactivez puis réactivez les notifications.'
+                : 'Notification d’essai envoyée : elle arrive dans un instant.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  /// For whoever leads a section, on a device a push service reaches.
+  List<Widget> _notifications(TasksPage page) {
+    final push = context.readApp.push;
+    if (push == null || page.sections.isEmpty) return [];
+    final theme = Theme.of(context);
+    if (!push.supported) {
+      return [
+        const SizedBox(height: 12),
+        Text(
+          'Ce navigateur n’affiche pas de notifications. Sur un iPhone, ajoutez d’abord 99e Admin à l’écran d’accueil (Partager › Sur l’écran d’accueil), puis ouvrez-le de là.',
+          style: theme.textTheme.bodySmall,
+        ),
+      ];
+    }
+    final notified = _notified;
+    if (notified == null) return [];
+    return [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text('Notifications sur cet appareil'),
+        subtitle: Text(
+          'La veille à 18 h et le jour même à 8 h, pour les tâches de ${page.sections.length > 1 ? 'vos sections' : 'votre section'}, tant qu’elles ne sont pas cochées.',
+        ),
+        value: notified,
+        onChanged: _notify,
+      ),
+      if (notified)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            onPressed: _tryNotification,
+            child: const Text('Envoyer une notification d’essai'),
+          ),
+        ),
+    ];
   }
 
   Future<void> _change(Future<void> Function() change) async {
@@ -351,6 +444,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
           ],
         ),
       ],
+      ..._notifications(page),
       if (page.plans && !page.calendarLinked) ...[
         const SizedBox(height: 12),
         Text(

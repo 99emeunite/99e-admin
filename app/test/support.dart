@@ -7,6 +7,7 @@ import 'package:admin_scouts/data/device_store.dart';
 import 'package:admin_scouts/data/drive_picker.dart';
 import 'package:admin_scouts/data/file_pick.dart';
 import 'package:admin_scouts/data/google_auth.dart';
+import 'package:admin_scouts/data/push_device.dart';
 import 'package:admin_scouts/data/receipt_device.dart';
 import 'package:admin_scouts/main.dart';
 import 'package:flutter/material.dart';
@@ -134,6 +135,39 @@ class FakeGoogleAuth implements GoogleAuth {
       driveAccessTokens[accessWindowsOpened++];
 }
 
+/// A browser's notifications: [granted] is what the member answers when asked for them.
+class FakePushDevice implements PushDevice {
+  FakePushDevice({this.supported = true, this.granted = true, this.subscribed});
+
+  @override
+  final bool supported;
+  final bool granted;
+
+  /// The address of its subscription, null while it has none.
+  String? subscribed;
+
+  /// The server's keys it was asked to subscribe under.
+  final keys = <String>[];
+
+  PushSubscription? get _subscription => switch (subscribed) {
+    final endpoint? => (endpoint: endpoint, p256dh: 'point', auth: 'secret'),
+    null => null,
+  };
+
+  @override
+  Future<PushSubscription?> subscription() async => _subscription;
+
+  @override
+  Future<PushSubscription?> subscribe(String key) async {
+    keys.add(key);
+    if (granted) subscribed = 'https://push.test/${keys.length}';
+    return _subscription;
+  }
+
+  @override
+  Future<void> unsubscribe() async => subscribed = null;
+}
+
 /// The device's file picker, answering with the next of [files], and of [receiptPicks] when asked
 /// for receipts; [pdfsAsked] tells, for each of these, whether PDFs could be chosen; [saved] is what the
 /// app saved.
@@ -171,6 +205,7 @@ Future<AppState> pumpApp(
   PdfPages? pdfPages,
   PickDriveFolder? pickDriveFolder,
   TakePhotos? takePhotos,
+  PushDevice? push,
   DeviceStore? store,
   String location = '/',
 }) async {
@@ -187,6 +222,7 @@ Future<AppState> pumpApp(
     pdfPages: pdfPages,
     pickDriveFolder: pickDriveFolder,
     takePhotos: takePhotos,
+    push: push,
     store: store ?? MemoryStore(),
     httpClient: server.client,
   );

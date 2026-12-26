@@ -9,6 +9,7 @@ import 'data/app_state.dart';
 import 'data/drive_picker.dart';
 import 'data/file_pick.dart';
 import 'data/google_auth.dart';
+import 'data/push_device.dart';
 import 'data/receipt_device.dart';
 import 'ui/offline.dart';
 import 'ui/router.dart';
@@ -34,6 +35,7 @@ Future<void> main() async {
         : null,
     filePick: PluginFilePick(),
     takePhotos: deviceTakePhotos,
+    push: devicePush,
     readText: deviceReadText,
     pdfPages: devicePdfPages,
     pickDriveFolder: devicePickDriveFolder,

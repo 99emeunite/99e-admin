@@ -38,12 +38,42 @@ function browser(server) {
       location: new URL(ORIGIN),
       addEventListener: (type, listener) => (listeners[type] = listener),
       skipWaiting() {},
-      clients: { claim: async () => {} },
+      clients: {
+        claim: async () => {},
+        matchAll: async () => windows,
+        openWindow: async (address) => windows.push(windowAt(address)),
+      },
+      registration: { showNotification: async (title, options) => shown.push({ title, ...options }) },
     },
   });
+  // The app's windows, each at its address, the one in front last told so.
+  const windows = [];
+  const windowAt = (address) => {
+    const open = { address, focused: false, navigate: async (to) => (open.address = to), focus: async () => (open.focused = true) };
+    return open;
+  };
+  const shown = [];
   vm.runInContext(source, context);
   return {
     cache,
+    windows,
+    shown,
+    /** The app, open at [path]. */
+    open: (path) => windows.push(windowAt(ORIGIN + path)),
+    /** The push service delivers [message]. */
+    async pushed(message) {
+      const waited = [];
+      listeners.push({ data: { json: () => message }, waitUntil: (p) => waited.push(p) });
+      await Promise.all(waited);
+    },
+    /** The member touches the notification shown last. */
+    async touched() {
+      const waited = [];
+      let closed = false;
+      listeners.notificationclick({ notification: { data: shown.at(-1).data, close: () => (closed = true) }, waitUntil: (p) => waited.push(p) });
+      await Promise.all(waited);
+      return closed;
+    },
     /** What the page gets for [path]; `undefined` when the worker leaves the request to the browser. */
     async get(path, method = 'GET') {
       let answer;
@@ -144,4 +174,19 @@ test('what the API answers, and what the app sends, is left to the app', async (
   assert.equal(await page.get('/api/members'), undefined);
   assert.equal(await page.get('/privacy.html', 'POST'), undefined);
   assert.equal(page.cache.writes, 0);
+});
+
+test('a notification of the server is shown with the app closed; touched, it opens its page of the app, in the app’s window if one is open', async () => {
+  const page = browser(app(1));
+  await page.pushed({ title: 'Demain : Sortie des poubelles', body: 'C’est le tour de la meute.', url: '/rooms/tasks' });
+  assert.deepEqual(page.shown.map((n) => [n.title, n.body, n.icon]), [['Demain : Sortie des poubelles', 'C’est le tour de la meute.', 'icons/Icon-192.png']]);
+
+  assert.equal(await page.touched(), true);
+  assert.deepEqual(page.windows.map((w) => w.address), [`${ORIGIN}/rooms/tasks`]);
+
+  const other = browser(app(1));
+  other.open('/compta');
+  await other.pushed({ title: 'Aujourd’hui : Nettoyage', body: 'C’est le tour de la troupe.', url: '/rooms/tasks' });
+  await other.touched();
+  assert.deepEqual(other.windows.map((w) => [w.address, w.focused]), [[`${ORIGIN}/rooms/tasks`, true]]);
 });

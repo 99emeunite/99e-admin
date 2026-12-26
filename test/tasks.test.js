@@ -2,6 +2,7 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startUnit } from './unit.js';
 import { fakeGoogle, googleConfig } from './fake-google.js';
+import { fakePush } from './fake-push.js';
 import { belgianNow } from '../server/calendar.js';
 
 const servers = [];
@@ -317,5 +318,77 @@ describe('The tasks in the Google Calendar of the rooms', () => {
     await link('code-1');
     await sent();
     assert.deepEqual(shown(), [...poubelles, `Nettoyage · MEUTE ${day(-5)}`]);
+  });
+});
+
+describe('The notifications of the tasks', () => {
+  // Each with a browser that asked for the notifications.
+  async function notified(...firstNames) {
+    const push = fakePush();
+    const unit = await start({ pushService: push.fetch });
+    const browsers = {};
+    for (const firstName of firstNames) {
+      browsers[firstName] = push.browser(firstName);
+      await unit.call('/api/push/devices', { method: 'POST', token: unit.tokens[firstName], body: browsers[firstName].subscription });
+    }
+    /** What each received at [now], in Belgium: « Baloo: title | body ». */
+    const told = async (now) => {
+      await unit.app.remindOfTasks(now);
+      return firstNames.flatMap((firstName) => browsers[firstName].received().map((n) => `${firstName}: ${n.title} | ${n.body}`));
+    };
+    return { ...unit, push, browsers, told };
+  }
+
+  test('the animateurs of a section are told the day before its turn, from 18:00, and on the day itself, from 08:00, once each, and a cub never', async () => {
+    const { plan, told, browsers, app } = await notified('Baloo', 'Raksha', 'Kaa', 'Mowgli');
+    await plan('Hathi', { ...MONDAYS, turnWeeks: 1, branches: ['louveteaux', 'eclaireurs'] });
+    assert.deepEqual(await told('2099-01-04T17:59'), []);
+    const eve = 'Demain : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE.';
+    assert.deepEqual(await told('2099-01-04T18:00'), [`Baloo: ${eve}`, `Raksha: ${eve}`]);
+    assert.deepEqual(await told('2099-01-04T18:05'), []);
+    assert.deepEqual(await told('2099-01-05T07:55'), []);
+    const day = 'Aujourd’hui : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE.';
+    assert.deepEqual(await told('2099-01-05T08:00'), [`Baloo: ${day}`, `Raksha: ${day}`]);
+    assert.deepEqual(await told('2099-01-05T12:00'), []);
+    assert.deepEqual(await told('2099-01-11T23:55'), ['Kaa: Demain : Sortie des poubelles | C’est le tour de LA TROUPE RANGERS.']);
+
+    await app.remindOfTasks('2099-01-12T09:00');
+    assert.deepEqual(browsers.Kaa.received(), [{ title: 'Aujourd’hui : Sortie des poubelles', body: 'C’est le tour de LA TROUPE RANGERS.', url: '/rooms/tasks' }]);
+  });
+
+  test('a turn to do once is told on each of its days, with its hours and its last day, until it is ticked done', async () => {
+    const { plan, page, done, told } = await notified('Baloo');
+    await plan('Hathi', { startsAt: '18:00', endsAt: '20:00', fromDay: day(-1), toDay: day(1), branches: ['louveteaux'] });
+    const [turn] = (await page('Baloo')).turns;
+    const last = day(1).split('-').reverse().join('/');
+    assert.deepEqual(await told(`${day(0)}T08:00`), [
+      `Baloo: Aujourd’hui : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE, de 18:00 à 20:00. À faire une seule fois, d’ici le ${last} : cochez « Fait » pour ne plus être prévenu.`,
+    ]);
+    await done('Baloo', turn.id, day(0));
+    assert.deepEqual(await told(`${day(0)}T18:00`), []);
+    await done('Baloo', turn.id, null);
+    assert.deepEqual(await told(`${day(0)}T18:10`), ['Baloo: Demain : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE, de 18:00 à 20:00. C’est le dernier jour pour la faire.']);
+    assert.deepEqual((await told(`${day(1)}T08:00`)).length, 1);
+    assert.deepEqual(await told(`${day(2)}T08:00`), []);
+  });
+
+  test('a turn of several Mondays is told for each of them, not for the days between; a turn removed is not told', async () => {
+    const { call, tokens, plan, page, told } = await notified('Baloo');
+    await plan('Hathi', { ...MONDAYS, toDay: '2099-01-19', branches: ['louveteaux'] });
+    assert.deepEqual((await told('2099-01-04T18:00')).length, 1);
+    assert.deepEqual((await told('2099-01-05T18:00')).length, 1);
+    assert.deepEqual(await told('2099-01-08T18:00'), []);
+    assert.deepEqual((await told('2099-01-11T18:00')).length, 1);
+    await call(`/api/tasks/turns/${(await page('Hathi')).turns[0].id}`, { method: 'DELETE', token: tokens.Hathi });
+    assert.deepEqual(await told('2099-01-12T08:00'), []);
+  });
+
+  test('a turn taken over the evening before is told to the section that took it, and to it alone the next day', async () => {
+    const { plan, page, offer, accept, told } = await notified('Baloo', 'Kaa');
+    await plan('Hathi', { ...MONDAYS, toDay: '2099-01-05', branches: ['louveteaux'] });
+    assert.deepEqual((await told('2099-01-04T18:00')).map((n) => n.split(':')[0]), ['Baloo']);
+    await accept('Kaa', await offer('Baloo', (await page('Baloo')).turns[0].id), 'eclaireurs');
+    assert.deepEqual((await told('2099-01-04T20:00')).map((n) => n.split(':')[0]), ['Kaa']);
+    assert.deepEqual((await told('2099-01-05T08:00')).map((n) => n.split(':')[0]), ['Kaa']);
   });
 });
