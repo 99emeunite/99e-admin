@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -137,11 +138,28 @@ class FakeGoogleAuth implements GoogleAuth {
 
 /// A browser's notifications: [granted] is what the member answers when asked for them.
 class FakePushDevice implements PushDevice {
-  FakePushDevice({this.supported = true, this.granted = true, this.subscribed});
+  FakePushDevice({
+    this.supported = true,
+    this.granted = true,
+    this.subscribed,
+    this.throughFirebase = false,
+  });
 
   @override
   final bool supported;
   final bool granted;
+
+  /// The Android app, which subscribes by a token.
+  @override
+  final bool throughFirebase;
+
+  /// What Firebase hands the app.
+  final received = StreamController<PushMessage>();
+
+  @override
+  Stream<PushMessage> get messages => received.stream;
+
+  Future<void> close() => received.close();
 
   /// The address of its subscription, null while it has none.
   String? subscribed;
@@ -150,7 +168,12 @@ class FakePushDevice implements PushDevice {
   final keys = <String>[];
 
   PushSubscription? get _subscription => switch (subscribed) {
-    final endpoint? => (endpoint: endpoint, p256dh: 'point', auth: 'secret'),
+    final address? when throughFirebase => {'token': address},
+    final address? => {
+      'endpoint': address,
+      'p256dh': 'point',
+      'auth': 'secret',
+    },
     null => null,
   };
 

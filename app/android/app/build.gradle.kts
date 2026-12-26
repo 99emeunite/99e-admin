@@ -6,15 +6,20 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// The server the app is built for (--dart-define=SERVER_URL=…). Flutter hands dart defines to
-// Gradle as a comma-separated list of base64 values.
-val serverUrl = (project.findProperty("dart-defines") as String?).orEmpty()
+// What the app is built with (--dart-define=SERVER_URL=…). Flutter hands dart defines to Gradle
+// as a comma-separated list of base64 values.
+val defines = (project.findProperty("dart-defines") as String?).orEmpty()
     .split(",")
     .filter { it.isNotEmpty() }
     .map { String(Base64.getDecoder().decode(it)) }
-    .firstOrNull { it.startsWith("SERVER_URL=") }
-    ?.substringAfter("=")
-    .orEmpty()
+    .associate { it.substringBefore("=") to it.substringAfter("=") }
+
+// The server the app is built for.
+val serverUrl = defines["SERVER_URL"].orEmpty()
+
+// The app in its Firebase project (« 1:<project number>:android:<hash> »), for the notifications;
+// without it, the app has none.
+val firebaseAppId = defines["FIREBASE_APP_ID"].orEmpty()
 
 android {
     namespace = "be.scouts99eme.admin"
@@ -35,12 +40,22 @@ android {
         // Plain HTTP only for a build whose server is not https (a computer on the local network, development):
         // the qa and prod apps refuse it.
         manifestPlaceholders["usesCleartextTraffic"] = (!serverUrl.startsWith("https://")).toString()
+        // What the google-services plugin would write from a google-services.json: Firebase starts
+        // from these resources, also when a notification comes with the app closed.
+        if (firebaseAppId.isNotEmpty()) {
+            fun define(name: String) =
+                defines[name]?.takeIf { it.isNotEmpty() } ?: error("--dart-define=$name is needed with FIREBASE_APP_ID")
+            resValue("string", "google_app_id", firebaseAppId)
+            resValue("string", "gcm_defaultSenderId", firebaseAppId.split(":")[1])
+            resValue("string", "google_api_key", define("FIREBASE_API_KEY"))
+            resValue("string", "project_id", define("FIREBASE_PROJECT_ID"))
+        }
     }
 
     // Two apps that can be installed side by side: qa (tested before promotion) and prod.
     // Build with `--flavor qa` or `--flavor prod`.
     buildFeatures {
-        resValues = true // for the per-flavor app_name
+        resValues = true // for the per-flavor app_name, and Firebase's
     }
     flavorDimensions += "env"
     productFlavors {

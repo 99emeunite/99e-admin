@@ -75,6 +75,8 @@ export function createApp({ db, config = {} }) {
     googleDrive: globalThis.fetch,
     googleCalendar: globalThis.fetch,
     pushService: globalThis.fetch,
+    firebaseAccount: null,
+    firebase: globalThis.fetch,
     driveFolder: '99e Admin',
     smtpHost: null,
     smtpPort: 587,
@@ -445,7 +447,10 @@ export function createApp({ db, config = {} }) {
   addMeetingRoutes(r, meetings);
   addRoomRoutes(r, db, calendar, meetings);
   addTaskRoutes(r, db, calendar, meetings);
-  const push = createPush(db, { fetchPush: cfg.pushService });
+  const push = createPush(db, {
+    fetchPush: cfg.pushService,
+    firebase: cfg.firebaseAccount && { account: cfg.firebaseAccount, fetchFirebase: cfg.firebase },
+  });
   addPushRoutes(r, push);
   const remindOfTasks = createTaskReminders(db, push);
   addDuesRoutes(r, db, mailer);

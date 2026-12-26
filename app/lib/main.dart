@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -62,10 +64,38 @@ class _AdminAppState extends State<AdminApp> {
     initialLocation: widget.initialLocation,
   );
 
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  late final StreamSubscription<PushMessage>? _notifications = widget
+      .state
+      .push
+      ?.messages
+      .listen(_notified);
+
+  @override
+  void initState() {
+    super.initState();
+    _notifications;
+  }
+
   @override
   void dispose() {
+    _notifications?.cancel();
     _router.dispose();
     super.dispose();
+  }
+
+  /// A notification touched opens its page; one that comes with the app in front is said here.
+  void _notified(PushMessage message) {
+    if (message.opened) return _router.go(message.url);
+    _messenger.currentState?.showSnackBar(
+      SnackBar(
+        content: Text('${message.title}\n${message.body}'),
+        action: SnackBarAction(
+          label: 'Voir',
+          onPressed: () => _router.go(message.url),
+        ),
+      ),
+    );
   }
 
   @override
@@ -73,6 +103,7 @@ class _AdminAppState extends State<AdminApp> {
     state: widget.state,
     child: MaterialApp.router(
       title: appName,
+      scaffoldMessengerKey: _messenger,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),

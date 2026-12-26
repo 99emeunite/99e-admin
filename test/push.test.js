@@ -2,14 +2,14 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { startUnit } from './unit.js';
-import { fakePush } from './fake-push.js';
+import { fakeFirebase, fakePush } from './fake-push.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
 
-async function start() {
+async function start(config = {}) {
   const push = fakePush();
-  const unit = await startUnit(servers, { pushService: push.fetch });
+  const unit = await startUnit(servers, { pushService: push.fetch, ...config });
   const { call, tokens } = unit;
   const ask = (firstName, subscription) => call('/api/push/devices', { method: 'POST', token: tokens[firstName], body: subscription });
   const giveUp = (firstName, { endpoint }) => call(`/api/push/devices?endpoint=${encodeURIComponent(endpoint)}`, { method: 'DELETE', token: tokens[firstName] });
@@ -99,5 +99,65 @@ describe('The notifications on a member’s devices', () => {
     assert.equal((await ask('Baloo', { ...subscription, p256dh: subscription.auth })).data.field, 'p256dh');
     assert.equal((await ask('Baloo', { ...subscription, auth: 'short' })).data.field, 'auth');
     assert.equal((await ask('Baloo', { endpoint: subscription.endpoint })).data.field, 'p256dh');
+  });
+});
+
+describe('The notifications in the Android app', () => {
+  const TOKEN = 'fMEP0vJqS0:APA91bHun4MxP5egoKMwt2KZFBaFUH-1RYqx_ZaRbX5-oGxLD';
+  const withFirebase = async () => {
+    const firebase = fakeFirebase();
+    return { ...(await start({ firebaseAccount: firebase.account, firebase: firebase.fetch })), firebase };
+  };
+
+  test('the app asks for them by its token at Firebase: a test reaches it there, signed by the project’s service account, until it gives them up', async () => {
+    const { call, tokens, firebase, ask, tried } = await withFirebase();
+    assert.equal((await call('/api/push', { token: tokens.Baloo })).data.app, true);
+    assert.equal((await ask('Baloo', { token: TOKEN })).status, 201);
+    await ask('Baloo', { token: TOKEN });
+    assert.equal(await tried('Baloo'), 1);
+    assert.equal(await tried('Baloo'), 1);
+    assert.equal(firebase.granted, 1);
+    assert.deepEqual(firebase.sent[0], {
+      token: TOKEN,
+      notification: { title: '99e Admin', body: 'Les notifications arrivent bien sur cet appareil.' },
+      data: { url: '/rooms/tasks' },
+      android: { ttl: '43200s' },
+    });
+
+    assert.equal((await call(`/api/push/devices?token=${encodeURIComponent(TOKEN)}`, { method: 'DELETE', token: tokens.Kaa })).status, 200);
+    assert.equal(await tried('Baloo'), 1);
+    await call(`/api/push/devices?token=${encodeURIComponent(TOKEN)}`, { method: 'DELETE', token: tokens.Baloo });
+    assert.equal(await tried('Baloo'), 0);
+  });
+
+  test('an app Firebase no longer knows is forgotten, and an app where another member signs in is theirs', async () => {
+    const { firebase, ask, tried } = await withFirebase();
+    await ask('Baloo', { token: TOKEN });
+    await ask('Kaa', { token: TOKEN });
+    assert.deepEqual([await tried('Baloo'), await tried('Kaa')], [0, 1]);
+    firebase.gone.add(TOKEN);
+    assert.equal(await tried('Kaa'), 0);
+    firebase.gone.clear();
+    assert.equal(await tried('Kaa'), 0);
+  });
+
+  test('a member with the app and a browser is notified on both', async () => {
+    const { push, firebase, ask, tried } = await withFirebase();
+    const laptop = push.browser('laptop');
+    await ask('Baloo', { token: TOKEN });
+    await ask('Baloo', laptop.subscription);
+    assert.equal(await tried('Baloo'), 2);
+    assert.deepEqual([firebase.sent.length, laptop.received().length], [1, 1]);
+  });
+
+  test('a server without the Firebase project’s account says so, and takes no app', async () => {
+    const { call, tokens, ask } = await start();
+    assert.equal((await call('/api/push', { token: tokens.Baloo })).data.app, false);
+    assert.deepEqual((await ask('Baloo', { token: TOKEN })).data, { error: 'push_app_off' });
+  });
+
+  test('a token is a few dozen characters of Firebase’s', async () => {
+    const { ask } = await withFirebase();
+    for (const token of ['short', 'with spaces in it, which no token has', 7, null]) assert.equal((await ask('Baloo', { token })).data.field, 'token', String(token));
   });
 });

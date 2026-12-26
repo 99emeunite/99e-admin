@@ -738,13 +738,16 @@ void main() {
   });
 
   group('the notifications of the tasks', () {
-    FakeServer serverOf(List<String> asked) => FakeServer({
+    // [asked]: how the server reaches each device that asked; [app]: whether it reaches the
+    // Android app.
+    FakeServer serverOf(List<String> asked, {bool app = false}) => FakeServer({
       'GET /api/me': (_) => (200, {'user': _baloo}),
       'GET /api/auth/status': (_) => (200, status()),
       'GET /api/tasks': (_) => (200, _page([_turn()])),
-      'GET /api/push': (_) => (200, {'key': 'server-key'}),
+      'GET /api/push': (_) => (200, {'key': 'server-key', 'app': app}),
       'POST /api/push/devices': (body) {
-        asked.add(body['endpoint'] as String);
+        final address = (body['endpoint'] ?? body['token']) as String;
+        if (!asked.contains(address)) asked.add(address);
         return (201, {'ok': true});
       },
       'DELETE /api/push/devices': (_) {
@@ -847,6 +850,64 @@ void main() {
         await tester.pumpAndSettle();
         expect(device.subscribed, isNull);
         expect(asked, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'the Android app asks for them by its token, where the server reaches it; touched, a notification opens its page, and one that comes with the app in front is said',
+      (tester) async {
+        final asked = <String>[];
+        final server = serverOf(asked, app: true);
+        final device = FakePushDevice(throughFirebase: true);
+        addTearDown(device.close);
+        await pumpApp(tester, server, user: _baloo, push: device);
+        device.received.add((
+          title: 'Demain : Sortie des poubelles',
+          body: 'C’est le tour de Meute Fleur Rouge.',
+          url: '/rooms/tasks',
+          opened: true,
+        ));
+        await tester.pumpAndSettle();
+        expect(find.text('Tâches des locaux'), findsOneWidget);
+
+        await tester.tap(find.text('Notifications sur cet appareil'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/push/devices'), [
+          {'token': 'https://push.test/1'},
+        ]);
+
+        device.received.add((
+          title: '99e Admin',
+          body: 'Les notifications arrivent bien sur cet appareil.',
+          url: '/rooms/tasks',
+          opened: false,
+        ));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            '99e Admin\nLes notifications arrivent bien sur cet appareil.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('Voir'), findsOneWidget);
+
+        await tester.tap(find.text('Notifications sur cet appareil'));
+        await tester.pumpAndSettle();
+        expect(asked, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'the Android app says nothing of them while the server does not reach it',
+      (tester) async {
+        await pumpApp(
+          tester,
+          serverOf([]),
+          user: _baloo,
+          push: FakePushDevice(throughFirebase: true),
+          location: '/rooms/tasks',
+        );
+        expect(find.textContaining('otification'), findsNothing);
       },
     );
 

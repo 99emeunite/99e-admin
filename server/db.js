@@ -774,6 +774,16 @@ const MIGRATIONS = [
   );
   CREATE INDEX attestation_emails_attestation ON attestation_emails(attestation_id);
   `,
+  // v52. The Android apps that asked for the notifications, each by its token at Firebase.
+  `
+  CREATE TABLE push_apps (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token TEXT NOT NULL UNIQUE,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX push_apps_user ON push_apps(user_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

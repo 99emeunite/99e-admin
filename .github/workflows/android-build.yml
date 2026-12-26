@@ -106,6 +106,12 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.key_alias }}
           ANDROID_KEY_PASSWORD: ${{ secrets.key_password }}
           BUILD_NUMBER: ${{ inputs.build_number }}
+          # The apps in the Firebase project, for their notifications: none of these is a secret,
+          # an APK holds them.
+          FIREBASE_APP_ID_QA: ${{ vars.FIREBASE_APP_ID_QA }}
+          FIREBASE_APP_ID_PROD: ${{ vars.FIREBASE_APP_ID_PROD }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ]; then
             echo "::error::The ANDROID_KEYSTORE_BASE64 secret is missing."
@@ -120,10 +126,19 @@ jobs:
           for flavor in $FLAVORS; do
             # Each flavor talks to the server of its environment.
             case "$flavor" in qa) server_url="https://99eme-admin-test.fly.dev" ;; *) server_url="https://99eme-admin.fly.dev" ;; esac
+            case "$flavor" in qa) firebase_app_id="$FIREBASE_APP_ID_QA" ;; *) firebase_app_id="$FIREBASE_APP_ID_PROD" ;; esac
+            # Without the project's key and id, the app is built without notifications.
+            firebase=()
+            if [ -n "$FIREBASE_API_KEY" ] && [ -n "$FIREBASE_PROJECT_ID" ]; then
+              firebase=(--dart-define=FIREBASE_APP_ID="$firebase_app_id" --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY" --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID")
+            else
+              echo "::warning::FIREBASE_API_KEY or FIREBASE_PROJECT_ID is not set: the $flavor app has no notifications"
+            fi
             # 64-bit ARM only: no x86_64, which only emulators use, nor 32-bit ARM, which only
             # old or entry-level phones still need.
             flutter build apk --release --flavor "$flavor" --target-platform android-arm64 \
               --dart-define=SERVER_URL="$server_url" \
+              "${firebase[@]}" \
               --build-number="$BUILD_NUMBER"
             out="$RUNNER_TEMP/out/$flavor"
             mkdir -p "$out"

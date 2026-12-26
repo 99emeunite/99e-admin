@@ -74,11 +74,12 @@ Dans **Locaux › Tâches des locaux**, le staff d'unité (ou un administrateur)
 
 ### Notifications
 
-Les notifications passent par le Web Push des navigateurs (`server/push.js`, sans compte ni service tiers à configurer) : le navigateur s'abonne auprès de son propre service (Google pour Chrome, Mozilla pour Firefox, Apple pour Safari), le serveur y poste un message chiffré pour ce navigateur seul, et `app/web/sw.js` l'affiche, application fermée. La paire de clés par laquelle ces services reconnaissent le serveur est créée au premier usage et gardée dans la base.
+Dans un navigateur, les notifications passent par le Web Push (`server/push.js`, sans compte ni service tiers à configurer) : le navigateur s'abonne auprès de son propre service (Google pour Chrome, Mozilla pour Firefox, Apple pour Safari), le serveur y poste un message chiffré pour ce navigateur seul, et `app/web/sw.js` l'affiche, application fermée. La paire de clés par laquelle ces services reconnaissent le serveur est créée au premier usage et gardée dans la base.
 
 - **Android, ordinateur** : dans le navigateur, ou dans la webapp installée.
 - **iPhone, iPad** : seulement dans la webapp ajoutée à l'écran d'accueil (Partager › Sur l'écran d'accueil), iOS 16.4 au moins ; l'application le dit dans Safari.
-- **Application Android** : pas encore ; l'interrupteur n'y apparaît pas.
+- **Application Android** : par Firebase Cloud Messaging (voir [Builds Android](#builds-android)), une fois l'APK construit avec le projet Firebase et le serveur muni de `FIREBASE_ACCOUNT` ; jusque-là, l'interrupteur n'y apparaît pas. Une notification touchée ouvre la page des tâches ; reçue application ouverte, elle s'affiche en bas de l'écran.
+- **Application iOS** : pas de notifications (il faudrait le service d'Apple).
 - Le serveur regarde toutes les 5 minutes ce qui est à annoncer, et à son démarrage : un serveur arrêté à l'heure dite (qa s'endort sans visite) annonce à son réveil ce qui vaut encore pour le jour même.
 - Un abonnement que son service ne connaît plus (navigateur désinstallé, notifications retirées) est oublié au premier envoi. Se déconnecter désabonne l'appareil.
 
@@ -181,6 +182,7 @@ admin.example.be {
 | `MAIL_FROM` | _(aucun)_ | Expéditeur (`99e Admin <compta@example.be>`) ; obligatoire avec `SMTP_HOST` |
 | `MAIL_ONLY_TO` | _(aucun)_ | Seules adresses (`test@example.be`) ou domaines (`@example.be`) qui reçoivent des e-mails, séparés par des virgules : pour un serveur de test relié à un vrai serveur d'envoi |
 | `APP_URL` | _(aucun)_ | Adresse de l'application (`https://admin.example.be`), pour le lien d'un mot de passe oublié ; sans elle, il n'est pas proposé |
+| `FIREBASE_ACCOUNT` | _(aucun)_ | La clé JSON du compte de service qui envoie les notifications à l'application Android par Firebase (voir [Builds Android](#builds-android)) ; sans elle, seuls les navigateurs en reçoivent. Secret Fly |
 
 ## E-mails
 
@@ -336,6 +338,13 @@ Un testeur s'ajoute au groupe Firebase et, tant que l'écran de consentement Goo
 | `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` | secret | son mot de passe, l'alias et le mot de passe de la clé |
 | `FIREBASE_SERVICE_ACCOUNT` | secret | la clé JSON du compte de service |
 | `FIREBASE_APP_ID_QA`, `FIREBASE_APP_ID_PROD` | variable | les ids Firebase des deux applications Android |
+| `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID` | variable | pour les notifications : la clé d'API Android du projet Firebase et son id (`current_key` et `project_id` du `google-services.json` que Firebase propose de télécharger ; ce fichier lui-même ne sert pas). Sans elles, les APK sont construits sans notifications |
+
+**Notifications de l'application Android** (les tâches des locaux), en plus des deux variables ci-dessus :
+
+1. Dans le projet Google Cloud du projet Firebase, **Firebase Cloud Messaging API** activée (elle l'est d'office dans un projet Firebase récent).
+2. Un compte de service avec le seul rôle *Firebase Cloud Messaging API Admin* (un autre que celui d'App Distribution, qui reste dans GitHub), et sa clé JSON en secret Fly de chaque environnement, sur une ligne : `fly secrets set --stage FIREBASE_ACCOUNT="$(jq -c . cle.json)" -a 99eme-admin` (et `-a 99eme-admin-test`).
+3. *Deploy to qa*, puis, dans l'application qa, **Locaux › Tâches des locaux › Notifications sur cet appareil › Envoyer une notification d'essai**.
 
 ## iOS
 

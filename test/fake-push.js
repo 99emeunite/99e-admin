@@ -46,3 +46,38 @@ export function fakePush() {
   };
   return push;
 }
+
+/**
+ * Firebase as the server reaches it, for the Android app: [account] is the service account to
+ * give createApp ({ firebaseAccount: firebase.account, firebase: firebase.fetch }), [sent] the
+ * messages Firebase took, and [gone] the tokens of the apps it no longer knows.
+ */
+export function fakeFirebase() {
+  const pair = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const firebase = {
+    account: { client_email: 'server@unit.iam.gserviceaccount.com', project_id: 'unit', private_key: pair.privateKey.export({ type: 'pkcs8', format: 'pem' }) },
+    sent: [],
+    gone: new Set(),
+    granted: 0,
+  };
+  const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+  firebase.fetch = async (url, init) => {
+    if (url === 'https://oauth2.googleapis.com/token') {
+      const form = new URLSearchParams(init.body);
+      const [head, claims, signature] = form.get('assertion').split('.');
+      const said = JSON.parse(Buffer.from(claims, 'base64url').toString());
+      const signed = crypto.verify('RSA-SHA256', Buffer.from(`${head}.${claims}`), pair.publicKey, Buffer.from(signature, 'base64url'));
+      const asked = said.iss === firebase.account.client_email && said.aud === url && said.scope === 'https://www.googleapis.com/auth/firebase.messaging';
+      if (form.get('grant_type') !== 'urn:ietf:params:oauth:grant-type:jwt-bearer' || !signed || !asked) return json({ error: 'invalid_grant' }, 400);
+      firebase.granted++;
+      return json({ access_token: `access-${firebase.granted}`, expires_in: 3600 });
+    }
+    if (url !== 'https://fcm.googleapis.com/v1/projects/unit/messages:send') return json({}, 404);
+    if (!/^Bearer access-\d+$/.test(init.headers.Authorization)) return json({ error: { status: 'UNAUTHENTICATED' } }, 401);
+    const { message } = JSON.parse(init.body);
+    if (firebase.gone.has(message.token)) return json({ error: { code: 404, status: 'NOT_FOUND', details: [{ errorCode: 'UNREGISTERED' }] } }, 404);
+    firebase.sent.push(message);
+    return json({ name: `projects/unit/messages/${firebase.sent.length}` });
+  };
+  return firebase;
+}

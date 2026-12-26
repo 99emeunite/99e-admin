@@ -151,6 +151,7 @@ class AppState extends ChangeNotifier {
     try {
       await refreshUser();
       unawaited(_sendWaiting());
+      unawaited(_keepNotified());
     } on ApiException catch (e) {
       // Offline, the account last seen stays; a session the server no longer knows ends here.
       if (e.status == 401) await _endSession();
@@ -1252,27 +1253,39 @@ class AppState extends ChangeNotifier {
   Future<bool?> notified() async {
     final device = push;
     if (device == null || !device.supported) return null;
+    if (device.throughFirebase && (await _pushSetup())['app'] != true) {
+      return null;
+    }
     final subscription = await device.subscription();
     if (subscription == null) return false;
     await _register(subscription);
     return true;
   }
 
-  Future<void> _register(PushSubscription s) => _call(
-    () => api.post('/api/push/devices', {
-      'endpoint': s.endpoint,
-      'p256dh': s.p256dh,
-      'auth': s.auth,
-    }),
-  );
+  /// A device that asked for the notifications tells the server how it is reached now: Firebase
+  /// and the push services change that at times.
+  Future<void> _keepNotified() async {
+    try {
+      await notified();
+    } catch (_) {
+      // Told at the next start, or on the page of the tasks.
+    }
+  }
+
+  /// « key »: what a browser subscribes under; « app »: whether the server reaches the Android app.
+  Future<Map> _pushSetup() async =>
+      await _call(() => api.get('/api/push')) as Map;
+
+  Future<void> _register(PushSubscription subscription) =>
+      _call(() => api.post('/api/push/devices', subscription));
 
   /// Asks for the notifications on this device, or gives them up. False when the member, or their
   /// browser, refuses them.
   Future<bool> setNotified(bool on) async {
     final device = push!;
     if (on) {
-      final data = await _call(() => api.get('/api/push')) as Map;
-      final subscription = await device.subscribe(data['key'] as String);
+      final setup = await _pushSetup();
+      final subscription = await device.subscribe(setup['key'] as String);
       if (subscription == null) return false;
       await _register(subscription);
       return true;
@@ -1281,9 +1294,10 @@ class AppState extends ChangeNotifier {
     if (subscription == null) return true;
     // First on the device: a server that is not told now learns it from the push service.
     await device.unsubscribe();
+    final by = subscription.containsKey('token') ? 'token' : 'endpoint';
     await _call(
       () => api.delete(
-        '/api/push/devices?endpoint=${Uri.encodeQueryComponent(subscription.endpoint)}',
+        '/api/push/devices?$by=${Uri.encodeQueryComponent(subscription[by]!)}',
       ),
     );
     return true;

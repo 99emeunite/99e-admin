@@ -20,15 +20,15 @@ external JSPromise<JSAny?> _unsubscribe();
 final PushDevice pushDevice = _BrowserPush();
 
 class _BrowserPush implements PushDevice {
-  static PushSubscription? _read(JSString? told) {
-    if (told == null) return null;
-    final json = jsonDecode(told.toDart) as Map<String, dynamic>;
-    return (
-      endpoint: json['endpoint'] as String,
-      p256dh: json['p256dh'] as String,
-      auth: json['auth'] as String,
-    );
-  }
+  static PushSubscription? _read(JSString? told) => told == null
+      ? null
+      : Map<String, String>.from(jsonDecode(told.toDart) as Map);
+
+  @override
+  bool get throughFirebase => false;
+
+  @override
+  Stream<PushMessage> get messages => const Stream.empty();
 
   // web/push.js is missing from a page of the version before, met during a deploy.
   @override

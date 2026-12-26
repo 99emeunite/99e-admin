@@ -33,12 +33,60 @@ function sealed(text, { p256dh, auth }) {
   return Buffer.concat([salt, size, Buffer.from([ours.length]), ours, record]);
 }
 
+const GOOGLE_TOKEN = 'https://oauth2.googleapis.com/token';
+const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
+
 /**
- * The notifications the server sends to the browsers that asked for them, each through its own
- * push service (Web Push, RFC 8030), which knows the server by a key pair made once and kept
- * (VAPID, RFC 8292). [fetchPush] reaches the push services.
+ * Firebase Cloud Messaging, which reaches the Android app: [account] is the service account of the
+ * Firebase project ({ client_email, private_key, project_id }), [fetchFirebase] reaches Google.
  */
-export function createPush(db, { fetchPush }) {
+function createFirebase({ account, fetchFirebase }) {
+  let access = null;
+  async function accessToken() {
+    if (access && Date.now() < access.until) return access.token;
+    const now = Math.floor(Date.now() / 1000);
+    const claims = { iss: account.client_email, scope: FCM_SCOPE, aud: GOOGLE_TOKEN, iat: now, exp: now + 3600 };
+    const signed = `${b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64(JSON.stringify(claims))}`;
+    const assertion = `${signed}.${b64(crypto.sign('RSA-SHA256', Buffer.from(signed), account.private_key))}`;
+    const res = await fetchFirebase(GOOGLE_TOKEN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }).toString(),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) throw new Error(`Google gave no access to Firebase (${res.status}): ${await res.text().catch(() => '')}`);
+    const granted = await res.json();
+    // A minute short of its life, for the call that starts with it to end with it.
+    access = { token: granted.access_token, until: Date.now() + (granted.expires_in - 60) * 1000 };
+    return access.token;
+  }
+
+  /** False for a token Firebase no longer knows: the app was removed, or gave the notifications up. */
+  return async function send(token, { title, body, url }) {
+    const res = await fetchFirebase(`https://fcm.googleapis.com/v1/projects/${account.project_id}/messages:send`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: { token, notification: { title, body }, data: { url }, android: { ttl: `${KEPT_SECONDS}s` } } }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (res.ok) return true;
+    const answer = await res.text().catch(() => '');
+    // Firebase's words for a token that is no device's (any more).
+    if (res.status === 404 || (res.status === 400 && /registration token/i.test(answer))) return false;
+    if (res.status === 401) access = null;
+    throw new Error(`Firebase answered ${res.status}: ${answer}`);
+  };
+}
+
+/**
+ * The notifications the server sends to the devices that asked for them. To a browser, through
+ * its own push service (Web Push, RFC 8030), which knows the server by a key pair made once and
+ * kept (VAPID, RFC 8292): [fetchPush] reaches the push services. To the Android app, through
+ * Firebase, on a server given its service account ([firebase], null otherwise).
+ */
+export function createPush(db, { fetchPush, firebase }) {
+  const toApp = firebase && createFirebase(firebase);
+
   const keys = () => {
     const kept = db.prepare('SELECT public_key, private_key FROM push_keys').get();
     if (kept) return kept;
@@ -77,15 +125,23 @@ export function createPush(db, { fetchPush }) {
     return res.ok;
   }
 
+  async function deliverToApp(app, message) {
+    const known = await toApp(app.token, message);
+    if (!known) db.prepare('DELETE FROM push_apps WHERE id = ?').run(app.id);
+    return known;
+  }
+
   /**
    * Shows [message] ({ title, body, url }: the page it opens) on every device of the accounts
    * [userIds]: on how many it was sent.
    */
   async function notify(userIds, message) {
-    const devices = db.prepare('SELECT id, endpoint, p256dh, auth FROM push_devices WHERE user_id IN (SELECT value FROM json_each(?))').all(JSON.stringify(userIds));
+    const of = JSON.stringify(userIds);
+    const browsers = db.prepare('SELECT id, endpoint, p256dh, auth FROM push_devices WHERE user_id IN (SELECT value FROM json_each(?))').all(of);
+    const apps = toApp ? db.prepare('SELECT id, token FROM push_apps WHERE user_id IN (SELECT value FROM json_each(?))').all(of) : [];
     const sent = await Promise.all(
-      devices.map((device) =>
-        deliver(device, message).catch((err) => {
+      [...browsers.map((device) => deliver(device, message)), ...apps.map((app) => deliverToApp(app, message))].map((sending) =>
+        sending.catch((err) => {
           console.error(`A notification was not sent: ${err.message}`);
           return false;
         }),
@@ -94,8 +150,17 @@ export function createPush(db, { fetchPush }) {
     return sent.filter(Boolean).length;
   }
 
-  /** The browser of [userId] that subscribed asks for the notifications; it is theirs alone from then on. */
-  function register(userId, { endpoint, p256dh, auth }) {
+  /**
+   * The device of [userId] that subscribed asks for the notifications, and is theirs alone from
+   * then on: the Android app by its [token] at Firebase, a browser by its subscription.
+   */
+  function register(userId, { token, endpoint, p256dh, auth }) {
+    if (token !== undefined) {
+      if (!toApp) throw new HttpError(409, 'push_app_off');
+      if (typeof token !== 'string' || !/^[\w:-]{20,4096}$/.test(token)) throw new HttpError(400, 'invalid', { field: 'token' });
+      db.prepare('INSERT INTO push_apps (user_id, token, created_at) VALUES (?, ?, ?) ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id').run(userId, token, Date.now());
+      return;
+    }
     let host = '';
     try {
       const url = new URL(endpoint);
@@ -113,19 +178,24 @@ export function createPush(db, { fetchPush }) {
     ).run(userId, endpoint, p256dh, auth, Date.now());
   }
 
-  const remove = (userId, endpoint) => db.prepare('DELETE FROM push_devices WHERE user_id = ? AND endpoint = ?').run(userId, endpoint);
+  /** [address]: a browser's at its push service, or the app's token. */
+  function remove(userId, address) {
+    db.prepare('DELETE FROM push_devices WHERE user_id = ? AND endpoint = ?').run(userId, address);
+    db.prepare('DELETE FROM push_apps WHERE user_id = ? AND token = ?').run(userId, address);
+  }
 
-  return { key: () => keys().public_key, notify, register, remove };
+  return { key: () => keys().public_key, reachesApp: !!toApp, notify, register, remove };
 }
 
 export function addPushRoutes(r, push) {
-  r.add('GET', '/api/push', () => ({ key: push.key() }));
+  // [key]: what a browser subscribes under; [app]: whether the server reaches the Android app.
+  r.add('GET', '/api/push', () => ({ key: push.key(), app: push.reachesApp }));
   r.add('POST', '/api/push/devices', (ctx) => {
     push.register(ctx.user.id, ctx.body);
     return { status: 201, body: { ok: true } };
   });
   r.add('DELETE', '/api/push/devices', (ctx) => {
-    push.remove(ctx.user.id, ctx.query.get('endpoint'));
+    push.remove(ctx.user.id, ctx.query.get('endpoint') ?? ctx.query.get('token'));
     return { ok: true };
   });
   // For a member to see that their device receives them.
