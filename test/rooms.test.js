@@ -162,6 +162,13 @@ describe('The Google Calendar of the rooms', () => {
     assert.equal((await adminPage()).calendar.due, 0);
   });
 
+  test('the calendar made in the account, and the one the administrator reads, have the name of the environment', async () => {
+    const google = linkedGoogle();
+    const { link } = await start({ ...googleConfig(google), roomsCalendar: '99e Admin Test - Locaux' });
+    assert.equal((await link('code-1')).data.calendar.calendarName, '99e Admin Test - Locaux');
+    assert.deepEqual([...google.calendars.values()].map((c) => c.summary), ['99e Admin Test - Locaux']);
+  });
+
   test('a room renamed, or of another colour, is so in the calendar’s bookings to come', async () => {
     const google = linkedGoogle();
     const { call, admin, hall, book, link, sent } = await start(googleConfig(google));

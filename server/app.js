@@ -78,6 +78,7 @@ export function createApp({ db, config = {} }) {
     firebaseAccount: null,
     firebase: globalThis.fetch,
     driveFolder: '99e Admin',
+    roomsCalendar: '99e Admin – Locaux',
     smtpHost: null,
     smtpPort: 587,
     smtpUser: null,
@@ -440,7 +441,7 @@ export function createApp({ db, config = {} }) {
   const calendar = createCalendar(db, {
     google: cfg.googleClientSecret ? google : null,
     fetchCalendar: cfg.googleCalendar,
-    calendarName: `${cfg.driveFolder} – Locaux`,
+    calendarName: cfg.roomsCalendar,
     shows: [bookingEvents(db), taskEvents(db)],
   });
   const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar });

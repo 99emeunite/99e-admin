@@ -47,7 +47,7 @@ Une facture se photographie page par page, ou s'importe (un PDF, ou les photos d
 
 ## Locaux et Google Agenda
 
-Un administrateur définit les locaux dans mode admin › **Locaux** et y relie le compte Google de l'unité (depuis l'application web). L'application y crée un seul calendrier, « 99e Admin – Locaux » (« 99e Admin QA – Locaux » en qa, d'après `DRIVE_FOLDER`), à partager ensuite depuis Google Agenda.
+Un administrateur définit les locaux dans mode admin › **Locaux** et y relie le compte Google de l'unité (depuis l'application web). L'application y crée un seul calendrier, « 99e Admin – Locaux » (« 99e Admin Test - Locaux » en qa, d'après `ROOMS_CALENDAR`), à partager ensuite depuis Google Agenda.
 
 - Les réservations vont de l'application vers l'agenda, jamais l'inverse : un événement ajouté ou changé à la main dans Google ne réserve ni ne libère un local.
 - Une réservation est faite même si Google ne répond pas : l'agenda la reçoit au changement suivant, au redémarrage du serveur ou dans les 10 minutes. La page **Locaux** du mode admin dit combien de changements attendent.
@@ -175,7 +175,8 @@ admin.example.be {
 | `GOOGLE_CLIENT_ID` | _(aucun)_ | Client OAuth web ; active la connexion avec Google |
 | `GOOGLE_CLIENT_SECRET` | _(aucun)_ | Son secret ; sans lui, pas de bouton Google sur le web, ni de Drive, ni d'agenda. Secret Fly |
 | `GOOGLE_API_KEY` | _(aucun)_ | Clé d'API du même projet, pour choisir le dossier du Drive. Secret Fly |
-| `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin QA » en qa) ; le calendrier des locaux en prend le nom |
+| `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin QA » en qa) |
+| `ROOMS_CALENDAR` | `99e Admin – Locaux` | Agenda que l'application crée pour les locaux dans le compte Google relié (« 99e Admin Test - Locaux » en qa). Un agenda déjà créé garde son nom : renommez-le dans Google Agenda |
 | `SETUP_CODE` | _(aucun)_ | Code exigé pour créer le premier compte. À définir sur tout serveur public |
 | `REVISION` | _(aucun)_ | Commit du serveur, renvoyé par `/api/auth/status`. Mis par la CI |
 | `SMTP_HOST` | _(aucun)_ | Serveur d'envoi des e-mails ; sans lui, aucun e-mail ne part |
@@ -298,7 +299,7 @@ Jusqu'au bout de ces étapes, la recette de *Deliver* échoue sur `main` : c'est
 
    Il crée l'application, lance sa machine et affiche le mot de passe de sa page (une seule fois : gardez-le). Tant qu'il n'existe pas, les e-mails de qa ne partent pas, et la page **E-mails** de qa le dit.
 
-Le nom de chaque application est la ligne `app = "…"` de `fly.qa.toml` et `fly.prod.toml` (et l'adresse de chaque saveur dans `.github/workflows/android-build.yml`). Les deux fichiers ne diffèrent que par `app`, `auto_stop_machines`, `min_machines_running`, `GOOGLE_CLIENT_ID`, `DRIVE_FOLDER`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` et `APP_URL` (`scripts/check-fly-configs.sh`).
+Le nom de chaque application est la ligne `app = "…"` de `fly.qa.toml` et `fly.prod.toml` (et l'adresse de chaque saveur dans `.github/workflows/android-build.yml`). Les deux fichiers ne diffèrent que par `app`, `auto_stop_machines`, `min_machines_running`, `GOOGLE_CLIENT_ID`, `DRIVE_FOLDER`, `ROOMS_CALENDAR`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM` et `APP_URL` (`scripts/check-fly-configs.sh`).
 
 ### Restaurer la base de prod
 

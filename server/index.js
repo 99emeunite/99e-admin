@@ -30,6 +30,7 @@ const handler = createApp({
     appUrl: env.APP_URL?.trim().replace(/\/+$/, '') || null,
     firebaseAccount: env.FIREBASE_ACCOUNT?.trim() ? JSON.parse(env.FIREBASE_ACCOUNT) : null,
     ...(env.DRIVE_FOLDER?.trim() ? { driveFolder: env.DRIVE_FOLDER.trim() } : {}),
+    ...(env.ROOMS_CALENDAR?.trim() ? { roomsCalendar: env.ROOMS_CALENDAR.trim() } : {}),
     ...(env.WEB_DIR ? { webDir: path.resolve(env.WEB_DIR) } : {}),
   },
 });

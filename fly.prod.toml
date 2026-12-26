@@ -1,6 +1,6 @@
 # Fly.io config for the prod environment. Keep in sync with the other file:
-# only app, auto_stop_machines, min_machines_running, GOOGLE_CLIENT_ID, DRIVE_FOLDER, SMTP_HOST,
-# SMTP_PORT, MAIL_FROM and APP_URL may differ (scripts/check-fly-configs.sh).
+# only app, auto_stop_machines, min_machines_running, GOOGLE_CLIENT_ID, DRIVE_FOLDER,
+# ROOMS_CALENDAR, SMTP_HOST, SMTP_PORT, MAIL_FROM and APP_URL may differ (scripts/check-fly-configs.sh).
 app = "99eme-admin"
 primary_region = "fra"
 
@@ -14,6 +14,8 @@ primary_region = "fra"
   # The app's folder in the Google Drive of the receipts, until an administrator chooses another:
   # qa and prod may be linked to the same account.
   DRIVE_FOLDER = "99e Admin"
+  # The Google Calendar the app makes for the rooms, in the account an administrator links.
+  ROOMS_CALENDAR = "99e Admin – Locaux"
   GOOGLE_CLIENT_ID = "230429246772-8l92gmfdv2ktg2o57ivmh61p1oe9kmsc.apps.googleusercontent.com"
   # Where the e-mails go. qa's go to the Mailpit of fly.mail.toml, which keeps them and delivers
   # none: qa never writes to a member, and is given no SMTP_USER nor SMTP_PASSWORD secret. prod's
