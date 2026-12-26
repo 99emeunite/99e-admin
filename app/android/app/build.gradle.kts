@@ -37,6 +37,14 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // --target-platform only filters Flutter's own libraries: without this, the APK also carries
+        // ML Kit's for 32-bit ARM and x86_64 (18 MB).
+        if (project.findProperty("target-platform") == "android-arm64") {
+            ndk {
+                abiFilters.clear()
+                abiFilters.add("arm64-v8a")
+            }
+        }
         // Plain HTTP only for a build whose server is not https (a computer on the local network, development):
         // the qa and prod apps refuse it.
         manifestPlaceholders["usesCleartextTraffic"] = (!serverUrl.startsWith("https://")).toString()
