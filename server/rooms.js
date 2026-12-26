@@ -2,7 +2,7 @@ import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
-import { belgianNow } from './calendar.js';
+import { belgianNow, TIME_ZONE } from './calendar.js';
 
 // The colours of Google Calendar's events that no one takes for another, colour-blind or not; the app
 // draws them (app/lib/ui/rooms/room_colors.dart).
@@ -22,6 +22,42 @@ const bookingsToCome = (db, where, ...args) =>
 
 /** Those that hold their room, one that waits for its approval too. */
 export const upcomingBookings = (db, where, ...args) => bookingsToCome(db, `b.status <> 'refused' AND ${where}`, ...args);
+
+/** The bookings as the calendar shows them (calendar.js): those confirmed, each in its room's colour. */
+export function bookingEvents(db) {
+  const due = db.prepare(
+    `SELECT b.id, b.title, b.starts_at, b.ends_at, b.status, b.calendar_due, r.name AS room, r.color, s.name AS section
+     FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN sections s ON s.id = b.section_id
+     WHERE b.calendar_due > 0 ORDER BY b.id LIMIT 1`,
+  );
+  return {
+    next() {
+      const b = due.get();
+      return (
+        b && {
+          id: `booking${b.id}`,
+          event:
+            b.status === 'confirmed'
+              ? {
+                  summary: `${b.room} · ${b.section} : ${b.title}`,
+                  location: b.room,
+                  colorId: String(b.color),
+                  start: { dateTime: `${b.starts_at}:00`, timeZone: TIME_ZONE },
+                  end: { dateTime: `${b.ends_at}:00`, timeZone: TIME_ZONE },
+                }
+              : null,
+          // Changed again meanwhile, it is still due.
+          received: () => db.prepare('UPDATE bookings SET calendar_due = 0 WHERE id = ? AND calendar_due = ?').run(b.id, b.calendar_due),
+        }
+      );
+    },
+    count: () => db.prepare('SELECT COUNT(*) AS due FROM bookings WHERE calendar_due > 0').get().due,
+    renew() {
+      db.exec(`UPDATE bookings SET calendar_due = 0 WHERE status <> 'confirmed'`);
+      db.prepare(`UPDATE bookings SET calendar_due = calendar_due + 1 WHERE status = 'confirmed' AND ends_at > ?`).run(belgianNow());
+    },
+  };
+}
 
 export function addRoomRoutes(r, db, calendar) {
   const admin = { auth: 'admin' };
@@ -126,9 +162,7 @@ export function addRoomRoutes(r, db, calendar) {
 
   const calendarJson = () => {
     const c = calendar.linked();
-    if (!c) return null;
-    const { due } = db.prepare('SELECT COUNT(*) AS due FROM bookings WHERE calendar_due > 0').get();
-    return { email: c.email, calendarId: c.calendar_id, linkedAt: c.linked_at, due };
+    return c ? { email: c.email, calendarId: c.calendar_id, linkedAt: c.linked_at, due: calendar.due() } : null;
   };
   r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), calendar: calendarJson() }), admin);
 

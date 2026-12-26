@@ -6,14 +6,20 @@ const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const CALENDARS = 'https://www.googleapis.com/calendar/v3/calendars';
 export const TIME_ZONE = 'Europe/Brussels';
 
-/** The Google Calendar an administrator linked, named [calendarName], which shows the bookings confirmed. */
-export function createCalendar(db, { google, fetchCalendar, calendarName }) {
+/**
+ * The Google Calendar an administrator linked, named [calendarName]. [shows] is what it shows, kind by
+ * kind (the bookings confirmed, …), each with:
+ * - next(): a change the calendar has not received, if any: { id, event, received() }, where [id] is
+ *   the event's and [event] what it holds, null for one to take away;
+ * - count(): how many such changes;
+ * - renew(): for a calendar just made to receive what is to come.
+ */
+export function createCalendar(db, { google, fetchCalendar, calendarName, shows }) {
   const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, linked_at FROM calendar').get();
   const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scope: SCOPE, linked });
   const calendarUrl = (id) => `${CALENDARS}/${encodeURIComponent(id)}`;
 
-  // The same account linked again keeps its calendar, unless it is gone. A new one receives the
-  // bookings to come.
+  // The same account linked again keeps its calendar, unless it is gone.
   async function link(code) {
     const account = await accept(code);
     const before = linked();
@@ -27,10 +33,7 @@ export function createCalendar(db, { google, fetchCalendar, calendarName }) {
       id,
       Date.now(),
     );
-    if (!kept) {
-      db.exec(`UPDATE bookings SET calendar_due = 0 WHERE status <> 'confirmed'`);
-      db.prepare(`UPDATE bookings SET calendar_due = calendar_due + 1 WHERE status = 'confirmed' AND ends_at > ?`).run(belgianNow());
-    }
+    if (!kept) shows.forEach((kind) => kind.renew());
     if (before && !account.same) await revokeUnused(db, google, before);
   }
 
@@ -41,40 +44,32 @@ export function createCalendar(db, { google, fetchCalendar, calendarName }) {
     if (google) await revokeUnused(db, google, before);
   }
 
-  const due = () =>
-    db
-      .prepare(
-        `SELECT b.id, b.title, b.starts_at, b.ends_at, b.status, b.calendar_due, r.name AS room, r.color, s.name AS section
-         FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN sections s ON s.id = b.section_id
-         WHERE b.calendar_due > 0 ORDER BY b.id LIMIT 1`,
-      )
-      .get();
+  const next = () => {
+    for (const kind of shows) {
+      const change = kind.next();
+      if (change) return change;
+    }
+  };
 
   async function sendDue() {
-    for (let b = due(); b; b = due()) {
+    for (let change = next(); change; change = next()) {
       const token = await accessToken();
       const events = `${calendarUrl(linked().calendar_id)}/events`;
-      // An id of ours, for an event sent twice to be there once.
-      const id = `booking${b.id}`;
-      if (b.status === 'confirmed') {
-        const event = {
-          id,
-          status: 'confirmed',
-          summary: `${b.room} · ${b.section} : ${b.title}`,
-          location: b.room,
-          colorId: String(b.color),
-          start: { dateTime: `${b.starts_at}:00`, timeZone: TIME_ZONE },
-          end: { dateTime: `${b.ends_at}:00`, timeZone: TIME_ZONE },
-        };
+      // The id is ours, for an event sent twice to be there once.
+      const { id } = change;
+      if (change.event) {
+        const event = { id, status: 'confirmed', ...change.event };
         const sent = (await call(token, `${events}/${id}`, json('PUT', event))) ?? (await call(token, events, json('POST', event)));
         if (!sent) throw new HttpError(409, 'calendar_gone');
       } else {
         await call(token, `${events}/${id}`, { method: 'DELETE' });
       }
-      // Changed again meanwhile, it is still due.
-      db.prepare('UPDATE bookings SET calendar_due = 0 WHERE id = ? AND calendar_due = ?').run(b.id, b.calendar_due);
+      change.received();
     }
   }
+
+  /** How many changes the calendar has not received. */
+  const due = () => shows.reduce((sum, kind) => sum + kind.count(), 0);
 
   let sending = null;
   /** Sends the calendar every change it has not received. */
@@ -85,7 +80,7 @@ export function createCalendar(db, { google, fetchCalendar, calendarName }) {
     if (linked()) send().catch((err) => console.error(`The bookings did not reach Google Calendar: ${err.message}`));
   }
 
-  return { linked, link, unlink, send, sendLater };
+  return { linked, link, unlink, send, sendLater, due };
 }
 
 /** « 2027-01-16T14:00 », the time it is in Belgium. */
