@@ -193,8 +193,8 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           !dues.mail
               ? 'Ce serveur n’envoie pas d’e-mails.'
               : owing.isEmpty
-              ? 'Aucune cotisation générée n’est à payer : l’e-mail de paiement part une fois la cotisation générée.'
-              : '${owing.length == 1 ? 'Une cotisation générée est' : '${owing.length} cotisations générées sont'} à payer ; ${switch (waiting) {
+              ? 'Pas de cotisation générée non payée : l’e-mail de paiement part une fois la cotisation générée.'
+              : '${owing.length == 1 ? 'Une cotisation générée est' : '${owing.length} cotisations générées sont'} non payée${owing.length == 1 ? '' : 's'} ; ${switch (waiting) {
                   0 => 'chaque membre concerné a reçu son e-mail.',
                   1 => 'un membre n’a pas encore reçu son e-mail.',
                   _ => '$waiting membres n’ont pas encore reçu leur e-mail.',
@@ -303,7 +303,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
       m.toGenerate
           ? 'Pas encore générée'
           : m.dues.isEmpty
-          ? 'Rien à payer'
+          ? 'Aucune cotisation due'
           : m.owes
           ? 'Générée, pas encore payée'
           : 'Payée le ${frDate(m.dues.last.repaidOn!)}',
@@ -505,7 +505,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
         _heading('Paiements'),
         Figures([
           (label: 'Payées', cents: generated - owed, negativeShown: false),
-          (label: 'Restent à payer', cents: owed, negativeShown: false),
+          (label: 'Non payées', cents: owed, negativeShown: false),
           (
             label: 'Solidarité reçue',
             cents: dues.solidarityPaid,

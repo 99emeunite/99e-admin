@@ -294,15 +294,15 @@ String _repayment(SectionBooks books, EntryFields f) => f.repaidOn == null
     ? 'à rembourser'
     : 'remboursée le ${frDate(f.repaidOn!)} ${_where(books, f.bankAccountId)}';
 
-/// « non payée », « à payer pour le 04/11/2026 », « en retard, à payer pour le 04/11/2026 », « payée le 02/11/2026
-/// sur Compte courant ».
+/// « non payée », « non payée, échéance le 04/11/2026 », « non payée, en retard, échéance le
+/// 04/11/2026 », « payée le 02/11/2026 sur Compte courant ».
 String _payment(SectionBooks books, EntryFields f) => switch (f.repaidOn) {
-  null => f.dueOn == null ? 'non payée' : _toPay(f.dueOn!),
+  null => f.dueOn == null ? 'non payée' : _unpaid(f.dueOn!),
   final on => 'payée le ${frDate(on)} ${_where(books, f.bankAccountId)}',
 };
 
-String _toPay(DateTime dueOn) =>
-    '${dueOn.isBefore(DateUtils.dateOnly(DateTime.now())) ? 'en retard, ' : ''}à payer pour le ${frDate(dueOn)}';
+String _unpaid(DateTime dueOn) =>
+    'non payée, ${dueOn.isBefore(DateUtils.dateOnly(DateTime.now())) ? 'en retard, ' : ''}échéance le ${frDate(dueOn)}';
 
 /// « Payée en espèces », « Avancée par Raksha · à rembourser », « Due par Mowgli · non payée »,
 /// « Facture de Colruyt · payée le 02/11/2026 sur Compte courant ».
@@ -541,7 +541,7 @@ class UnitEntryTile extends StatelessWidget {
     final f = entry.entry.fields;
     final expense = entry.entry.kind == CategoryKind.expense;
     final status = switch ((expense, f.repaidOn)) {
-      (true, null) when f.dueOn != null => 'Facture ${_toPay(f.dueOn!)}',
+      (true, null) when f.dueOn != null => 'Facture ${_unpaid(f.dueOn!)}',
       (true, final on?) when f.dueOn != null =>
         'Facture payée le ${frDate(on)}',
       (false, null) => 'Due, pas encore reçue',

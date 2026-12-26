@@ -97,7 +97,7 @@ String errorText(Object error) {
     'nothing_due' =>
       'Tout est réglé avec ce tiers : aucun récapitulatif à envoyer.',
     'dues_nothing_due' =>
-      'Ce membre n’a aucune cotisation à payer pour cette année.',
+      'Ce membre n’a aucune cotisation due pour cette année.',
     'dues_not_generated' =>
       'La cotisation de ce membre n’est pas encore générée.',
     'dues_paid' =>

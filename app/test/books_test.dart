@@ -1501,7 +1501,7 @@ void main() {
       for (final (label, amount) in [
         ('Bilan espéré', euros(42000)),
         ('À recevoir', euros(77000)),
-        ('À payer', euros(40000)),
+        ('Non payé', euros(40000)),
         ('Bilan actuel', euros(5000)),
       ]) {
         expect(
@@ -1584,7 +1584,7 @@ void main() {
       await openTab(tester, server, baloo, 'Tiers');
       for (final (label, amount) in [
         ('À recevoir', 77000),
-        ('À payer', 50000),
+        ('Non payé', 50000),
       ]) {
         expect(
           find.descendant(
@@ -1779,7 +1779,7 @@ void main() {
       );
       for (final (label, amount) in [
         ('À recevoir', 12000),
-        ('À payer', 2500),
+        ('Non payé', 2500),
       ]) {
         expect(
           find.descendant(

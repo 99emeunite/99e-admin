@@ -382,7 +382,7 @@ class _DuesTemplateDialogState extends State<DuesTemplateDialog> {
           ('nom', 'son nom'),
           ('section', 'sa section'),
           ('année', 'l’année scoute'),
-          ('montant', 'ce qu’il reste à payer de sa cotisation'),
+          ('montant', 'le montant non payé de sa cotisation'),
           ('communication', 'la communication du virement'),
           ('QR cotisation', 'le QR code de paiement de la cotisation'),
           ('montant solidaire', 'le montant solidaire de l’année'),

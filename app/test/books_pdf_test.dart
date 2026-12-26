@@ -104,7 +104,7 @@ void main() {
           'Fête d’unité Ouverte 50,00 € 0,00 € −50,00 € '
           'Hike Ouverte 0,00 € 0,00 € 0,00 € '
           'Total 2026-2027 92,50 € 1 200,00 € 1 107,50 € '
-          'Dont 12,50 € de dépenses encore à payer ou à rembourser.',
+          'Dont 12,50 € de dépenses pas encore payées ou remboursées.',
         ),
       );
       expect(

@@ -141,7 +141,7 @@ void main() {
       expect(find.text(euros(-12990)), findsWidgets);
       expect(
         find.textContaining(
-          'Facture de Decathlon · en retard, à payer pour le 04/11/2026',
+          'Facture de Decathlon · non payée, en retard, échéance le 04/11/2026',
         ),
         findsOneWidget,
       );
@@ -298,7 +298,7 @@ void main() {
       );
       await tester.binding.setSurfaceSize(const Size(400, 1200));
       await tester.pumpAndSettle();
-      expect(find.text('Factures à payer'), findsOneWidget);
+      expect(find.text('Factures non payées'), findsOneWidget);
       expect(find.text('Cordes'), findsNothing);
       expect(
         tester.getTopLeft(find.text('Gourdes')).dy,
@@ -306,7 +306,7 @@ void main() {
       );
       expect(
         find.textContaining(
-          'Facture de Decathlon · à payer pour le 15/01/2099',
+          'Facture de Decathlon · non payée, échéance le 15/01/2099',
         ),
         findsOneWidget,
       );
@@ -363,7 +363,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
-      expect(find.text('Factures à payer'), findsOneWidget);
+      expect(find.text('Factures non payées'), findsOneWidget);
       expect(find.textContaining('En attente d’envoi'), findsOneWidget);
       expect(state.waiting, hasLength(2));
 

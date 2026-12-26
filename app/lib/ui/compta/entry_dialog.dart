@@ -501,7 +501,7 @@ class _EntryDialogState extends State<EntryDialog> {
             title: Text(
               _dueOn == null ? 'Choisir l’échéance' : frDate(_dueOn!),
             ),
-            subtitle: const Text('Échéance : à payer au plus tard ce jour-là'),
+            subtitle: const Text('Échéance : date limite de paiement'),
             onTap: widget.closed
                 ? null
                 : () async {

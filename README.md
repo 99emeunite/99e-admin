@@ -31,7 +31,7 @@ Une saisie faite sans connexion s'affiche tout de suite dans ses pages, marquée
 
 ## Factures
 
-Une facture se photographie page par page, ou s'importe (un PDF, ou les photos de ses pages, réunies en un seul PDF). L'appareil y lit le fournisseur, la date, l'échéance et le montant ; le comptable vérifie, choisit l'activité et la catégorie, puis enregistre. Elle compte alors dans les dépenses de l'activité, « à payer » : elle ne sort de la caisse ou du compte bancaire que le jour noté comme celui de son paiement. Son fichier va dans le Google Drive, avec les tickets.
+Une facture se photographie page par page, ou s'importe (un PDF, ou les photos de ses pages, réunies en un seul PDF). L'appareil y lit le fournisseur, la date, l'échéance et le montant ; le comptable vérifie, choisit l'activité et la catégorie, puis enregistre. Elle compte alors dans les dépenses de l'activité, « non payée » : elle ne sort de la caisse ou du compte bancaire que le jour noté comme celui de son paiement. Son fichier va dans le Google Drive, avec les tickets.
 
 ## Locaux et Google Agenda
 

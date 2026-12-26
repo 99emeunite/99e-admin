@@ -670,7 +670,7 @@ void main() {
       expect((mowgli.value, mowgli.onChanged), (false, null));
       expect(
         find.text(
-          'Animé · Meute\nRien à payer · montant d’après la règle : ${euros(10000)}',
+          'Animé · Meute\nAucune cotisation due · montant d’après la règle : ${euros(10000)}',
         ),
         findsOneWidget,
       );
@@ -815,7 +815,7 @@ void main() {
       await scrollTo(tester, find.text('Envoyer les e-mails'));
       expect(
         find.text(
-          '4 cotisations générées sont à payer ; 3 membres n’ont pas encore reçu leur e-mail.',
+          '4 cotisations générées sont non payées ; 3 membres n’ont pas encore reçu leur e-mail.',
         ),
         findsOneWidget,
       );
@@ -955,7 +955,7 @@ void main() {
         reason: label,
       );
       reads('Payées', 10000);
-      reads('Restent à payer', 20000);
+      reads('Non payées', 20000);
       reads('Solidarité reçue', 3500);
       expect(find.text('Animé · Meute\nPayée le 20/10/2026'), findsOneWidget);
 

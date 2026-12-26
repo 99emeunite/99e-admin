@@ -159,7 +159,7 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
   List<Widget> _invoices(SectionBooks books) {
     final unpaid = unpaidInvoices(books.entries);
     return [
-      if (unpaid.isNotEmpty) _heading('Factures à payer'),
+      if (unpaid.isNotEmpty) _heading('Factures non payées'),
       for (final e in unpaid)
         EntryTile(
           books: books,

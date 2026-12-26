@@ -188,7 +188,7 @@ List<Widget> _outstanding(Iterable<Entry> entries) {
       Padding(
         padding: const EdgeInsets.only(top: 4),
         child: Text(
-          'Dont ${[if (due != 0) '${euros(due)} de recettes encore à recevoir', if (toRepay != 0) '${euros(toRepay)} de dépenses encore à payer ou à rembourser'].join(' et ')}.',
+          'Dont ${[if (due != 0) '${euros(due)} de recettes encore à recevoir', if (toRepay != 0) '${euros(toRepay)} de dépenses pas encore payées ou remboursées'].join(' et ')}.',
           style: _small,
         ),
       ),

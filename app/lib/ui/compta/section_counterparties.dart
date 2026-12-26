@@ -84,7 +84,7 @@ class _SectionCounterpartiesState extends State<SectionCounterparties> {
       children: [
         Figures([
           (label: 'À recevoir', cents: due, negativeShown: false),
-          (label: 'À payer', cents: toRepay, negativeShown: false),
+          (label: 'Non payé', cents: toRepay, negativeShown: false),
         ]),
         if (all.isEmpty)
           Padding(
