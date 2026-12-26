@@ -1,0 +1,308 @@
+import { HttpError, int, str } from './http.js';
+import { tx } from './db.js';
+import { newToken } from './auth.js';
+import { sectionJson } from './admin.js';
+import { isDate } from './compta.js';
+import { belgianNow, TIME_ZONE } from './calendar.js';
+import { roomRights, sectionsByBranch } from './rooms.js';
+
+const DAY_MS = 86_400_000;
+const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+// Two years: a planning is made for a scout year, or the next one with it.
+const MAX_DAYS = 731;
+const MAX_TURN_WEEKS = 52;
+
+const isHour = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+const addDays = (day, n) => new Date((dayNumber(day) + n) * DAY_MS).toISOString().slice(0, 10);
+/** 1 for a Monday, 7 for a Sunday. */
+const weekdayOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
+const frDay = (day) => day.split('-').reverse().join('/');
+const today = () => belgianNow().slice(0, 10);
+
+/** The first day from [day] on that falls on [weekday]; [day] itself for a task of any day. */
+const firstOn = (day, weekday) => (weekday === null ? day : addDays(day, (weekday - weekdayOf(day) + 7) % 7));
+const stepOf = (weekday) => (weekday === null ? 1 : 7);
+/** On how many days a turn may be done: from_day and to_day are the first and the last of them. */
+const daysOf = (t) => (dayNumber(t.to_day) - dayNumber(t.from_day)) / stepOf(t.weekday) + 1;
+
+const TURN = `t.id, t.task_id, t.section_id, t.from_day, t.to_day, t.done_on, t.offer, t.calendar_due,
+              k.name, k.weekday, k.starts_at, k.ends_at, s.name AS section, u.name AS done_by`;
+const TURNS = `FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id LEFT JOIN users u ON u.id = t.done_by
+               WHERE t.removed = 0`;
+
+/** The turns still to do, that end today at the earliest; [where] on t, a turn. */
+export const turnsToCome = (db, where, ...args) =>
+  db.prepare(`SELECT ${TURN} ${TURNS} AND t.done_on IS NULL AND t.to_day >= ? AND ${where} ORDER BY t.from_day, t.id`).all(today(), ...args);
+
+/**
+ * The turns as the calendar shows them (calendar.js): one to do, on each day it may be done; one
+ * done, on the day it was.
+ */
+export function taskEvents(db) {
+  const due = db.prepare(
+    `SELECT t.id, t.from_day, t.to_day, t.done_on, t.removed, t.calendar_due, k.name, k.weekday, k.starts_at, k.ends_at, s.name AS section
+     FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id
+     WHERE t.calendar_due > 0 ORDER BY t.id LIMIT 1`,
+  );
+  const on = (t, day) =>
+    t.starts_at === null
+      ? { start: { date: day }, end: { date: addDays(day, 1) } }
+      : { start: { dateTime: `${day}T${t.starts_at}:00`, timeZone: TIME_ZONE }, end: { dateTime: `${day}T${t.ends_at}:00`, timeZone: TIME_ZONE } };
+  const event = (t) => {
+    const summary = `${t.name} · ${t.section}`;
+    if (t.done_on !== null) return { summary: `✓ ${summary}`, ...on(t, t.done_on) };
+    const days = daysOf(t);
+    if (days === 1) return { summary, ...on(t, t.from_day) };
+    const description = `À faire une seule fois, ${t.weekday === null ? 'un jour' : `un ${WEEKDAYS[t.weekday - 1]}`} entre le ${frDay(t.from_day)} et le ${frDay(t.to_day)}.`;
+    // Of any day and without hours, one event over the whole turn rather than one a day.
+    if (t.weekday === null && t.starts_at === null) return { summary, description, start: { date: t.from_day }, end: { date: addDays(t.to_day, 1) } };
+    return { summary, description, ...on(t, t.from_day), recurrence: [`RRULE:FREQ=${t.weekday === null ? 'DAILY' : 'WEEKLY'};COUNT=${days}`] };
+  };
+  return {
+    next() {
+      const t = due.get();
+      return (
+        t && {
+          id: `task${t.id}`,
+          event: t.removed ? null : event(t),
+          // Changed again meanwhile, it is still due.
+          received: () => db.prepare('UPDATE task_turns SET calendar_due = 0 WHERE id = ? AND calendar_due = ?').run(t.id, t.calendar_due),
+        }
+      );
+    },
+    count: () => db.prepare('SELECT COUNT(*) AS due FROM task_turns WHERE calendar_due > 0').get().due,
+    renew() {
+      db.exec('UPDATE task_turns SET calendar_due = 0 WHERE removed = 1');
+      db.prepare('UPDATE task_turns SET calendar_due = calendar_due + 1 WHERE removed = 0 AND to_day >= ?').run(today());
+    },
+  };
+}
+
+export function addTaskRoutes(r, db, calendar) {
+  const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
+  const rightsOf = (user) => roomRights(db, user);
+  const planner = (ctx) => {
+    if (!rightsOf(ctx.user).decides) throw new HttpError(403, 'forbidden');
+  };
+
+  const turns = (where, ...args) => db.prepare(`SELECT ${TURN} ${TURNS} AND ${where} ORDER BY t.from_day, t.id`).all(...args);
+  const turnOf = (ctx) => {
+    const [turn] = turns('t.id = ?', readId(ctx));
+    if (!turn) throw new HttpError(404, 'not_found');
+    return turn;
+  };
+  const turnJson = (t, { leads, decides }) => {
+    const own = leads(t.section_id);
+    const toDo = t.done_on === null;
+    return {
+      id: t.id,
+      taskId: t.task_id,
+      sectionId: t.section_id,
+      section: t.section,
+      fromDay: t.from_day,
+      toDay: t.to_day,
+      doneOn: t.done_on,
+      doneBy: t.done_by,
+      inCalendar: calendar.linked() ? t.calendar_due === 0 : null,
+      canDo: own || decides,
+      canOffer: own && toDo && t.to_day >= today(),
+      // The link is its section's to pass on.
+      offer: own ? t.offer : null,
+    };
+  };
+  const taskJson = (k) => ({ id: k.id, name: k.name, weekday: k.weekday, startsAt: k.starts_at, endsAt: k.ends_at });
+  const tasksOf = (listed) => {
+    const ids = [...new Set(listed.map((t) => t.task_id))];
+    return db
+      .prepare(`SELECT id, name, weekday, starts_at, ends_at FROM tasks WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE, id`)
+      .all(JSON.stringify(ids))
+      .map(taskJson);
+  };
+
+  // A turn done stays four weeks after its last day, for whoever ticked the wrong one to see it.
+  const DONE_SHOWN_DAYS = 28;
+  r.add('GET', '/api/tasks', (ctx) => {
+    const rights = rightsOf(ctx.user);
+    const sections = sectionsByBranch(db);
+    const led = sections.filter((s) => rights.leads(s.id));
+    const reads = rights.decides || led.length > 0;
+    const listed = reads ? turns('(t.done_on IS NULL OR t.to_day >= ?)', addDays(today(), -DONE_SHOWN_DAYS)) : [];
+    return {
+      reads,
+      plans: rights.decides,
+      sections: led.map(sectionJson),
+      everySection: rights.decides ? sections.map(sectionJson) : [],
+      tasks: tasksOf(listed),
+      turns: listed.map((t) => turnJson(t, rights)),
+      today: today(),
+      calendarLinked: !!calendar.linked(),
+      linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
+    };
+  });
+
+  const readTask = (body) => {
+    const { name: given, startsAt = null, endsAt = null } = body;
+    const name = str(given, { min: 1, max: 60, field: 'name' });
+    if (startsAt !== null && !isHour(startsAt)) throw new HttpError(400, 'invalid', { field: 'startsAt' });
+    if ((endsAt === null) !== (startsAt === null) || (endsAt !== null && !(isHour(endsAt) && endsAt > startsAt))) {
+      throw new HttpError(400, 'invalid', { field: 'endsAt' });
+    }
+    return { name, startsAt, endsAt };
+  };
+  const readSectionId = (sectionId) => {
+    if (!Number.isInteger(sectionId) || !db.prepare('SELECT 1 FROM sections WHERE id = ?').get(sectionId)) throw new HttpError(400, 'invalid', { field: 'sectionId' });
+    return sectionId;
+  };
+
+  // The sections take the turns one after the other, each [turnWeeks] long, or the whole period for
+  // one turn. A turn without a day of the task's, at either end of the period, is left out.
+  r.add('POST', '/api/tasks', (ctx) => {
+    planner(ctx);
+    const { name, startsAt, endsAt } = readTask(ctx.body);
+    const { weekday = null, fromDay, toDay, turnWeeks = null, sectionIds } = ctx.body;
+    if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid', { field: 'weekday' });
+    if (!isDate(fromDay)) throw new HttpError(400, 'invalid', { field: 'fromDay' });
+    if (!isDate(toDay) || toDay < fromDay || toDay < today() || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'invalid', { field: 'toDay' });
+    if (turnWeeks !== null && !(Number.isInteger(turnWeeks) && turnWeeks >= 1 && turnWeeks <= MAX_TURN_WEEKS)) throw new HttpError(400, 'invalid', { field: 'turnWeeks' });
+    if (!Array.isArray(sectionIds) || sectionIds.length === 0 || new Set(sectionIds).size !== sectionIds.length) throw new HttpError(400, 'invalid', { field: 'sectionIds' });
+    sectionIds.forEach(readSectionId);
+
+    const length = turnWeeks === null ? dayNumber(toDay) - dayNumber(fromDay) + 1 : turnWeeks * 7;
+    const planned = [];
+    for (let start = fromDay; start <= toDay; start = addDays(start, length)) {
+      const end = [addDays(start, length - 1), toDay].sort()[0];
+      const first = firstOn(start, weekday);
+      if (first > end) continue;
+      const days = Math.floor((dayNumber(end) - dayNumber(first)) / stepOf(weekday));
+      planned.push({ fromDay: first, toDay: addDays(first, days * stepOf(weekday)) });
+    }
+    if (planned.length === 0) throw new HttpError(400, 'task_without_day');
+
+    const id = tx(db, () => {
+      const task = db
+        .prepare('INSERT INTO tasks (name, weekday, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id')
+        .get(name, weekday, startsAt, endsAt, Date.now());
+      const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, calendar_due) VALUES (?, ?, ?, ?, 1)');
+      planned.forEach((turn, i) => add.run(task.id, sectionIds[i % sectionIds.length], turn.fromDay, turn.toDay));
+      return task.id;
+    });
+    calendar.sendLater();
+    return { status: 201, body: { id, turns: planned.length } };
+  });
+
+  const changed = (where, ...args) => {
+    db.prepare(`UPDATE task_turns SET calendar_due = calendar_due + 1 WHERE removed = 0 AND ${where}`).run(...args);
+    calendar.sendLater();
+  };
+
+  r.add('PATCH', '/api/tasks/:id', (ctx) => {
+    planner(ctx);
+    const id = readId(ctx);
+    const { name, startsAt, endsAt } = readTask(ctx.body);
+    if (!db.prepare('UPDATE tasks SET name = ?, starts_at = ?, ends_at = ? WHERE id = ?').run(name, startsAt, endsAt, id).changes) throw new HttpError(404, 'not_found');
+    changed('task_id = ?', id);
+    return { ok: true };
+  });
+
+  // A turn removed stays, for the calendar to lose its event; a task is gone with its last turn.
+  const remove = (where, id) => {
+    if (!db.prepare(`UPDATE task_turns SET removed = 1, offer = NULL, calendar_due = calendar_due + 1 WHERE removed = 0 AND ${where}`).run(id).changes) {
+      throw new HttpError(404, 'not_found');
+    }
+    calendar.sendLater();
+    return { ok: true };
+  };
+  r.add('DELETE', '/api/tasks/:id', (ctx) => {
+    planner(ctx);
+    return remove('task_id = ?', readId(ctx));
+  });
+  r.add('DELETE', '/api/tasks/turns/:id', (ctx) => {
+    planner(ctx);
+    return remove('id = ?', readId(ctx));
+  });
+
+  r.add('PATCH', '/api/tasks/turns/:id', (ctx) => {
+    planner(ctx);
+    const turn = turnOf(ctx);
+    db.prepare('UPDATE task_turns SET section_id = ?, offer = NULL WHERE id = ?').run(readSectionId(ctx.body.sectionId), turn.id);
+    changed('id = ?', turn.id);
+    return { ok: true };
+  });
+
+  // Done on one of the turn's days, not one to come; a null day takes the tick back.
+  r.add('POST', '/api/tasks/turns/:id/done', (ctx) => {
+    const turn = turnOf(ctx);
+    const { leads, decides } = rightsOf(ctx.user);
+    if (!decides && !leads(turn.section_id)) throw new HttpError(403, 'forbidden');
+    const { doneOn } = ctx.body;
+    if (doneOn !== null) {
+      const fits = isDate(doneOn) && doneOn >= turn.from_day && doneOn <= turn.to_day && (dayNumber(doneOn) - dayNumber(turn.from_day)) % stepOf(turn.weekday) === 0;
+      if (!fits || doneOn > today()) throw new HttpError(400, 'invalid', { field: 'doneOn' });
+    }
+    db.prepare('UPDATE task_turns SET done_on = ?, done_by = ?, offer = NULL WHERE id = ?').run(doneOn, doneOn === null ? null : ctx.user.id, turn.id);
+    changed('id = ?', turn.id);
+    return { ok: true };
+  });
+
+  // The same link each time its section asks for it, until the turn is taken over, done, or the
+  // offer withdrawn.
+  const ownTurnToCome = (ctx) => {
+    const [turn] = turnsToCome(db, 't.id = ?', readId(ctx));
+    if (!turn) throw new HttpError(404, 'not_found');
+    if (!rightsOf(ctx.user).leads(turn.section_id)) throw new HttpError(403, 'forbidden');
+    return turn;
+  };
+  r.add('POST', '/api/tasks/turns/:id/offer', (ctx) => {
+    const turn = ownTurnToCome(ctx);
+    const offer = turn.offer ?? newToken();
+    db.prepare('UPDATE task_turns SET offer = ? WHERE id = ?').run(offer, turn.id);
+    return { offer };
+  });
+  r.add('DELETE', '/api/tasks/turns/:id/offer', (ctx) => {
+    db.prepare('UPDATE task_turns SET offer = NULL WHERE id = ?').run(ownTurnToCome(ctx).id);
+    return { ok: true };
+  });
+
+  const offered = (ctx) => {
+    const [turn] = turnsToCome(db, 't.offer = ?', ctx.params.token);
+    if (!turn) throw new HttpError(404, 'offer_gone');
+    return turn;
+  };
+  // What whoever opens the link reads: the turn offered, and, for the other sections they lead,
+  // the turns one of which may be given in return.
+  r.add('GET', '/api/tasks/offers/:token', (ctx) => {
+    const turn = offered(ctx);
+    const rights = rightsOf(ctx.user);
+    const others = sectionsByBranch(db).filter((s) => rights.leads(s.id) && s.id !== turn.section_id);
+    const theirs = turnsToCome(db, 't.section_id IN (SELECT value FROM json_each(?))', JSON.stringify(others.map((s) => s.id)));
+    return {
+      turn: turnJson(turn, rights),
+      own: rights.leads(turn.section_id),
+      sections: others.map(sectionJson),
+      turns: theirs.map((t) => turnJson(t, rights)),
+      tasks: tasksOf([turn, ...theirs]),
+    };
+  });
+
+  // The section that accepts takes the turn over, and gives one of its own in return if it names
+  // one: done at once, as both agreed when the link was passed on.
+  r.add('POST', '/api/tasks/offers/:token', (ctx) => {
+    const { sectionId, turnId } = ctx.body;
+    const rights = rightsOf(ctx.user);
+    tx(db, () => {
+      const turn = offered(ctx);
+      if (!rights.leads(sectionId)) throw new HttpError(403, 'forbidden');
+      if (sectionId === turn.section_id) throw new HttpError(400, 'invalid', { field: 'sectionId' });
+      const move = db.prepare('UPDATE task_turns SET section_id = ?, offer = NULL, calendar_due = calendar_due + 1 WHERE id = ?');
+      if (turnId !== null) {
+        const [given] = Number.isInteger(turnId) ? turnsToCome(db, 't.id = ? AND t.section_id = ?', turnId, sectionId) : [];
+        if (!given) throw new HttpError(400, 'invalid', { field: 'turnId' });
+        move.run(turn.section_id, given.id);
+      }
+      move.run(sectionId, turn.id);
+    });
+    calendar.sendLater();
+    return { ok: true };
+  });
+}

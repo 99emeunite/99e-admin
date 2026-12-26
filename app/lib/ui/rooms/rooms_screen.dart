@@ -237,22 +237,12 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
         Padding(
           padding: const EdgeInsets.only(top: 16),
           child: Text(
-            '${_days[b.startsAt.weekday - 1]} ${frDate(b.startsAt)}',
+            frDayDate(b.startsAt),
             style: Theme.of(context).textTheme.titleSmall,
           ),
         ),
       _card(b, page),
     ],
-  ];
-
-  static const _days = [
-    'Lundi',
-    'Mardi',
-    'Mercredi',
-    'Jeudi',
-    'Vendredi',
-    'Samedi',
-    'Dimanche',
   ];
 
   @override
@@ -264,6 +254,11 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
           : PageBody(children: [Text(errorText(_error!))]);
     }
     final theme = Theme.of(context);
+    final tasks = OutlinedButton.icon(
+      onPressed: () => context.push('/rooms/tasks'),
+      icon: const DuoIcon(DuoIcons.calendarCheck),
+      label: const Text('Tâches des locaux'),
+    );
     final shown = [
       for (final b in page.bookings)
         if (_roomId == null || b.roomId == _roomId) b,
@@ -288,6 +283,8 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                   : 'Votre compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
             )
           else if (page.rooms.isEmpty) ...[
+            Align(alignment: Alignment.centerLeft, child: tasks),
+            const SizedBox(height: 16),
             const Text(
               'Aucun local pour l’instant : un administrateur les ajoute dans le mode admin, sous « Locaux ».',
             ),
@@ -303,15 +300,19 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
               ),
             ],
           ] else ...[
-            if (page.sections.isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.icon(
-                  onPressed: _book,
-                  icon: const Icon(LineIcons.plus),
-                  label: const Text('Réserver un local'),
-                ),
-              ),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (page.sections.isNotEmpty)
+                  FilledButton.icon(
+                    onPressed: _book,
+                    icon: const Icon(LineIcons.plus),
+                    label: const Text('Réserver un local'),
+                  ),
+                tasks,
+              ],
+            ),
             if (page.rooms.length > 1) ...[
               const SizedBox(height: 12),
               Wrap(

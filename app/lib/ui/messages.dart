@@ -119,6 +119,12 @@ String errorText(Object error) {
     'section_has_bookings' =>
       'Cette section a des réservations de locaux à venir : annulez-les d’abord.',
     'booking_decided' => 'Cette réservation a déjà reçu une réponse.',
+    'section_has_tasks' =>
+      'Cette section a des tâches à venir dans les Locaux : le staff d’unité les donne d’abord à une autre section, ou les retire.',
+    'task_without_day' =>
+      'Aucun jour de cette période ne tombe le jour de la semaine choisi.',
+    'offer_gone' =>
+      'Cette proposition n’est plus valable : le tour a déjà été repris ou fait, ou sa section a retiré la proposition.',
     'calendar_not_granted' =>
       'Google n’a pas donné l’accès à Google Agenda : cochez-le dans sa fenêtre.',
     'calendar_grant_missing' =>
@@ -146,6 +152,12 @@ String errorText(Object error) {
     'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',
     'invalid' when error.data['field'] == 'endsAt' =>
       'La fin doit venir après le début, et ne pas être passée.',
+    'invalid' when error.data['field'] == 'toDay' =>
+      'La période doit finir après son début, aujourd’hui au plus tôt, et durer deux ans au plus.',
+    'invalid' when error.data['field'] == 'doneOn' =>
+      'Ce jour n’est pas un de ceux de ce tour, ou il n’est pas encore venu.',
+    'invalid' when error.data['field'] == 'turnId' =>
+      'Le tour à donner en retour n’est plus à faire par votre section : choisissez-en un autre.',
     'invalid' when error.data['field'] == 'sectionIds' =>
       'Choisissez au moins une section.',
     'invalid' when error.data['field'] == 'categories' =>
@@ -167,6 +179,25 @@ void showError(BuildContext context, Object error) {
 /// 13/12/2026.
 String frDate(DateTime d) =>
     '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+
+const _weekdays = [
+  'lundi',
+  'mardi',
+  'mercredi',
+  'jeudi',
+  'vendredi',
+  'samedi',
+  'dimanche',
+];
+
+/// « lundi » for 1, « dimanche » for 7.
+String frWeekday(int weekday) => _weekdays[weekday - 1];
+
+/// « Lundi 13/12/2026 ».
+String frDayDate(DateTime d) {
+  final day = frWeekday(d.weekday);
+  return '${day[0].toUpperCase()}${day.substring(1)} ${frDate(d)}';
+}
 
 /// 14:05.
 String frTime(DateTime d) =>

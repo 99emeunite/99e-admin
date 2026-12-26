@@ -1747,8 +1747,130 @@ typedef RoomsPage = ({
   List<Booking> bookings,
 });
 
-/// The Google Calendar an administrator linked, which shows the bookings; [due]: how many it has
-/// yet to receive.
+/// A task of the premises, to do on [weekday] (1 for a Monday, 7 for a Sunday), or on any day when
+/// null; from [startsAt] to [endsAt] (« 18:00 ») when it has hours.
+class Task {
+  const Task({
+    required this.id,
+    required this.name,
+    required this.weekday,
+    required this.startsAt,
+    required this.endsAt,
+  });
+
+  factory Task.fromJson(Map<String, dynamic> j) => Task(
+    id: j['id'] as int,
+    name: j['name'] as String,
+    weekday: j['weekday'] as int?,
+    startsAt: j['startsAt'] as String?,
+    endsAt: j['endsAt'] as String?,
+  );
+
+  final int id;
+  final String name;
+  final int? weekday;
+  final String? startsAt;
+  final String? endsAt;
+}
+
+/// A section's turn to do a task, once, on one of the task's days from [fromDay] to [toDay], both
+/// among them.
+class TaskTurn {
+  const TaskTurn({
+    required this.id,
+    required this.taskId,
+    required this.sectionId,
+    required this.section,
+    required this.fromDay,
+    required this.toDay,
+    required this.doneOn,
+    required this.doneBy,
+    required this.inCalendar,
+    required this.canDo,
+    required this.canOffer,
+    required this.offer,
+  });
+
+  factory TaskTurn.fromJson(Map<String, dynamic> j) => TaskTurn(
+    id: j['id'] as int,
+    taskId: j['taskId'] as int,
+    sectionId: j['sectionId'] as int,
+    section: j['section'] as String,
+    fromDay: DateTime.parse(j['fromDay'] as String),
+    toDay: DateTime.parse(j['toDay'] as String),
+    doneOn: switch (j['doneOn']) {
+      final String day => DateTime.parse(day),
+      _ => null,
+    },
+    doneBy: j['doneBy'] as String?,
+    inCalendar: j['inCalendar'] as bool?,
+    canDo: j['canDo'] as bool,
+    canOffer: j['canOffer'] as bool,
+    offer: j['offer'] as String?,
+  );
+
+  final int id;
+  final int taskId;
+  final int sectionId;
+  final String section;
+  final DateTime fromDay;
+  final DateTime toDay;
+  final DateTime? doneOn;
+
+  /// Null once their account is deleted.
+  final String? doneBy;
+
+  /// Whether the Google Calendar has received it as it is; null when none is linked.
+  final bool? inCalendar;
+
+  /// Whether the member ticks it done.
+  final bool canDo;
+
+  /// Whether the member proposes it to another section.
+  final bool canOffer;
+
+  /// The secret of the link by which its section proposes it, for that section alone.
+  final String? offer;
+
+  /// The days it may be done on, the first one first: a week apart for a task of one weekday.
+  List<DateTime> days(Task task) => [
+    for (
+      var d = fromDay;
+      !d.isAfter(toDay);
+      d = DateTime(d.year, d.month, d.day + (task.weekday == null ? 1 : 7))
+    )
+      d,
+  ];
+}
+
+/// The tasks of the premises and their turns, the first to start first: those not done, and those
+/// done lately. [reads] is false for whoever leads no section; [sections] are those the member
+/// leads; [plans]: whether they plan the tasks, among [everySection]. [today] is the day in Belgium.
+typedef TasksPage = ({
+  bool reads,
+  bool plans,
+  bool linked,
+  bool calendarLinked,
+  DateTime today,
+  List<Section> sections,
+  List<Section> everySection,
+  List<Task> tasks,
+  List<TaskTurn> turns,
+});
+
+/// A turn its section proposes by a link, as whoever opens the link reads it: [own] when the turn
+/// is their section's; [sections] are the other sections they lead, for which they may take it
+/// over, and [turns] those sections' turns to come, one of which they may give in return.
+typedef TurnOffer = ({
+  TaskTurn turn,
+  bool own,
+  List<Section> sections,
+  List<TaskTurn> turns,
+  List<Task> tasks,
+});
+
+/// The Google Calendar an administrator linked, which shows the bookings and the tasks; [due]: how
+/// many changes it has yet to receive.
 class CalendarLink {
   const CalendarLink({
     required this.email,

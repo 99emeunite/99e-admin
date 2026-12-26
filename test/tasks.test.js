@@ -1,0 +1,321 @@
+import { test, describe, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { startUnit } from './unit.js';
+import { fakeGoogle, googleConfig } from './fake-google.js';
+import { belgianNow } from '../server/calendar.js';
+
+const servers = [];
+after(() => servers.forEach((s) => s.close()));
+
+const CALENDAR = 'openid email https://www.googleapis.com/auth/calendar.app.created';
+
+/** The day [n] days from today, in Belgium. */
+const day = (n) => new Date(Date.parse(`${belgianNow().slice(0, 10)}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const weekdayOf = (d) => new Date(`${d}T00:00:00Z`).getUTCDay() || 7;
+/** MEUTE, TROUPE or STAFF, for a section's name or what holds it. */
+const short = (text) => text.replace(/MEUTE FLEUR ROUGE|LA TROUPE RANGERS|Staff d[’']unité/g, (name) => /MEUTE|TROUPE|STAFF/i.exec(name)[0].toUpperCase());
+
+async function start(config = {}) {
+  const unit = await startUnit(servers, config);
+  const { call, admin, tokens, sections } = unit;
+  // As the app sends a task: every key, null for what it has not.
+  const plan = (firstName, { branches, ...task }) =>
+    call('/api/tasks', {
+      method: 'POST',
+      token: tokens[firstName],
+      body: { name: 'Sortie des poubelles', weekday: null, startsAt: null, endsAt: null, turnWeeks: null, ...task, sectionIds: branches.map((b) => sections[b]) },
+    });
+  const page = async (firstName) => (await call('/api/tasks', { token: tokens[firstName] })).data;
+  /** Each turn as « MEUTE from to », with « ✓ day » once done. */
+  const turns = async (firstName = 'Hathi') =>
+    (await page(firstName)).turns.map((t) => `${short(t.section)} ${t.fromDay} ${t.toDay}${t.doneOn ? ` ✓ ${t.doneOn}` : ''}`);
+  const done = (firstName, id, doneOn) => call(`/api/tasks/turns/${id}/done`, { method: 'POST', token: tokens[firstName], body: { doneOn } });
+  const offer = async (firstName, id) => (await call(`/api/tasks/turns/${id}/offer`, { method: 'POST', token: tokens[firstName] })).data.offer;
+  const opened = (firstName, token) => call(`/api/tasks/offers/${token}`, { token: tokens[firstName] });
+  const accept = (firstName, token, branch, turnId = null) =>
+    call(`/api/tasks/offers/${token}`, { method: 'POST', token: tokens[firstName], body: { sectionId: sections[branch], turnId } });
+  const link = (code) => call('/api/admin/calendar', { method: 'POST', token: admin, body: { code } });
+  // Google is written to after the answer.
+  const sent = () => call('/api/admin/calendar/send', { method: 'POST', token: admin });
+  return { ...unit, plan, page, turns, done, offer, opened, accept, link, sent };
+}
+
+// January 2099 starts on a Thursday: its Mondays are the 5th, 12th, 19th and 26th.
+const MONDAYS = { weekday: 1, fromDay: '2099-01-01', toDay: '2099-01-31' };
+
+describe('The tasks of the premises', () => {
+  test('the unit staff plans a task of every Monday: the sections take the Mondays one after the other, and every animateur reads the planning', async () => {
+    const { plan, page, turns, sections } = await start();
+    const planned = await plan('Hathi', { ...MONDAYS, turnWeeks: 1, branches: ['louveteaux', 'eclaireurs'] });
+    assert.deepEqual([planned.status, planned.data.turns], [201, 4]);
+
+    const seen = await page('Kaa');
+    assert.deepEqual(seen.tasks, [{ id: planned.data.id, name: 'Sortie des poubelles', weekday: 1, startsAt: null, endsAt: null }]);
+    assert.deepEqual(await turns('Kaa'), ['MEUTE 2099-01-05 2099-01-05', 'TROUPE 2099-01-12 2099-01-12', 'MEUTE 2099-01-19 2099-01-19', 'TROUPE 2099-01-26 2099-01-26']);
+    assert.deepEqual(
+      seen.turns.map((t) => [t.canDo, t.canOffer]),
+      [[false, false], [true, true], [false, false], [true, true]],
+    );
+    assert.deepEqual([seen.reads, seen.plans, seen.sections.map((s) => s.id), seen.everySection], [true, false, [sections.eclaireurs], []]);
+    const staff = await page('Hathi');
+    assert.deepEqual([staff.plans, staff.everySection.length, staff.turns.every((t) => t.canDo), staff.turns.some((t) => t.canOffer)], [true, 3, true, false]);
+  });
+
+  test('a cub reads no task, and only the unit staff plans them', async () => {
+    const { plan, page } = await start();
+    assert.equal((await plan('Baloo', { ...MONDAYS, branches: ['louveteaux'] })).status, 403);
+    await plan('Hathi', { ...MONDAYS, branches: ['louveteaux'] });
+    const { reads, tasks, turns } = await page('Mowgli');
+    assert.deepEqual({ reads, tasks, turns }, { reads: false, tasks: [], turns: [] });
+  });
+
+  test('a task to do once in a turn of several weeks is its section’s from the first to the last day it may be done: a Monday, or any day', async () => {
+    const { plan, turns } = await start();
+    await plan('Hathi', { ...MONDAYS, turnWeeks: 2, branches: ['louveteaux', 'eclaireurs'] });
+    assert.deepEqual(await turns(), ['MEUTE 2099-01-05 2099-01-12', 'TROUPE 2099-01-19 2099-01-26']);
+    await plan('Hathi', { name: 'Nettoyage des communs', fromDay: '2099-03-01', toDay: '2099-03-31', branches: ['eclaireurs', 'louveteaux'] });
+    assert.equal((await turns()).at(-1), 'TROUPE 2099-03-01 2099-03-31');
+  });
+
+  test('a task has a name, a period not over that holds one of its days, both hours or none, and sections', async () => {
+    const { plan } = await start();
+    const refused = async (task) => {
+      const { data } = await plan('Hathi', { ...MONDAYS, branches: ['louveteaux'], ...task });
+      return data.field ?? data.error;
+    };
+    assert.equal(await refused({ name: ' ' }), 'name');
+    assert.equal(await refused({ weekday: 8 }), 'weekday');
+    assert.equal(await refused({ fromDay: '2099-02-30' }), 'fromDay');
+    assert.equal(await refused({ toDay: '2098-12-31' }), 'toDay');
+    assert.equal(await refused({ fromDay: '2020-01-01', toDay: '2020-01-31' }), 'toDay');
+    assert.equal(await refused({ toDay: '2101-01-02' }), 'toDay');
+    assert.equal(await refused({ fromDay: '2099-01-06', toDay: '2099-01-11' }), 'task_without_day');
+    assert.equal(await refused({ startsAt: '18:00' }), 'endsAt');
+    assert.equal(await refused({ startsAt: '18:00', endsAt: '18:00' }), 'endsAt');
+    assert.equal(await refused({ startsAt: '24:00', endsAt: '25:00' }), 'startsAt');
+    assert.equal(await refused({ turnWeeks: 0 }), 'turnWeeks');
+    assert.equal(await refused({ branches: [] }), 'sectionIds');
+    assert.equal(await refused({ branches: ['louveteaux', 'louveteaux'] }), 'sectionIds');
+  });
+
+  test('a section ticks its turn done on one of its days, not one to come nor one of another weekday, and takes the tick back; the unit staff ticks any', async () => {
+    const { plan, page, turns, done } = await start();
+    await plan('Hathi', { weekday: weekdayOf(day(-2)), fromDay: day(-9), toDay: day(5), branches: ['louveteaux'] });
+    const [turn] = (await page('Baloo')).turns;
+    assert.deepEqual([turn.fromDay, turn.toDay, turn.doneOn], [day(-9), day(5), null]);
+    assert.equal((await done('Kaa', turn.id, day(-2))).status, 403);
+    for (const wrong of [day(-1), day(5), day(-16), 'hier']) assert.equal((await done('Baloo', turn.id, wrong)).data.field, 'doneOn', wrong);
+
+    assert.equal((await done('Raksha', turn.id, day(-2))).status, 200);
+    assert.deepEqual(await turns(), [`MEUTE ${day(-9)} ${day(5)} ✓ ${day(-2)}`]);
+    assert.equal((await page('Kaa')).turns[0].doneBy, 'Raksha');
+    assert.equal((await done('Baloo', turn.id, null)).status, 200);
+    assert.deepEqual(await turns(), [`MEUTE ${day(-9)} ${day(5)}`]);
+    assert.equal((await done('Hathi', turn.id, day(-9))).status, 200);
+  });
+
+  test('a turn not done stays in the planning, late; one done leaves it four weeks after its last day', async () => {
+    const { plan, page, turns, done } = await start();
+    await plan('Hathi', { fromDay: day(-70), toDay: day(0), turnWeeks: 5, branches: ['louveteaux'] });
+    assert.deepEqual(await turns(), [`MEUTE ${day(-70)} ${day(-36)}`, `MEUTE ${day(-35)} ${day(-1)}`, `MEUTE ${day(0)} ${day(0)}`]);
+    for (const t of (await page('Baloo')).turns) await done('Baloo', t.id, t.toDay);
+    assert.deepEqual(await turns(), [`MEUTE ${day(-35)} ${day(-1)} ✓ ${day(-1)}`, `MEUTE ${day(0)} ${day(0)} ✓ ${day(0)}`]);
+  });
+
+  test('the unit staff renames a task and gives it hours, gives a turn to another section, removes a turn, then the task', async () => {
+    const { call, tokens, sections, plan, page, turns } = await start();
+    const { id } = (await plan('Hathi', { ...MONDAYS, turnWeeks: 2, branches: ['louveteaux', 'eclaireurs'] })).data;
+    const as = (firstName, method, path, body) => call(path, { method, token: tokens[firstName], body });
+    const [first, second] = (await page('Hathi')).turns;
+
+    assert.equal((await as('Baloo', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', startsAt: null, endsAt: null })).status, 403);
+    assert.equal((await as('Hathi', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', startsAt: '18:00', endsAt: '20:00' })).status, 200);
+    assert.deepEqual((await page('Kaa')).tasks, [{ id, name: 'Poubelles', weekday: 1, startsAt: '18:00', endsAt: '20:00' }]);
+
+    assert.equal((await as('Kaa', 'PATCH', `/api/tasks/turns/${first.id}`, { sectionId: sections.eclaireurs })).status, 403);
+    assert.equal((await as('Hathi', 'PATCH', `/api/tasks/turns/${first.id}`, { sectionId: 999 })).data.field, 'sectionId');
+    assert.equal((await as('Hathi', 'PATCH', `/api/tasks/turns/${first.id}`, { sectionId: sections.staff })).status, 200);
+    assert.match((await turns())[0], /^STAFF/);
+
+    assert.equal((await as('Kaa', 'DELETE', `/api/tasks/turns/${second.id}`)).status, 403);
+    assert.equal((await as('Hathi', 'DELETE', `/api/tasks/turns/${second.id}`)).status, 200);
+    assert.equal((await as('Hathi', 'DELETE', `/api/tasks/turns/${second.id}`)).status, 404);
+    assert.equal((await turns()).length, 1);
+
+    assert.equal((await as('Baloo', 'DELETE', `/api/tasks/${id}`)).status, 403);
+    assert.equal((await as('Hathi', 'DELETE', `/api/tasks/${id}`)).status, 200);
+    const { tasks, turns: left } = await page('Hathi');
+    assert.deepEqual({ tasks, left }, { tasks: [], left: [] });
+  });
+
+  test('a section with turns to come is kept', async () => {
+    const { call, admin, sections, plan, page, done } = await start();
+    await plan('Hathi', { fromDay: day(-1), toDay: day(1), branches: ['louveteaux'] });
+    const remove = () => call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin });
+    assert.equal((await remove()).data.error, 'section_has_tasks');
+    await done('Hathi', (await page('Hathi')).turns[0].id, day(-1));
+    assert.notEqual((await remove()).data.error, 'section_has_tasks');
+  });
+});
+
+describe('A turn passed on by its link', () => {
+  // Two Mondays to the meute, then two to the troupe.
+  async function planned() {
+    const unit = await start();
+    await unit.plan('Hathi', { ...MONDAYS, turnWeeks: 1, branches: ['louveteaux', 'eclaireurs'] });
+    const [meute1, troupe1, meute2, troupe2] = (await unit.page('Hathi')).turns.map((t) => t.id);
+    return { ...unit, meute1, troupe1, meute2, troupe2 };
+  }
+
+  test('a section offers a turn of its own, by the same link until it is taken; whoever opens it reads the turn, and the turns they may give in return', async () => {
+    const { offer, opened, page, call, tokens, meute1, troupe1, troupe2 } = await planned();
+    const token = await offer('Baloo', meute1);
+    assert.match(token, /^[\w-]{43}$/);
+    assert.equal(await offer('Raksha', meute1), token);
+    assert.equal((await call(`/api/tasks/turns/${meute1}/offer`, { method: 'POST', token: tokens.Kaa })).status, 403);
+    assert.equal((await call(`/api/tasks/turns/${meute1}/offer`, { method: 'POST', token: tokens.Hathi })).status, 403);
+    assert.deepEqual((await page('Baloo')).turns.map((t) => t.offer), [token, null, null, null]);
+    assert.deepEqual((await page('Kaa')).turns.map((t) => t.offer), [null, null, null, null]);
+
+    const { data } = await opened('Kaa', token);
+    assert.deepEqual([data.turn.id, data.turn.section, data.own], [meute1, 'MEUTE FLEUR ROUGE', false]);
+    assert.deepEqual(data.sections.map((s) => s.name), ['LA TROUPE RANGERS']);
+    assert.deepEqual(data.turns.map((t) => t.id), [troupe1, troupe2]);
+    assert.deepEqual(data.tasks.map((t) => t.name), ['Sortie des poubelles']);
+    const theirs = (await opened('Raksha', token)).data;
+    assert.deepEqual([theirs.own, theirs.sections, theirs.turns], [true, [], []]);
+    assert.deepEqual((await opened('Mowgli', token)).data.sections, []);
+    assert.deepEqual((await opened('Kaa', 'A'.repeat(43))).data, { error: 'offer_gone' });
+  });
+
+  test('another section takes the turn over, giving none in return: the turn is theirs at once, and the link is over', async () => {
+    const { offer, accept, opened, turns, meute1 } = await planned();
+    const token = await offer('Baloo', meute1);
+    assert.equal((await accept('Mowgli', token, 'louveteaux')).status, 403);
+    assert.equal((await accept('Kaa', token, 'louveteaux')).status, 403);
+    assert.equal((await accept('Raksha', token, 'louveteaux')).data.field, 'sectionId');
+    assert.equal((await accept('Kaa', token, 'eclaireurs')).status, 200);
+    assert.deepEqual((await turns()).map((t) => t.split(' ')[0]), ['TROUPE', 'TROUPE', 'MEUTE', 'TROUPE']);
+    assert.equal((await opened('Kaa', token)).data.error, 'offer_gone');
+    assert.equal((await accept('Hathi', token, 'staff')).data.error, 'offer_gone');
+  });
+
+  test('another section gives one of its own turns to come in return: the two turns change hands, and a link to the one given is over too', async () => {
+    const { offer, accept, opened, turns, meute1, meute2, troupe2 } = await planned();
+    const token = await offer('Baloo', meute1);
+    const theirs = await offer('Kaa', troupe2);
+    assert.equal((await accept('Kaa', token, 'eclaireurs', meute2)).data.field, 'turnId');
+    assert.equal((await accept('Kaa', token, 'eclaireurs', 'x')).data.field, 'turnId');
+    assert.equal((await accept('Kaa', token, 'eclaireurs', troupe2)).status, 200);
+    assert.deepEqual((await turns()).map((t) => t.split(' ')[0]), ['TROUPE', 'TROUPE', 'MEUTE', 'MEUTE']);
+    assert.equal((await opened('Baloo', theirs)).data.error, 'offer_gone');
+  });
+
+  test('an offer withdrawn, or of a turn done, removed or given to another section by the unit staff, is over', async () => {
+    const { call, tokens, sections, plan, page, offer, opened, done, meute1, meute2, troupe1 } = await planned();
+    const gone = async (token) => (await opened('Kaa', token)).data.error === 'offer_gone';
+
+    const withdrawn = await offer('Baloo', meute1);
+    assert.equal((await call(`/api/tasks/turns/${meute1}/offer`, { method: 'DELETE', token: tokens.Kaa })).status, 403);
+    assert.equal((await call(`/api/tasks/turns/${meute1}/offer`, { method: 'DELETE', token: tokens.Raksha })).status, 200);
+    assert.ok(await gone(withdrawn));
+    assert.notEqual(await offer('Baloo', meute1), withdrawn);
+
+    const removed = await offer('Baloo', meute2);
+    await call(`/api/tasks/turns/${meute2}`, { method: 'DELETE', token: tokens.Hathi });
+    assert.ok(await gone(removed));
+
+    const moved = await offer('Kaa', troupe1);
+    await call(`/api/tasks/turns/${troupe1}`, { method: 'PATCH', token: tokens.Hathi, body: { sectionId: sections.staff } });
+    assert.equal((await opened('Baloo', moved)).data.error, 'offer_gone');
+
+    await plan('Hathi', { name: 'Nettoyage', fromDay: day(-1), toDay: day(1), branches: ['louveteaux'] });
+    const today = (await page('Baloo')).turns.find((t) => t.fromDay === day(-1)).id;
+    const ticked = await offer('Baloo', today);
+    await done('Baloo', today, day(0));
+    assert.ok(await gone(ticked));
+    assert.equal((await call(`/api/tasks/turns/${today}/offer`, { method: 'POST', token: tokens.Baloo })).status, 404);
+  });
+});
+
+describe('The tasks in the Google Calendar of the rooms', () => {
+  const linkedGoogle = () => fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1', scope: CALENDAR } });
+  const events = (google) => [...[...google.calendars.values()].at(-1).events.values()];
+  const when = (e) => [e.start.date ?? e.start.dateTime, e.end.date ?? e.end.dateTime, ...(e.recurrence ?? [])].join(' ');
+
+  test('a turn of one day is an event of that whole day, or at the hours of its task, with its section', async () => {
+    const google = linkedGoogle();
+    const { plan, page, link, sent } = await start(googleConfig(google));
+    await link('code-1');
+    await plan('Hathi', { ...MONDAYS, toDay: '2099-01-12', turnWeeks: 1, branches: ['louveteaux', 'eclaireurs'] });
+    await plan('Hathi', { name: 'Nettoyage', weekday: 6, startsAt: '10:00', endsAt: '12:30', fromDay: '2099-01-10', toDay: '2099-01-10', branches: ['staff'] });
+    const staff = (await page('Hathi')).sections[0].name;
+    await sent();
+    assert.deepEqual(
+      events(google).map((e) => `${e.summary} ${when(e)}`),
+      [
+        'Sortie des poubelles · MEUTE FLEUR ROUGE 2099-01-05 2099-01-06',
+        'Sortie des poubelles · LA TROUPE RANGERS 2099-01-12 2099-01-13',
+        `Nettoyage · ${staff} 2099-01-10T10:00:00 2099-01-10T12:30:00`,
+      ],
+    );
+    assert.equal(events(google)[2].start.timeZone, 'Europe/Brussels');
+    assert.deepEqual((await page('Baloo')).turns.map((t) => t.inCalendar), [true, true, true]);
+  });
+
+  test('a turn to do once is on each day it may be done, then only on the day it was, ticked', async () => {
+    const google = linkedGoogle();
+    const { plan, page, done, link, sent } = await start(googleConfig(google));
+    await link('code-1');
+    await plan('Hathi', { weekday: weekdayOf(day(-2)), fromDay: day(-9), toDay: day(5), branches: ['louveteaux'] });
+    await plan('Hathi', { name: 'Nettoyage', fromDay: day(-1), toDay: day(1), branches: ['eclaireurs'] });
+    await plan('Hathi', { name: 'Vaisselle', startsAt: '18:00', endsAt: '19:00', fromDay: day(-1), toDay: day(1), branches: ['staff'] });
+    await sent();
+    assert.deepEqual(events(google).map(when), [
+      `${day(-9)} ${day(-8)} RRULE:FREQ=WEEKLY;COUNT=3`,
+      `${day(-1)} ${day(2)}`,
+      `${day(-1)}T18:00:00 ${day(-1)}T19:00:00 RRULE:FREQ=DAILY;COUNT=3`,
+    ]);
+    const fr = (d) => d.split('-').reverse().join('/');
+    assert.match(events(google)[0].description, new RegExp(`^À faire une seule fois, un \\S+ entre le ${fr(day(-9))} et le ${fr(day(5))}\\.$`));
+    assert.equal(events(google)[1].description, `À faire une seule fois, un jour entre le ${fr(day(-1))} et le ${fr(day(1))}.`);
+
+    const [mondays, cleaning, dishes] = (await page('Hathi')).turns.sort((a, b) => a.id - b.id);
+    await done('Hathi', mondays.id, day(-2));
+    await done('Hathi', cleaning.id, day(0));
+    await done('Hathi', dishes.id, day(-1));
+    await sent();
+    assert.deepEqual(
+      events(google).map((e) => `${e.summary.split(' · ')[0]} ${when(e)} ${e.description ?? ''}`),
+      [`✓ Sortie des poubelles ${day(-2)} ${day(-1)} `, `✓ Nettoyage ${day(0)} ${day(1)} `, `✓ Vaisselle ${day(-1)}T18:00:00 ${day(-1)}T19:00:00 `],
+    );
+    await done('Hathi', cleaning.id, null);
+    await sent();
+    assert.equal(when(events(google)[1]), `${day(-1)} ${day(2)}`);
+  });
+
+  test('a turn that changes hands, a task renamed and a turn removed are so in the calendar; a new calendar receives the turns not over', async () => {
+    const google = linkedGoogle();
+    const { call, tokens, plan, page, offer, accept, link, sent } = await start(googleConfig(google));
+    await link('code-1');
+    const { id } = (await plan('Hathi', { ...MONDAYS, turnWeeks: 1, branches: ['louveteaux', 'eclaireurs'] })).data;
+    await plan('Hathi', { name: 'Nettoyage', fromDay: day(-40), toDay: day(0), turnWeeks: 5, branches: ['louveteaux'] });
+    await sent();
+    const [, , first, second, third] = (await page('Hathi')).turns;
+    assert.equal(first.fromDay, '2099-01-05');
+    assert.equal(events(google).length, 6);
+
+    await accept('Kaa', await offer('Baloo', first.id), 'eclaireurs', second.id);
+    await call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Poubelles', startsAt: null, endsAt: null } });
+    await call(`/api/tasks/turns/${third.id}`, { method: 'DELETE', token: tokens.Hathi });
+    await sent();
+    const shown = () => events(google).map((e) => `${short(e.summary)} ${e.start.date}`);
+    const poubelles = ['Poubelles · TROUPE 2099-01-05', 'Poubelles · MEUTE 2099-01-12', 'Poubelles · TROUPE 2099-01-26'];
+    assert.deepEqual(shown(), [...poubelles, `Nettoyage · MEUTE ${day(-40)}`, `Nettoyage · MEUTE ${day(-5)}`]);
+
+    google.calendars.clear();
+    await link('code-1');
+    await sent();
+    assert.deepEqual(shown(), [...poubelles, `Nettoyage · MEUTE ${day(-5)}`]);
+  });
+});

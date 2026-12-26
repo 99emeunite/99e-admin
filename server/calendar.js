@@ -8,7 +8,7 @@ export const TIME_ZONE = 'Europe/Brussels';
 
 /**
  * The Google Calendar an administrator linked, named [calendarName]. [shows] is what it shows, kind by
- * kind (the bookings confirmed, …), each with:
+ * kind (the bookings confirmed, the turns of the tasks), each with:
  * - next(): a change the calendar has not received, if any: { id, event, received() }, where [id] is
  *   the event's and [event] what it holds, null for one to take away;
  * - count(): how many such changes;
@@ -77,7 +77,7 @@ export function createCalendar(db, { google, fetchCalendar, calendarName, shows 
 
   /** As [send], for whoever does not wait for Google: what fails stays due. */
   function sendLater() {
-    if (linked()) send().catch((err) => console.error(`The bookings did not reach Google Calendar: ${err.message}`));
+    if (linked()) send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
   }
 
   return { linked, link, unlink, send, sendLater, due };

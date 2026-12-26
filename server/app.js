@@ -13,6 +13,7 @@ import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { createCalendar } from './calendar.js';
 import { addRoomRoutes, bookingEvents } from './rooms.js';
+import { addTaskRoutes, taskEvents } from './tasks.js';
 import { addDuesRoutes } from './dues.js';
 import { createMailer, addMailRoutes } from './mail.js';
 import { resetEmail } from './reset-email.js';
@@ -434,9 +435,10 @@ export function createApp({ db, config = {} }) {
     google: cfg.googleClientSecret ? google : null,
     fetchCalendar: cfg.googleCalendar,
     calendarName: `${cfg.driveFolder} – Locaux`,
-    shows: [bookingEvents(db)],
+    shows: [bookingEvents(db), taskEvents(db)],
   });
   addRoomRoutes(r, db, calendar);
+  addTaskRoutes(r, db, calendar);
   addDuesRoutes(r, db, mailer);
   addMailRoutes(r, mailer);
 

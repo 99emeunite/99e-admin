@@ -667,6 +667,38 @@ const MIGRATIONS = [
   UPDATE rooms SET color = json_extract('[11,2,5,3,1,8,6]', '$[' || ((SELECT COUNT(*) FROM rooms o WHERE o.id < rooms.id) % 7) || ']');
   UPDATE bookings SET calendar_due = calendar_due + 1 WHERE status = 'confirmed' AND ends_at > strftime('%Y-%m-%dT%H:%M', 'now');
   `,
+  // v47. The tasks of the premises, which the unit staff plans: a section does a task once in each
+  // of its turns, on one of the days from from_day to to_day, a week apart for a task of one weekday
+  // (1 for a Monday, 7 for a Sunday), any of them for a task of any day; starts_at and ends_at are
+  // its hours (« 18:00 »), if it has some. A turn removed stays, for the calendar to lose its event
+  // (calendar_due, as for a booking). offer is the secret of the link by which its section proposes
+  // the turn to another: kept as it is, for the section to pass the same link on again.
+  `
+  CREATE TABLE tasks (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    weekday INTEGER CHECK (weekday BETWEEN 1 AND 7),
+    starts_at TEXT,
+    ends_at TEXT,
+    created_at INTEGER NOT NULL,
+    CHECK ((starts_at IS NULL) = (ends_at IS NULL))
+  );
+  CREATE TABLE task_turns (
+    id INTEGER PRIMARY KEY,
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    from_day TEXT NOT NULL,
+    to_day TEXT NOT NULL CHECK (to_day >= from_day),
+    done_on TEXT,
+    done_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    removed INTEGER NOT NULL DEFAULT 0,
+    offer TEXT UNIQUE,
+    calendar_due INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX task_turns_task ON task_turns(task_id);
+  CREATE INDEX task_turns_section ON task_turns(section_id);
+  CREATE INDEX task_turns_done_by ON task_turns(done_by);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

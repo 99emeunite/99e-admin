@@ -5,6 +5,7 @@ import { LED } from './desk.js';
 import { inviteEmail } from './invite-email.js';
 import { UNIT_STAFF } from './letter.js';
 import { upcomingBookings } from './rooms.js';
+import { turnsToCome } from './tasks.js';
 
 const DAY = 86_400_000;
 const INVITE_DAYS = 14;
@@ -308,6 +309,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
       if (db.prepare('SELECT 1 FROM receipts WHERE section_id = ?').get(id)) throw new HttpError(409, 'section_has_receipts');
       if (db.prepare('SELECT 1 FROM sales WHERE section_id = ?').get(id)) throw new HttpError(409, 'section_has_sales');
       if (upcomingBookings(db, 'b.section_id = ?', id).length) throw new HttpError(409, 'section_has_bookings');
+      if (turnsToCome(db, 't.section_id = ?', id).length) throw new HttpError(409, 'section_has_tasks');
       tx(db, () => {
         if (!db.prepare('DELETE FROM sections WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
         deleteLoneActivities(db);

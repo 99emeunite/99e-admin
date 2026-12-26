@@ -1050,10 +1050,7 @@ class AppState extends ChangeNotifier {
       decides: data['decides'] as bool,
       linked: data['linked'] as bool,
       calendarLinked: data['calendarLinked'] == true,
-      sections: [
-        for (final s in data['sections'] as List)
-          Section.fromJson(s as Map<String, dynamic>),
-      ],
+      sections: _sections(data['sections']),
       rooms: _roomList(data),
       bookings: [
         for (final b in data['bookings'] as List)
@@ -1088,6 +1085,125 @@ class AppState extends ChangeNotifier {
 
   Future<void> cancelBooking(int id) =>
       _call(() => api.delete('/api/rooms/bookings/$id'));
+
+  Future<TasksPage> tasks() async {
+    final data = await _read('/api/tasks') as Map;
+    return (
+      reads: data['reads'] as bool,
+      plans: data['plans'] as bool,
+      linked: data['linked'] as bool,
+      calendarLinked: data['calendarLinked'] as bool,
+      today: DateTime.parse(data['today'] as String),
+      sections: _sections(data['sections']),
+      everySection: _sections(data['everySection']),
+      tasks: _tasks(data),
+      turns: _turns(data),
+    );
+  }
+
+  List<Section> _sections(dynamic list) => [
+    for (final s in list as List) Section.fromJson(s as Map<String, dynamic>),
+  ];
+
+  List<Task> _tasks(Map data) => [
+    for (final t in data['tasks'] as List)
+      Task.fromJson(t as Map<String, dynamic>),
+  ];
+
+  List<TaskTurn> _turns(Map data) => [
+    for (final t in data['turns'] as List)
+      TaskTurn.fromJson(t as Map<String, dynamic>),
+  ];
+
+  /// A task from [fromDay] to [toDay], whose turns, [turnWeeks] long each, or the whole period for
+  /// one, go to the sections of [sectionIds] one after the other.
+  Future<void> planTask({
+    required String name,
+    required int? weekday,
+    required String? startsAt,
+    required String? endsAt,
+    required DateTime fromDay,
+    required DateTime toDay,
+    required int? turnWeeks,
+    required List<int> sectionIds,
+  }) => _call(
+    () => api.post('/api/tasks', {
+      'name': name,
+      'weekday': weekday,
+      'startsAt': startsAt,
+      'endsAt': endsAt,
+      'fromDay': isoDate(fromDay),
+      'toDay': isoDate(toDay),
+      'turnWeeks': turnWeeks,
+      'sectionIds': sectionIds,
+    }),
+  );
+
+  Future<void> changeTask(
+    int id, {
+    required String name,
+    required String? startsAt,
+    required String? endsAt,
+  }) => _call(
+    () => api.patch('/api/tasks/$id', {
+      'name': name,
+      'startsAt': startsAt,
+      'endsAt': endsAt,
+    }),
+  );
+
+  /// With its turns.
+  Future<void> removeTask(int id) => _call(() => api.delete('/api/tasks/$id'));
+
+  Future<void> giveTurn(int id, {required int sectionId}) =>
+      _call(() => api.patch('/api/tasks/turns/$id', {'sectionId': sectionId}));
+
+  Future<void> removeTurn(int id) =>
+      _call(() => api.delete('/api/tasks/turns/$id'));
+
+  /// Done on [doneOn], or not done after all when null.
+  Future<void> turnDone(int id, DateTime? doneOn) => _call(
+    () => api.post('/api/tasks/turns/$id/done', {
+      'doneOn': doneOn == null ? null : isoDate(doneOn),
+    }),
+  );
+
+  /// The secret of the link by which the turn is proposed to another section, the same until the
+  /// turn is taken over or the offer withdrawn.
+  Future<String> offerTurn(int id) async {
+    final data = await _call(() => api.post('/api/tasks/turns/$id/offer'));
+    return (data as Map)['offer'] as String;
+  }
+
+  Future<void> withdrawOffer(int id) =>
+      _call(() => api.delete('/api/tasks/turns/$id/offer'));
+
+  /// Where the link of the offer [token] leads: this server's own web application.
+  String offerLink(String token) =>
+      '${serverUrl.replaceAll(RegExp(r'/+$'), '')}/rooms/tasks/offers/$token';
+
+  Future<TurnOffer> turnOffer(String token) async {
+    final data = await _call(() => api.get('/api/tasks/offers/$token')) as Map;
+    return (
+      turn: TaskTurn.fromJson(data['turn'] as Map<String, dynamic>),
+      own: data['own'] as bool,
+      sections: _sections(data['sections']),
+      turns: _turns(data),
+      tasks: _tasks(data),
+    );
+  }
+
+  /// [sectionId] takes over the turn offered, and gives its own turn [turnId] in return, if any.
+  Future<void> acceptOffer(
+    String token, {
+    required int sectionId,
+    required int? turnId,
+  }) => _call(
+    () => api.post('/api/tasks/offers/$token', {
+      'sectionId': sectionId,
+      'turnId': turnId,
+    }),
+  );
 
   /// The rooms as an administrator keeps them, and the calendar linked, null when none is.
   Future<({List<Room> rooms, CalendarLink? calendar})> adminRooms() async {

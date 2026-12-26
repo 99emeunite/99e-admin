@@ -10,7 +10,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive ; factures de plusieurs pages, scannées ou importées en PDF, qui sont des dépenses dues à un fournisseur jusqu'à leur échéance. L'année d'une section s'exporte en PDF : récapitulatif et état de ses activités, totaux, catégories, puis le détail de chaque activité. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, ou celui que le comptable fixe pour un membre en particulier, même 0 €, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement et par des rappels ; qui a payé, qui n'a pas payé, et ce qui est reçu en solidarité. |
-| **Locaux** | Les locaux de l'unité, que les animateurs réservent pour leur section, d'une heure à une autre, sur un ou plusieurs jours ; selon le local, la réservation est confirmée d'office ou attend l'accord du staff d'unité. Les réservations confirmées s'affichent dans un Google Agenda. |
+| **Locaux** | Les locaux de l'unité, que les animateurs réservent pour leur section, d'une heure à une autre, sur un ou plusieurs jours ; selon le local, la réservation est confirmée d'office ou attend l'accord du staff d'unité. Les réservations confirmées s'affichent dans un Google Agenda. Le staff d'unité y planifie aussi les tâches des locaux (sortie des poubelles, nettoyage des communs), à tour de rôle entre les sections, qui les cochent une fois faites et se les échangent par un QR code ou par un lien. |
 | **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), les locaux et leur Google Agenda, le Google Drive des tickets et les e-mails envoyés. |
 
 **Import Desk** : dans [Desk](https://desk.lesscouts.be), « Export des membres avec contacts » (CSV), puis **Membres › Importer de Desk**. L'application montre ce qui change avant de l'appliquer ; le registre devient celui du fichier.
@@ -43,6 +43,17 @@ Un administrateur définit les locaux dans mode admin › **Locaux** et y relie 
 - Chaque local a une couleur, la même dans l'application et dans l'agenda : sept, choisies parmi celles des événements de Google Agenda pour rester distinctes, même pour un daltonien (`app/lib/ui/rooms/room_colors.dart`).
 - Dans le module, chaque réservation confirmée dit si l'agenda l'a reçue.
 - Les heures sont celles de Belgique, où que soit le serveur.
+
+## Tâches des locaux
+
+Dans **Locaux › Tâches des locaux**, le staff d'unité (ou un administrateur) planifie une tâche : son nom, son jour de la semaine ou « n'importe quel jour », ses heures si elle en a, une période, ce que dure le tour d'une section (1, 2 ou 4 semaines, ou toute la période) et les sections, dans l'ordre où elles se relaient. Les animateurs lisent tout le planning, celui de leur section d'abord.
+
+- Un **tour** est celui d'une section, qui fait la tâche une seule fois pendant ce tour, un des jours où elle peut se faire. Une tâche du lundi aux tours d'une semaine revient chaque lundi à une autre section ; avec des tours de quatre semaines, chaque section a quatre lundis pour la faire une fois ; avec « n'importe quel jour », elle choisit son jour.
+- Un animateur de la section, ou le staff d'unité, coche **Fait**, en disant quel jour si le tour en a plusieurs, et peut décocher. Un tour qui n'est pas coché après son dernier jour reste en tête de page, sous « En retard » ; un tour fait quitte la page quatre semaines après son dernier jour.
+- Le staff d'unité renomme une tâche ou change ses heures, donne un tour à une autre section, retire un tour ou la tâche entière. Le jour de la semaine et le découpage en tours ne changent plus : un autre planning est une nouvelle tâche.
+- **Échanger** : un animateur propose un tour de sa section par un QR code, qu'un téléphone lit avec son appareil photo, ou par le lien que le code contient ; tous deux ouvrent l'application web. L'animateur d'une autre section qui l'ouvre reprend le tour pour sa section, et choisit de donner en retour un des tours à venir de celle-ci, ou rien. C'est fait dès qu'il accepte, sans autre validation. Le lien reste le même, et valable, jusqu'à ce que le tour soit repris, fait ou retiré, ou la proposition retirée.
+- Les tours s'affichent dans le Google Agenda des locaux, au nom de la tâche et de la section, sur la journée entière ou aux heures de la tâche : un tour à faire, à chaque jour où il peut se faire (un événement répété, ou un seul événement sur toute la période pour une tâche de n'importe quel jour sans heures) ; un tour fait, seulement au jour où il a été fait, précédé de « ✓ ». Comme pour les réservations, rien ne revient de l'agenda vers l'application.
+- Une section qui a des tours à venir ne se supprime pas.
 
 ## Architecture
 

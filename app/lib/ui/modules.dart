@@ -15,6 +15,8 @@ import 'members/members_screen.dart';
 import 'members/person_screen.dart';
 import 'members/section_screen.dart';
 import 'rooms/rooms_screen.dart';
+import 'rooms/tasks_screen.dart';
+import 'rooms/turn_offer.dart';
 import 'sales/sales_screen.dart';
 import 'sales/shop_screen.dart';
 
@@ -131,6 +133,16 @@ final modules = <Module>[
     icon: DuoIcons.house,
     name: 'Locaux',
     page: const RoomsScreen(),
-    pages: {},
+    pages: {
+      'tasks': ModulePage(
+        (_) => const TasksScreen(),
+        pages: {
+          // From the link and the QR code of an offer (app_state.dart).
+          'offers/:token': ModulePage(
+            (route) => OfferScreen(token: route.pathParameters['token']!),
+          ),
+        },
+      ),
+    },
   ),
 ];
