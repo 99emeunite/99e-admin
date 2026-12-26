@@ -237,14 +237,15 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     if (!Array.isArray(sectionIds) || sectionIds.length === 0 || new Set(sectionIds).size !== sectionIds.length) throw new HttpError(400, 'invalid', { field: 'sectionIds' });
     sectionIds.forEach(readSectionId);
 
+    // The first day of each turn, which lasts until the next one's.
     const length = turnWeeks === null ? dayNumber(toDay) - dayNumber(fromDay) + 1 : turnWeeks * 7;
+    const starts = [];
+    for (let start = fromDay; start <= toDay; start = addDays(start, length)) starts.push(start);
     const days = possible.filter((day) => !skippedDays.includes(day));
-    const planned = [];
-    for (let start = fromDay; start <= toDay; start = addDays(start, length)) {
-      const end = addDays(start, length);
-      const own = days.filter((day) => day >= start && day < end);
-      if (own.length > 0) planned.push({ fromDay: own[0], toDay: own.at(-1) });
-    }
+    const planned = starts
+      .map((start, i) => days.filter((day) => day >= start && (i + 1 === starts.length || day < starts[i + 1])))
+      .filter((own) => own.length > 0)
+      .map((own) => ({ fromDay: own[0], toDay: own.at(-1) }));
     if (planned.length === 0) throw new HttpError(400, 'task_without_day');
 
     const id = tx(db, () => {
