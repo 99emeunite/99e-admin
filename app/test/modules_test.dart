@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
@@ -43,6 +44,21 @@ void main() {
       expect(find.text('Bonjour Baloo'), findsOneWidget);
     },
   );
+
+  testWidgets('on a phone, the modules stand in the middle of the home page', (
+    tester,
+  ) async {
+    tester.view.physicalSize =
+        const Size(400, 800) * tester.view.devicePixelRatio;
+    addTearDown(tester.view.resetPhysicalSize);
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': userJson()}),
+    });
+    await pumpApp(tester, server, user: userJson());
+    expect(tester.getCenter(find.text('Compta')).dx, 88);
+    expect(tester.getCenter(find.text('Membres')).dx, 200);
+    expect(tester.getCenter(find.text('Cotisations')).dx, 312);
+  });
 
   testWidgets('Mon compte opens from the bar, under its own title', (
     tester,

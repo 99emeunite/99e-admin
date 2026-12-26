@@ -14,6 +14,7 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final user = context.app.user!;
     final theme = Theme.of(context);
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return PageBody(
       children: [
         Text('Bonjour ${user.name}', style: theme.textTheme.headlineSmall),
@@ -24,10 +25,13 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 24),
-        Wrap(
-          spacing: 16,
-          runSpacing: 16,
-          children: [for (final m in modules) _ModuleTile(module: m)],
+        Align(
+          alignment: narrow ? Alignment.topCenter : Alignment.topLeft,
+          child: Wrap(
+            spacing: 16,
+            runSpacing: 16,
+            children: [for (final m in modules) _ModuleTile(module: m)],
+          ),
         ),
       ],
     );
