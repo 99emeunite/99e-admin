@@ -59,4 +59,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Bonjour Akela'), findsOneWidget);
   });
+
+  testWidgets('signing out from Mon compte leads to the sign-in page', (
+    tester,
+  ) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': userJson()}),
+      'GET /api/auth/status': (_) => (200, status()),
+      'POST /api/auth/logout': (_) => (200, {'ok': true}),
+    });
+    await pumpApp(tester, server, user: userJson(), location: '/account');
+    await tester.ensureVisible(find.text('Se déconnecter'));
+    await tester.tap(find.text('Se déconnecter'));
+    await tester.pumpAndSettle();
+    expect(find.text('Se déconnecter'), findsNothing);
+    expect(find.text('Se connecter'), findsWidgets);
+  });
 }

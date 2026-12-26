@@ -88,7 +88,9 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    final user = app.user!;
+    // Signed out a moment ago: the sign-in page is on its way.
+    final user = app.user;
+    if (user == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return PageBody(
       children: [
