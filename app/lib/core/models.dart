@@ -370,6 +370,12 @@ typedef CubTotem = ({String? name, bool fixed});
 /// known, else Desk's.
 String? totemShown(String? totem, String? cubTotem) => cubTotem ?? totem;
 
+/// Both, where a search finds a meute's animateur by either.
+String? bothTotems(String? totem, String? cubTotem) {
+  final both = [?totem, ?cubTotem];
+  return both.isEmpty ? null : both.join(' · ');
+}
+
 /// The Google Drive an administrator linked, where the receipts go.
 class DriveLink {
   const DriveLink({

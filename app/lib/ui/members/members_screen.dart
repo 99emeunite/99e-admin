@@ -161,7 +161,10 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
             for (final (:person, :sections, memberships: _) in found)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                title: NameWithTotem(person.name, _totems(person)),
+                title: NameWithTotem(
+                  person.name,
+                  bothTotems(person.totem, person.cubTotem?.name),
+                ),
                 subtitle: Text(
                   sections.isEmpty
                       ? 'Dans aucune section'
@@ -224,12 +227,6 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
       ),
     );
   }
-}
-
-/// A member's totem, then their louveteau totem: a search finds a meute's animateur by either.
-String? _totems(Person p) {
-  final both = [p.totem, p.cubTotem?.name].nonNulls;
-  return both.isEmpty ? null : both.join(' · ');
 }
 
 /// « Dans Desk : BALADINS GOONIES (BH099B1) »; null for a section Desk does not know.
