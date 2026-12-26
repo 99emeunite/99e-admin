@@ -343,118 +343,120 @@ void main() {
   );
 
   testWidgets(
-    'a task to do once between two meetings: its turns go from a meeting of the unit to the next, but for those the unit staff unticks',
+    'a task to do once between two meetings: the unit staff chooses the days of the meetings on the calendar, where the unit’s calendar only hints at them, and takes days off the task as before',
     (tester) async {
-      var down = false;
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/tasks': (_) => (200, _page([], plans: true, meetings: true)),
-        'GET /api/tasks/meetings': (_) => down
-            ? (503, {'error': 'calendar_unavailable'})
-            : (
-                200,
-                {
-                  'meetings': [
-                    _meeting('Réunion', '2099-01-11'),
-                    _meeting('Conseil', '2099-01-17'),
-                    _meeting('Réunion', '2099-01-25'),
-                    _meeting('Autre réunion', '2099-01-25'),
-                    _meeting('Hike', '2099-01-31', toDay: '2099-02-01'),
-                    _meeting('Réunion', '2099-02-08'),
-                  ],
-                },
-              ),
-        'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 5}),
+        'GET /api/tasks/meetings': (_) => (
+          200,
+          {
+            'meetings': [
+              _meeting('Réunion', '2099-01-11'),
+              _meeting('Conseil', '2099-01-17'),
+            ],
+          },
+        ),
+        'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 4}),
       });
       await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Planifier une tâche'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
-      expect(find.byType(CheckboxListTile), findsNothing);
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
 
-      await tester.ensureVisible(find.text('1 semaine'));
-      await tester.tap(find.text('1 semaine'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('D’une réunion à la suivante').last);
-      await tester.pumpAndSettle();
+      await tap(find.text('Planifier une tâche'));
+      await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
+      expect(find.text('Réunions'), findsNothing);
+      await tap(find.text('Troupe'));
+      await tap(find.text('Meute Fleur Rouge'));
+
+      await tap(find.text('1 semaine'));
+      await tap(find.text('D’une réunion à la suivante').last);
+      expect(
+        find.textContaining('Choisissez les jours de réunion'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(
+          'Aucune réunion choisie. Touchez les jours où l’unité se réunit : un tour finit à chacun. Un point marque',
+        ),
+        findsOneWidget,
+      );
+      FilledButton save() =>
+          tester.widget(find.widgetWithText(FilledButton, 'Enregistrer'));
+      expect(save().onPressed, isNull);
+
+      // Sunday the 11th, which the calendar has, a Saturday it has not, and a Monday, taken back.
+      await tap(find.text('11'));
+      await tap(find.text('24'));
+      await tap(find.text('19'));
+      expect(find.textContaining('3 réunions choisies.'), findsOneWidget);
+      await tap(find.text('19'));
+      expect(find.textContaining('2 réunions choisies.'), findsOneWidget);
       expect(
         find.textContaining(
           'une seule fois avant la réunion suivante, un lundi',
         ),
         findsOneWidget,
       );
-      expect(find.byType(CheckboxListTile), findsNWidgets(4));
 
-      await tester.ensureVisible(find.text('Samedi 17 : Conseil'));
-      await tester.tap(find.text('Samedi 17 : Conseil'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Troupe'));
-      await tester.tap(find.text('Troupe'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Meute Fleur Rouge'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
+      await tap(find.text('Jours de la tâche'));
+      expect(find.textContaining('12 jours. Touchez'), findsOneWidget);
+      await tap(find.text('26'));
+      // A Sunday: no day of the task's.
+      await tap(find.text('18'));
+      expect(find.textContaining('11 jours, 1 retiré.'), findsOneWidget);
+
+      await tap(find.text('Réunions'));
+      await tap(find.byTooltip('Mois suivant'));
+      await tap(find.text('8'));
+      await tap(find.text('Enregistrer'));
 
       final sent = server.bodiesOf('POST /api/tasks').single;
       expect(sent['turnWeeks'], isNull);
-      expect(sent['turnStarts'], [
-        '2099-01-11',
-        '2099-01-25',
-        '2099-01-31',
-        '2099-02-08',
-      ]);
+      expect(sent['turnStarts'], ['2099-01-11', '2099-01-24', '2099-02-08']);
+      expect(sent['skippedDays'], ['2099-01-26']);
       expect(sent['sectionIds'], [8, 7]);
-
-      // Without the meetings, there is nothing to cut the turns at.
-      down = true;
-      await tester.tap(find.text('Planifier une tâche'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
-      await tester.ensureVisible(find.text('1 semaine'));
-      await tester.tap(find.text('1 semaine'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('D’une réunion à la suivante').last);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Troupe'));
-      await tester.tap(find.text('Troupe'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Enregistrer'),
-            )
-            .onPressed,
-        isNull,
-      );
     },
   );
 
   testWidgets(
-    'without the calendar of the meetings, turns from a meeting to the next cannot be chosen, and the form says what is missing',
+    'the days of the meetings are chosen without a calendar of the unit’s meetings too, and are not sent with turns of another length',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/tasks': (_) => (200, _page([], plans: true)),
+        'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 2}),
       });
       await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Planifier une tâche'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('1 semaine'));
-      await tester.tap(find.text('1 semaine'));
-      await tester.pumpAndSettle();
-      await tester.tap(
-        find.textContaining('agenda des réunions à relier').last,
-        warnIfMissed: false,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('2 semaines').last);
-      await tester.pumpAndSettle();
-      expect(find.textContaining('pendant son tour, un lundi'), findsOneWidget);
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Planifier une tâche'));
+      await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
+      await tap(find.text('Troupe'));
+      await tap(find.text('1 semaine'));
+      await tap(find.text('D’une réunion à la suivante').last);
+      expect(find.textContaining('un tour finit à chacun.'), findsOneWidget);
+      expect(find.textContaining('Un point marque'), findsNothing);
+      await tap(find.text('11'));
+      expect(find.textContaining('1 réunion choisie.'), findsOneWidget);
+
+      await tap(find.text('D’une réunion à la suivante'));
+      await tap(find.text('2 semaines').last);
+      expect(find.text('Réunions'), findsNothing);
+      await tap(find.text('Enregistrer'));
+      final sent = server.bodiesOf('POST /api/tasks').single;
+      expect([sent['turnWeeks'], sent['turnStarts']], [2, null]);
     },
   );
 
