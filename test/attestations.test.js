@@ -136,7 +136,7 @@ describe('Attestations', () => {
     const [message] = smtp.messages;
     assert.deepEqual(message.to, ['shere@example.be', 'maman@example.be']);
     assert.equal(message.headers.From, 'Staff d’unité de la 99ème <admin@99e.example>');
-    assert.equal(message.headers['Reply-To'], 'Staff d’unité de la 99ème <su@99eme.be>');
+    assert.equal(message.headers['Reply-To'], undefined);
     assert.equal(message.subject, 'Attestation fiscale 2025 : Mowgli Jungle');
     assert.deepEqual(
       message.attachments.map((a) => [a.type, a.disposition, a.bytes.toString()]),

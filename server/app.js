@@ -322,7 +322,6 @@ export function createApp({ db, config = {} }) {
       kind: 'password_reset',
       to: [user.email],
       fromName: UNIT_STAFF.name,
-      replyTo: UNIT_STAFF,
       // Not the request's Host, which whoever asks can forge: the link would take the member's token to them.
       ...resetEmail({ name: user.name, link: `${cfg.appUrl}/reset-password?token=${token}` }),
       sentBy: user.id,

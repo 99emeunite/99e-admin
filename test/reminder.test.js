@@ -75,7 +75,7 @@ Total : 1 235,00 €
 
 Vous pouvez verser ce montant sur le compte BE68 5390 0754 7034, au nom de « Meute Fleur Rouge », avec « Mowgli Jungle » en communication.
 
-Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.
+Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail.
 
 Bien à vous,
 Baloo
@@ -94,7 +94,7 @@ const HTML = `<!DOCTYPE html>
 <p>Vous pouvez verser ce montant sur le compte BE68 5390 0754 7034, au nom de « Meute Fleur Rouge », avec « Mowgli Jungle » en communication.</p>
 <p>Ou scannez ce QR code avec l’application de votre banque : le virement est prérempli.</p>
 <p><img src="cid:qr@paiement" width="240" height="240" alt="QR code de paiement"></p>
-<p>Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.</p>
+<p>Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail.</p>
 <p>Bien à vous,<br>Baloo</p>
 </body>
 </html>
@@ -116,7 +116,7 @@ describe('Compta: a reminder to a debtor', () => {
     });
   });
 
-  test('the reminder goes to the addresses the treasurer chose, its answers to the treasurer, and the debtor’s page says when it was sent', async () => {
+  test('the reminder goes to the addresses the treasurer chose, its answers to the server’s own address, and the debtor’s page says when it was sent', async () => {
     const { smtp, reminder, send } = await start();
     const sent = await send(['mowgli@example.be', 'shere@example.be']);
     assert.equal(sent.status, 201);
@@ -126,7 +126,7 @@ describe('Compta: a reminder to a debtor', () => {
         [
           ['mowgli@example.be', 'shere@example.be'],
           '99e unité <compta@99e.example>',
-          '"Baloo" <baloo@example.be>',
+          undefined,
           'Rappel de paiement : Mowgli Jungle (MEUTE FLEUR ROUGE)',
           TEXT.replaceAll('\n', '\r\n'),
         ],
@@ -164,7 +164,7 @@ describe('Compta: a reminder to a debtor', () => {
 <p>Bonjour,</p>
 <p>Sauf erreur de notre part, il reste à régler au nom de Mowgli Jungle (MEUTE FLEUR ROUGE, année scoute 2026-2027) :</p>
 <ul><li>02/11/2026 · Camp : 35,00\u00a0€</li></ul>
-<p>Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.</p>
+<p>Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail.</p>
 <p>Bien à vous,<br>Baloo</p>
 </body>
 </html>
@@ -178,7 +178,7 @@ Sauf erreur de notre part, il reste à régler au nom de Mowgli Jungle (MEUTE FL
 
 - 02/11/2026 · Camp : 35,00 €
 
-Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.
+Si vous avez payé entre-temps, ne tenez pas compte de ce message. Pour toute question, répondez à cet e-mail.
 
 Bien à vous,
 Baloo
@@ -216,7 +216,7 @@ Total : 65,00 €
 
 Pour recevoir ce remboursement, répondez à cet e-mail avec le numéro du compte où le verser.
 
-Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.
+Pour toute question, répondez à cet e-mail.
 
 Bien à vous,
 Baloo
@@ -301,7 +301,7 @@ L’un compensant l’autre, MEUTE FLEUR ROUGE doit encore 65,00 € à Mowgli 
 
 Le remboursement sera versé sur le compte BE71 0961 2345 6769.
 
-Pour toute question, répondez à cet e-mail : il arrive chez Baloo, qui tient ces comptes.
+Pour toute question, répondez à cet e-mail.
 
 Bien à vous,
 Baloo

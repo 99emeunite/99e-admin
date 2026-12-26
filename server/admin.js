@@ -144,7 +144,6 @@ export function addAdminRoutes(r, db, { mailer, https }) {
         kind: 'invite',
         to: [person.email],
         fromName: UNIT_STAFF.name,
-        replyTo: UNIT_STAFF,
         ...inviteEmail({ firstName: person.first_name, code, expiresAt, link }),
         sentBy: ctx.user.id,
       });

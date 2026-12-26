@@ -237,7 +237,6 @@ export function addAttestationRoutes(r, db, mailer, drive) {
       kind: 'attestation',
       to: a.emailTo,
       fromName: UNIT_STAFF.name,
-      replyTo: UNIT_STAFF,
       subject,
       text,
       html,

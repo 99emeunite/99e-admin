@@ -379,7 +379,6 @@ export function addDuesRoutes(r, db, mailer) {
     const sent = await mailer.send({
       kind,
       to: member.emailTo,
-      replyTo: { name: ctx.user.name, address: ctx.user.email },
       subject,
       text,
       html,

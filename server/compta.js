@@ -847,7 +847,7 @@ export function addComptaRoutes(r, db, mailer) {
       throw new HttpError(400, 'invalid', { field: 'to' });
     }
     const { subject, text, html, images } = email;
-    const sent = await mailer.send({ kind: 'reminder', to, replyTo: { name: ctx.user.name, address: ctx.user.email }, subject, text, html, images, sentBy: ctx.user.id });
+    const sent = await mailer.send({ kind: 'reminder', to, subject, text, html, images, sentBy: ctx.user.id });
     db.prepare('INSERT INTO reminders (email_id, section_id, scout_year_id, counterparty_id) VALUES (?, ?, ?, ?)').run(sent.id, ...of);
     return { status: 201, body: { sentAt: sent.sentAt, to: sent.to, sentBy: sent.sentBy } };
   });

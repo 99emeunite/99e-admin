@@ -1,5 +1,5 @@
 import { epc, sepa } from './epc.js';
-import { escaped, euros, page, SIGNATURE, spaced } from './letter.js';
+import { escaped, euros, page, SIGNATURE, spaced, UNIT_STAFF } from './letter.js';
 import { qrPng } from './qr.js';
 
 const DUES = {
@@ -27,7 +27,7 @@ Envie de participer au **fonds de solidarité** pour les membres en difficulté 
 
 {QR solidaire}
 
-En aucun cas, des difficultés financières ne doivent être un obstacle à la participation aux activités. Si vous êtes dans ce cas, n’hésitez surtout pas à nous envoyer un mail à l’adresse su@99eme.be ou à nous en parler de vive voix en début ou en fin de réunion. Nous trouverons des solutions.
+En aucun cas, des difficultés financières ne doivent être un obstacle à la participation aux activités. Si vous êtes dans ce cas, n’hésitez surtout pas à nous envoyer un mail à l’adresse ${UNIT_STAFF.address} ou à nous en parler de vive voix en début ou en fin de réunion. Nous trouverons des solutions.
 
 Au plaisir de passer cette année scoute avec vous.
 
@@ -53,7 +53,7 @@ Si vous souhaitez aussi soutenir le **fonds de solidarité** pour les membres en
 
 {QR solidaire}
 
-En aucun cas, des difficultés financières ne doivent être un obstacle à la participation aux activités. Si vous êtes dans ce cas, n’hésitez surtout pas à nous envoyer un mail à l’adresse su@99eme.be ou à nous en parler de vive voix. Nous trouverons des solutions.
+En aucun cas, des difficultés financières ne doivent être un obstacle à la participation aux activités. Si vous êtes dans ce cas, n’hésitez surtout pas à nous envoyer un mail à l’adresse ${UNIT_STAFF.address} ou à nous en parler de vive voix. Nous trouverons des solutions.
 
 Merci d’avance,
 

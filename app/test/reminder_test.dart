@@ -91,7 +91,7 @@ void main() {
       expect(find.text('Mowgli'), findsWidgets);
       expect(find.text('Père · Shere Jungle'), findsOneWidget);
       expect(
-        find.text('Les réponses arrivent à votre adresse, akela@example.be.'),
+        find.text('Les réponses arrivent à admin@99eme.be.'),
         findsOneWidget,
       );
       expect(find.text('Rappel de paiement : Mowgli (Meute)'), findsOneWidget);

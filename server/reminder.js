@@ -14,7 +14,7 @@ const QR = { cid: 'qr@paiement', name: 'qr-paiement.png' };
  * for the other: only the balance is paid, or repaid. They pay it into [account] ({ holder, iban }),
  * undefined when the section has none a payer's bank would accept; with an account, its page shows
  * a payment QR code of the balance, whose text is [qr]. The section repays it into [iban], undefined
- * until the treasurer knows it. Its answers go to [treasurer], the name of who sends it.
+ * until the treasurer knows it. [treasurer] is the name of who sends it.
  */
 export function reminderEmail({ name, section, year, due, owed, account, iban, treasurer }) {
   const blocks = [];
@@ -77,7 +77,7 @@ export function reminderEmail({ name, section, year, due, owed, account, iban, t
     );
   }
   p(
-    `${balance > 0 ? 'Si vous avez payé entre-temps, ne tenez pas compte de ce message. ' : ''}Pour toute question, répondez à cet e-mail : il arrive chez ${treasurer}, qui tient ces comptes.`,
+    `${balance > 0 ? 'Si vous avez payé entre-temps, ne tenez pas compte de ce message. ' : ''}Pour toute question, répondez à cet e-mail.`,
   );
   blocks.push({ text: `Bien à vous,\n${treasurer}`, html: `<p>Bien à vous,<br>${escaped(treasurer)}</p>` });
   return {

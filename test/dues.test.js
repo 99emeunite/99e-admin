@@ -333,7 +333,7 @@ describe('Cotisations: the e-mails', () => {
       smtp.messages.map((m) => m.text.split('\r\n')[0]),
       ['Chers parents,', 'Bonjour Raksha,', 'Bonjour Ikki,', 'Bonjour Hathi,', 'Chers parents,', 'Chers parents,'],
     );
-    assert.equal(smtp.messages[0].headers['Reply-To'], '"Hathi" <hathi@example.be>');
+    assert.equal(smtp.messages[0].headers['Reply-To'], undefined);
     assert.equal(typeof (await member('Mowgli')).emailedAt, 'number');
   });
 

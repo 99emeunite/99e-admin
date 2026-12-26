@@ -77,12 +77,11 @@ function readable({ text, html, images = [] }) {
 
 // The message as the server takes it after DATA. None of its lines starts with a dot: they are
 // headers, base64, or the dashes of a boundary.
-function compose({ from, to, replyTo, subject, ...content }) {
+function compose({ from, to, subject, ...content }) {
   const title = oneLine(subject);
   return [
     `From: ${mailbox(from)}`,
     `To: ${to.join(`,${CRLF} `)}`,
-    ...(replyTo ? [`Reply-To: ${mailbox(replyTo)}`] : []),
     `Subject: ${ascii(title) ? title : encoded(title)}`,
     `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`,
     `Message-ID: <${crypto.randomUUID()}@${from.address.split('@')[1]}>`,
@@ -140,10 +139,10 @@ function converse(socket) {
 }
 
 /**
- * Sends a message { from: { name, address }, to: [address], subject, text }, whose answers go to
- * replyTo ({ name, address }) if it has one, through the SMTP server at [host]:[port], signed in as
- * [user] if given. With html, a mail reader shows that page instead of the text, and in it each
- * of images ({ cid, name, png }) where the page says « cid:… ». Each of attachments ({ name, type,
+ * Sends a message { from: { name, address }, to: [address], subject, text } through the SMTP
+ * server at [host]:[port], signed in as [user] if given. With html, a mail reader shows that page
+ * instead of the text, and in it each of images ({ cid, name, png }) where the page says
+ * « cid:… ». Each of attachments ({ name, type,
  * bytes }) comes with it as a file. Port 465 speaks TLS from its first byte
  * ([tlsFromStart]); on another the connection starts plain and upgrades when the server offers it.
  * [trust] adds to the TLS options: the tests' certificate authority. It gives up on a server silent

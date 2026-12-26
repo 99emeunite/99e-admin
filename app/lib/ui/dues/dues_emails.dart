@@ -154,7 +154,7 @@ class _SendDuesDialogState extends State<SendDuesDialog> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  'Un e-mail par membre dont la cotisation de ${widget.year.label} n’est pas encore payée : aux parents d’un animé, au membre lui-même s’il est animateur, de la Route ou du staff d’unité. Les réponses arrivent à votre adresse, ${context.app.user!.email}.',
+                  'Un e-mail par membre dont la cotisation de ${widget.year.label} n’est pas encore payée : aux parents d’un animé, au membre lui-même s’il est animateur, de la Route ou du staff d’unité. Les réponses arrivent à admin@99eme.be.',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 8),

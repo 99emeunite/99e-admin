@@ -147,7 +147,7 @@ describe('An invite by e-mail', () => {
     const until = new Date(data.expiresAt).toLocaleDateString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Brussels' });
     const [mail] = smtp.messages;
     assert.deepEqual([mail.to, mail.subject], [['chil@example.be'], 'Votre invitation à rejoindre 99e Admin']);
-    assert.deepEqual([mail.headers.From, mail.headers['Reply-To']], ['Staff d’unité de la 99ème <compta@99e.example>', 'Staff d’unité de la 99ème <su@99eme.be>']);
+    assert.deepEqual([mail.headers.From, mail.headers['Reply-To']], ['Staff d’unité de la 99ème <compta@99e.example>', undefined]);
     const code = `${data.code.slice(0, 5)} ${data.code.slice(5)}`;
     assert.equal(
       mail.text.replaceAll('\r\n', '\n'),
@@ -168,7 +168,7 @@ Le staff d’unité de la 99ème
 
 99ème Unité Mettewie Molenbeek
 Rue du Bon Pasteur, 50 – 1080 Bruxelles
-www.99eme.be – su@99eme.be
+www.99eme.be – admin@99eme.be
 `,
     );
     assert.ok(mail.html.includes(`<strong>${code}</strong>`));

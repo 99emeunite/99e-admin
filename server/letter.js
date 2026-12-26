@@ -1,5 +1,5 @@
-/** Whom the unit staff's own e-mails come from, and who reads their answers. */
-export const UNIT_STAFF = { name: 'Staff d’unité de la 99ème', address: 'su@99eme.be' };
+/** The name the unit staff's own e-mails come under, and the address a member writes to it at: prod's MAIL_FROM. */
+export const UNIT_STAFF = { name: 'Staff d’unité de la 99ème', address: 'admin@99eme.be' };
 
 /** How the unit staff signs its e-mails. */
 export const SIGNATURE = `Le staff d’unité de la 99ème

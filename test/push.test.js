@@ -57,7 +57,7 @@ describe('The notifications on a member’s devices', () => {
     const [head, claims, signature] = token.split('.');
     const read = (part) => JSON.parse(Buffer.from(part, 'base64url').toString());
     assert.deepEqual(read(head), { typ: 'JWT', alg: 'ES256' });
-    assert.deepEqual([read(claims).aud, read(claims).sub], ['https://fcm.googleapis.com', 'mailto:su@99eme.be']);
+    assert.deepEqual([read(claims).aud, read(claims).sub], ['https://fcm.googleapis.com', 'mailto:admin@99eme.be']);
     assert.ok(read(claims).exp > Date.now() / 1000 && read(claims).exp <= Date.now() / 1000 + 24 * 3600);
     const jwk = { kty: 'EC', crv: 'P-256', x: point.subarray(1, 33).toString('base64url'), y: point.subarray(33).toString('base64url') };
     const signed = crypto.verify('sha256', Buffer.from(`${head}.${claims}`), { key: crypto.createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, Buffer.from(signature, 'base64url'));

@@ -65,7 +65,7 @@ Le staff d’unité de la 99ème
 
 99ème Unité Mettewie Molenbeek
 Rue du Bon Pasteur, 50 – 1080 Bruxelles
-www.99eme.be – su@99eme.be
+www.99eme.be – admin@99eme.be
 `,
     );
     assert.ok(mail.html.includes(`<a href="${APP_URL}/reset-password?token=${token}">`));

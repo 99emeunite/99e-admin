@@ -328,7 +328,7 @@ class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  'Un e-mail par enfant, à ses parents d’après Desk (ou à lui-même si Desk ne donne aucune adresse de ses parents), sinon aux adresses encodées à la main, avec son attestation en pièce jointe. Il part au nom du staff d’unité, qui en reçoit les réponses.',
+                  'Un e-mail par enfant, à ses parents d’après Desk (ou à lui-même si Desk ne donne aucune adresse de ses parents), sinon aux adresses encodées à la main, avec son attestation en pièce jointe. Il part au nom du staff d’unité. Les réponses arrivent à admin@99eme.be.',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 8),
