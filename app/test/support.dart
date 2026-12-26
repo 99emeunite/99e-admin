@@ -188,6 +188,9 @@ class FakeFilePick implements FilePick {
   Future<Uint8List?> csv() async => files[opened++];
 
   @override
+  Future<Uint8List?> pdf() async => files[opened++];
+
+  @override
   Future<List<Uint8List>> receipts({required bool pdfs}) async {
     pdfsAsked.add(pdfs);
     return receiptPicks[pdfsAsked.length - 1];

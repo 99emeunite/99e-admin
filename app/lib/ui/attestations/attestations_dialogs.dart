@@ -1,0 +1,411 @@
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+
+import '../../core/attestations_pdf.dart';
+import '../../core/models.dart';
+import '../../core/pdf_file.dart';
+import '../dialogs.dart';
+import '../icons.dart';
+import '../messages.dart';
+import '../scope.dart';
+
+/// Reads [file], the PDF of all the attestations of a year, then sends the server each child's,
+/// one after the other; pops the year of expenses they were imported for. Those sent stay imported
+/// when one fails: importing the file again replaces them.
+class ImportAttestationsDialog extends StatefulWidget {
+  const ImportAttestationsDialog({super.key, required this.file});
+
+  final Uint8List file;
+
+  @override
+  State<ImportAttestationsDialog> createState() =>
+      _ImportAttestationsDialogState();
+}
+
+class _ImportAttestationsDialogState extends State<ImportAttestationsDialog> {
+  List<AttestationPdf>? _read;
+  String? _trouble;
+  var _sent = 0;
+  var _busy = false;
+  String? _error;
+
+  /// The year most of them say, else the one before this one: the file comes in the spring.
+  late final int _year = () {
+    final years = [for (final a in _read!) ?a.year];
+    if (years.isEmpty) return DateTime.now().year - 1;
+    final counts = <int, int>{};
+    for (final y in years) {
+      counts[y] = (counts[y] ?? 0) + 1;
+    }
+    return counts.entries.reduce((a, b) => b.value > a.value ? b : a).key;
+  }();
+
+  @override
+  void initState() {
+    super.initState();
+    // Reading a large file holds the screen for a moment: once the dialog shows that it reads.
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => Future<void>.delayed(const Duration(milliseconds: 50), _readFile),
+    );
+  }
+
+  void _readFile() {
+    if (!mounted) return;
+    try {
+      final read = splitAttestations(widget.file);
+      setState(() => _read = read);
+    } on UnreadablePdf catch (e) {
+      setState(
+        () => _trouble = switch (e.trouble) {
+          PdfTrouble.notPdf => 'Ce fichier n’est pas un PDF.',
+          PdfTrouble.encrypted =>
+            'Ce PDF est protégé par un mot de passe : il ne peut pas être lu.',
+          PdfTrouble.broken => 'Ce PDF est abîmé : il ne peut pas être lu.',
+        },
+      );
+    } on NoAttestation {
+      setState(
+        () => _trouble =
+            'Ce PDF n’a aucune page « Aux parents de » : ce ne sont pas les attestations fiscales des Scouts.',
+      );
+    }
+  }
+
+  Future<void> _import() async {
+    final app = context.readApp;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final read = _read!;
+    while (_sent < read.length) {
+      final a = read[_sent];
+      try {
+        await app.importAttestation(a, a.year ?? _year);
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = '${_shown(a)} : ${errorText(e)}';
+          });
+        }
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _sent++);
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          read.length == 1
+              ? '1 attestation importée.'
+              : '${read.length} attestations importées.',
+        ),
+      ),
+    );
+    Navigator.pop(context, _year);
+  }
+
+  static String _shown(AttestationPdf a) =>
+      a.name.isEmpty ? 'Nom illisible' : a.name;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final read = _read;
+    return ScreenDialog(
+      title: 'Importer les attestations',
+      close: 'Fermer',
+      actions: [
+        if (read != null)
+          FilledButton(
+            onPressed: _busy || _sent == read.length ? null : _import,
+            child: Text(
+              _busy
+                  ? 'Encore ${read.length - _sent}…'
+                  : 'Importer (${read.length - _sent})',
+            ),
+          ),
+      ],
+      body: _trouble != null
+          ? Padding(padding: const EdgeInsets.all(16), child: Text(_trouble!))
+          : read == null
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_busy) LinearProgressIndicator(value: _sent / read.length),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: Text(
+                      _error!,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                  ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      Text(
+                        '${read.length == 1 ? 'Une attestation' : '${read.length} attestations'} des dépenses de $_year. Une attestation déjà importée, du même numéro, est remplacée.',
+                      ),
+                      const SizedBox(height: 8),
+                      for (final (i, a) in read.indexed)
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: i < _sent
+                              ? const Icon(LineIcons.check)
+                              : const DuoIcon(DuoIcons.certificate),
+                          title: Text(_shown(a)),
+                          subtitle: Text(
+                            [
+                              if (a.birthDate case final b?)
+                                'Date de naissance : ${frDate(DateTime.parse(b))}',
+                              if (a.number case final n?) 'n° $n',
+                            ].join(' · '),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+/// Sends each of [attestations] chosen to the parents, one after the other; at first those that can
+/// be sent and were not yet. What was sent stays sent when one fails: the others stay chosen.
+class SendAttestationsDialog extends StatefulWidget {
+  const SendAttestationsDialog({
+    super.key,
+    required this.year,
+    required this.attestations,
+  });
+
+  final int year;
+  final List<Attestation> attestations;
+
+  @override
+  State<SendAttestationsDialog> createState() => _SendAttestationsDialogState();
+}
+
+class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
+  late final _sendable = {
+    for (final a in widget.attestations)
+      if (a.sendable) a.id,
+  };
+  late final _chosen = {
+    for (final a in widget.attestations)
+      if (a.sendable && a.sentAt == null) a.id,
+  };
+  final _sent = <int>{};
+  var _busy = false;
+  String? _error;
+
+  Future<void> _send() async {
+    final app = context.readApp;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    for (final a in [
+      for (final a in widget.attestations)
+        if (_chosen.contains(a.id)) a,
+    ]) {
+      try {
+        await app.sendAttestation(a.id);
+      } catch (e) {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _error = '${a.person!.name} : ${errorText(e)}';
+          });
+        }
+        return;
+      }
+      // Closed meanwhile: the others are not sent.
+      if (!mounted) return;
+      setState(() {
+        _chosen.remove(a.id);
+        _sent.add(a.id);
+      });
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          _sent.length == 1
+              ? '1 attestation envoyée.'
+              : '${_sent.length} attestations envoyées.',
+        ),
+      ),
+    );
+    Navigator.pop(context);
+  }
+
+  String _state(Attestation a) {
+    if (a.person == null) return 'Aucun membre de ce nom dans l’unité';
+    if (a.emailTo.isEmpty) return 'Aucune adresse e-mail dans Desk';
+    return [
+      a.emailTo.join(', '),
+      if (_sent.contains(a.id))
+        'Envoyée'
+      else
+        switch (a.sentAt) {
+          null => 'Pas encore envoyée',
+          final at => 'Déjà envoyée le ${frDate(at)}',
+        },
+    ].join('\n');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ScreenDialog(
+      title: 'Attestations ${widget.year}',
+      close: 'Fermer',
+      actions: [
+        FilledButton(
+          onPressed: _busy || _chosen.isEmpty ? null : _send,
+          child: Text(
+            _busy ? 'Encore ${_chosen.length}…' : 'Envoyer (${_chosen.length})',
+          ),
+        ),
+      ],
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Text(
+                _error!,
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  'Un e-mail par enfant, à ses parents d’après Desk (ou à lui-même si Desk ne donne aucune adresse de ses parents), avec son attestation en pièce jointe. Il part au nom du staff d’unité, qui en reçoit les réponses.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: _busy || _chosen.isEmpty
+                          ? null
+                          : () => setState(_chosen.clear),
+                      child: const Text('Tout décocher'),
+                    ),
+                    TextButton(
+                      onPressed: _busy || _chosen.length == _sendable.length
+                          ? null
+                          : () => setState(() => _chosen.addAll(_sendable)),
+                      child: const Text('Tout cocher'),
+                    ),
+                  ],
+                ),
+                for (final a in widget.attestations)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: CheckboxListTile(
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          value: _chosen.contains(a.id),
+                          title: Text(a.person?.name ?? a.name),
+                          subtitle: Text(_state(a)),
+                          onChanged: _busy || !a.sendable
+                              ? null
+                              : (on) => setState(
+                                  () => on!
+                                      ? _chosen.add(a.id)
+                                      : _chosen.remove(a.id),
+                                ),
+                        ),
+                      ),
+                      if (a.person != null)
+                        IconButton(
+                          tooltip: 'Aperçu de l’e-mail pour ${a.person!.name}',
+                          icon: const DuoIcon(DuoIcons.magnifyingGlass),
+                          onPressed: _busy
+                              ? null
+                              : () => showAttestationEmail(context, a),
+                        ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The e-mail that would bring [a] to the parents.
+Future<void> showAttestationEmail(BuildContext context, Attestation a) async {
+  try {
+    final email = await context.readApp.attestationEmail(a.id);
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) {
+        final theme = Theme.of(context);
+        return ScreenDialog(
+          title: 'E-mail pour ${a.person!.name}',
+          close: 'Fermer',
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  email.to.isEmpty
+                      ? 'Aucune adresse e-mail dans Desk'
+                      : 'À ${email.to.join(', ')}',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                Text(email.subject, style: theme.textTheme.titleSmall),
+                const SizedBox(height: 8),
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border.all(color: theme.colorScheme.outlineVariant),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: SelectableText(email.text.trimRight()),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const DuoIcon(DuoIcons.paperclip),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        email.attachment,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  } catch (e) {
+    if (context.mounted) showError(context, e);
+  }
+}

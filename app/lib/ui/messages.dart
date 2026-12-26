@@ -107,6 +107,10 @@ String errorText(Object error) {
     'dues_no_account' =>
       'Le staff d’unité n’a pas de compte bancaire par défaut dont le titulaire est connu : ajoutez-le dans la Compta, pour les QR codes de paiement.',
     'dues_no_address' => 'Desk ne donne aucune adresse e-mail pour ce membre.',
+    'attestation_no_member' =>
+      'Aucun membre de l’unité ne porte le nom de cette attestation : choisissez-le.',
+    'attestation_no_address' =>
+      'Desk ne donne aucune adresse e-mail pour ce membre ni pour ses parents.',
     'dues_template_fields' =>
       'Champs inconnus, ou QR code dans l’objet : ${(error.data['fields'] as List).map((f) => '{$f}').join(', ')}.',
     'dues_template_qr' =>

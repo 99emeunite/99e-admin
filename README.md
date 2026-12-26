@@ -8,6 +8,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | --- | --- |
 | **Membres** | Le registre importé de Desk, par section et par fonction, avec les contacts, les familles et une recherche. |
 | **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive ; factures de plusieurs pages, scannées ou importées en PDF, qui sont des dépenses dues à un fournisseur jusqu'à leur échéance. Plusieurs opérations d'une activité se sélectionnent pour être supprimées ou déplacées ensemble vers une autre. L'année d'une section s'exporte en PDF : récapitulatif et état de ses activités, totaux, catégories, puis le détail de chaque activité. |
+| **Attestations** | Les attestations fiscales de frais de garde que les Scouts envoient à l’unité, toutes dans un PDF : importé, il est découpé par enfant, chaque attestation va au membre de son nom (et de sa date de naissance), puis part par e-mail à ses parents, en pièce jointe. Pour le staff d’unité. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, ou celui que le comptable fixe pour un membre en particulier, même 0 €, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement et par des rappels ; qui a payé, qui n'a pas payé, et ce qui est reçu en solidarité. |
 | **Locaux** | Les locaux de l'unité, que les animateurs réservent pour leur section, d'une heure à une autre, sur un ou plusieurs jours ; selon le local, la réservation est confirmée d'office ou attend l'accord du staff d'unité. Les réservations confirmées s'affichent dans un Google Agenda. Le staff d'unité y planifie aussi les tâches des locaux (sortie des poubelles, nettoyage des communs), à tour de rôle entre les sections, qui les cochent une fois faites et se les échangent par un QR code ou par un lien. |
@@ -28,6 +29,16 @@ L'application et la webapp s'ouvrent sans connexion. Un bandeau, au-dessus de ch
 | **Le reste** | Demande une connexion : l'application le dit. |
 
 Une saisie faite sans connexion s'affiche tout de suite dans ses pages, marquée « En attente d'envoi », et part d'elle-même, dans l'ordre, dès que le serveur répond. Une vente faite ainsi porte une référence de six caractères (« Vente K7Q2MX ») à la place d'un numéro, sur son QR code comme dans la comptabilité. Ce que le serveur refuse reste sous « En attente d'envoi » (le bandeau y mène), avec la raison, pour réessayer ou abandonner.
+
+## Attestations fiscales
+
+Chaque printemps, les Scouts envoient à l’unité un PDF de toutes les attestations fiscales (frais de garde) de l’année précédente. Dans **Attestations**, le staff d’unité l’importe :
+
+- L’appareil lit le PDF et le découpe lui-même (`app/lib/core/pdf_file.dart`, `attestations_pdf.dart`) : une attestation commence à chaque page « Aux parents de » et va jusqu’à la suivante. Il y lit le nom et le prénom de l’enfant, sa date de naissance, le numéro d’ordre et l’année des dépenses, puis envoie au serveur chaque attestation à part (quelques centaines de kilo-octets), et non le fichier entier.
+- Chaque attestation va au membre de son nom né le même jour, sinon au seul membre de son nom, sinon au seul de son nom de famille né ce jour-là ; les accents et les majuscules ne comptent pas. Le membre se choisit aussi à la main, pour un enfant que son nom ne trouve pas.
+- Une attestation importée à nouveau, du même numéro, remplace l’ancienne, en gardant le membre choisi et la date de son envoi.
+- L’e-mail part au nom du staff d’unité (réponses à su@99eme.be), aux parents que Desk donne pour l’enfant, ou à l’enfant lui-même s’il n’y en a pas, avec l’attestation en pièce jointe. La page dit quand et à qui chacune a été envoyée.
+- Les attestations restent dans la base jusqu’à ce que le staff d’unité les supprime, une à une ou toutes celles d’une année.
 
 ## Factures
 

@@ -17,6 +17,7 @@ import { addRoomRoutes, bookingEvents } from './rooms.js';
 import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
 import { addPushRoutes, createPush } from './push.js';
 import { addDuesRoutes } from './dues.js';
+import { addAttestationRoutes } from './attestations.js';
 import { createMailer, addMailRoutes } from './mail.js';
 import { resetEmail } from './reset-email.js';
 import { UNIT_STAFF } from './letter.js';
@@ -448,6 +449,7 @@ export function createApp({ db, config = {} }) {
   addPushRoutes(r, push);
   const remindOfTasks = createTaskReminders(db, push);
   addDuesRoutes(r, db, mailer);
+  addAttestationRoutes(r, db, mailer);
   addMailRoutes(r, mailer);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).

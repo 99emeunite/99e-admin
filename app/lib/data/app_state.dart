@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/attestations_pdf.dart';
 import '../core/epc.dart';
 import '../core/models.dart';
 import '../core/receipt_reading.dart';
@@ -1807,6 +1808,68 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteSection(int id) =>
       _call(() => api.delete('/api/admin/sections/$id'));
+
+  Future<AttestationsModule> attestationsModule() async {
+    final data = await _read('/api/attestations') as Map;
+    return (
+      unitStaff: data['unitStaff'] == true,
+      linked: data['linked'] == true,
+      mail: data['mail'] == true,
+      years: (data['years'] as List).cast<int>(),
+    );
+  }
+
+  Future<List<Attestation>> attestations(int year) async {
+    final data = await _read('/api/attestations/years/$year') as Map;
+    return [
+      for (final a in data['attestations'] as List)
+        Attestation.fromJson(a as Map<String, dynamic>),
+    ];
+  }
+
+  /// The members of the unit, to choose whom an attestation goes to.
+  Future<List<PersonSummary>> attestationPeople() =>
+      _people('/api/attestations/people');
+
+  /// One child's attestation, cut from the PDF of all of them, for its [year] of expenses.
+  Future<void> importAttestation(AttestationPdf a, int year) => _call(
+    () => api.post('/api/attestations', {
+      'year': year,
+      'number': a.number,
+      'name': a.name,
+      'lastName': a.lastName,
+      'firstName': a.firstName,
+      'birthDate': a.birthDate,
+      'pdf': base64Encode(a.pdf),
+    }, Api.uploadTimeout),
+  );
+
+  /// [personId] null: the member its name finds.
+  Future<void> chooseAttestationMember(int id, int? personId) =>
+      _call(() => api.patch('/api/attestations/$id', {'personId': personId}));
+
+  Future<Uint8List> attestationPdf(int id) async =>
+      await _call(() => api.getBytes('/api/attestations/$id/pdf')) as Uint8List;
+
+  Future<AttestationEmail> attestationEmail(int id) async {
+    final data =
+        await _call(() => api.get('/api/attestations/$id/email')) as Map;
+    return (
+      to: (data['to'] as List).cast<String>(),
+      subject: data['subject'] as String,
+      text: data['text'] as String,
+      attachment: data['attachment'] as String,
+    );
+  }
+
+  Future<void> sendAttestation(int id) =>
+      _call(() => api.post('/api/attestations/$id/email'));
+
+  Future<void> deleteAttestation(int id) =>
+      _call(() => api.delete('/api/attestations/$id'));
+
+  Future<void> deleteAttestations(int year) =>
+      _call(() => api.delete('/api/attestations/years/$year'));
 
   /// What the server answers at [path], kept on the device; without a connection, what it
   /// answered last.

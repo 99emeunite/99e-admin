@@ -47,6 +47,10 @@ abstract final class DuoIcons {
     IconData(0xe10f, fontFamily: _font),
     IconData(0xe10e, fontFamily: _font),
   );
+  static const certificate = DuoIconData(
+    IconData(0xe767, fontFamily: _font),
+    IconData(0xe766, fontFamily: _font),
+  );
   static const circlesThree = DuoIconData(
     IconData(0xe193, fontFamily: _font),
     IconData(0xe192, fontFamily: _font),

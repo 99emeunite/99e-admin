@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import 'attestations/attestations_screen.dart';
 import 'compta/activity_screen.dart';
 import 'compta/books_screen.dart';
 import 'compta/categories_screen.dart';
@@ -114,6 +115,13 @@ final modules = <Module>[
     icon: DuoIcons.handCoins,
     name: 'Cotisations',
     page: const DuesScreen(),
+    pages: {},
+  ),
+  (
+    path: '/attestations',
+    icon: DuoIcons.certificate,
+    name: 'Attestations',
+    page: const AttestationsScreen(),
     pages: {},
   ),
   (

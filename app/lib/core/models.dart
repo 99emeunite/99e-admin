@@ -1956,3 +1956,86 @@ class Meeting {
 
   bool isOn(DateTime day) => !day.isBefore(fromDay) && !day.isAfter(toDay);
 }
+
+/// Whether the member is of the unit staff, who reads the Attestations, whether their account is
+/// linked to a member, whether the server sends e-mails, and the years of expenses imported, the
+/// latest first.
+typedef AttestationsModule = ({
+  bool unitStaff,
+  bool linked,
+  bool mail,
+  List<int> years,
+});
+
+/// A child's fiscal attestation for a [year] of expenses, and the member it goes to: the one the
+/// unit staff chose for it, else the one its name finds, if any.
+class Attestation {
+  const Attestation({
+    required this.id,
+    required this.year,
+    required this.number,
+    required this.name,
+    required this.birthDate,
+    required this.person,
+    required this.chosen,
+    required this.emailTo,
+    required this.sentAt,
+    required this.sentTo,
+  });
+
+  factory Attestation.fromJson(Map<String, dynamic> j) {
+    final person = j['person'] as Map<String, dynamic>?;
+    return Attestation(
+      id: j['id'] as int,
+      year: j['year'] as int,
+      number: j['number'] as String?,
+      name: j['name'] as String,
+      birthDate: j['birthDate'] == null
+          ? null
+          : DateTime.parse(j['birthDate'] as String),
+      person: person == null
+          ? null
+          : (
+              id: person['id'] as int,
+              name: '${person['firstName']} ${person['lastName']}',
+              sections: (person['sections'] as List).cast<String>(),
+            ),
+      chosen: j['chosen'] as bool,
+      emailTo: (j['emailTo'] as List).cast<String>(),
+      sentAt: j['sentAt'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(j['sentAt'] as int),
+      sentTo: (j['sentTo'] as List?)?.cast<String>(),
+    );
+  }
+
+  final int id;
+  final int year;
+  final String? number;
+
+  /// As the attestation writes it: « Mowgli Jungle ».
+  final String name;
+  final DateTime? birthDate;
+  final ({int id, String name, List<String> sections})? person;
+
+  /// Whether the unit staff chose its [person] rather than its name finding them.
+  final bool chosen;
+
+  /// Whom its e-mail goes to, empty without a [person] or an address in Desk.
+  final List<String> emailTo;
+
+  /// When it was last sent, and to whom.
+  final DateTime? sentAt;
+  final List<String>? sentTo;
+
+  bool get sendable => person != null && emailTo.isNotEmpty;
+}
+
+typedef AttestationEmail = ({
+  List<String> to,
+  String subject,
+  String text,
+
+  /// The name of the attestation's file in it.
+  String attachment,
+});

@@ -747,6 +747,33 @@ const MIGRATIONS = [
     CHECK ((calendar_id IS NULL) = (calendar_name IS NULL))
   );
   `,
+  // v51. The Attestations: each child's fiscal attestation for a year of expenses, its PDF as the
+  // app cut it from the federation's, and its name, birth date and number as the app read them
+  // there. person_id is the member the unit staff chose for it, null while it goes to the one its
+  // name finds (attestations.js). attestation_emails: those the SMTP server took.
+  `
+  CREATE TABLE attestations (
+    id INTEGER PRIMARY KEY,
+    year INTEGER NOT NULL,
+    number TEXT,
+    name TEXT NOT NULL,
+    last_name TEXT,
+    first_name TEXT,
+    birth_date TEXT,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    pdf BLOB NOT NULL,
+    imported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    imported_at INTEGER NOT NULL
+  );
+  CREATE UNIQUE INDEX attestations_number ON attestations(year, number);
+  CREATE INDEX attestations_person ON attestations(person_id);
+  CREATE INDEX attestations_imported_by ON attestations(imported_by);
+  CREATE TABLE attestation_emails (
+    email_id INTEGER PRIMARY KEY REFERENCES emails(id) ON DELETE CASCADE,
+    attestation_id INTEGER NOT NULL REFERENCES attestations(id) ON DELETE CASCADE
+  );
+  CREATE INDEX attestation_emails_attestation ON attestation_emails(attestation_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

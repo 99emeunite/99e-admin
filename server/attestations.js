@@ -1,0 +1,224 @@
+import { HttpError, int, str } from './http.js';
+import { comptaRights, isDate } from './compta.js';
+import { listPeople, parentsByPerson, recipientsOf } from './desk.js';
+import { letter, paragraph, SIGNATURE, UNIT_STAFF } from './letter.js';
+
+// One child's attestation, as the app cuts it from the federation's PDF: three pages, about 300 kB
+// with the letter's picture. The body carries it in base64.
+const MAX_PDF = 4 * 1024 * 1024;
+const BODY_LIMIT = 6 * 1024 * 1024;
+
+const byName = new Intl.Collator('fr', { sensitivity: 'base' });
+
+/** Without accents, case or punctuation: « Van den Bos-Élodie » and « VAN DEN BOS ELODIE » are one. */
+const plain = (s) =>
+  (s ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+
+// The attestation writes names in capitals, the letter as « Jungle Mowgli » or « ELEPHANT Hathi ».
+const titled = (s) => s.toLowerCase().replace(/(^|[\s'’-])(\p{L})/gu, (_, before, l) => before + l.toUpperCase());
+
+/**
+ * The member an attestation is for: the one of its name born on its birth date, else the only one
+ * of its name, else the only one of its last name born that day (a first name spelt otherwise).
+ */
+function matchOf(a, people) {
+  const named = plain(a.last_name && a.first_name ? `${a.last_name} ${a.first_name}` : a.name);
+  const born = (list) => (a.birth_date ? list.filter((p) => p.birth_date === a.birth_date) : []);
+  const one = (list) => (list.length === 1 ? list[0] : null);
+  const sameName = people.filter((p) => plain(`${p.last_name} ${p.first_name}`) === named);
+  return (
+    one(born(sameName)) ??
+    one(sameName) ??
+    (a.last_name ? one(born(people.filter((p) => plain(p.last_name) === plain(a.last_name)))) : null)
+  );
+}
+
+/** The e-mail that brings a child's parents their attestation for [year]. */
+const attestationEmail = ({ name, year }) =>
+  letter(`Attestation fiscale ${year} : ${name}`, [
+    paragraph('Bonjour,'),
+    paragraph(`Voici l’attestation fiscale de votre enfant, ${name}, pour l’année ${year} chez les scouts : vous la trouverez en pièce jointe.`),
+    paragraph('La lettre qui l’accompagne explique comment l’utiliser dans votre déclaration d’impôt.'),
+    paragraph(`Cordialement,\n\n${SIGNATURE}`),
+  ]);
+
+export function addAttestationRoutes(r, db, mailer) {
+  const unitStaff = (ctx) => {
+    if (!comptaRights(db, ctx.user.id).unitStaff) throw new HttpError(403, 'forbidden');
+  };
+  const readYear = (v) => int(v, 2000, 2100, 'year');
+
+  const people = () => db.prepare('SELECT id, first_name, last_name, birth_date, email FROM people').all();
+
+  /** The attestations of [where], each with the member it is for and whom its e-mail goes to. */
+  const attestations = (where, ...values) => {
+    const all = people();
+    const byId = new Map(all.map((p) => [p.id, p]));
+    const parents = parentsByPerson(db);
+    const sections = new Map(
+      db
+        .prepare(
+          `SELECT m.person_id, json_group_array(DISTINCT s.name) AS names FROM memberships m JOIN sections s ON s.id = m.section_id
+           GROUP BY m.person_id`,
+        )
+        .all()
+        .map((m) => [m.person_id, JSON.parse(m.names)]),
+    );
+    return db
+      .prepare(
+        `SELECT a.id, a.year, a.number, a.name, a.last_name, a.first_name, a.birth_date, a.person_id,
+                (SELECT e.sent_at FROM attestation_emails ae JOIN emails e ON e.id = ae.email_id
+                 WHERE ae.attestation_id = a.id ORDER BY e.sent_at DESC LIMIT 1) AS sent_at,
+                (SELECT e.recipients FROM attestation_emails ae JOIN emails e ON e.id = ae.email_id
+                 WHERE ae.attestation_id = a.id ORDER BY e.sent_at DESC LIMIT 1) AS sent_to
+         FROM attestations a ${where}`,
+      )
+      .all(...values)
+      .map((a) => {
+        const person = (a.person_id && byId.get(a.person_id)) || matchOf(a, all);
+        const read = a.last_name && a.first_name ? `${titled(a.first_name)} ${titled(a.last_name)}` : titled(a.name);
+        return {
+          id: a.id,
+          year: a.year,
+          number: a.number,
+          name: read,
+          birthDate: a.birth_date,
+          person: person
+            ? { id: person.id, firstName: person.first_name, lastName: person.last_name, sections: sections.get(person.id) ?? [] }
+            : null,
+          chosen: a.person_id !== null,
+          emailTo: person ? recipientsOf(false, person.email, parents.get(person.id) ?? []) : [],
+          sentAt: a.sent_at,
+          sentTo: a.sent_to === null ? null : JSON.parse(a.sent_to),
+          sortKey: person ? `${person.last_name} ${person.first_name}` : (a.last_name ?? a.name),
+        };
+      })
+      .sort((x, y) => byName.compare(x.sortKey, y.sortKey))
+      .map(({ sortKey: _, ...a }) => a);
+  };
+
+  const attestationOf = (ctx) => {
+    unitStaff(ctx);
+    const [found] = attestations('WHERE a.id = ?', int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id'));
+    if (!found) throw new HttpError(404, 'not_found');
+    return found;
+  };
+
+  r.add('GET', '/api/attestations', (ctx) => ({
+    unitStaff: comptaRights(db, ctx.user.id).unitStaff,
+    linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
+    mail: mailer.setup !== null,
+    years: db.prepare('SELECT DISTINCT year FROM attestations ORDER BY year DESC').all().map((y) => y.year),
+  }));
+
+  r.add('GET', '/api/attestations/years/:year', (ctx) => {
+    unitStaff(ctx);
+    const year = readYear(ctx.params.year);
+    return { year, attestations: attestations('WHERE a.year = ?', year) };
+  });
+
+  r.add('GET', '/api/attestations/people', (ctx) => {
+    unitStaff(ctx);
+    return { people: listPeople(db) };
+  });
+
+  // One child's attestation, cut from the PDF of all of them by the app, which reads in it whose it
+  // is. Imported again, the attestation of the same number replaces the one before, keeping the
+  // member chosen for it and the e-mails it was sent in.
+  r.add(
+    'POST',
+    '/api/attestations',
+    (ctx) => {
+      unitStaff(ctx);
+      const b = ctx.body ?? {};
+      const orNull = (v, field, max) => (v === null ? null : str(v, { max, field }) || null);
+      const year = readYear(b.year);
+      const number = orNull(b.number, 'number', 40);
+      const name = str(b.name, { max: 200, field: 'name' });
+      const lastName = orNull(b.lastName, 'lastName', 100);
+      const firstName = orNull(b.firstName, 'firstName', 100);
+      if (b.birthDate !== null && !isDate(b.birthDate)) throw new HttpError(400, 'invalid', { field: 'birthDate' });
+      const pdf = typeof b.pdf === 'string' ? Buffer.from(b.pdf, 'base64') : Buffer.alloc(0);
+      if (!pdf.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new HttpError(400, 'invalid', { field: 'pdf' });
+      if (pdf.length > MAX_PDF) throw new HttpError(413, 'too_large');
+      const { id } = db
+        .prepare(
+          `INSERT INTO attestations (year, number, name, last_name, first_name, birth_date, pdf, imported_by, imported_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT (year, number) DO UPDATE SET name = excluded.name, last_name = excluded.last_name,
+             first_name = excluded.first_name, birth_date = excluded.birth_date, pdf = excluded.pdf,
+             imported_by = excluded.imported_by, imported_at = excluded.imported_at
+           RETURNING id`,
+        )
+        .get(year, number, name, lastName, firstName, b.birthDate, pdf, ctx.user.id, Date.now());
+      return { status: 201, body: attestations('WHERE a.id = ?', id)[0] };
+    },
+    { bodyLimit: BODY_LIMIT },
+  );
+
+  // The member it is for, when the one found by its name is not, or none is; null finds them again
+  // by its name.
+  r.add('PATCH', '/api/attestations/:id', (ctx) => {
+    const a = attestationOf(ctx);
+    const { personId } = ctx.body ?? {};
+    if (personId !== null && !(Number.isInteger(personId) && db.prepare('SELECT 1 FROM people WHERE id = ?').get(personId))) {
+      throw new HttpError(400, 'invalid', { field: 'personId' });
+    }
+    db.prepare('UPDATE attestations SET person_id = ? WHERE id = ?').run(personId, a.id);
+    return attestations('WHERE a.id = ?', a.id)[0];
+  });
+
+  r.add('GET', '/api/attestations/:id/pdf', (ctx) => {
+    const a = attestationOf(ctx);
+    return { bytes: db.prepare('SELECT pdf FROM attestations WHERE id = ?').get(a.id).pdf, type: 'application/pdf' };
+  });
+
+  const emailOf = (a) => {
+    if (!a.person) throw new HttpError(409, 'attestation_no_member');
+    const name = `${a.person.firstName} ${a.person.lastName}`;
+    return { attachment: `Attestation fiscale ${a.year} ${name}.pdf`, ...attestationEmail({ name, year: a.year }) };
+  };
+
+  r.add('GET', '/api/attestations/:id/email', (ctx) => {
+    const a = attestationOf(ctx);
+    const { subject, text, attachment } = emailOf(a);
+    return { to: a.emailTo, subject, text, attachment };
+  });
+
+  r.add('POST', '/api/attestations/:id/email', async (ctx) => {
+    const a = attestationOf(ctx);
+    const { attachment, subject, text, html } = emailOf(a);
+    if (!a.emailTo.length) throw new HttpError(409, 'attestation_no_address');
+    const pdf = db.prepare('SELECT pdf FROM attestations WHERE id = ?').get(a.id).pdf;
+    const sent = await mailer.send({
+      kind: 'attestation',
+      to: a.emailTo,
+      fromName: UNIT_STAFF.name,
+      replyTo: UNIT_STAFF,
+      subject,
+      text,
+      html,
+      attachments: [{ name: attachment, type: 'application/pdf', bytes: Buffer.from(pdf) }],
+      sentBy: ctx.user.id,
+    });
+    db.prepare('INSERT INTO attestation_emails (email_id, attestation_id) VALUES (?, ?)').run(sent.id, a.id);
+    return { status: 201, body: { to: sent.to, sentAt: sent.sentAt } };
+  });
+
+  r.add('DELETE', '/api/attestations/:id', (ctx) => {
+    db.prepare('DELETE FROM attestations WHERE id = ?').run(attestationOf(ctx).id);
+    return { ok: true };
+  });
+
+  // A year's attestations all at once: a file imported by mistake.
+  r.add('DELETE', '/api/attestations/years/:year', (ctx) => {
+    unitStaff(ctx);
+    db.prepare('DELETE FROM attestations WHERE year = ?').run(readYear(ctx.params.year));
+    return { ok: true };
+  });
+}
