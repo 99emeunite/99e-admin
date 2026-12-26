@@ -28,6 +28,8 @@ L'application et la webapp s'ouvrent sans connexion. Un bandeau, au-dessus de ch
 | **Saisir** | Une vente (avec son QR code), son paiement et son annulation ; une dépense ou une recette, avec un nouveau tiers ; un ticket photographié et sa dépense ; une facture ; le paiement d'une cotisation et un montant solidaire. |
 | **Le reste** | Demande une connexion : l'application le dit. |
 
+Le même bandeau dit « Nouvelle version disponible » dans une webapp restée ouverte pendant un déploiement : elle le demande au serveur en s'ouvrant, quand on y revient et quand la connexion revient. Touché, il charge la nouvelle version puis recharge la page ; un formulaire en cours est perdu, pas les saisies en attente.
+
 Une saisie faite sans connexion s'affiche tout de suite dans ses pages, marquée « En attente d'envoi », et part d'elle-même, dans l'ordre, dès que le serveur répond. Une vente faite ainsi porte une référence de six caractères (« Vente K7Q2MX ») à la place d'un numéro, sur son QR code comme dans la comptabilité. Ce que le serveur refuse reste sous « En attente d'envoi » (le bandeau y mène), avec la raison, pour réessayer ou abandonner.
 
 ## Attestations fiscales
@@ -178,7 +180,7 @@ admin.example.be {
 | `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin QA » en qa) |
 | `ROOMS_CALENDAR` | `99e Admin – Locaux` | Agenda que l'application crée pour les locaux dans le compte Google relié (« 99e Admin Test - Locaux » en qa). Un agenda déjà créé garde son nom : renommez-le dans Google Agenda |
 | `SETUP_CODE` | _(aucun)_ | Code exigé pour créer le premier compte. À définir sur tout serveur public |
-| `REVISION` | _(aucun)_ | Commit du serveur, renvoyé par `/api/auth/status`. Mis par la CI |
+| `REVISION` | _(aucun)_ | Commit du serveur, renvoyé par `/api/auth/status`. Mis par la CI, qui le compile aussi dans la webapp (`--dart-define=REVISION`) pour qu’elle sache quand le serveur en a une autre version |
 | `SMTP_HOST` | _(aucun)_ | Serveur d'envoi des e-mails ; sans lui, aucun e-mail ne part |
 | `SMTP_PORT` | `587` | TLS dès le départ sur `465`, STARTTLS sinon |
 | `SMTP_USER`, `SMTP_PASSWORD` | _(aucun)_ | Identifiants SMTP, envoyés seulement sur une connexion chiffrée. Secrets Fly |

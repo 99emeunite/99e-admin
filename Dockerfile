@@ -10,7 +10,9 @@ RUN flutter pub get
 COPY app ./
 # --wasm: Chrome and Edge get the app compiled to WebAssembly, which starts twice as fast on a phone;
 # Flutter's loader gives the others (Safari, Firefox, older browsers) the JavaScript build, built alongside.
-RUN flutter build web --release --wasm --no-web-resources-cdn --output /web
+# The commit, for the app to tell when the server has another version (lib/data/web_version.dart).
+ARG REVISION=""
+RUN flutter build web --release --wasm --no-web-resources-cdn --dart-define=REVISION="$REVISION" --output /web
 
 # 2. What the web app reads receipts with, in the browser: npm packages locked in
 # ocr/package-lock.json, served with the app since its page loads nothing from elsewhere.

@@ -86,9 +86,12 @@ function browser(server) {
     /** The page, drawn, tells the worker the addresses it loaded. */
     async loaded(...addresses) {
       const waited = [];
-      listeners.message({ data: { keep: addresses }, waitUntil: (p) => waited.push(p) });
+      listeners.message({ data: { keep: addresses }, ports: [], waitUntil: (p) => waited.push(p) });
       await Promise.all(waited);
     },
+    /** The page asks for the latest of the addresses it loaded, and waits for the worker's answer. */
+    latest: (...addresses) =>
+      new Promise((resolve) => listeners.message({ data: { keep: addresses }, ports: [{ postMessage: resolve }], waitUntil() {} })),
   };
 }
 
@@ -167,6 +170,20 @@ test('on a connection that hardly passes anything, a kept file is served after 4
   assert.ok(Date.now() - started >= 4000);
   server.connection = null;
   assert.equal((await page.get('/main.dart.wasm')).body, 'app 2');
+});
+
+test('a page that opens the new version waits for the worker to keep it: it then opens however slow the connection', async () => {
+  const server = app(1);
+  const page = browser(server);
+  await page.get('/');
+  await page.get('/main.dart.wasm');
+
+  Object.assign(server, app(2));
+  await page.latest(`${ORIGIN}/attestations`, `${ORIGIN}/main.dart.wasm`);
+  server.connection = null;
+  assert.equal((await page.get('/attestations')).body, 'index 2');
+  assert.equal((await page.get('/main.dart.wasm')).body, 'app 2');
+  await page.latest(`${ORIGIN}/main.dart.wasm`);
 });
 
 test('what the API answers, and what the app sends, is left to the app', async () => {

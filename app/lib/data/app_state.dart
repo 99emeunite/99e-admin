@@ -19,6 +19,7 @@ import 'file_pick.dart';
 import 'google_auth.dart';
 import 'outbox.dart';
 import 'push_device.dart';
+import 'web_version.dart';
 
 /// [emailTo] is null when no e-mail was to leave: a server that sends none, or no address known.
 /// [emailError] is why the one to [emailTo] did not.
@@ -48,6 +49,7 @@ class AppState extends ChangeNotifier {
     this.pickDriveFolder,
     this.takePhotos,
     this.push,
+    this.webVersion,
     DeviceStore? store,
     http.Client? httpClient,
   }) : api = Api(baseUrl: serverUrl, client: httpClient),
@@ -86,6 +88,9 @@ class AppState extends ChangeNotifier {
 
   /// Null where no push service reaches the app.
   final PushDevice? push;
+
+  /// Null where the app is not the server's to update.
+  final WebVersion? webVersion;
   final Api api;
   late final SharedPreferences _prefs;
 
@@ -99,6 +104,10 @@ class AppState extends ChangeNotifier {
   /// The server did not answer the last call: the pages are read as the device kept them.
   bool get offline => _offline;
   var _offline = false;
+
+  /// The server has another version of the web app than the one that runs.
+  bool get outdated => _outdated;
+  var _outdated = false;
 
   /// When the server gave the oldest of the pages read from the device since it stopped answering.
   DateTime? get keptSince => _keptSince;
@@ -176,6 +185,18 @@ class AppState extends ChangeNotifier {
           : null,
       googleApiKey: data['googleApiKey'] as String?,
     );
+  }
+
+  Future<void> checkVersion() async {
+    if (webVersion == null || _outdated) return;
+    try {
+      final latest = (await api.get('/api/auth/status') as Map)['revision'];
+      if (latest == null || latest == webVersion!.revision) return;
+      _outdated = true;
+      notifyListeners();
+    } on ApiException {
+      // Without a connection: asked again once the server answers.
+    }
   }
 
   Future<void> login(String email, String password) async => _startSession(
@@ -2161,7 +2182,10 @@ class AppState extends ChangeNotifier {
     _offline = !answered;
     if (answered) _keptSince = null;
     notifyListeners();
-    if (answered) unawaited(_sendWaiting().then((_) => _back.value++));
+    if (answered) {
+      unawaited(_sendWaiting().then((_) => _back.value++));
+      unawaited(checkVersion());
+    }
   }
 
   /// A call that needs the session: one the server no longer knows signs out here.

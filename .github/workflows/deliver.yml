@@ -79,7 +79,7 @@ jobs:
           cache: true
       - name: Compile the web app
         working-directory: app
-        run: flutter build web --release --wasm --no-web-resources-cdn # keep equal to the Dockerfile
+        run: flutter build web --release --wasm --no-web-resources-cdn --dart-define=REVISION="$GITHUB_SHA" # keep equal to the Dockerfile
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:

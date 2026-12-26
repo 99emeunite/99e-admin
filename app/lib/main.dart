@@ -13,6 +13,8 @@ import 'data/file_pick.dart';
 import 'data/google_auth.dart';
 import 'data/push_device.dart';
 import 'data/receipt_device.dart';
+import 'data/web_version.dart';
+import 'ui/new_version.dart';
 import 'ui/offline.dart';
 import 'ui/router.dart';
 import 'ui/scope.dart';
@@ -38,6 +40,7 @@ Future<void> main() async {
     filePick: PluginFilePick(),
     takePhotos: deviceTakePhotos,
     push: devicePush,
+    webVersion: deviceWebVersion,
     readText: deviceReadText,
     pdfPages: devicePdfPages,
     pickDriveFolder: devicePickDriveFolder,
@@ -118,7 +121,7 @@ class _AdminAppState extends State<AdminApp> {
             _router.push(waitingPath);
           }
         },
-        child: child!,
+        child: NewVersionBanner(child: child!),
       ),
     ),
   );

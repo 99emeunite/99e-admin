@@ -36,7 +36,8 @@ async function serve(event, url) {
 }
 
 // A first visit loads its files before the worker is there: once drawn, the page tells which
-// (flutter_bootstrap.js), and the browser, which has just received them, gives them again.
+// (flutter_bootstrap.js), and the browser, which has just received them, gives them again. A page about
+// to open a new version asks the same, and is answered on its port once they are kept.
 self.addEventListener('message', (event) => {
   const keep = async (address) => {
     const url = new URL(address);
@@ -44,7 +45,7 @@ self.addEventListener('message', (event) => {
     const response = await fetch(address);
     if (response.ok) await (await caches.open(KEPT)).put(keyOf(url), response);
   };
-  event.waitUntil(Promise.all(event.data.keep.map((address) => keep(address).catch(() => {}))));
+  event.waitUntil(Promise.all(event.data.keep.map((address) => keep(address).catch(() => {}))).then(() => event.ports[0]?.postMessage('kept')));
 });
 
 // A notification of the server (server/push.js), shown even with the app closed: touched, it opens

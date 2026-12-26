@@ -25,6 +25,23 @@
   // sw.js keeps the app's files, for the app to open without a connection. Absent from a page that
   // is not served over HTTPS, localhost aside.
   const workers = navigator.serviceWorker;
+  const loaded = () => [location.href, ...performance.getEntriesByType('resource').map((entry) => entry.name)];
+
+  // Opens the version the server has now (lib/data/web_version_web.dart). The worker fetches it
+  // first: a mere reload on a slow connection would open the one kept again.
+  window.openLatest = async () => {
+    const worker = workers?.controller;
+    if (worker) {
+      await new Promise((resolve) => {
+        const { port1, port2 } = new MessageChannel();
+        port1.onmessage = resolve;
+        // A connection lost, or a worker the browser stopped, must not hold the member.
+        setTimeout(resolve, 60000);
+        worker.postMessage({ keep: loaded() }, [port2]);
+      });
+    }
+    location.reload();
+  };
   if (workers) {
     // A first visit: the worker comes after the files, and has to be told which to keep.
     const firstVisit = !workers.controller;
@@ -32,7 +49,7 @@
     window.addEventListener('flutter-first-frame', async () => {
       if (!firstVisit) return;
       const { active } = await workers.ready;
-      active.postMessage({ keep: [location.href, ...performance.getEntriesByType('resource').map((entry) => entry.name)] });
+      active.postMessage({ keep: loaded() });
     }, { once: true });
   }
 }

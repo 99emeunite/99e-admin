@@ -10,6 +10,7 @@ import 'package:admin_scouts/data/file_pick.dart';
 import 'package:admin_scouts/data/google_auth.dart';
 import 'package:admin_scouts/data/push_device.dart';
 import 'package:admin_scouts/data/receipt_device.dart';
+import 'package:admin_scouts/data/web_version.dart';
 import 'package:admin_scouts/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +90,7 @@ Map<String, dynamic> status({
   String? googleClientId,
   bool googleCode = false,
   String? googleApiKey,
+  String? revision,
 }) => {
   'needsSetup': needsSetup,
   'setupCodeRequired': setupCodeRequired,
@@ -97,7 +99,7 @@ Map<String, dynamic> status({
   'googleCode': googleCode,
   'googleApiKey': googleApiKey,
   'app': 'admin-scouts',
-  'revision': null,
+  'revision': revision,
 };
 
 /// Google's window, answering with the next of [tokens], and of [accessCodes] when asked for an access.
@@ -232,6 +234,7 @@ Future<AppState> pumpApp(
   PickDriveFolder? pickDriveFolder,
   TakePhotos? takePhotos,
   PushDevice? push,
+  WebVersion? webVersion,
   DeviceStore? store,
   String location = '/',
 }) async {
@@ -249,6 +252,7 @@ Future<AppState> pumpApp(
     pickDriveFolder: pickDriveFolder,
     takePhotos: takePhotos,
     push: push,
+    webVersion: webVersion,
     store: store ?? MemoryStore(),
     httpClient: server.client,
   );
