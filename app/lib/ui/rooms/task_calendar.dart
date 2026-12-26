@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
+import '../../core/models.dart';
 import '../icons.dart';
 import '../messages.dart';
 
 /// The [days] a task may be done on, month by month from [from] to [to]: a tap takes one off, among
-/// the [skipped], or puts it back.
+/// the [skipped], or puts it back. A dot marks the days of the unit's [meetings], listed under them.
 class TaskCalendar extends StatefulWidget {
   const TaskCalendar({
     super.key,
@@ -12,6 +13,7 @@ class TaskCalendar extends StatefulWidget {
     required this.to,
     required this.days,
     required this.skipped,
+    required this.meetings,
     required this.onToggle,
   });
 
@@ -19,6 +21,7 @@ class TaskCalendar extends StatefulWidget {
   final DateTime to;
   final List<DateTime> days;
   final Set<DateTime> skipped;
+  final List<Meeting> meetings;
   final ValueChanged<DateTime> onToggle;
 
   @override
@@ -43,17 +46,29 @@ class _TaskCalendarState extends State<TaskCalendar> {
 
   Widget _day(DateTime day, {required bool possible}) {
     final colors = Theme.of(context).colorScheme;
+    final met = widget.meetings.any((m) => m.isOn(day));
+    Widget number(TextStyle style, Color dot) => Stack(
+      alignment: Alignment.center,
+      children: [
+        Text('${day.day}', style: style),
+        if (met)
+          Positioned(
+            bottom: 3,
+            child: Container(
+              key: ValueKey('meeting-${isoDate(day)}'),
+              width: 5,
+              height: 5,
+              decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+            ),
+          ),
+      ],
+    );
     if (!possible) {
-      return Center(
-        child: Text(
-          '${day.day}',
-          style: TextStyle(color: colors.outlineVariant),
-        ),
-      );
+      return number(TextStyle(color: colors.outlineVariant), colors.secondary);
     }
     final kept = !widget.skipped.contains(day);
     return Semantics(
-      label: frDayDate(day),
+      label: '${frDayDate(day)}${met ? ', jour de réunion' : ''}',
       checked: kept,
       excludeSemantics: true,
       onTap: () => widget.onToggle(day),
@@ -68,19 +83,40 @@ class _TaskCalendarState extends State<TaskCalendar> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => widget.onToggle(day),
-            child: Center(
-              child: Text(
-                '${day.day}',
-                style: TextStyle(
-                  color: kept ? colors.onPrimary : colors.onSurfaceVariant,
-                  decoration: kept ? null : TextDecoration.lineThrough,
-                ),
+            child: number(
+              TextStyle(
+                color: kept ? colors.onPrimary : colors.onSurfaceVariant,
+                decoration: kept ? null : TextDecoration.lineThrough,
               ),
+              kept ? colors.onPrimary : colors.secondary,
             ),
           ),
         ),
       ),
     );
+  }
+
+  /// The month's meetings, a line for each day one starts on, « Dimanche 4 : Réunion, de 14:00 à
+  /// 17:00 ; Conseil »; one begun before is on the first of the month.
+  List<String> get _meetingLines {
+    final last = DateTime(_month.year, _month.month + 1, 0);
+    final byDay = <DateTime, List<String>>{};
+    for (final m in widget.meetings) {
+      if (m.fromDay.isAfter(last) || m.toDay.isBefore(_month)) continue;
+      final day = m.fromDay.isBefore(_month) ? _month : m.fromDay;
+      final title = m.title ?? 'Réunion sans titre';
+      (byDay[day] ??= []).add(
+        m.toDay.isAfter(m.fromDay)
+            ? '$title, jusqu’au ${frDate(m.toDay)}'
+            : m.startsAt == null
+            ? title
+            : '$title, de ${m.startsAt} à ${m.endsAt}',
+      );
+    }
+    return [
+      for (final MapEntry(key: day, value: texts) in byDay.entries)
+        '${frWeekday(day.weekday)[0].toUpperCase()}${frWeekday(day.weekday).substring(1)} ${day.day} : ${texts.join(' ; ')}',
+    ];
   }
 
   String get _count {
@@ -164,6 +200,12 @@ class _TaskCalendarState extends State<TaskCalendar> {
           '$_count. Touchez un jour pour le retirer ou le remettre.',
           style: theme.textTheme.bodySmall,
         ),
+        if (_meetingLines case final lines when lines.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text('Réunions du mois', style: theme.textTheme.titleSmall),
+          for (final line in lines)
+            Text(line, style: theme.textTheme.bodySmall),
+        ],
       ],
     );
   }

@@ -131,7 +131,7 @@ export function createTaskReminders(db, push) {
   };
 }
 
-export function addTaskRoutes(r, db, calendar) {
+export function addTaskRoutes(r, db, calendar, meetings) {
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const rightsOf = (user) => roomRights(db, user);
   const planner = (ctx) => {
@@ -189,8 +189,22 @@ export function addTaskRoutes(r, db, calendar) {
       turns: listed.map((t) => turnJson(t, rights)),
       today: today(),
       calendarLinked: !!calendar.linked(),
+      meetingsLinked: !!meetings.linked()?.calendar_id,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
+  });
+
+  const readPeriod = (fromDay, toDay) => {
+    if (!isDate(fromDay)) throw new HttpError(400, 'invalid', { field: 'fromDay' });
+    if (!isDate(toDay) || toDay < fromDay || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'invalid', { field: 'toDay' });
+  };
+  // For whoever plans a task to see which days the unit meets.
+  r.add('GET', '/api/tasks/meetings', async (ctx) => {
+    planner(ctx);
+    const fromDay = ctx.query.get('fromDay');
+    const toDay = ctx.query.get('toDay');
+    readPeriod(fromDay, toDay);
+    return { meetings: await meetings.between(fromDay, toDay) };
   });
 
   const readTask = (body) => {
@@ -215,8 +229,8 @@ export function addTaskRoutes(r, db, calendar) {
     const { name, startsAt, endsAt } = readTask(ctx.body);
     const { weekday = null, fromDay, toDay, skippedDays = [], turnWeeks = null, sectionIds } = ctx.body;
     if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid', { field: 'weekday' });
-    if (!isDate(fromDay)) throw new HttpError(400, 'invalid', { field: 'fromDay' });
-    if (!isDate(toDay) || toDay < fromDay || toDay < today() || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'invalid', { field: 'toDay' });
+    readPeriod(fromDay, toDay);
+    if (toDay < today()) throw new HttpError(400, 'invalid', { field: 'toDay' });
     const possible = daysBetween(fromDay, toDay, weekday);
     if (!Array.isArray(skippedDays) || !skippedDays.every((day) => possible.includes(day))) throw new HttpError(400, 'invalid', { field: 'skippedDays' });
     if (turnWeeks !== null && !(Number.isInteger(turnWeeks) && turnWeeks >= 1 && turnWeeks <= MAX_TURN_WEEKS)) throw new HttpError(400, 'invalid', { field: 'turnWeeks' });

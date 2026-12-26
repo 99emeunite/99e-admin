@@ -734,6 +734,19 @@ const MIGRATIONS = [
   `
   ALTER TABLE tasks ADD COLUMN skipped_days TEXT NOT NULL DEFAULT '[]';
   `,
+  // v50. The Google Calendar of the unit's meetings, one at most: the lasting grant of the account an
+  // administrator linked, and the calendar they chose among those it reads, null until they do.
+  `
+  CREATE TABLE meetings_calendar (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    email TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    calendar_id TEXT,
+    calendar_name TEXT,
+    linked_at INTEGER NOT NULL,
+    CHECK ((calendar_id IS NULL) = (calendar_name IS NULL))
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

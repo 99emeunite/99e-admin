@@ -9,6 +9,7 @@ import '../offline.dart';
 import '../rooms/room_colors.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'meetings_part.dart';
 
 /// The rooms the sections book, and the Google Calendar that shows their bookings.
 class AdminRoomsScreen extends StatefulWidget {
@@ -22,6 +23,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
     with ReloadsWhenBack {
   List<Room>? _rooms;
   CalendarLink? _calendar;
+  MeetingsLink? _meetings;
 
   /// The server's Google client, null where this app cannot link a calendar through it.
   String? _clientId;
@@ -46,6 +48,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
       setState(() {
         _rooms = got.rooms;
         _calendar = got.calendar;
+        _meetings = got.meetings;
         _clientId = status.googleClientId;
         _error = null;
       });
@@ -234,6 +237,12 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
             ),
           const Divider(height: 48),
           ..._calendarPart(),
+          const Divider(height: 48),
+          MeetingsPart(
+            link: _meetings,
+            clientId: _clientId,
+            onChanged: (link) => setState(() => _meetings = link),
+          ),
         ],
       ),
     );

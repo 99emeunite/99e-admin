@@ -1,0 +1,148 @@
+import 'package:flutter/material.dart';
+
+import '../../core/app_info.dart';
+import '../../core/models.dart';
+import '../dialogs.dart';
+import '../icons.dart';
+import '../messages.dart';
+import '../scope.dart';
+
+/// The Google Calendar of the unit's meetings: an administrator links an account, then chooses one
+/// of its calendars.
+class MeetingsPart extends StatefulWidget {
+  const MeetingsPart({
+    super.key,
+    required this.link,
+    required this.clientId,
+    required this.onChanged,
+  });
+
+  final MeetingsLink? link;
+
+  /// The server's Google client, null where this app cannot link an account through it.
+  final String? clientId;
+  final ValueChanged<MeetingsLink?> onChanged;
+
+  @override
+  State<MeetingsPart> createState() => _MeetingsPartState();
+}
+
+class _MeetingsPartState extends State<MeetingsPart> {
+  var _busy = false;
+
+  Future<void> _run(Future<void> Function() change) async {
+    setState(() => _busy = true);
+    try {
+      await change();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _link() async {
+    final link = await context.readApp.linkMeetings(widget.clientId!);
+    if (link == null || !mounted) return;
+    widget.onChanged(link);
+    if (link.calendarId == null) await _choose();
+  }
+
+  Future<void> _choose() async {
+    final app = context.readApp;
+    final calendars = await app.meetingsCalendars();
+    if (!mounted) return;
+    final id = await showDialog<String>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Quel calendrier contient les réunions ?'),
+        children: [
+          for (final c in calendars)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, c.id),
+              child: Text(c.name),
+            ),
+        ],
+      ),
+    );
+    if (id == null) return;
+    final link = await app.chooseMeetingsCalendar(id);
+    if (mounted) widget.onChanged(link);
+  }
+
+  Future<void> _unlink() async {
+    if (!await confirm(
+      context,
+      title: 'Délier les réunions de ${widget.link!.email} ?',
+      message:
+          'Les réunions n’apparaîtront plus dans $appName. Rien ne change dans Google Agenda.',
+      action: 'Délier',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    await context.readApp.unlinkMeetings();
+    if (mounted) widget.onChanged(null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final link = widget.link;
+    final canLink =
+        widget.clientId != null &&
+        (context.readApp.googleAuth?.givesServerCode ?? false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text('Réunions', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text(
+          'Les réunions d’un calendrier Google de l’unité s’affichent, pour qui planifie une tâche des locaux, dans le calendrier de ses jours. $appName les lit sans rien y changer.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
+        if (link == null)
+          const Text('Aucun calendrier des réunions n’est relié.')
+        else
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const DuoIcon(DuoIcons.calendarDots),
+            title: Text(link.calendarName ?? 'Aucun calendrier choisi'),
+            subtitle: Text('Agenda de ${link.email}'),
+            trailing: IconButton(
+              tooltip: 'Délier les réunions',
+              icon: const DuoIcon(DuoIcons.linkBreak),
+              onPressed: _busy ? null : () => _run(_unlink),
+            ),
+          ),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            if (link != null)
+              FilledButton(
+                onPressed: _busy ? null : () => _run(_choose),
+                child: Text(
+                  link.calendarId == null
+                      ? 'Choisir le calendrier'
+                      : 'Changer de calendrier',
+                ),
+              ),
+            if (canLink)
+              OutlinedButton.icon(
+                onPressed: _busy ? null : () => _run(_link),
+                icon: const DuoIcon(DuoIcons.link),
+                label: Text(
+                  link == null
+                      ? 'Relier l’agenda des réunions'
+                      : 'Relier un autre compte pour les réunions',
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}

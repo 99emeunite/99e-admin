@@ -1,0 +1,135 @@
+import { HttpError, str } from './http.js';
+import { createGoogleAccount, revokeUnused } from './google-account.js';
+import { addDays, belgianTime, TIME_ZONE } from './calendar.js';
+
+// Read only, for an administrator to pick a calendar of the account's and the app to read its events.
+const SCOPES = ['https://www.googleapis.com/auth/calendar.calendarlist.readonly', 'https://www.googleapis.com/auth/calendar.events.readonly'];
+const API = 'https://www.googleapis.com/calendar/v3';
+
+/**
+ * The unit's meetings, kept in a Google Calendar: an administrator links an account, which may be
+ * another than the rooms' (calendar.js), then chooses one of the calendars it reads.
+ */
+export function createMeetings(db, { google, fetchCalendar }) {
+  const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, calendar_name, linked_at FROM meetings_calendar').get();
+  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
+
+  // The same account linked again keeps the calendar chosen.
+  async function link(code) {
+    const account = await accept(code);
+    const before = linked();
+    const { calendar_id, calendar_name } = account.same ? before : { calendar_id: null, calendar_name: null };
+    db.prepare('INSERT OR REPLACE INTO meetings_calendar (id, email, refresh_token, calendar_id, calendar_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
+      account.email,
+      account.refreshToken,
+      calendar_id,
+      calendar_name,
+      Date.now(),
+    );
+    if (before && !account.same) await revokeUnused(db, google, before);
+  }
+
+  async function unlink() {
+    const before = linked();
+    if (!before) return;
+    db.exec('DELETE FROM meetings_calendar');
+    if (google) await revokeUnused(db, google, before);
+  }
+
+  /** Every item of a list Google gives page by page. */
+  async function all(path, params) {
+    const items = [];
+    let pageToken;
+    do {
+      const query = new URLSearchParams({ ...params, ...(pageToken ? { pageToken } : {}) });
+      const res = await call(await accessToken(), `${API}/${path}?${query}`);
+      if (!res) throw new HttpError(409, 'meetings_gone');
+      const page = await res.json();
+      items.push(...page.items);
+      pageToken = page.nextPageToken;
+    } while (pageToken);
+    return items;
+  }
+
+  const calendars = async () =>
+    (await all('users/me/calendarList', { minAccessRole: 'reader', maxResults: 250 }))
+      .map((c) => ({ id: c.id, name: c.summaryOverride ?? c.summary }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+
+  async function choose(calendarId) {
+    const chosen = (await calendars()).find((c) => c.id === calendarId);
+    if (!chosen) throw new HttpError(400, 'invalid', { field: 'calendarId' });
+    db.prepare('UPDATE meetings_calendar SET calendar_id = ?, calendar_name = ?').run(chosen.id, chosen.name);
+  }
+
+  // Google ends an event of whole days the day after its last, and one until midnight on the next day.
+  const meetingOf = ({ summary = null, start, end }) => {
+    if (start.date) return { title: summary, fromDay: start.date, toDay: addDays(end.date, -1), startsAt: null, endsAt: null };
+    const from = belgianTime(new Date(start.dateTime));
+    const last = belgianTime(new Date(Math.max(Date.parse(start.dateTime), Date.parse(end.dateTime) - 1)));
+    return {
+      title: summary,
+      fromDay: from.slice(0, 10),
+      toDay: last.slice(0, 10),
+      startsAt: from.slice(11),
+      endsAt: belgianTime(new Date(end.dateTime)).slice(11),
+    };
+  };
+
+  /** The meetings held on a day from [fromDay] to [toDay], in Belgium, the first to start first. */
+  async function between(fromDay, toDay) {
+    const calendarId = linked()?.calendar_id;
+    if (!calendarId) throw new HttpError(409, 'calendar_not_linked');
+    const events = await all(`calendars/${encodeURIComponent(calendarId)}/events`, {
+      singleEvents: true,
+      orderBy: 'startTime',
+      // A day more at each end: these are UTC's days, not Belgium's.
+      timeMin: `${addDays(fromDay, -1)}T00:00:00Z`,
+      timeMax: `${addDays(toDay, 2)}T00:00:00Z`,
+      timeZone: TIME_ZONE,
+      maxResults: 2500,
+    });
+    return events.map(meetingOf).filter((m) => m.toDay >= fromDay && m.fromDay <= toDay);
+  }
+
+  return { linked, link, unlink, calendars, choose, between };
+}
+
+/** The calendar of the meetings as an administrator reads it; its name is null until it is chosen. */
+export const meetingsLinkJson = (meetings) => {
+  const m = meetings.linked();
+  return m ? { email: m.email, calendarId: m.calendar_id, calendarName: m.calendar_name, linkedAt: m.linked_at } : null;
+};
+
+export function addMeetingRoutes(r, meetings) {
+  const admin = { auth: 'admin' };
+  const answer = () => ({ meetings: meetingsLinkJson(meetings) });
+  r.add(
+    'POST',
+    '/api/admin/meetings',
+    async (ctx) => {
+      await meetings.link(ctx.body.code);
+      return answer();
+    },
+    admin,
+  );
+  r.add('GET', '/api/admin/meetings/calendars', async () => ({ calendars: await meetings.calendars() }), admin);
+  r.add(
+    'PATCH',
+    '/api/admin/meetings',
+    async (ctx) => {
+      await meetings.choose(str(ctx.body.calendarId, { min: 1, max: 1024, field: 'calendarId' }));
+      return answer();
+    },
+    admin,
+  );
+  r.add(
+    'DELETE',
+    '/api/admin/meetings',
+    async () => {
+      await meetings.unlink();
+      return { ok: true };
+    },
+    admin,
+  );
+}

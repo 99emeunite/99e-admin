@@ -68,11 +68,12 @@ export function createGoogleAccount({ google, fetchApi, api, scopes, linked }) {
 
 /**
  * Takes back the grant of [account], a linked one its table no longer holds. Google forgets with it
- * whatever else the same account lets the app do: it stands while the Drive or the calendar is
- * still linked to that account.
+ * whatever else the same account lets the app do: it stands while the Drive, the calendar or the
+ * meetings are still linked to that account.
  */
 export async function revokeUnused(db, google, account) {
-  if (db.prepare('SELECT 1 FROM drive WHERE email = ? UNION ALL SELECT 1 FROM calendar WHERE email = ?').get(account.email, account.email)) return;
+  const others = 'SELECT email FROM drive UNION ALL SELECT email FROM calendar UNION ALL SELECT email FROM meetings_calendar';
+  if (db.prepare(`SELECT 1 FROM (${others}) WHERE email = ?`).get(account.email)) return;
   await google.revoke(account.refresh_token);
 }
 

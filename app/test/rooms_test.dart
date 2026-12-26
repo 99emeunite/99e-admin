@@ -339,4 +339,85 @@ void main() {
       expect(find.text('Aucun Google Agenda n’est relié.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'an administrator links a Google account for the meetings, chooses their calendar, another one, and unlinks it',
+    (tester) async {
+      Map<String, dynamic>? meetings;
+      Map<String, dynamic> linked(String? id, String? name) => {
+        'email': 'unite@gmail.com',
+        'calendarId': id,
+        'calendarName': name,
+        'linkedAt': DateTime(2026, 12, 26).millisecondsSinceEpoch,
+      };
+      final names = {'c1': 'Réunions', 'c2': 'Camps'};
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/auth/status': (_) =>
+            (200, status(googleClientId: 'client-1', googleCode: true)),
+        'GET /api/admin/rooms': (_) =>
+            (200, {'rooms': [], 'calendar': null, 'meetings': meetings}),
+        'POST /api/admin/meetings': (_) =>
+            (200, {'meetings': meetings = linked(null, null)}),
+        'GET /api/admin/meetings/calendars': (_) => (
+          200,
+          {
+            'calendars': [
+              for (final MapEntry(:key, :value) in names.entries)
+                {'id': key, 'name': value},
+            ],
+          },
+        ),
+        'PATCH /api/admin/meetings': (body) {
+          final id = body['calendarId'] as String;
+          return (200, {'meetings': meetings = linked(id, names[id])});
+        },
+        'DELETE /api/admin/meetings': (_) {
+          meetings = null;
+          return (200, {'ok': true});
+        },
+      });
+      final google = FakeGoogleAuth(
+        [],
+        givesServerCode: true,
+        accessCodes: ['code-1'],
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        google: google,
+        location: '/admin/rooms',
+      );
+      await tester.binding.setSurfaceSize(const Size(400, 2400));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Relier l’agenda des réunions'));
+      expect(google.accessesAsked, [GoogleAccess.meetings]);
+      expect(server.bodiesOf('POST /api/admin/meetings'), [
+        {'code': 'code-1'},
+      ]);
+      await tap(find.widgetWithText(SimpleDialogOption, 'Réunions'));
+      expect(find.text('Agenda de unite@gmail.com'), findsOneWidget);
+
+      await tap(find.text('Changer de calendrier'));
+      await tap(find.text('Camps'));
+      expect(find.text('Camps'), findsOneWidget);
+      expect(server.bodiesOf('PATCH /api/admin/meetings'), [
+        {'calendarId': 'c1'},
+        {'calendarId': 'c2'},
+      ]);
+
+      await tap(find.byTooltip('Délier les réunions'));
+      await tap(find.widgetWithText(FilledButton, 'Délier'));
+      expect(
+        find.text('Aucun calendrier des réunions n’est relié.'),
+        findsOneWidget,
+      );
+    },
+  );
 }

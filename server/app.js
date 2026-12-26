@@ -12,6 +12,7 @@ import { createDrive, addDriveRoutes } from './drive.js';
 import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { createCalendar } from './calendar.js';
+import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addRoomRoutes, bookingEvents } from './rooms.js';
 import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
 import { addPushRoutes, createPush } from './push.js';
@@ -439,8 +440,10 @@ export function createApp({ db, config = {} }) {
     calendarName: `${cfg.driveFolder} – Locaux`,
     shows: [bookingEvents(db), taskEvents(db)],
   });
-  addRoomRoutes(r, db, calendar);
-  addTaskRoutes(r, db, calendar);
+  const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar });
+  addMeetingRoutes(r, meetings);
+  addRoomRoutes(r, db, calendar, meetings);
+  addTaskRoutes(r, db, calendar, meetings);
   const push = createPush(db, { fetchPush: cfg.pushService });
   addPushRoutes(r, push);
   const remindOfTasks = createTaskReminders(db, push);

@@ -20,7 +20,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
  * [files] is what the accounts' Drives hold, by id: { email, name, mimeType, parents, appProperties,
  * trashed, bytes }; an account reads its own only. [enabled] false: the Drive API refuses every call, as
  * in a project where it is not enabled; [down]: it fails every call, and so does the Calendar.
- * [calendars] is what the app made in the accounts' Calendars, by id: { email, summary, timeZone, events }.
+ * [calendars] is what the accounts' Calendars hold, by id: { email, summary, timeZone, events }; the lists
+ * come two items a page.
  */
 export function fakeGoogle(codes) {
   const google = { files: new Map(), calendars: new Map(), revoked: [], refreshed: 0, enabled: true };
@@ -111,7 +112,15 @@ export function fakeGoogle(codes) {
   google.calendar = async (url, init = {}) => {
     if (google.down) return json({ error: { code: 500, status: 'INTERNAL' } }, 500);
     const email = init.headers.Authorization.replace('Bearer access-', '');
-    const [, , , , id, , eventId] = new URL(url).pathname.split('/').map(decodeURIComponent);
+    const { pathname, searchParams } = new URL(url);
+    const page = (items) => {
+      const from = Number(searchParams.get('pageToken') ?? 0);
+      return json({ items: items.slice(from, from + 2), ...(items.length > from + 2 ? { nextPageToken: String(from + 2) } : {}) });
+    };
+    if (pathname === '/calendar/v3/users/me/calendarList') {
+      return page([...google.calendars].filter(([, c]) => c.email === email).map(([id, { summary, summaryOverride }]) => ({ id, summary, summaryOverride })));
+    }
+    const [, , , , id, list, eventId] = pathname.split('/').map(decodeURIComponent);
     if (!id) {
       const made = `calendar-${google.calendars.size + 1}@group.calendar.google.com`;
       google.calendars.set(made, { email, ...JSON.parse(init.body), events: new Map() });
@@ -119,6 +128,11 @@ export function fakeGoogle(codes) {
     }
     const calendar = google.calendars.get(id);
     if (calendar?.email !== email) return json({}, 404);
+    if (!init.method && list === 'events') {
+      const at = (when) => Date.parse(when.dateTime ?? `${when.date}T00:00:00Z`);
+      const [min, max] = ['timeMin', 'timeMax'].map((bound) => Date.parse(searchParams.get(bound)));
+      return page([...calendar.events.values()].filter((e) => at(e.end) > min && at(e.start) < max).sort((a, b) => at(a.start) - at(b.start)));
+    }
     if (init.method === 'POST') {
       const event = JSON.parse(init.body);
       if (!/^[a-v0-9]{5,1024}$/.test(event.id)) return json({}, 400);

@@ -1853,12 +1853,14 @@ class TaskTurn {
 
 /// The tasks of the premises and their turns, the first to start first: those not done, and those
 /// done lately. [reads] is false for whoever leads no section; [sections] are those the member
-/// leads; [plans]: whether they plan the tasks, among [everySection]. [today] is the day in Belgium.
+/// leads; [plans]: whether they plan the tasks, among [everySection]. [meetingsLinked]: whether an
+/// administrator chose the calendar of the unit's meetings. [today] is the day in Belgium.
 typedef TasksPage = ({
   bool reads,
   bool plans,
   bool linked,
   bool calendarLinked,
+  bool meetingsLinked,
   DateTime today,
   List<Section> sections,
   List<Section> everySection,
@@ -1898,4 +1900,59 @@ class CalendarLink {
   final String calendarId;
   final DateTime linkedAt;
   final int due;
+}
+
+/// The Google account an administrator linked for the unit's meetings, and the calendar they chose
+/// in it, whose name is null until they do.
+class MeetingsLink {
+  const MeetingsLink({
+    required this.email,
+    required this.calendarId,
+    required this.calendarName,
+    required this.linkedAt,
+  });
+
+  factory MeetingsLink.fromJson(Map<String, dynamic> j) => MeetingsLink(
+    email: j['email'] as String,
+    calendarId: j['calendarId'] as String?,
+    calendarName: j['calendarName'] as String?,
+    linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
+  );
+
+  final String email;
+  final String? calendarId;
+  final String? calendarName;
+  final DateTime linkedAt;
+}
+
+/// A calendar an account reads.
+typedef CalendarChoice = ({String id, String name});
+
+/// A meeting of the unit, from [fromDay] to [toDay], both included; from [startsAt] to [endsAt]
+/// (« 14:00 ») unless it takes whole days.
+class Meeting {
+  const Meeting({
+    required this.title,
+    required this.fromDay,
+    required this.toDay,
+    required this.startsAt,
+    required this.endsAt,
+  });
+
+  factory Meeting.fromJson(Map<String, dynamic> j) => Meeting(
+    title: j['title'] as String?,
+    fromDay: DateTime.parse(j['fromDay'] as String),
+    toDay: DateTime.parse(j['toDay'] as String),
+    startsAt: j['startsAt'] as String?,
+    endsAt: j['endsAt'] as String?,
+  );
+
+  /// Null when Google Calendar has none.
+  final String? title;
+  final DateTime fromDay;
+  final DateTime toDay;
+  final String? startsAt;
+  final String? endsAt;
+
+  bool isOn(DateTime day) => !day.isBefore(fromDay) && !day.isAfter(toDay);
 }

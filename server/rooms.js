@@ -3,6 +3,7 @@ import { tx } from './db.js';
 import { BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
 import { belgianNow, TIME_ZONE } from './calendar.js';
+import { meetingsLinkJson } from './meetings.js';
 
 // The colours of Google Calendar's events that no one takes for another, colour-blind or not; the app
 // draws them (app/lib/ui/rooms/room_colors.dart).
@@ -75,7 +76,7 @@ export const sectionsByBranch = (db) =>
     .all()
     .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch));
 
-export function addRoomRoutes(r, db, calendar) {
+export function addRoomRoutes(r, db, calendar, meetings) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const roomJson = (room) => ({ id: room.id, name: room.name, needsApproval: !!room.needs_approval, color: room.color });
@@ -170,7 +171,7 @@ export function addRoomRoutes(r, db, calendar) {
     const c = calendar.linked();
     return c ? { email: c.email, calendarId: c.calendar_id, linkedAt: c.linked_at, due: calendar.due() } : null;
   };
-  r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), calendar: calendarJson() }), admin);
+  r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), calendar: calendarJson(), meetings: meetingsLinkJson(meetings) }), admin);
 
   const readRoom = (body, id = 0) => {
     const { name: given, needsApproval, color } = body ?? {};

@@ -138,6 +138,8 @@ String errorText(Object error) {
       'L’accès au Google Agenda a été retiré : un administrateur doit le relier à nouveau.',
     'calendar_gone' =>
       'Le calendrier des locaux n’est plus dans le Google Agenda : un administrateur doit le relier à nouveau.',
+    'meetings_gone' =>
+      'Le calendrier des réunions n’est plus dans le Google Agenda relié : un administrateur doit en choisir un autre.',
     'mail_off' => 'Ce serveur n’envoie pas d’e-mails.',
     'mail_tests_only' =>
       'Ce serveur n’écrit qu’à ses adresses de test : ${(error.data['emails'] as List).join(', ')} n’en est pas.',

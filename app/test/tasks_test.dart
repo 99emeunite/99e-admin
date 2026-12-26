@@ -64,16 +64,32 @@ Map<String, dynamic> _page(
   List<Map<String, dynamic>> turns, {
   bool plans = false,
   bool reads = true,
+  bool meetings = false,
 }) => {
   'reads': reads,
   'plans': plans,
   'linked': true,
   'calendarLinked': true,
+  'meetingsLinked': meetings,
   'today': '2099-01-06',
   'sections': reads ? [plans ? _staff : _meute] : [],
   'everySection': plans ? [_meute, _troupe, _staff] : [],
   'tasks': turns.isEmpty ? [] : [_cleaning, _bins],
   'turns': turns,
+};
+
+Map<String, dynamic> _meeting(
+  String? title,
+  String fromDay, {
+  String? toDay,
+  String? from,
+  String? to,
+}) => {
+  'title': title,
+  'fromDay': fromDay,
+  'toDay': toDay ?? fromDay,
+  'startsAt': from,
+  'endsAt': to,
 };
 
 final _baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
@@ -322,6 +338,74 @@ void main() {
         '2099-01-12',
         '2099-02-09',
       ]);
+    },
+  );
+
+  testWidgets(
+    'whoever plans a task sees the days of the unit’s meetings on its calendar, and the month’s meetings under it',
+    (tester) async {
+      var down = false;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (200, _page([], plans: true, meetings: true)),
+        'GET /api/tasks/meetings': (_) => down
+            ? (503, {'error': 'calendar_unavailable'})
+            : (
+                200,
+                {
+                  'meetings': [
+                    _meeting(
+                      'Réunion',
+                      '2099-01-11',
+                      from: '14:00',
+                      to: '17:00',
+                    ),
+                    _meeting(null, '2099-01-11'),
+                    _meeting('Hike', '2099-01-31', toDay: '2099-02-01'),
+                  ],
+                },
+              ),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Planifier une tâche'));
+      await tester.pumpAndSettle();
+      Finder dot(String day) => find.byKey(ValueKey('meeting-$day'));
+      expect(dot('2099-01-11'), findsOneWidget);
+      expect(dot('2099-01-12'), findsNothing);
+      expect(
+        find.text(
+          'Dimanche 11 : Réunion, de 14:00 à 17:00 ; Réunion sans titre',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Samedi 31 : Hike, jusqu’au 01/02/2099'),
+        findsOneWidget,
+      );
+
+      await tester.ensureVisible(find.byTooltip('Mois suivant'));
+      await tester.tap(find.byTooltip('Mois suivant'));
+      await tester.pumpAndSettle();
+      expect(dot('2099-02-01'), findsOneWidget);
+      expect(
+        find.text('Dimanche 1 : Hike, jusqu’au 01/02/2099'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Annuler'));
+      await tester.pumpAndSettle();
+      down = true;
+      await tester.tap(find.text('Planifier une tâche'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Les réunions ne s’affichent pas. Google Agenda ne répond pas : réessayez plus tard.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('12 jours. Touchez'), findsOneWidget);
     },
   );
 

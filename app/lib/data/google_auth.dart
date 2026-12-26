@@ -14,7 +14,13 @@ enum GoogleAccess {
   drive(['https://www.googleapis.com/auth/drive.file']),
 
   /// The calendars this app makes there.
-  calendar(['https://www.googleapis.com/auth/calendar.app.created']);
+  calendar(['https://www.googleapis.com/auth/calendar.app.created']),
+
+  /// The list of its calendars, and their events, to read only.
+  meetings([
+    'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+    'https://www.googleapis.com/auth/calendar.events.readonly',
+  ]);
 
   const GoogleAccess(this.scopes);
 

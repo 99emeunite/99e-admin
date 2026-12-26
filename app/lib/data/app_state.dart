@@ -1116,6 +1116,7 @@ class AppState extends ChangeNotifier {
       plans: data['plans'] as bool,
       linked: data['linked'] as bool,
       calendarLinked: data['calendarLinked'] as bool,
+      meetingsLinked: data['meetingsLinked'] == true,
       today: DateTime.parse(data['today'] as String),
       sections: _sections(data['sections']),
       everySection: _sections(data['everySection']),
@@ -1137,6 +1138,21 @@ class AppState extends ChangeNotifier {
     for (final t in data['turns'] as List)
       TaskTurn.fromJson(t as Map<String, dynamic>),
   ];
+
+  /// The unit's meetings held on a day from [fromDay] to [toDay], the first to start first.
+  Future<List<Meeting>> meetings(DateTime fromDay, DateTime toDay) async {
+    final data =
+        await _call(
+              () => api.get(
+                '/api/tasks/meetings?fromDay=${isoDate(fromDay)}&toDay=${isoDate(toDay)}',
+              ),
+            )
+            as Map;
+    return [
+      for (final m in data['meetings'] as List)
+        Meeting.fromJson(m as Map<String, dynamic>),
+    ];
+  }
 
   /// A task from [fromDay] to [toDay], whose turns, [turnWeeks] long each, or the whole period for
   /// one, go to the sections of [sectionIds] one after the other; it is not done on [skippedDays].
@@ -1278,10 +1294,21 @@ class AppState extends ChangeNotifier {
     return data['sent'] as int;
   }
 
-  /// The rooms as an administrator keeps them, and the calendar linked, null when none is.
-  Future<({List<Room> rooms, CalendarLink? calendar})> adminRooms() async {
+  /// The rooms as an administrator keeps them, the calendar linked and that of the meetings, null
+  /// when none is.
+  Future<({List<Room> rooms, CalendarLink? calendar, MeetingsLink? meetings})>
+  adminRooms() async {
     final data = await _read('/api/admin/rooms') as Map;
-    return (rooms: _roomList(data), calendar: _calendarLink(data));
+    return (
+      rooms: _roomList(data),
+      calendar: _calendarLink(data),
+      meetings: _meetingsLink(data),
+    );
+  }
+
+  MeetingsLink? _meetingsLink(dynamic data) {
+    final meetings = (data as Map)['meetings'] as Map<String, dynamic>?;
+    return meetings == null ? null : MeetingsLink.fromJson(meetings);
   }
 
   CalendarLink? _calendarLink(dynamic data) {
@@ -1323,6 +1350,35 @@ class AppState extends ChangeNotifier {
 
   Future<void> unlinkCalendar() =>
       _call(() => api.delete('/api/admin/calendar'));
+
+  /// Links the account picked in Google's window for the meetings; null if cancelled.
+  Future<MeetingsLink?> linkMeetings(String clientId) async {
+    final code = await _accessCode(clientId, GoogleAccess.meetings);
+    if (code == null) return null;
+    return _meetingsLink(
+      await _call(() => api.post('/api/admin/meetings', {'code': code})),
+    );
+  }
+
+  /// The calendars the account linked for the meetings reads.
+  Future<List<CalendarChoice>> meetingsCalendars() async {
+    final data =
+        await _call(() => api.get('/api/admin/meetings/calendars')) as Map;
+    return [
+      for (final c in data['calendars'] as List)
+        (id: (c as Map)['id'] as String, name: c['name'] as String),
+    ];
+  }
+
+  Future<MeetingsLink?> chooseMeetingsCalendar(String calendarId) async =>
+      _meetingsLink(
+        await _call(
+          () => api.patch('/api/admin/meetings', {'calendarId': calendarId}),
+        ),
+      );
+
+  Future<void> unlinkMeetings() =>
+      _call(() => api.delete('/api/admin/meetings'));
 
   /// Where the server sends its e-mails, null when it sends none, and the latest it was asked to
   /// send, the last first.
