@@ -4,6 +4,39 @@ import '../../core/models.dart';
 import '../messages.dart';
 import 'entries.dart';
 
+/// What one category has of the expenses or of the income, [total] cents in all.
+typedef CategoryShare = ({String name, int amount, int total});
+
+/// The largest first.
+List<CategoryShare> categoryShares(
+  SectionBooks books,
+  Iterable<Entry> entries,
+  CategoryKind kind,
+) {
+  final amounts = <int?, int>{};
+  for (final e in entries) {
+    if (e.kind != kind) continue;
+    for (final l in e.fields.categories) {
+      amounts[l.categoryId] = (amounts[l.categoryId] ?? 0) + l.amount;
+    }
+  }
+  final total = amounts.values.fold(0, (sum, a) => sum + a);
+  return [
+    for (final MapEntry(:key, :value) in amounts.entries)
+      (name: categoryName(books, key), amount: value, total: total),
+  ]..sort((a, b) {
+    final byAmount = b.amount.compareTo(a.amount);
+    return byAmount != 0 ? byAmount : a.name.compareTo(b.name);
+  });
+}
+
+/// « 42 % ».
+String percentText(CategoryShare share) {
+  final percent = (share.amount / share.total * 100).round();
+  // A few euros of a camp's thousands round to nothing, which is not what they are.
+  return percent == 0 ? '<\u00a01\u00a0%' : '$percent\u00a0%';
+}
+
 /// How [entries] of [books] split among the categories, their expenses and their income apart: a
 /// line for each category, the largest first, with its amount, its share and a bar as long as it.
 class CategoryBreakdown extends StatelessWidget {
@@ -17,23 +50,8 @@ class CategoryBreakdown extends StatelessWidget {
   final Iterable<Entry> entries;
 
   List<Widget> _kind(BuildContext context, CategoryKind kind, String title) {
-    final amounts = <int?, int>{};
-    for (final e in entries) {
-      if (e.kind != kind) continue;
-      for (final l in e.fields.categories) {
-        amounts[l.categoryId] = (amounts[l.categoryId] ?? 0) + l.amount;
-      }
-    }
-    if (amounts.isEmpty) return [];
-    final total = amounts.values.fold(0, (sum, a) => sum + a);
-    final parts =
-        [
-          for (final MapEntry(:key, :value) in amounts.entries)
-            (name: categoryName(books, key), amount: value),
-        ]..sort((a, b) {
-          final byAmount = b.amount.compareTo(a.amount);
-          return byAmount != 0 ? byAmount : a.name.compareTo(b.name);
-        });
+    final shares = categoryShares(books, entries, kind);
+    if (shares.isEmpty) return [];
     final theme = Theme.of(context);
     return [
       Padding(
@@ -45,8 +63,7 @@ class CategoryBreakdown extends StatelessWidget {
           ),
         ),
       ),
-      for (final p in parts)
-        _CategoryShare(name: p.name, amount: p.amount, total: total),
+      for (final s in shares) _CategoryShareBar(s),
     ];
   }
 
@@ -60,22 +77,14 @@ class CategoryBreakdown extends StatelessWidget {
   );
 }
 
-class _CategoryShare extends StatelessWidget {
-  const _CategoryShare({
-    required this.name,
-    required this.amount,
-    required this.total,
-  });
+class _CategoryShareBar extends StatelessWidget {
+  const _CategoryShareBar(this.share);
 
-  final String name;
-  final int amount;
-  final int total;
+  final CategoryShare share;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final share = amount / total;
-    final percent = (share * 100).round();
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
@@ -85,14 +94,13 @@ class _CategoryShare extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(child: Text(name)),
+              Expanded(child: Text(share.name)),
               const SizedBox(width: 8),
-              Text(euros(amount), style: theme.textTheme.titleSmall),
+              Text(euros(share.amount), style: theme.textTheme.titleSmall),
               SizedBox(
                 width: 52,
                 child: Text(
-                  // A few euros of a camp's thousands round to nothing, which is not what they are.
-                  percent == 0 ? '<\u00a01\u00a0%' : '$percent\u00a0%',
+                  percentText(share),
                   textAlign: TextAlign.end,
                   style: theme.textTheme.bodySmall,
                 ),
@@ -108,7 +116,7 @@ class _CategoryShare extends StatelessWidget {
               borderRadius: BorderRadius.circular(4),
             ),
             child: FractionallySizedBox(
-              widthFactor: share,
+              widthFactor: share.amount / share.total,
               heightFactor: 1,
               child: DecoratedBox(
                 decoration: BoxDecoration(

@@ -270,7 +270,8 @@ class _FileMenu extends StatelessWidget {
 String categoryName(SectionBooks books, int? id) =>
     id == null ? 'Autre' : books.categories.firstWhere((c) => c.id == id).name;
 
-String _categoriesText(SectionBooks books, List<EntryLine> lines) =>
+/// The categories of an entry, each with its part of the amount when there are several.
+String categoriesText(SectionBooks books, List<EntryLine> lines) =>
     lines.length == 1
     ? categoryName(books, lines.single.categoryId)
     : lines
@@ -297,6 +298,21 @@ String _payment(SectionBooks books, EntryFields f) => switch (f.repaidOn) {
 String _toPay(DateTime dueOn) =>
     '${dueOn.isBefore(DateUtils.dateOnly(DateTime.now())) ? 'en retard, ' : ''}à payer pour le ${frDate(dueOn)}';
 
+/// « Payée en espèces », « Avancée par Raksha · à rembourser », « Facture de Colruyt · payée le
+/// 02/11/2026 sur Compte courant ».
+String howPaid(SectionBooks books, Entry entry) {
+  final f = entry.fields;
+  final expense = entry.kind == CategoryKind.expense;
+  if (entry.invoice) {
+    return 'Facture de ${entry.counterpartyName} · ${_payment(books, f)}';
+  }
+  return switch (entry.counterpartyName) {
+    null => '${expense ? 'Payée' : 'Reçue'} ${_where(books, f.bankAccountId)}',
+    final counterparty =>
+      '${expense ? 'Avancée' : 'Due'} par $counterparty · ${_repayment(books, f)}',
+  };
+}
+
 /// The date, the activity unless [withActivity] is false, and the categories of [f].
 List<String> _whenAndWhat(
   SectionBooks books,
@@ -305,9 +321,9 @@ List<String> _whenAndWhat(
 }) => withActivity
     ? [
         '${frDate(f.date)} · ${books.activities.firstWhere((a) => a.id == f.activityId).name}',
-        _categoriesText(books, f.categories),
+        categoriesText(books, f.categories),
       ]
-    : ['${frDate(f.date)} · ${_categoriesText(books, f.categories)}'];
+    : ['${frDate(f.date)} · ${categoriesText(books, f.categories)}'];
 
 /// An expense or an income of [books]: its date, its activity unless [withActivity] is false, its
 /// categories and how it was paid.
@@ -336,12 +352,7 @@ class EntryTile extends StatelessWidget {
       subtitle: Text(
         [
           ..._whenAndWhat(books, f, withActivity: withActivity),
-          if (entry.invoice)
-            'Facture de ${entry.counterpartyName} · ${_payment(books, f)}'
-          else if (entry.counterpartyName case final counterparty?)
-            '${expense ? 'Avancée' : 'Due'} par $counterparty · ${_repayment(books, f)}'
-          else
-            '${expense ? 'Payée' : 'Reçue'} ${_where(books, f.bankAccountId)}',
+          howPaid(books, entry),
           if (entry.waiting) 'En attente d’envoi',
         ].join('\n'),
       ),
