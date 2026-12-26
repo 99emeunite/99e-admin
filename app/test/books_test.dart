@@ -626,6 +626,166 @@ void main() {
   });
 
   testWidgets(
+    'a treasurer selects several expenses and incomes of an activity and moves them to another open one, then deletes others once confirmed',
+    (tester) async {
+      var entries = [
+        entry(9, 'income', '2026-11-04', 4000, 'Vente de gaufres'),
+        entry(10, 'expense', '2026-11-03', 1200, 'Farine'),
+        entry(11, 'expense', '2026-11-02', 3000, 'Bus'),
+        for (final (id, name) in const [(12, 'Mowgli'), (13, 'Rama')])
+          {
+            ...entry(id, 'income', '2026-11-01', 500, 'Goûter'),
+            'counterpartyId': id,
+            'counterpartyName': name,
+            'batchId': 12,
+          },
+      ];
+      final server = books(
+        canWrite: true,
+        entries: () => entries,
+        activities: [
+          activity(5, 1, 'Camp', [1]),
+          activity(6, 1, 'Hike', [1]),
+          activity(7, 1, 'Fête', [1], closedIn: [1]),
+        ],
+        more: {
+          'POST /api/compta/sections/1/entries/move': (body) {
+            entries = [
+              for (final e in entries)
+                (body['entryIds'] as List).contains(e['id'])
+                    ? {...e, 'activityId': body['activityId']}
+                    : e,
+            ];
+            return (200, {'ok': true});
+          },
+          'POST /api/compta/sections/1/entries/delete': (body) {
+            entries = [
+              for (final e in entries)
+                if (!(body['entryIds'] as List).contains(e['id'])) e,
+            ];
+            return (200, {'ok': true});
+          },
+        },
+      );
+      await openCamp(tester, server, baloo);
+      Future<void> tap(Finder what) async {
+        await tester.ensureVisible(what);
+        await tester.pumpAndSettle();
+        await tester.tap(what);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Sélectionner'));
+      expect(find.text('0 sélectionnée'), findsOneWidget);
+      await tap(find.text('Vente de gaufres'));
+      await tap(find.text('Farine'));
+      expect(find.text('2 sélectionnées'), findsOneWidget);
+      await tap(find.byTooltip('Déplacer vers une autre activité'));
+      expect(find.text('Déplacer 2 opérations vers…'), findsOneWidget);
+      expect(find.text('Fête'), findsNothing);
+      await tap(find.text('Hike'));
+      expect(server.bodiesOf('POST /api/compta/sections/1/entries/move'), [
+        {
+          'entryIds': [9, 10],
+          'activityId': 6,
+        },
+      ]);
+      expect(find.text('2 opérations déplacées vers Hike.'), findsOneWidget);
+      expect(find.text('Farine'), findsNothing);
+      expect(find.byType(Checkbox), findsNothing);
+
+      // Once the message no longer covers the last lines.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Bus'));
+      await tester.longPress(find.text('Bus'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 sélectionnée'), findsOneWidget);
+      await tap(find.byType(Checkbox).last);
+      expect(find.text('3 sélectionnées'), findsOneWidget);
+      await tap(find.text('Goûter'));
+      await tap(find.text('Rama'));
+      expect(find.text('2 sélectionnées'), findsOneWidget);
+      await tap(find.byTooltip('Supprimer'));
+      expect(find.text('Supprimer 2 opérations ?'), findsOneWidget);
+      expect(
+        find.text(
+          '1 dépense et 1 recette disparaîtront de la comptabilité de la section.',
+        ),
+        findsOneWidget,
+      );
+      await tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      expect(server.bodiesOf('POST /api/compta/sections/1/entries/delete'), [
+        {
+          'entryIds': [11, 12],
+        },
+      ]);
+      expect(find.text('Bus'), findsNothing);
+      expect(find.text('1 opération'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the back button ends a selection before it leaves the activity; a refused deletion keeps it and says why',
+    (tester) async {
+      final server = books(
+        canWrite: true,
+        entries: () => [entry(9, 'expense', '2026-11-04', 4000, 'Bus')],
+        more: {
+          'POST /api/compta/sections/1/entries/delete': (_) =>
+              (409, {'error': 'activity_closed'}),
+        },
+      );
+      await openCamp(tester, server, baloo);
+      await tester.tap(find.text('Sélectionner'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tout sélectionner'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byTooltip('Aucune autre activité ouverte où déplacer'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Supprimer'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Cette activité est clôturée'),
+        findsOneWidget,
+      );
+      expect(find.text('1 sélectionnée'), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('1 sélectionnée'), findsNothing);
+      expect(find.text('Camp'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'neither an animateur nor the treasurer of a closed activity selects its entries',
+    (tester) async {
+      for (final (canWrite, closedIn) in [
+        (false, <int>[]),
+        (true, [1]),
+      ]) {
+        final server = books(
+          canWrite: canWrite,
+          entries: () => [entry(9, 'expense', '2026-11-04', 4000, 'Bus')],
+          activities: [
+            activity(5, 1, 'Camp', [1], closedIn: closedIn),
+          ],
+        );
+        await openCamp(tester, server, baloo);
+        expect(find.text('Sélectionner'), findsNothing);
+        await tester.longPress(find.text('Bus'));
+        await tester.pumpAndSettle();
+        expect(find.byType(Checkbox), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
     'an animateur reads the section’s expenses and income, its totals and their categories, without entering any',
     (tester) async {
       final server = books(

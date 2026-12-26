@@ -1031,6 +1031,53 @@ describe('Compta: a section’s expenses and income', () => {
     assert.equal((await enter('Baloo', expense)).status, 201);
   });
 
+  test('a section’s treasurer moves several expenses and incomes at once to another activity, and deletes several at once: all of them or none', async () => {
+    const { call, enter, books, expense, camp, sections, tokens, year } = await withBooks();
+    const addActivity = async (who, branch, name) =>
+      (await call(`/api/compta/sections/${sections[branch]}/activities`, { method: 'POST', token: tokens[who], body: { yearId: year.id, name } })).data;
+    const hike = await addActivity('Baloo', 'louveteaux', 'Hike');
+    const party = await addActivity('Hathi', 'staff', 'Fête');
+    const [a, b, c] = [
+      (await enter('Baloo', expense)).data,
+      (await enter('Baloo', { ...expense, kind: 'income' })).data,
+      (await enter('Baloo', expense)).data,
+    ];
+    const theirs = (await enter('Hathi', { ...expense, activityId: party.id }, 'staff')).data;
+    // As the app sends it.
+    const move = (entryIds, activityId, who = 'Baloo') =>
+      call(`/api/compta/sections/${sections.louveteaux}/entries/move`, { method: 'POST', token: tokens[who], body: { entryIds, activityId } });
+    const remove = (entryIds, who = 'Baloo') =>
+      call(`/api/compta/sections/${sections.louveteaux}/entries/delete`, { method: 'POST', token: tokens[who], body: { entryIds } });
+    const listed = async () => (await books('Baloo')).data.entries.map((e) => [e.id, e.activityId]);
+    const refused = (r) => [r.status, r.data.error];
+
+    assert.equal((await move([a.id, b.id], hike.id)).status, 200);
+    assert.deepEqual(await listed(), [[c.id, camp.id], [b.id, hike.id], [a.id, hike.id]]);
+    assert.deepEqual((await books('Baloo')).data.entries.find((e) => e.id === a.id), { ...a, activityId: hike.id }, 'nothing else of it changes');
+
+    for (const who of ['Raksha', 'Hathi']) {
+      assert.deepEqual(refused(await move([c.id], hike.id, who)), [403, 'forbidden'], who);
+      assert.deepEqual(refused(await remove([c.id], who)), [403, 'forbidden'], who);
+    }
+    assert.deepEqual((await move([c.id], party.id)).data, { error: 'invalid', field: 'activityId' }, 'not its section’s activity');
+    assert.deepEqual(refused(await move([c.id, theirs.id], hike.id)), [404, 'not_found'], 'not its section’s entry');
+    assert.deepEqual(refused(await remove([c.id, theirs.id])), [404, 'not_found']);
+    for (const ids of [undefined, [], [c.id, c.id], ['1']]) assert.deepEqual((await remove(ids)).data, { error: 'invalid', field: 'entryIds' });
+
+    const close = (closed) =>
+      call(`/api/compta/sections/${sections.louveteaux}/activities/${hike.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed } });
+    await close(true);
+    assert.deepEqual(refused(await move([c.id], hike.id)), [409, 'activity_closed'], 'not into a closed activity');
+    assert.deepEqual(refused(await move([a.id, c.id], camp.id)), [409, 'activity_closed'], 'nor out of it');
+    assert.deepEqual(refused(await remove([c.id, a.id])), [409, 'activity_closed']);
+    assert.deepEqual(await listed(), [[c.id, camp.id], [b.id, hike.id], [a.id, hike.id]]);
+
+    await close(false);
+    assert.equal((await remove([c.id, a.id])).status, 200);
+    assert.deepEqual(await listed(), [[b.id, hike.id]]);
+    assert.equal((await books('Hathi', 'staff')).data.entries.length, 1);
+  });
+
   test('the debtors and creditors of a closed activity’s entries are still noted repaid, and not repaid', async () => {
     const { call, enter, books, expense, camp, sections, tokens } = await withBooks();
     const creditor = (await call('/api/compta/counterparties', {

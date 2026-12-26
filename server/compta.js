@@ -579,6 +579,25 @@ export function addComptaRoutes(r, db, mailer) {
     return entry;
   };
 
+  // The entries of the section a treasurer chose together: all of them are changed, or none.
+  const openEntryIds = (ctx) => {
+    const sectionId = readId(ctx);
+    if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
+    const { entryIds } = ctx.body ?? {};
+    const chosen = Array.isArray(entryIds) && entryIds.length > 0 && entryIds.every(Number.isInteger) && new Set(entryIds).size === entryIds.length;
+    if (!chosen) throw new HttpError(400, 'invalid', { field: 'entryIds' });
+    const ids = JSON.stringify(entryIds);
+    const found = db
+      .prepare(
+        `SELECT s.closed FROM entries e JOIN activity_sections s ON s.activity_id = e.activity_id AND s.section_id = e.section_id
+         WHERE e.section_id = ? AND e.id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(sectionId, ids);
+    if (found.length !== entryIds.length) throw new HttpError(404, 'not_found');
+    if (found.some((e) => e.closed)) throw new HttpError(409, 'activity_closed');
+    return { sectionId, ids };
+  };
+
   // What the section's cash and each of its accounts hold on the day, today or the last of the
   // year if it is over: what they held at first, and every operation of every year until then. An expense advanced by a
   // creditor, an invoice or an income due by a debtor moves money once repaid, on that day.
@@ -741,6 +760,17 @@ export function addComptaRoutes(r, db, mailer) {
   });
   r.add('DELETE', '/api/compta/entries/:id', (ctx) => {
     db.prepare('DELETE FROM entries WHERE id = ?').run(openEntry(ctx).id);
+    return { ok: true };
+  });
+
+  r.add('POST', '/api/compta/sections/:id/entries/move', (ctx) => {
+    const { sectionId, ids } = openEntryIds(ctx);
+    const activityId = readActivityId(db, ctx.body.activityId, sectionId);
+    db.prepare('UPDATE entries SET activity_id = ? WHERE id IN (SELECT value FROM json_each(?))').run(activityId, ids);
+    return { ok: true };
+  });
+  r.add('POST', '/api/compta/sections/:id/entries/delete', (ctx) => {
+    db.prepare('DELETE FROM entries WHERE id IN (SELECT value FROM json_each(?))').run(openEntryIds(ctx).ids);
     return { ok: true };
   });
 

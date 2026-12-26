@@ -860,6 +860,22 @@ class AppState extends ChangeNotifier {
     await _call(() => api.delete('/api/compta/entries/${_named(id)}'));
   }
 
+  /// Moves the entries [ids] of the section to the activity [activityId], all of them or none.
+  Future<void> moveEntries(int sectionId, List<int> ids, int activityId) =>
+      _call(
+        () => api.post('/api/compta/sections/$sectionId/entries/move', {
+          'entryIds': ids,
+          'activityId': activityId,
+        }),
+      );
+
+  /// Deletes the entries [ids] of the section, all of them or none.
+  Future<void> deleteEntries(int sectionId, List<int> ids) => _call(
+    () => api.post('/api/compta/sections/$sectionId/entries/delete', {
+      'entryIds': ids,
+    }),
+  );
+
   Map<String, dynamic> _transferBody(TransferFields f) => {
     'date': isoDate(f.date),
     'amount': f.amount,

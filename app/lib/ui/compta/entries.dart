@@ -334,6 +334,60 @@ List<String> _whenAndWhat(
       ]
     : ['${frDate(f.date)} · ${categoriesText(books, f.categories)}'];
 
+/// The entries a treasurer ticks to move or delete them together.
+class EntrySelection {
+  const EntrySelection({required this.ids, required this.tick});
+
+  /// Null until they start selecting, which a long press on an entry does.
+  final Set<int>? ids;
+  final void Function(List<Entry> entries, {required bool on}) tick;
+
+  /// The server does not know yet those that wait to be sent.
+  static List<Entry> among(List<Entry> entries) => [
+    for (final e in entries)
+      if (!e.waiting) e,
+  ];
+}
+
+/// Ticks [entries] together, dashed when only some of them are; null while nothing is being selected.
+Widget? _checkbox(EntrySelection? selection, List<Entry> entries) {
+  final ids = selection?.ids;
+  if (ids == null) return null;
+  final among = EntrySelection.among(entries);
+  final ticked = among.where((e) => ids.contains(e.id)).length;
+  final all = among.isNotEmpty && ticked == among.length;
+  return Checkbox(
+    tristate: entries.length > 1,
+    value: all
+        ? true
+        : ticked == 0
+        ? false
+        : null,
+    onChanged: among.isEmpty ? null : (_) => selection!.tick(among, on: !all),
+  );
+}
+
+/// What a tap on [entry] does: ticks it while selecting, else opens it with [edit].
+VoidCallback? _onTap(
+  EntrySelection? selection,
+  Entry entry,
+  void Function(Entry entry)? edit,
+) {
+  final ids = selection?.ids;
+  if (ids == null) return edit == null ? null : () => edit(entry);
+  return entry.waiting
+      ? null
+      : () => selection!.tick([entry], on: !ids.contains(entry.id));
+}
+
+/// Starts selecting with [entries].
+VoidCallback? _onLongPress(EntrySelection? selection, List<Entry> entries) {
+  final among = EntrySelection.among(entries);
+  return selection == null || selection.ids != null || among.isEmpty
+      ? null
+      : () => selection.tick(among, on: true);
+}
+
 /// An expense or an income of [books]: its date, its activity unless [withActivity] is false, its
 /// categories and how it was paid.
 class EntryTile extends StatelessWidget {
@@ -343,12 +397,14 @@ class EntryTile extends StatelessWidget {
     required this.entry,
     required this.withActivity,
     required this.onTap,
+    this.selection,
   });
 
   final SectionBooks books;
   final Entry entry;
   final bool withActivity;
   final VoidCallback? onTap;
+  final EntrySelection? selection;
 
   @override
   Widget build(BuildContext context) {
@@ -356,7 +412,9 @@ class EntryTile extends StatelessWidget {
     final expense = entry.kind == CategoryKind.expense;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: DuoIcon(expense ? DuoIcons.minusCircle : DuoIcons.plusCircle),
+      leading:
+          _checkbox(selection, [entry]) ??
+          DuoIcon(expense ? DuoIcons.minusCircle : DuoIcons.plusCircle),
       title: Text(f.description),
       subtitle: Text(
         [
@@ -382,17 +440,19 @@ class EntryTile extends StatelessWidget {
         ],
       ),
       onTap: onTap,
+      onLongPress: _onLongPress(selection, [entry]),
     );
   }
 }
 
 /// [entries] in their order, a tile each, but one for the incomes charged at once to members, where
-/// the first of them is; [edit] opens one for a treasurer.
+/// the first of them is; [edit] opens one for a treasurer, who may tick several with [selection].
 List<({DateTime date, Widget tile})> entryTiles(
   SectionBooks books,
   List<Entry> entries, {
   required bool withActivity,
   required void Function(Entry entry)? edit,
+  EntrySelection? selection,
 }) {
   final batches = <int, List<Entry>>{};
   final groups = <List<Entry>>[];
@@ -416,13 +476,15 @@ List<({DateTime date, Widget tile})> entryTiles(
                 books: books,
                 entry: group.single,
                 withActivity: withActivity,
-                onTap: edit == null ? null : () => edit(group.single),
+                onTap: _onTap(selection, group.single, edit),
+                selection: selection,
               )
             : EntryBatch(
                 books: books,
                 entries: group,
                 withActivity: withActivity,
                 edit: edit,
+                selection: selection,
               ),
       ),
   ];
@@ -446,12 +508,14 @@ class EntryBatch extends StatefulWidget {
     required this.entries,
     required this.withActivity,
     required this.edit,
+    required this.selection,
   });
 
   final SectionBooks books;
   final List<Entry> entries;
   final bool withActivity;
   final void Function(Entry entry)? edit;
+  final EntrySelection? selection;
 
   @override
   State<EntryBatch> createState() => _EntryBatchState();
@@ -463,6 +527,7 @@ class _EntryBatchState extends State<EntryBatch> {
   @override
   Widget build(BuildContext context) {
     final books = widget.books;
+    final selection = widget.selection;
     final entries = [...widget.entries]
       // A treasurer may have taken the debtor off one of them since.
       ..sort(
@@ -481,7 +546,9 @@ class _EntryBatchState extends State<EntryBatch> {
       children: [
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.plusCircle),
+          leading:
+              _checkbox(selection, entries) ??
+              const DuoIcon(DuoIcons.plusCircle),
           title: Text(title),
           subtitle: Text(
             [
@@ -506,12 +573,14 @@ class _EntryBatchState extends State<EntryBatch> {
             ],
           ),
           onTap: () => setState(() => _open = !_open),
+          onLongPress: _onLongPress(selection, entries),
         ),
         if (_open)
           for (final e in entries)
             ListTile(
               contentPadding: const EdgeInsets.only(left: 40),
               dense: true,
+              leading: _checkbox(selection, [e]),
               title: Text(e.counterpartyName ?? 'Aucun débiteur'),
               subtitle: Text(
                 [
@@ -525,7 +594,8 @@ class _EntryBatchState extends State<EntryBatch> {
                 ].join(' · '),
               ),
               trailing: Text('+${euros(e.fields.amount)}', style: titleSmall),
-              onTap: widget.edit == null ? null : () => widget.edit!(e),
+              onTap: _onTap(selection, e, widget.edit),
+              onLongPress: _onLongPress(selection, [e]),
             ),
       ],
     );
