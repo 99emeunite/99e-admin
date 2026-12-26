@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'icons.dart';
 import 'scope.dart';
+import 'top_banner.dart';
 import 'waiting_screen.dart';
 
 /// 13/12 à 14:05.
@@ -57,7 +58,6 @@ class _OfflineBannerState extends State<OfflineBanner> {
   @override
   Widget build(BuildContext context) {
     final app = context.app;
-    final scheme = Theme.of(context).colorScheme;
     final since = app.keptSince;
     final refused = app.waiting.where((w) => w.refused != null).length;
     final toSend = app.waiting.length - refused;
@@ -73,60 +73,14 @@ class _OfflineBannerState extends State<OfflineBanner> {
       if (refused > 0)
         refused == 1 ? '1 saisie refusée' : '$refused saisies refusées',
     ];
-    // The same widgets around the pages with and without the banner: they keep their state when
-    // it comes and goes.
-    return Column(
-      children: [
-        if (said.isNotEmpty)
-          Material(
-            color: scheme.inverseSurface,
-            child: SafeArea(
-              bottom: false,
-              // Not an InkWell: outside the pages, something to focus is measured, when the window
-              // takes the focus, before anything is laid out.
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  if (app.offline) app.reach();
-                  if (app.waiting.isNotEmpty) widget.onWaiting();
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        app.offline
-                            ? LineIcons.wifiSlash
-                            : LineIcons.arrowsClockwise,
-                        size: 18,
-                        color: scheme.onInverseSurface,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          said.join(' · '),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onInverseSurface),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        Expanded(
-          // The banner has taken the room of the status bar: a page's own bar starts under it.
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: said.isNotEmpty,
-            child: widget.child,
-          ),
-        ),
-      ],
+    return TopBanner(
+      text: said.isEmpty ? null : said.join(' · '),
+      icon: app.offline ? LineIcons.wifiSlash : LineIcons.arrowsClockwise,
+      onTap: () {
+        if (app.offline) app.reach();
+        if (app.waiting.isNotEmpty) widget.onWaiting();
+      },
+      child: widget.child,
     );
   }
 }
