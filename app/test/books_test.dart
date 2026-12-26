@@ -807,7 +807,7 @@ void main() {
         },
       ]);
       expect(find.text('Acompte camp'), findsOneWidget);
-      expect(find.textContaining('2 membres · 2 à payer'), findsOneWidget);
+      expect(find.textContaining('2 membres · 2 non payées'), findsOneWidget);
       expect(find.text('+70,00 €'), findsOneWidget);
       expect(find.text('Mowgli Jungle'), findsNothing);
 
@@ -815,7 +815,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Baloo Ours'), findsOneWidget);
       expect(find.text('Mowgli Jungle'), findsOneWidget);
-      expect(find.text('à payer'), findsNWidgets(2));
+      expect(find.text('non payée'), findsNWidgets(2));
       expect(find.text('+35,00 €'), findsNWidgets(2));
       await tester.tap(find.text('Mowgli Jungle'));
       await tester.pumpAndSettle();
@@ -872,9 +872,9 @@ void main() {
           )
           .map((t) => t.data!)
           .elementAt(1);
-      expect(under('Akela Loup'), '2 animés de la famille · à payer');
-      expect(under('Baloo Ours'), 'animateur · à payer');
-      expect(under('Mowgli Jungle'), 'à payer');
+      expect(under('Akela Loup'), '2 animés de la famille · non payée');
+      expect(under('Baloo Ours'), 'animateur · non payée');
+      expect(under('Mowgli Jungle'), 'non payée');
     },
   );
 
@@ -952,7 +952,7 @@ void main() {
         ],
         ['income', 6, 8],
       );
-      expect(find.textContaining('Due par Mowgli · à payer'), findsOneWidget);
+      expect(find.textContaining('Due par Mowgli · non payée'), findsOneWidget);
     },
   );
 
@@ -2068,7 +2068,7 @@ void main() {
         bankAccounts: accounts,
       );
       await openCamp(tester, server, baloo);
-      expect(find.textContaining('Due par Mowgli · à payer'), findsOneWidget);
+      expect(find.textContaining('Due par Mowgli · non payée'), findsOneWidget);
       server.offline = true;
       await tester.tap(find.text('Acompte camp'));
       await tester.pumpAndSettle();

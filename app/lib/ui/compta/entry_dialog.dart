@@ -589,7 +589,7 @@ class _EntryDialogState extends State<EntryDialog> {
         if (forMembers) ...[
           const SizedBox(height: 8),
           const Text(
-            'Une recette par membre coché, à son nom, à payer : vous noterez ensuite le paiement de chacun.',
+            'Une recette par membre coché, à son nom, non payée : vous noterez ensuite le paiement de chacun.',
           ),
           for (final (name, people) in _memberGroups) _members(name, people),
           if (total != null && chosen > 0)

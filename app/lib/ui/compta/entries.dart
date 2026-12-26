@@ -294,17 +294,17 @@ String _repayment(SectionBooks books, EntryFields f) => f.repaidOn == null
     ? 'à rembourser'
     : 'remboursée le ${frDate(f.repaidOn!)} ${_where(books, f.bankAccountId)}';
 
-/// « à payer », « à payer pour le 04/11/2026 », « en retard, à payer pour le 04/11/2026 », « payée le 02/11/2026
+/// « non payée », « à payer pour le 04/11/2026 », « en retard, à payer pour le 04/11/2026 », « payée le 02/11/2026
 /// sur Compte courant ».
 String _payment(SectionBooks books, EntryFields f) => switch (f.repaidOn) {
-  null => f.dueOn == null ? 'à payer' : _toPay(f.dueOn!),
+  null => f.dueOn == null ? 'non payée' : _toPay(f.dueOn!),
   final on => 'payée le ${frDate(on)} ${_where(books, f.bankAccountId)}',
 };
 
 String _toPay(DateTime dueOn) =>
     '${dueOn.isBefore(DateUtils.dateOnly(DateTime.now())) ? 'en retard, ' : ''}à payer pour le ${frDate(dueOn)}';
 
-/// « Payée en espèces », « Avancée par Raksha · à rembourser », « Due par Mowgli · à payer »,
+/// « Payée en espèces », « Avancée par Raksha · à rembourser », « Due par Mowgli · non payée »,
 /// « Facture de Colruyt · payée le 02/11/2026 sur Compte courant ».
 String howPaid(SectionBooks books, Entry entry) {
   final f = entry.fields;
@@ -490,8 +490,8 @@ class _EntryBatchState extends State<EntryBatch> {
               ),
               '${entries.length} membres · ${switch (due) {
                 0 => 'toutes payées',
-                1 => '1 à payer',
-                _ => '$due à payer',
+                1 => '1 non payée',
+                _ => '$due non payées',
               }}',
             ].join('\n'),
           ),
