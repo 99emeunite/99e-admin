@@ -201,11 +201,11 @@ describe('Cotisations', () => {
     assert.deepEqual(
       entries.map((e) => [e.counterpartyName, e.amount, e.description, e.categories, e.kind, e.date, e.repaidOn, e.bankAccountId, e.activityId]).sort(),
       [
-        ['Chil Milan', 11000, 'Cotisation 2026-2027 : 2 animés de la famille', [{ categoryId: category.id, amount: 11000 }], 'income', '2026-10-01', null, account.id, activity.id],
-        ['Gris Jungle', 10000, 'Cotisation 2026-2027 : 3 animés de la famille', [{ categoryId: category.id, amount: 10000 }], 'income', '2026-10-01', null, account.id, activity.id],
-        ['Mang Chauve-souris', 12000, 'Cotisation 2026-2027', [{ categoryId: category.id, amount: 12000 }], 'income', '2026-10-01', null, account.id, activity.id],
-        ['Mowgli Jungle', 10000, 'Cotisation 2026-2027 : 3 animés de la famille', [{ categoryId: category.id, amount: 10000 }], 'income', '2026-10-01', null, account.id, activity.id],
-        ['Raksha Louve', 5000, 'Cotisation 2026-2027 : animateur', [{ categoryId: category.id, amount: 5000 }], 'income', '2026-10-01', null, account.id, activity.id],
+        ['Chil Milan', 11000, 'Cotisation 2026-2027 - Chil Milan (2)', [{ categoryId: category.id, amount: 11000 }], 'income', '2026-10-01', null, account.id, activity.id],
+        ['Gris Jungle', 10000, 'Cotisation 2026-2027 - Gris Jungle (3)', [{ categoryId: category.id, amount: 10000 }], 'income', '2026-10-01', null, account.id, activity.id],
+        ['Mang Chauve-souris', 12000, 'Cotisation 2026-2027 - Mang Chauve-souris (1)', [{ categoryId: category.id, amount: 12000 }], 'income', '2026-10-01', null, account.id, activity.id],
+        ['Mowgli Jungle', 10000, 'Cotisation 2026-2027 - Mowgli Jungle (3)', [{ categoryId: category.id, amount: 10000 }], 'income', '2026-10-01', null, account.id, activity.id],
+        ['Raksha Louve', 5000, 'Cotisation 2026-2027 - Raksha Louve (Animateur)', [{ categoryId: category.id, amount: 5000 }], 'income', '2026-10-01', null, account.id, activity.id],
       ],
     );
     assert.equal(new Set(entries.map((e) => e.batchId)).size, 1, 'shown together');
@@ -222,8 +222,10 @@ describe('Cotisations', () => {
     assert.equal(all.length, 12);
     assert.deepEqual(
       all.filter((e) => e.counterpartyName === 'Ikki Milan').map((e) => [e.amount, e.description]),
-      [[2500, 'Cotisation 2026-2027 : Route']],
+      [[2500, 'Cotisation 2026-2027 - Ikki Milan (Route)']],
     );
+    const hathi = all.find((e) => e.counterpartyName.startsWith('Hathi '));
+    assert.equal(hathi.description, `Cotisation 2026-2027 - ${hathi.counterpartyName} (SU)`, 'of the unit staff');
 
     // Deleted from the books, the due is to generate again.
     await call(`/api/compta/entries/${mowgliEntry.id}`, { method: 'DELETE', token: tokens.Hathi });

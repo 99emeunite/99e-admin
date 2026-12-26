@@ -428,13 +428,14 @@ List<({DateTime date, Widget tile})> entryTiles(
   ];
 }
 
-/// The description of [entries], or when they differ what precedes « : », where the server puts what
-/// is particular to each member (« Cotisation 2026-2027 : animateur »).
+/// The description of [entries], or when they differ what precedes « - », where the server puts what
+/// is particular to each member (« Cotisation 2026-2027 - Mowgli Jungle (3) »), or « : » in the dues
+/// generated before (« Cotisation 2026-2027 : animateur »).
 String _sharedDescription(List<Entry> entries) {
   final description = entries.first.fields.description;
   return entries.every((e) => e.fields.description == description)
       ? description
-      : description.split(' : ').first;
+      : description.split(RegExp(' [-:] ')).first;
 }
 
 /// The incomes charged at once to members of the section, on one line that opens on each of them.
@@ -515,7 +516,9 @@ class _EntryBatchState extends State<EntryBatch> {
               subtitle: Text(
                 [
                   if (e.fields.description != title)
-                    e.fields.description.replaceFirst('$title : ', ''),
+                    e.fields.description
+                        .replaceFirst('$title - ${e.counterpartyName} ', '')
+                        .replaceFirst('$title : ', ''),
                   e.counterpartyName == null
                       ? 'Reçue ${_where(books, e.fields.bankAccountId)}'
                       : _payment(books, e.fields),

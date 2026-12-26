@@ -22,12 +22,10 @@ const amountOf = (rates, m, animes) => {
 
 const yearLabel = (year) => `${year.start_year}-${year.start_year + 1}`;
 
-/** « Cotisation 2026-2027 : 2 animés de la famille », as the books and the debtor read it. */
+/** « Cotisation 2026-2027 - Mowgli Jungle (3) », as the books and the debtor read it. */
 const describe = (year, m, animes) => {
-  const label = `Cotisation ${yearLabel(year)}`;
-  if (m.leader) return `${label} : animateur`;
-  if (m.route) return `${label} : Route`;
-  return animes > 1 ? `${label} : ${animes} animés de la famille` : label;
+  const indication = m.staff ? 'SU' : m.leader ? 'Animateur' : m.route ? 'Route' : animes;
+  return `Cotisation ${yearLabel(year)} - ${m.firstName} ${m.lastName} (${indication})`;
 };
 
 /**
@@ -125,10 +123,11 @@ export function addDuesRoutes(r, db, mailer) {
                 -- The unit's Route is Desk's « Clan Iama »; its members' functions there, « Iama local » or
                 -- « Animateur », are not « Scout », though they lead nobody.
                 MAX(m.function <> ? AND s.branch NOT IN ('route', 'iama')) AS leader,
+                MAX(m.function <> ? AND s.branch = 'staff') AS staff,
                 MAX(s.branch IN ('route', 'iama')) AS route
          FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id GROUP BY p.id`,
       )
-      .all(LED)
+      .all(LED, LED)
       .map((p) => ({
         family: p.family,
         email: p.email,
@@ -139,6 +138,7 @@ export function addDuesRoutes(r, db, mailer) {
         cubTotem: inMeute.get(p.id),
         sections: JSON.parse(p.sections),
         leader: p.leader === 1,
+        staff: p.staff === 1,
         route: p.leader === 0 && p.route === 1,
         dues: (dues.get(p.id) ?? []).map((d) => ({ entryId: d.id, amount: d.amount, repaidOn: d.repaid_on })),
         solidarity: (solidarity.get(p.id) ?? []).map((e) => ({ entryId: e.id, amount: e.amount, paidOn: e.repaid_on })),

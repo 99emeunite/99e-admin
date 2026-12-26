@@ -835,13 +835,19 @@ void main() {
         canWrite: true,
         entries: () => [
           for (final (i, (name, amount, description)) in const [
-            ('Baloo Ours', 5000, 'Cotisation 2026-2027 : animateur'),
             (
-              'Akela Loup',
-              11000,
-              'Cotisation 2026-2027 : 2 animés de la famille',
+              'Baloo Ours',
+              5000,
+              'Cotisation 2026-2027 - Baloo Ours (Animateur)',
             ),
-            ('Mowgli Jungle', 12000, 'Cotisation 2026-2027'),
+            ('Akela Loup', 11000, 'Cotisation 2026-2027 - Akela Loup (2)'),
+            (
+              'Mowgli Jungle',
+              12000,
+              'Cotisation 2026-2027 - Mowgli Jungle (1)',
+            ),
+            // Generated before the label named the member.
+            ('Rama Loup', 5000, 'Cotisation 2026-2027 : animateur'),
           ].indexed)
             {
               'id': 9 + i,
@@ -864,7 +870,7 @@ void main() {
         ],
       );
       await openCamp(tester, server, baloo);
-      expect(find.textContaining('animés de la famille'), findsNothing);
+      expect(find.textContaining('(Animateur)'), findsNothing);
       await tester.tap(find.text('Cotisation 2026-2027'));
       await tester.pumpAndSettle();
 
@@ -877,9 +883,10 @@ void main() {
           )
           .map((t) => t.data!)
           .elementAt(1);
-      expect(under('Akela Loup'), '2 animés de la famille · non payée');
-      expect(under('Baloo Ours'), 'animateur · non payée');
-      expect(under('Mowgli Jungle'), 'non payée');
+      expect(under('Akela Loup'), '(2) · non payée');
+      expect(under('Baloo Ours'), '(Animateur) · non payée');
+      expect(under('Mowgli Jungle'), '(1) · non payée');
+      expect(under('Rama Loup'), 'animateur · non payée');
     },
   );
 
