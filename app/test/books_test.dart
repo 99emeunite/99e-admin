@@ -46,6 +46,7 @@ Map<String, dynamic> entry(
   'description': description,
   'counterpartyId': creditor?['id'],
   'counterpartyName': creditor?['name'],
+  'personId': creditor?['personId'],
   'partyId': creditor?['partyId'] ?? creditor?['id'],
   'repaidOn': repaidOn,
   'bankAccountId': bankAccountId,
@@ -91,6 +92,7 @@ Map<String, dynamic> page({
   List<Map<String, dynamic>> counterparties = const [],
   List<Map<String, dynamic>> members = const [],
   List<Map<String, dynamic>> entries = const [],
+  Map<String, List<String>> totems = const {},
   List<Map<String, dynamic>> transfers = const [],
   List<Map<String, dynamic>>? balances,
   int cashOpeningBalance = 0,
@@ -112,6 +114,7 @@ Map<String, dynamic> page({
   'counterparties': counterparties,
   'members': members,
   'entries': entries,
+  'totems': totems,
   'transfers': transfers,
   'balances':
       balances ??
@@ -130,6 +133,7 @@ FakeServer books({
   List<Map<String, dynamic>>? activities,
   List<Map<String, dynamic>> bankAccounts = const [],
   List<Map<String, dynamic>> counterparties = const [],
+  Map<String, List<String>> totems = const {},
   List<Map<String, dynamic>> Function()? transfers,
   List<Map<String, dynamic>> members = const [],
   Map<String, (int, Object) Function(Map<String, dynamic>)> more = const {},
@@ -169,6 +173,7 @@ FakeServer books({
       counterparties: counterparties,
       members: members,
       entries: entries(),
+      totems: totems,
       transfers: transfers?.call() ?? const [],
     ),
   ),
@@ -1680,6 +1685,112 @@ void main() {
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
       expect(find.text('Mowgli'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a search under « Tiers » finds a member by their totem or their louveteau totem, whatever the accents',
+    (tester) async {
+      final server = books(
+        canWrite: false,
+        totems: {
+          '3': ['Hermine rusée', 'Chil'],
+        },
+        entries: () => [
+          entry(12, 'expense', '2026-12-03', 400, 'Terrain', creditor: raksha),
+          entry(
+            11,
+            'expense',
+            '2026-12-02',
+            500,
+            'Pain',
+            creditor: {'id': 9, 'name': 'Boulangerie'},
+          ),
+        ],
+      );
+      await openTab(tester, server, baloo, 'Tiers');
+      for (final (typed, found) in [
+        ('hermine RUSEE', ['Raksha']),
+        ('chil raksha', ['Raksha']),
+        ('boul', ['Boulangerie']),
+        ('akela', <String>[]),
+      ]) {
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Rechercher un tiers'),
+          typed,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          [
+            for (final name in ['Raksha', 'Boulangerie'])
+              if (find.text(name).evaluate().isNotEmpty) name,
+          ],
+          found,
+          reason: typed,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'a treasurer finds a creditor, and a member to make one, by their totem or their louveteau totem',
+    (tester) async {
+      Map<String, dynamic> member(int id, String name, String? cubTotem) => {
+        'id': id,
+        'firstName': name,
+        'lastName': 'Louve',
+        'email': null,
+        'totem': null,
+        'cubTotem': cubTotem,
+        'sections': ['Meute'],
+        'leader': true,
+        'invited': false,
+        'user': null,
+      };
+      final server = books(
+        canWrite: true,
+        entries: () => [],
+        counterparties: [
+          raksha,
+          {...raksha, 'id': null, 'personId': 5, 'name': 'Bagheera'},
+        ],
+        totems: {
+          '3': ['Hermine rusée'],
+          '5': ['Chil'],
+        },
+        more: {
+          'GET /api/compta/people': (_) => (
+            200,
+            {
+              'people': [member(7, 'Kaa', 'Ikki'), member(8, 'Hathi', null)],
+            },
+          ),
+        },
+      );
+      await openCamp(tester, server, baloo);
+      await tester.tap(find.text('Dépense'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Payée par la section'));
+      await tester.tap(find.text('Payée par la section'));
+      await tester.pumpAndSettle();
+      final search = find.widgetWithText(TextField, 'Rechercher');
+      await tester.enterText(search, 'rusee');
+      await tester.pumpAndSettle();
+      expect(find.text('Raksha'), findsOneWidget);
+      expect(find.text('Bagheera'), findsNothing);
+      await tester.enterText(search, 'chil');
+      await tester.pumpAndSettle();
+      expect(find.text('Raksha'), findsNothing);
+      expect(find.text('Bagheera'), findsOneWidget);
+
+      await tester.tap(find.text('Nouveau créditeur'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Choisir un membre').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(search.last, 'ikki');
+      await tester.pumpAndSettle();
+      expect(find.text('Kaa Louve'), findsOneWidget);
+      expect(find.text('Hathi Louve'), findsNothing);
     },
   );
 

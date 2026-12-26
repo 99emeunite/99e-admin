@@ -51,6 +51,7 @@ Future<bool> editEntry(
       categories: books.categories,
       bankAccounts: books.bankAccounts,
       counterparties: books.counterparties,
+      totems: books.totems,
       members: books.members,
       from: receipt?.fields ?? invoice?.read?.fields,
       invoice: invoice,

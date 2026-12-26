@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../../core/search.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
@@ -32,6 +33,7 @@ class CounterpartyPicker extends StatefulWidget {
     super.key,
     required this.kind,
     required this.counterparties,
+    required this.totems,
     this.selectedId,
     this.supplier = false,
     this.suggestedName,
@@ -40,6 +42,9 @@ class CounterpartyPicker extends StatefulWidget {
 
   final CategoryKind kind;
   final List<Counterparty> counterparties;
+
+  /// As in [SectionBooks].
+  final Map<int, List<String>> totems;
   final int? selectedId;
 
   /// The creditor chosen is who invoiced the section; [suggestedName] is what was read of a new
@@ -105,10 +110,10 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final query = _query.trim().toLowerCase();
     final shown = [
       for (final c in _counterparties)
-        if (c.name.toLowerCase().contains(query)) c,
+        if (matches([c.name, ...?widget.totems[c.personId]].join(' '), _query))
+          c,
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return ScreenDialog(
       title: _capitalized(_role),

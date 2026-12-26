@@ -408,8 +408,8 @@ describe('Desk import', () => {
     // Every member, with their sections and account, for linking an account from the users' list.
     const all = (await call('/api/admin/people', { token: admin })).data.people;
     assert.deepEqual(all, [
-      { id: b.id, firstName: 'Raksha', lastName: 'Louve', email: 'raksha@example.be', totem: null, sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: { id: bagheera.id, name: 'Bagheera' } },
-      { id: r.id, firstName: 'Baloo', lastName: 'Ours', email: 'baloo@example.be', totem: 'Ours brun', sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: null },
+      { id: b.id, firstName: 'Raksha', lastName: 'Louve', email: 'raksha@example.be', totem: null, cubTotem: null, sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: { id: bagheera.id, name: 'Bagheera' } },
+      { id: r.id, firstName: 'Baloo', lastName: 'Ours', email: 'baloo@example.be', totem: 'Ours brun', cubTotem: null, sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: null },
     ]);
 
     // An import keeps the link.

@@ -1,7 +1,7 @@
 import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { LED, listFamilies, listPeople, sectionsLed } from './desk.js';
+import { LED, cubTotems, listFamilies, listPeople, sectionsLed } from './desk.js';
 import { ADDRESS } from './smtp.js';
 import { reminderEmail } from './reminder.js';
 
@@ -496,7 +496,7 @@ export function addComptaRoutes(r, db, mailer) {
   const entries = (where, ...args) =>
     db
       .prepare(
-        `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.counterparty_id, cr.name AS counterparty_name,
+        `SELECT e.id, e.section_id, e.kind, e.date, e.amount, e.activity_id, e.description, e.counterparty_id, cr.name AS counterparty_name, cr.person_id,
                 (SELECT MIN(p.id) FROM counterparties p WHERE ${SAME_PARTY}) AS party_id,
                 e.due_on, e.repaid_on, e.bank_account_id, e.batch_id,
                 (SELECT COUNT(*) FROM entry_receipts r WHERE r.entry_id = e.id) AS receipts,
@@ -518,6 +518,7 @@ export function addComptaRoutes(r, db, mailer) {
         description: e.description,
         counterpartyId: e.counterparty_id,
         counterpartyName: e.counterparty_name,
+        personId: e.person_id,
         partyId: e.party_id,
         dueOn: e.due_on,
         repaidOn: e.repaid_on,
@@ -555,6 +556,15 @@ export function addComptaRoutes(r, db, mailer) {
       ...byDefault('income', debtors),
       ...byDefault('expense', debtors.filter((p) => p.sectionId === sectionId && p.leader)),
     ];
+  };
+  // The totem and the louveteau totem of each member who has one, to search them by.
+  const totems = () => {
+    const inMeute = cubTotems(db);
+    return db
+      .prepare('SELECT id, totem FROM people')
+      .all()
+      .map((p) => [p.id, [p.totem, inMeute.get(p.id)].filter(Boolean)])
+      .filter(([, names]) => names.length > 0);
   };
   const writableEntry = (ctx) => {
     const [entry] = entries('e.id = ?', readId(ctx));
@@ -607,6 +617,8 @@ export function addComptaRoutes(r, db, mailer) {
     const rights = comptaRights(db, ctx.user.id);
     if (!rights.reads(sectionId)) throw new HttpError(403, 'forbidden');
     const canWrite = rights.writes(sectionId);
+    const ofYear = entries('e.section_id = ? AND a.scout_year_id = ?', sectionId, yearId);
+    const inEntries = new Set(ofYear.map((e) => e.personId));
     return {
       section: sectionJson(section),
       year: scoutYearJson(year),
@@ -624,7 +636,9 @@ export function addComptaRoutes(r, db, mailer) {
       counterparties: canWrite ? counterpartiesOf(sectionId) : [],
       // Those its treasurers may charge an income each.
       members: canWrite ? debtorsOf(sectionId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
-      entries: entries('e.section_id = ? AND a.scout_year_id = ?', sectionId, yearId),
+      entries: ofYear,
+      // Its treasurers may choose anyone of the unit as a counterparty.
+      totems: Object.fromEntries(totems().filter(([id]) => canWrite || inEntries.has(id))),
       transfers: transfers(
         'section_id = ? AND date >= ? AND date < ?',
         sectionId,

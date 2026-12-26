@@ -432,7 +432,7 @@ describe('Compta: a section’s expenses and income', () => {
     const made = await enter('Baloo', expense);
     assert.equal(made.status, 201);
     const { kind, ...fields } = expense;
-    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null, partyId: null, dueOn: null, batchId: null, receipts: 0, receiptIds: [] };
+    const entry = { id: made.data.id, sectionId: sections.louveteaux, kind, ...fields, counterpartyName: null, personId: null, partyId: null, dueOn: null, batchId: null, receipts: 0, receiptIds: [] };
     assert.deepEqual(made.data, entry);
 
     for (const who of ['Baloo', 'Raksha', 'Hathi']) {
@@ -759,6 +759,31 @@ describe('Compta: a section’s expenses and income', () => {
       ['income', 'Raksha Louve', false],
       ['expense', 'Baloo Ours', false],
     ]);
+  });
+
+  test('the books give the totem and the louveteau totem of those a treasurer may choose, and to a reader only of those in its entries', async () => {
+    const { call, admin, tokens, enter, books, expense, people } = await withBooks();
+    const meute = await people('louveteaux');
+    const id = (firstName) => meute.find((p) => p.firstName === firstName).id;
+    // As the members module sends it.
+    await call(`/api/admin/people/${id('Raksha')}`, { method: 'PATCH', token: admin, body: { cubTotem: 'Chil' } });
+    const raksha = (await call('/api/compta/counterparties', {
+      method: 'POST',
+      token: tokens.Baloo,
+      body: { kind: 'expense', personId: id('Raksha'), name: 'Raksha Louve', email: null, iban: null },
+    })).data;
+    assert.equal((await enter('Baloo', { ...expense, counterpartyId: raksha.id })).data.personId, id('Raksha'));
+
+    assert.deepEqual((await books('Baloo')).data.totems, { [id('Baloo')]: ['Ours brun', 'Akela'], [id('Raksha')]: ['Chil'] });
+    const read = (await books('Raksha')).data;
+    assert.equal(read.entries[0].personId, id('Raksha'));
+    assert.deepEqual(read.totems, { [id('Raksha')]: ['Chil'] });
+
+    const listed = (await call('/api/compta/people', { token: tokens.Baloo })).data.people;
+    assert.deepEqual(
+      ['Baloo', 'Raksha', 'Mowgli'].map((name) => listed.find((p) => p.firstName === name)).map((p) => [p.totem, p.cubTotem]),
+      [['Ours brun', 'Akela'], [null, 'Chil'], [null, null]],
+    );
   });
 
   test('every member of the unit is a debtor of the unit staff, which charges an income to any of them; its own members are its creditors', async () => {

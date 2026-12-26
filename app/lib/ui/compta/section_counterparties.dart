@@ -71,7 +71,11 @@ class _SectionCounterpartiesState extends State<SectionCounterparties> {
     final shown =
         [
           for (final b in all)
-            if (matches(b.name, _query)) b,
+            if (matches(
+              [b.name, ...?books.totems[b.personId]].join(' '),
+              _query,
+            ))
+              b,
         ]..sort((a, b) {
           final byOwing = owing(b).compareTo(owing(a));
           return byOwing != 0

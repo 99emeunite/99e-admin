@@ -67,6 +67,7 @@ class PersonSummary {
     required this.name,
     this.email,
     this.totem,
+    this.cubTotem,
     required this.sections,
     required this.leader,
     required this.invited,
@@ -78,6 +79,7 @@ class PersonSummary {
     name: '${j['firstName']} ${j['lastName']}',
     email: j['email'] as String?,
     totem: j['totem'] as String?,
+    cubTotem: j['cubTotem'] as String?,
     sections: [for (final s in j['sections'] as List) s as String],
     leader: j['leader'] as bool,
     invited: j['invited'] as bool,
@@ -88,6 +90,7 @@ class PersonSummary {
   final String name;
   final String? email;
   final String? totem;
+  final String? cubTotem;
   final List<String> sections;
   final bool leader;
 
@@ -658,6 +661,7 @@ class Entry {
     required this.kind,
     required this.fields,
     this.counterpartyName,
+    this.personId,
     this.partyId,
     this.batchId,
     required this.receipts,
@@ -685,6 +689,7 @@ class Entry {
       bankAccountId: j['bankAccountId'] as int?,
     ),
     counterpartyName: j['counterpartyName'] as String?,
+    personId: j['personId'] as int?,
     partyId: j['partyId'] as int?,
     batchId: j['batchId'] as int?,
     receipts: j['receipts'] as int,
@@ -697,6 +702,9 @@ class Entry {
   final CategoryKind kind;
   final EntryFields fields;
   final String? counterpartyName;
+
+  /// The member of the unit its counterparty is; null for someone from outside.
+  final int? personId;
 
   /// The first counterparty of the person its counterparty is: a member who owes the section and
   /// advanced it an expense is one person, as is someone from outside the unit under one name.
@@ -886,6 +894,9 @@ typedef SectionBooks = ({
   List<Counterparty> counterparties,
   List<SectionMember> members,
   List<Entry> entries,
+
+  /// By member of the unit, their totem and their louveteau totem, for a search among counterparties.
+  Map<int, List<String>> totems,
   List<Transfer> transfers,
 
   /// What the cash (under null) and each bank account hold on [balancesOn]: today, or the last day
@@ -1009,6 +1020,7 @@ int remainingOf(Tally tally) => tally.total - tally.repaid;
 /// [income] the incomes they owe, [expenses] the expenses they advanced.
 typedef PartyBalance = ({
   int partyId,
+  int? personId,
   String name,
   Tally income,
   Tally expenses,
@@ -1024,6 +1036,7 @@ List<PartyBalance> partyBalancesOf(Iterable<Entry> entries) {
         balances[id] ??
         (
           partyId: id,
+          personId: e.personId,
           name: e.counterpartyName!,
           income: _noTally,
           expenses: _noTally,
@@ -1036,12 +1049,14 @@ List<PartyBalance> partyBalancesOf(Iterable<Entry> entries) {
     balances[id] = e.kind == CategoryKind.income
         ? (
             partyId: id,
+            personId: b.personId,
             name: b.name,
             income: plus(b.income),
             expenses: b.expenses,
           )
         : (
             partyId: id,
+            personId: b.personId,
             name: b.name,
             income: b.income,
             expenses: plus(b.expenses),

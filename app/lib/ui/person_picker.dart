@@ -50,7 +50,7 @@ class _PersonPickerState extends State<PersonPicker> {
   Widget build(BuildContext context) {
     final shown = [
       for (final p in widget.people)
-        if (matches('${p.name} ${p.totem ?? ''}', _query)) p,
+        if (matches([p.name, ?p.totem, ?p.cubTotem].join(' '), _query)) p,
     ]..sort((a, b) => (_sameEmail(a) ? 0 : 1) - (_sameEmail(b) ? 0 : 1));
     return ScreenDialog(
       title: widget.title,

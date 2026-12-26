@@ -48,6 +48,7 @@ class EntryDialog extends StatefulWidget {
     required this.categories,
     required this.bankAccounts,
     required this.counterparties,
+    required this.totems,
     required this.members,
     this.from,
     this.invoice,
@@ -65,6 +66,7 @@ class EntryDialog extends StatefulWidget {
   final List<ComptaCategory> categories;
   final List<BankAccount> bankAccounts;
   final List<Counterparty> counterparties;
+  final Map<int, List<String>> totems;
   final List<SectionMember> members;
   final ReceiptFields? from;
   final ({Uint8List file, InvoiceReading? read})? invoice;
@@ -243,6 +245,7 @@ class _EntryDialogState extends State<EntryDialog> {
       builder: (_) => CounterpartyPicker(
         kind: widget.kind,
         counterparties: _counterparties,
+        totems: widget.totems,
         selectedId: _counterpartyId,
         supplier: _invoice,
         suggestedName: widget.from?.name,

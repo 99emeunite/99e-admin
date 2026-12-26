@@ -450,8 +450,9 @@ export function listFamilies(db) {
 }
 
 /** Every member of the unit, by name, with their sections. */
-export const listPeople = (db) =>
-  db
+export const listPeople = (db) => {
+  const inMeute = cubTotems(db);
+  return db
     .prepare(
       `SELECT p.id, p.first_name, p.last_name, p.email, p.totem, p.user_id, u.name AS user_name,
               json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections,
@@ -468,12 +469,14 @@ export const listPeople = (db) =>
       lastName: p.last_name,
       email: p.email,
       totem: p.totem,
+      cubTotem: inMeute.get(p.id) ?? null,
       sections: JSON.parse(p.sections),
       leader: p.leader === 1,
       invited: p.invited === 1,
       user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
     }))
     .sort(byPerson);
+};
 
 export function addDeskRoutes(r, db) {
   const admin = { auth: 'admin' };

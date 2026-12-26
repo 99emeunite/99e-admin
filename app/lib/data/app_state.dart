@@ -612,6 +612,12 @@ class AppState extends ChangeNotifier {
         for (final e in data['entries'] as List)
           Entry.fromJson(e as Map<String, dynamic>),
       ],
+      // A page the device kept before the totems has none.
+      totems: {
+        for (final MapEntry(:key, :value)
+            in (data['totems'] as Map? ?? const {}).entries)
+          int.parse(key as String): (value as List).cast<String>(),
+      },
       transfers: [
         for (final t in data['transfers'] as List)
           Transfer.fromJson(t as Map<String, dynamic>),

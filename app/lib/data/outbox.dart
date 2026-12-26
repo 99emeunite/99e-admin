@@ -255,6 +255,7 @@ bool showWaiting(Waiting w, String path, Map<String, dynamic> page) {
       entries.insert(after < 0 ? entries.length : after, {
         ..._copy(shown),
         'counterpartyName': party?['name'],
+        'personId': party?['personId'],
         'partyId': named.isNotEmpty
             ? named.reduce(min)
             : shown['counterpartyId'],
