@@ -80,83 +80,91 @@ class _AccountScreenState extends State<AccountScreen> {
         Text(user.email),
         if (user.isAdmin) const Text('Administrateur'),
         const SizedBox(height: 32),
-        Text('Mot de passe', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 12),
-        if (user.hasPassword) ...[
-          TextField(
-            controller: _current,
-            obscureText: true,
-            autofillHints: const [AutofillHints.password],
-            decoration: const InputDecoration(labelText: 'Mot de passe actuel'),
-          ),
+        if (app.impersonating)
+          const Text(
+            'Vous avez ouvert ce compte en tant qu’administrateur : son mot de passe et son compte Google ne changent que quand cette personne se connecte elle-même.',
+          )
+        else ...[
+          Text('Mot de passe', style: theme.textTheme.titleMedium),
           const SizedBox(height: 12),
-        ] else
-          const Padding(
-            padding: EdgeInsets.only(bottom: 12),
-            child: Text(
-              'Vous vous connectez avec Google. Un mot de passe vous permet aussi de vous connecter sans lui.',
-            ),
-          ),
-        TextField(
-          controller: _next,
-          obscureText: true,
-          autofillHints: const [AutofillHints.newPassword],
-          decoration: const InputDecoration(
-            labelText: 'Nouveau mot de passe',
-            helperText: 'Au moins 8 caractères',
-          ),
-        ),
-        const SizedBox(height: 12),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton(
-            onPressed: _busy ? null : () => _changePassword(user.hasPassword),
-            child: Text(
-              user.hasPassword
-                  ? 'Changer le mot de passe'
-                  : 'Définir un mot de passe',
-            ),
-          ),
-        ),
-        const SizedBox(height: 32),
-        Text('Google', style: theme.textTheme.titleMedium),
-        const SizedBox(height: 12),
-        if (user.googleEmail != null) ...[
-          Text('Lié au compte Google ${user.googleEmail}.'),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              onPressed: _busy || !user.hasPassword
-                  ? null
-                  : () => _run(app.unlinkGoogle, 'Compte Google délié.'),
-              child: const Text('Délier Google'),
-            ),
-          ),
-          if (!user.hasPassword)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
+          if (user.hasPassword) ...[
+            TextField(
+              controller: _current,
+              obscureText: true,
+              autofillHints: const [AutofillHints.password],
+              decoration: const InputDecoration(
+                labelText: 'Mot de passe actuel',
               ),
             ),
-        ] else if (_googleClientId != null)
+            const SizedBox(height: 12),
+          ] else
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text(
+                'Vous vous connectez avec Google. Un mot de passe vous permet aussi de vous connecter sans lui.',
+              ),
+            ),
+          TextField(
+            controller: _next,
+            obscureText: true,
+            autofillHints: const [AutofillHints.newPassword],
+            decoration: const InputDecoration(
+              labelText: 'Nouveau mot de passe',
+              helperText: 'Au moins 8 caractères',
+            ),
+          ),
+          const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
-            child: OutlinedButton(
-              onPressed: _busy ? null : _linkGoogle,
-              child: const Text('Lier un compte Google'),
+            child: FilledButton(
+              onPressed: _busy ? null : () => _changePassword(user.hasPassword),
+              child: Text(
+                user.hasPassword
+                    ? 'Changer le mot de passe'
+                    : 'Définir un mot de passe',
+              ),
             ),
-          )
-        else
-          const Text('La connexion avec Google n’est pas proposée ici.'),
+          ),
+          const SizedBox(height: 32),
+          Text('Google', style: theme.textTheme.titleMedium),
+          const SizedBox(height: 12),
+          if (user.googleEmail != null) ...[
+            Text('Lié au compte Google ${user.googleEmail}.'),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                onPressed: _busy || !user.hasPassword
+                    ? null
+                    : () => _run(app.unlinkGoogle, 'Compte Google délié.'),
+                child: const Text('Délier Google'),
+              ),
+            ),
+            if (!user.hasPassword)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
+                ),
+              ),
+          ] else if (_googleClientId != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                onPressed: _busy ? null : _linkGoogle,
+                child: const Text('Lier un compte Google'),
+              ),
+            )
+          else
+            const Text('La connexion avec Google n’est pas proposée ici.'),
+        ],
         const SizedBox(height: 32),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: _busy ? null : () => signOut(context),
             icon: const DuoIcon(DuoIcons.signOut),
-            label: const Text('Se déconnecter'),
+            label: Text(signOutLabel(app)),
           ),
         ),
       ],

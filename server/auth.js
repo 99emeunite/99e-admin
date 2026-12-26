@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
+import { HttpError } from './http.js';
 
 const scrypt = promisify(crypto.scrypt);
 const PARAMS = { N: 16384, r: 8, p: 1 };
@@ -30,6 +31,11 @@ export function setPassword(db, userId, hash, kept = '') {
   db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, userId);
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').run(userId, kept);
   db.prepare('DELETE FROM password_resets WHERE user_id = ?').run(userId);
+}
+
+/** For what stays the account owner's alone when an administrator is signed in as them. */
+export function refuseImpersonated(user) {
+  if (user.opened_from !== null) throw new HttpError(403, 'impersonated');
 }
 
 // Used to spend the same time when the e-mail is unknown.

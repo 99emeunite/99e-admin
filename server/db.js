@@ -874,6 +874,11 @@ const MIGRATIONS = [
   `
   ALTER TABLE drive ADD COLUMN backed_up_at INTEGER;
   `,
+  // v57. The session of an administrator signed in as a member hangs on their own, and ends with it.
+  `
+  ALTER TABLE sessions ADD COLUMN opened_from TEXT REFERENCES sessions(token_hash) ON DELETE CASCADE;
+  CREATE INDEX sessions_opened_from ON sessions(opened_from);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

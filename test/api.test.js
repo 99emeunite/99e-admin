@@ -115,6 +115,81 @@ describe('sessions', () => {
   });
 });
 
+describe('an administrator signed in as a member', () => {
+  const opened = async () => {
+    const { call, register, admin, invite } = await start();
+    const baloo = (await register({ email: 'baloo@example.be', name: 'Baloo', inviteCode: await invite() })).data;
+    const impersonate = (id, token = admin) => call(`/api/admin/users/${id}/impersonate`, { method: 'POST', token });
+    const res = await impersonate(baloo.user.id);
+    assert.equal(res.status, 201);
+    return { call, register, admin, invite, baloo, impersonate, user: res.data.user, token: res.data.token };
+  };
+
+  test('has that member\'s account and rights, until they come back to their own; the member stays signed in', async () => {
+    const { call, admin, baloo, user, token } = await opened();
+    assert.deepEqual(user, baloo.user);
+    assert.deepEqual((await call('/api/me', { token })).data.user, baloo.user);
+    assert.equal((await call('/api/admin/users', { token })).status, 403);
+
+    await call('/api/auth/logout', { method: 'POST', token });
+    assert.equal((await call('/api/me', { token })).status, 401);
+    assert.equal((await call('/api/me', { token: admin })).data.user.name, 'Akela');
+    assert.equal((await call('/api/me', { token: baloo.token })).status, 200);
+  });
+
+  test('changes neither how the member signs in nor the devices they are notified on', async () => {
+    const { call, token } = await opened();
+    for (const [method, path, body] of [
+      ['POST', '/api/me/password', { current: 'correct horse', next: 'another horse' }],
+      ['POST', '/api/me/google', { idToken: 'x' }],
+      ['DELETE', '/api/me/google'],
+      ['POST', '/api/push/devices', { token: 'x'.repeat(30) }],
+    ]) {
+      const res = await call(path, { method, token, body });
+      assert.deepEqual([res.status, res.data.error], [403, 'impersonated'], `${method} ${path}`);
+    }
+  });
+
+  test('as another administrator, opens no third account; an unknown account is not found', async () => {
+    const { call, admin, baloo, impersonate } = await opened();
+    const { id } = (await call('/api/me', { token: admin })).data.user;
+    await call(`/api/admin/users/${baloo.user.id}`, { method: 'PATCH', token: admin, body: { isAdmin: true } });
+    const asBaloo = (await impersonate(baloo.user.id)).data.token;
+    assert.equal((await call('/api/admin/users', { token: asBaloo })).status, 200);
+    assert.equal((await impersonate(id, asBaloo)).data.error, 'impersonated');
+    assert.equal((await impersonate(999)).status, 404);
+  });
+
+  test('is signed out of it with their own session', async () => {
+    const { call, admin, baloo, token } = await opened();
+    await call('/api/auth/logout', { method: 'POST', token: admin });
+    assert.equal((await call('/api/me', { token })).status, 401);
+    assert.equal((await call('/api/me', { token: baloo.token })).status, 200);
+  });
+
+  test('is signed out of it when they are no longer administrator', async () => {
+    const { call, register, admin, invite, baloo, impersonate } = await opened();
+    const kaa = (await register({ email: 'kaa@example.be', name: 'Kaa', inviteCode: await invite() })).data;
+    const setAdmin = (isAdmin) => call(`/api/admin/users/${kaa.user.id}`, { method: 'PATCH', token: admin, body: { isAdmin } });
+    await setAdmin(true);
+    const { token } = (await impersonate(baloo.user.id, kaa.token)).data;
+    assert.equal((await call('/api/me', { token })).status, 200);
+    await setAdmin(false);
+    assert.equal((await call('/api/me', { token })).status, 401);
+    assert.equal((await call('/api/me', { token: kaa.token })).status, 200);
+  });
+
+  test('is signed out of it after a day, even while using it', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const { call, admin, token } = await opened();
+    t.mock.timers.tick(DAY - 60_000);
+    assert.equal((await call('/api/me', { token })).status, 200);
+    t.mock.timers.tick(2 * 60_000);
+    assert.equal((await call('/api/me', { token })).status, 401);
+    assert.equal((await call('/api/me', { token: admin })).status, 200);
+  });
+});
+
 describe('members', () => {
   test('an administrator lists the members, makes one administrator, and cannot change themselves', async () => {
     const { call, register, admin, invite } = await start();

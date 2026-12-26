@@ -13,10 +13,12 @@ import 'data/google_auth.dart';
 import 'data/push_device.dart';
 import 'data/receipt_device.dart';
 import 'data/web_version.dart';
+import 'ui/impersonation.dart';
 import 'ui/new_version.dart';
 import 'ui/offline.dart';
 import 'ui/router.dart';
 import 'ui/scope.dart';
+import 'ui/sign_out.dart';
 import 'ui/theme.dart';
 
 /// The server's address. On the web the app is served by the server itself, so it defaults to the
@@ -120,7 +122,13 @@ class _AdminAppState extends State<AdminApp> {
             _router.push(waitingPath);
           }
         },
-        child: NewVersionBanner(child: child!),
+        child: NewVersionBanner(
+          child: ImpersonationBanner(
+            onLeave: () =>
+                signOut(_router.routerDelegate.navigatorKey.currentContext!),
+            child: child!,
+          ),
+        ),
       ),
     ),
   );

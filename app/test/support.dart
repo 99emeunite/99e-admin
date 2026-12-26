@@ -33,7 +33,7 @@ class FakeServer {
   /// The server does what it receives, but the connection is lost before its answer comes back.
   var answersLost = false;
 
-  /// [key]: what a write is sent under, for the server to do it once.
+  /// [key]: what a write is sent under, for the server to do it once; [token]: the session's.
   final requests =
       <
         ({
@@ -41,6 +41,7 @@ class FakeServer {
           Map<String, String> query,
           Map<String, dynamic> body,
           String? key,
+          String? token,
         })
       >[];
 
@@ -54,6 +55,7 @@ class FakeServer {
       query: req.url.queryParameters,
       body: body,
       key: req.headers['Idempotency-Key'],
+      token: req.headers['Authorization']?.replaceFirst('Bearer ', ''),
     ));
     if (offline) throw http.ClientException('offline');
     final handler = routes[route];
@@ -252,11 +254,13 @@ class FakeFilePick implements FilePick {
   }
 }
 
-/// The app on [location], signed in as [user] when given.
+/// The app on [location], signed in as [user] when given, by the administrator [openedBy] if not by
+/// themselves.
 Future<AppState> pumpApp(
   WidgetTester tester,
   FakeServer server, {
   Map<String, dynamic>? user,
+  Map<String, dynamic>? openedBy,
   GoogleAuth? google,
   FilePick? files,
   ReadText? readText,
@@ -270,6 +274,8 @@ Future<AppState> pumpApp(
 }) async {
   SharedPreferences.setMockInitialValues({
     if (user != null) ...{'token': 'session-token', 'user': jsonEncode(user)},
+    if (openedBy != null)
+      'own-session': jsonEncode({'token': 'own-token', 'user': openedBy}),
   });
   final state = AppState(
     serverUrl: 'http://server.test',

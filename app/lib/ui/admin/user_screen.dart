@@ -58,6 +58,26 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _impersonate(User user) async {
+    if (!await confirm(
+      context,
+      title: 'Ouvrir le compte de ${user.name} ?',
+      message:
+          'Vous verrez 99e Admin comme cette personne, avec ses droits. Ce que vous y ferez sera enregistré à son nom.',
+      action: 'Ouvrir son compte',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    final router = GoRouter.of(context);
+    try {
+      await context.readApp.impersonate(user.id);
+      router.go('/');
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _resetPassword(User user) async {
     if (!await confirm(
       context,
@@ -205,6 +225,11 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
             ),
           ),
           if (user.id != context.app.user!.id) ...[
+            if (!context.app.impersonating)
+              OutlinedButton(
+                onPressed: () => _impersonate(user),
+                child: const Text('Se connecter à sa place'),
+              ),
             OutlinedButton(
               onPressed: () => _setAdmin(user),
               child: Text(

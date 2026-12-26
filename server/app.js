@@ -2,8 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Router, HttpError, readJson, sendJson, serveStatic, securityHeaders, str, EMAIL_RE } from './http.js';
-import { hashPassword, setPassword, verifyPassword, dummyVerify, newToken, hashToken, RateLimiter, AccountThrottle } from './auth.js';
+import { Router, HttpError, readJson, sendJson, serveStatic, securityHeaders, int, str, EMAIL_RE } from './http.js';
+import { hashPassword, setPassword, verifyPassword, dummyVerify, refuseImpersonated, newToken, hashToken, RateLimiter, AccountThrottle } from './auth.js';
 import { tx } from './db.js';
 import { addAdminRoutes } from './admin.js';
 import { addDeskRoutes } from './desk.js';
@@ -141,15 +141,17 @@ export function createApp({ db, config = {} }) {
     '';
 
   // Bearer tokens, valid sessionDays after their last use: a summer without the app signs nobody
-  // out, and a session left on a shared computer ends.
-  function issueToken(userId) {
+  // out, and a session left on a shared computer ends. An administrator's as a member, [openedFrom]
+  // their own, lasts a day whatever its use.
+  function issueToken(userId, openedFrom = null) {
     const token = newToken();
     const now = Date.now();
-    db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(
+    db.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at, opened_from) VALUES (?, ?, ?, ?, ?)').run(
       hashToken(token),
       userId,
       now,
-      now + cfg.sessionDays * DAY,
+      now + (openedFrom === null ? cfg.sessionDays : 1) * DAY,
+      openedFrom,
     );
     db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
     return token;
@@ -162,13 +164,15 @@ export function createApp({ db, config = {} }) {
     const hash = hashToken(m[1]);
     const row = db
       .prepare(
-        `SELECT u.*, s.token_hash AS session_hash, s.expires_at AS session_expires FROM sessions s
-         JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?`,
+        `SELECT u.*, s.token_hash AS session_hash, s.expires_at AS session_expires, s.opened_from FROM sessions s
+         JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?
+         AND (s.opened_from IS NULL OR EXISTS (
+           SELECT 1 FROM sessions own JOIN users a ON a.id = own.user_id WHERE own.token_hash = s.opened_from AND a.is_admin))`,
       )
       .get(hash, now);
     if (!row) return null;
     // Extended at most once a day, so that the sessions table is written once a day per device.
-    if (row.session_expires <= now + (cfg.sessionDays - 1) * DAY) {
+    if (row.opened_from === null && row.session_expires <= now + (cfg.sessionDays - 1) * DAY) {
       db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(now + cfg.sessionDays * DAY, hash);
     }
     return row;
@@ -395,9 +399,22 @@ export function createApp({ db, config = {} }) {
     return { ok: true };
   });
 
+  r.add(
+    'POST',
+    '/api/admin/users/:id/impersonate',
+    (ctx) => {
+      refuseImpersonated(ctx.user);
+      const user = db.prepare('SELECT * FROM users WHERE id = ?').get(int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id'));
+      if (!user) throw new HttpError(404, 'not_found');
+      return authResponse(user, issueToken(user.id, ctx.user.session_hash), 201);
+    },
+    { auth: 'admin' },
+  );
+
   r.add('GET', '/api/me', (ctx) => ({ user: publicUser(ctx.user, db) }));
 
   r.add('POST', '/api/me/password', async (ctx) => {
+    refuseImpersonated(ctx.user);
     // A Google-only account sets its first password without a current one.
     if (ctx.user.password_hash !== '') {
       const current = typeof ctx.body.current === 'string' ? ctx.body.current : '';
@@ -413,6 +430,7 @@ export function createApp({ db, config = {} }) {
   });
 
   r.add('POST', '/api/me/google', async (ctx) => {
+    refuseImpersonated(ctx.user);
     if (!google) throw new HttpError(404, 'not_found');
     const g = await google.verify(ctx.body.idToken);
     tx(db, () => {
@@ -428,6 +446,7 @@ export function createApp({ db, config = {} }) {
   });
 
   r.add('DELETE', '/api/me/google', (ctx) => {
+    refuseImpersonated(ctx.user);
     if (ctx.user.password_hash === '') throw new HttpError(400, 'last_login_method');
     db.prepare('DELETE FROM google_identities WHERE user_id = ?').run(ctx.user.id);
     return { user: publicUser(ctx.user, db) };

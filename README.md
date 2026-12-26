@@ -427,6 +427,12 @@ docker compose exec app node -e "new (require('node:sqlite').DatabaseSync)('/dat
 
 Leurs licences sont dans `server/common-passwords.LICENSE.md`.
 
+## Ouvrir le compte d'un membre
+
+Pour voir l'application comme un membre la voit, un administrateur ouvre son compte depuis la page de celui-ci, sous **Utilisateurs** : **Se connecter à sa place**. Il en a alors tous les droits, et rien de plus ; ce qu'il y fait est enregistré au nom du membre, sans trace que c'était un administrateur. Une ligne en haut de chaque page le rappelle et ramène à son propre compte.
+
+Le membre n'est ni déconnecté ni prévenu. Son mot de passe, son compte Google lié et ses notifications ne changent pas depuis une telle session (`refuseImpersonated`, dans `server/auth.js`). Elle dure un jour au plus et finit avec celle de l'administrateur, ou quand il perd ses droits.
+
 ## Mot de passe oublié
 
 Sur l'écran de connexion, **Mot de passe oublié ?** envoie à l'adresse du compte un lien pour choisir un nouveau mot de passe (`server/reset-email.js`). Il sert une fois, pendant une heure ; s'en servir déconnecte les autres appareils. La réponse est la même que l'adresse ait un compte ou non ; un e-mail qui n'est pas parti se voit dans mode admin › **E-mails**. Le bouton n'apparaît que si le serveur a `SMTP_HOST` et `APP_URL`.

@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { refuseImpersonated } from './auth.js';
 import { HttpError } from './http.js';
 import { UNIT_STAFF } from './letter.js';
 
@@ -193,6 +194,7 @@ export function addPushRoutes(r, push) {
   // [key]: what a browser subscribes under; [app]: whether the server reaches the Android app.
   r.add('GET', '/api/push', () => ({ key: push.key(), app: push.reachesApp }));
   r.add('POST', '/api/push/devices', (ctx) => {
+    refuseImpersonated(ctx.user);
     push.register(ctx.user.id, ctx.body);
     return { status: 201, body: { ok: true } };
   });

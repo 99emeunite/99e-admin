@@ -101,6 +101,12 @@ class AppState extends ChangeNotifier {
   User? user;
   bool get signedIn => user != null;
 
+  /// Whether an administrator is signed in as [user], their own session kept for them to come back to.
+  bool get impersonating => _ownSession != null;
+
+  /// As the server answers a sign-in: `token` and `user`.
+  Map<String, dynamic>? _ownSession;
+
   /// The server did not answer the last call: the pages are read as the device kept them.
   bool get offline => _offline;
   var _offline = false;
@@ -132,6 +138,7 @@ class AppState extends ChangeNotifier {
 
   static const _tokenKey = 'token';
   static const _userKey = 'user';
+  static const _ownSessionKey = 'own-session';
   static const _pageKey = 'page:';
 
   /// By account: what waits stays on the device when its session ends, for the day it signs in again.
@@ -156,14 +163,16 @@ class AppState extends ChangeNotifier {
     if (token == null || saved == null) return;
     api.token = token;
     user = User.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+    if (_prefs.getString(_ownSessionKey) case final own?) {
+      _ownSession = jsonDecode(own) as Map<String, dynamic>;
+    }
     await _loadWaiting();
     try {
       await refreshUser();
       unawaited(_sendWaiting());
       unawaited(_keepNotified());
-    } on ApiException catch (e) {
-      // Offline, the account last seen stays; a session the server no longer knows ends here.
-      if (e.status == 401) await _endSession();
+    } on ApiException {
+      // Offline, the account last seen stays; a session the server no longer knows has ended.
     }
   }
 
@@ -214,7 +223,10 @@ class AppState extends ChangeNotifier {
       'token': token,
       'password': password,
     });
-    if (signedIn) await logout();
+    // Twice for an administrator signed in as a member: from that account, then from their own.
+    while (signedIn) {
+      await logout();
+    }
     await _startSession(data);
   }
 
@@ -277,15 +289,30 @@ class AppState extends ChangeNotifier {
   Future<void> refreshUser() async =>
       _setUser((await _call(() => api.get('/api/me'))) as Map);
 
+  /// Opens the account [userId] in place of the administrator's own, until [logout].
+  Future<void> impersonate(int userId) async {
+    final data = await _call(
+      () => api.post('/api/admin/users/$userId/impersonate'),
+    );
+    final own = {'token': api.token, 'user': user!.toJson()};
+    await _prefs.setString(_ownSessionKey, jsonEncode(own));
+    _ownSession = own;
+    await _startSession(data);
+  }
+
+  /// An administrator signed in as a member comes back to their own account.
   Future<void> logout() async {
+    final token = api.token;
     try {
       // The next member of this device is not shown this one's notifications.
-      if (push?.supported ?? false) await setNotified(false);
+      if (!impersonating && (push?.supported ?? false)) {
+        await setNotified(false);
+      }
       await api.post('/api/auth/logout');
     } catch (_) {
       // Offline: the session stays unused on the server until it expires.
     }
-    await _endSession();
+    await _endSession(token);
   }
 
   Future<Accounts> accounts() async {
@@ -1303,10 +1330,11 @@ class AppState extends ChangeNotifier {
   );
 
   /// Whether this device receives the notifications of the member's tasks; null where it shows
-  /// none. A device that does is the member's from now on, whoever asked for them on it.
+  /// none. A device that does is the member's from now on, whoever asked for them on it: an
+  /// administrator signed in as a member keeps theirs.
   Future<bool?> notified() async {
     final device = push;
-    if (device == null || !device.supported) return null;
+    if (device == null || !device.supported || impersonating) return null;
     if (device.throughFirebase && (await _pushSetup())['app'] != true) {
       return null;
     }
@@ -2220,13 +2248,16 @@ class AppState extends ChangeNotifier {
 
   /// A call that needs the session: one the server no longer knows signs out here.
   Future<dynamic> _call(Future<dynamic> Function() call) async {
+    final token = api.token;
     try {
       final answer = await call();
       _reached(true);
+      // Asked as someone else than whom the app now shows: neither to show nor to keep.
+      if (api.token != token) throw ApiException(401, 'session_changed');
       return answer;
     } on ApiException catch (e) {
       _reached(!e.isNetwork);
-      if (e.status == 401 && signedIn) await _endSession();
+      if (e.status == 401) await _endSession(token);
       rethrow;
     }
   }
@@ -2234,6 +2265,7 @@ class AppState extends ChangeNotifier {
   Future<void> _startSession(dynamic data) async {
     final map = data as Map;
     api.token = map['token'] as String;
+    await _forgetAccount();
     await _prefs.setString(_tokenKey, api.token!);
     await _setUser(map);
     await _loadWaiting();
@@ -2249,18 +2281,33 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The pages kept leave the device with the session.
-  Future<void> _endSession() async {
+  /// Ends the session of [token], unless another has taken its place meanwhile: an administrator
+  /// signed in as a member is back on their own account, anyone else is signed out.
+  Future<void> _endSession(String? token) async {
+    if (api.token != token) return;
+    if (_ownSession case final own?) {
+      _ownSession = null;
+      await _startSession(own);
+      await _prefs.remove(_ownSessionKey);
+      _back.value++;
+      // They may have lost their rights, or their session, since.
+      return unawaited(reach());
+    }
     api.token = null;
     user = null;
     await _prefs.remove(_tokenKey);
     await _prefs.remove(_userKey);
+    await _forgetAccount();
+    notifyListeners();
+  }
+
+  /// The pages kept leave the device with the session.
+  Future<void> _forgetAccount() async {
     for (final key in await _store.keys()) {
       if (key.startsWith(_pageKey)) await _store.remove(key);
     }
     _waiting = [];
     _made = {};
     _next = 1;
-    notifyListeners();
   }
 }
