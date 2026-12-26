@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart' as m;
 import 'package:flutter/services.dart';
 import 'package:pdf/pdf.dart';
+// How package:pdf keeps what a page draws, which it has no public way to draw again on a sheet.
+// ignore: implementation_imports
+import 'package:pdf/src/pdf/obj/object_stream.dart';
 import 'package:pdf/widgets.dart';
 
 import '../../core/models.dart';
@@ -11,7 +14,7 @@ import 'entries.dart';
 
 /// [books] to print, as they were on [asOf]: the balance of each activity and the year's, how the
 /// year splits among the categories, then each activity with its expenses and income, the earliest
-/// first.
+/// first. Two pages side by side on each A4 sheet.
 Future<Uint8List> booksPdf(SectionBooks books, {required DateTime asOf}) async {
   Future<Font> font(String name) async =>
       Font.ttf(await rootBundle.load('assets/fonts/$name.ttf'));
@@ -25,9 +28,7 @@ Future<Uint8List> booksPdf(SectionBooks books, {required DateTime asOf}) async {
     ),
   );
   pdf.addPage(
-    MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const EdgeInsets.all(40),
+    _TwoUp(
       footer: (context) => Padding(
         padding: const EdgeInsets.only(top: 12),
         child: Row(
@@ -58,7 +59,8 @@ Future<Uint8List> booksPdf(SectionBooks books, {required DateTime asOf}) async {
           _categories(books, books.entries),
         ],
         if (books.activities.isNotEmpty) ...[
-          NewPage(),
+          // This heading's own 35 points and the room its first activity asks for.
+          NewPage(freeSpace: 190),
           _heading('Détail des activités'),
           for (final a in books.activities) ..._activity(books, a),
         ],
@@ -66,6 +68,52 @@ Future<Uint8List> booksPdf(SectionBooks books, {required DateTime asOf}) async {
     ),
   );
   return pdf.save();
+}
+
+/// Pages drawn two by two, side by side on A4 sheets laid flat.
+class _TwoUp extends MultiPage {
+  _TwoUp({required super.footer, required super.build})
+    : super(
+        pageFormat: PdfPageFormat(
+          _sheet.width / 2 / _scale,
+          _sheet.height / _scale,
+        ),
+        margin: const EdgeInsets.all(32),
+      );
+
+  static final _sheet = PdfPageFormat.a4.landscape;
+
+  // An A4 page halved, at .71, would print the smallest text under 6 points.
+  static const _scale = .77;
+
+  @override
+  void postProcess(Document document) {
+    super.postProcess(document);
+    final pdf = document.document;
+    final pages = [...pdf.pdfPageList.pages];
+    pdf.pdfPageList.pages.clear();
+    late PdfPage sheet;
+    late PdfGraphics graphics;
+    for (final (i, page) in pages.indexed) {
+      if (i.isEven) {
+        sheet = PdfPage(pdf, pageFormat: _sheet)..altered = true;
+        graphics = sheet.getGraphics();
+      }
+      final content = page.contents.single as PdfObjectStream;
+      graphics
+        ..saveContext()
+        ..setTransform(
+          m.Matrix4.translationValues(i % 2 * _sheet.width / 2, 0, 0)
+            ..scaleByDouble(_scale, _scale, 1, 1),
+        );
+      (sheet.contents.single as PdfObjectStream).buf.putBytes(
+        content.buf.output(),
+      );
+      graphics.restoreContext();
+      page.fonts.values.forEach(sheet.addFont);
+      page.inUse = content.inUse = false;
+    }
+  }
 }
 
 final _colors = buildTheme(m.Brightness.light).colorScheme;
@@ -262,10 +310,10 @@ Table _operations(SectionBooks books, List<Entry> entries) => _table(
   header: const ['Date', 'Opération', 'Dépense', 'Recette'],
   amounts: const {2, 3},
   widths: const {
-    0: FixedColumnWidth(62),
+    0: FixedColumnWidth(58),
     1: FlexColumnWidth(),
-    2: FixedColumnWidth(75),
-    3: FixedColumnWidth(75),
+    2: FixedColumnWidth(70),
+    3: FixedColumnWidth(70),
   },
   rows: [
     for (final e in entries.reversed)

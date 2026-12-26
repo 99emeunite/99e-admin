@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -7,7 +9,7 @@ import 'pdf_text.dart';
 import 'support.dart';
 
 /// The name and the text of the PDF the meute's page saves for 2026-2027, [before] it is asked for.
-Future<({String name, String text})> export(
+Future<({String name, String text, int sheets})> export(
   WidgetTester tester,
   FakeServer server, {
   void Function()? before,
@@ -31,14 +33,21 @@ Future<({String name, String text})> export(
   });
   await tester.pumpAndSettle();
   final (:name, :pdf) = files.saved.single;
-  return (name: name, text: pdfText(pdf).replaceAll('\u00a0', ' '));
+  return (
+    name: name,
+    text: pdfText(pdf).replaceAll('\u00a0', ' '),
+    // A4, laid flat.
+    sheets: '/MediaBox[0 0 841.88976 595.27559]'
+        .allMatches(latin1.decode(pdf))
+        .length,
+  );
 }
 
 void main() {
   testWidgets(
     'whoever reads a section’s books exports its year as a PDF: each activity’s figures and whether it is closed, the totals, the categories, then the operations of each activity, the earliest first',
     (tester) async {
-      final (:name, :text) = await export(
+      final (:name, :text, sheets: _) = await export(
         tester,
         books(
           canWrite: false,
@@ -134,9 +143,9 @@ void main() {
   );
 
   testWidgets(
-    'a year of more operations than a page holds is exported whole, the columns named again on each page',
+    'a year of more operations than a page holds is exported whole, the columns named again on each page, two pages on each sheet',
     (tester) async {
-      final (name: _, :text) = await export(
+      final (name: _, :text, :sheets) = await export(
         tester,
         books(
           canWrite: false,
@@ -153,6 +162,8 @@ void main() {
         'Date Opération Dépense Recette'.allMatches(text).length,
         greaterThan(5),
       );
+      final pages = int.parse(RegExp(r'Page 1 / (\d+)').firstMatch(text)![1]!);
+      expect(sheets, (pages / 2).ceil());
     },
   );
 
@@ -163,7 +174,7 @@ void main() {
         canWrite: false,
         entries: () => [entry(1, 'expense', '2026-10-03', 100, 'Timbres')],
       );
-      final (name: _, :text) = await export(
+      final (name: _, :text, sheets: _) = await export(
         tester,
         server,
         before: () => server.offline = true,
