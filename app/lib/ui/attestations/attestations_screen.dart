@@ -163,7 +163,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
             context,
             title: 'Supprimer l’attestation ?',
             message:
-                'L’attestation de ${a.name} quitte l’application ; importer à nouveau le PDF la rend.',
+                'L’attestation de ${a.name} quitte l’application, et son PDF va à la corbeille du Google Drive ; importer à nouveau le PDF la rend.',
             action: 'Supprimer',
           );
           if (!sure) return;
@@ -182,7 +182,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
       context,
       title: 'Supprimer les attestations $year ?',
       message:
-          '${count == 1 ? 'L’attestation' : 'Les $count attestations'} des dépenses de $year quittent l’application, envoyées ou non.',
+          '${count == 1 ? 'L’attestation' : 'Les $count attestations'} des dépenses de $year quittent l’application, envoyées ou non, et leurs PDF vont à la corbeille du Google Drive.',
       action: 'Supprimer',
     );
     if (!sure || !mounted) return;
@@ -395,9 +395,14 @@ class _AttestationsScreenState extends State<AttestationsScreen>
               child: OutlinedButton.icon(
                 icon: const DuoIcon(DuoIcons.fileArrowUp),
                 label: const Text('Importer le PDF des attestations'),
-                onPressed: _import,
+                onPressed: module.driveLinked ? _import : null,
               ),
             ),
+            if (!module.driveLinked)
+              Text(
+                'Les attestations vont dans le Google Drive de l’unité, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             if (module.years.isEmpty)
               const Padding(
                 padding: EdgeInsets.only(top: 16),

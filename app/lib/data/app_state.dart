@@ -1034,7 +1034,7 @@ class AppState extends ChangeNotifier {
     return drive == null ? null : DriveLink.fromJson(drive);
   }
 
-  /// The Google Drive linked for the receipts, null when none is.
+  /// The Google Drive linked for the receipts and the attestations, null when none is.
   Future<DriveLink?> drive() async =>
       _driveLink(await _read('/api/admin/drive'));
 
@@ -1829,6 +1829,7 @@ class AppState extends ChangeNotifier {
       unitStaff: data['unitStaff'] == true,
       linked: data['linked'] == true,
       mail: data['mail'] == true,
+      driveLinked: data['driveLinked'] == true,
       years: (data['years'] as List).cast<int>(),
     );
   }

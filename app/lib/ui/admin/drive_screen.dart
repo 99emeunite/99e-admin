@@ -9,7 +9,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 
-/// The Google Drive where the receipts go: the one of the Google account an administrator links.
+/// The Google Drive where the receipts and the attestations go: the one of the Google account an administrator links.
 class DriveScreen extends StatefulWidget {
   const DriveScreen({super.key});
 
@@ -120,7 +120,7 @@ class _DriveScreenState extends State<DriveScreen> with ReloadsWhenBack {
       child: PageBody(
         children: [
           Text(
-            'Les tickets de caisse que scannent les comptables vont dans un Google Drive : celui du compte Google relié ici. $appName y crée son dossier, ou va dans celui que vous choisissez, et y range les tickets par année scoute, puis par section. Il n’y voit que ce qu’il y dépose.',
+            'Les tickets et les factures de la Compta et les attestations fiscales vont dans le Google Drive du compte relié ici, dans le dossier de $appName ou celui que vous choisissez, sous « Compta » et « Attestations ». Qui a accès à ce dossier voit les deux.',
             style: small,
           ),
           const SizedBox(height: 16),

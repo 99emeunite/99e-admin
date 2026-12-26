@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { startUnit, UNIT } from './unit.js';
 import { contact, csv, line, mowgli } from './desk-file.js';
 import { fakeSmtp } from './fake-smtp.js';
+import { fakeGoogle, googleConfig } from './fake-google.js';
+import { migrate } from '../server/db.js';
+import { DatabaseSync } from 'node:sqlite';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -20,12 +23,24 @@ const elodie = person('1000012', 'Van den Bos', 'Élodie', '2015-06-03');
 
 /**
  * The unit, with Mowgli's parents in Desk (and an uncle), Mowgli born on 4 March 2016; Hathi and
- * Bagheera are the unit staff.
+ * Bagheera are the unit staff. The unit's Drive is linked.
  */
-async function withAttestations({ smtp = true } = {}) {
+async function withAttestations({ smtp = true, linked = true } = {}) {
   const server = smtp ? await fakeSmtp() : null;
   if (server) servers.push(server);
-  const s = await startUnit(servers, server ? { smtpHost: '127.0.0.1', smtpPort: server.port, mailFrom: '99e Admin <admin@99e.example>' } : {});
+  const google = fakeGoogle({
+    'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' },
+    'code-2': { email: 'tresorier@gmail.com', refreshToken: 'lasting-2' },
+  });
+  const s = await startUnit(servers, {
+    ...googleConfig(google),
+    ...(server ? { smtpHost: '127.0.0.1', smtpPort: server.port, mailFrom: '99e Admin <admin@99e.example>' } : {}),
+  });
+  const link = (code) => s.call('/api/admin/drive', { method: 'POST', token: s.admin, body: { code } });
+  if (linked) await link('code-1');
+  const root = (await s.call('/api/admin/drive', { token: s.admin })).data.drive?.folderId;
+  // What the account's Drive shows in the folder at the end of [path], from the app's, by name.
+  const drive = (...path) => google.listed('unite@gmail.com', google.folderAt('unite@gmail.com', root, ...path)).sort();
   await s.importDesk(
     csv(
       ...UNIT,
@@ -56,7 +71,11 @@ async function withAttestations({ smtp = true } = {}) {
     });
   const year = async (y = 2025, who = 'Hathi') => (await s.call(`/api/attestations/years/${y}`, { token: token(who) })).data.attestations;
   const personId = async (branch, firstName) => (await s.people(branch)).find((p) => p.firstName === firstName).id;
-  return { ...s, smtp: server, upload, year, personId, token };
+  const pdf = async (id) => {
+    const res = await fetch(`${s.base}/api/attestations/${id}/pdf`, { headers: { Authorization: `Bearer ${token('Hathi')}` } });
+    return { status: res.status, type: res.headers.get('content-type'), text: await res.text() };
+  };
+  return { ...s, google, link, drive, pdf, smtp: server, upload, year, personId, token };
 }
 
 const forWhom = (a) => [a.name, a.person && `${a.person.firstName} ${a.person.lastName}`];
@@ -93,7 +112,7 @@ describe('Attestations', () => {
     assert.equal((await year()).find((a) => a.number === '2025092A').person, null);
 
     const module = (await call('/api/attestations', { token: token('Hathi') })).data;
-    assert.deepEqual(module, { unitStaff: true, linked: true, mail: true, years: [2025] });
+    assert.deepEqual(module, { unitStaff: true, linked: true, mail: true, driveLinked: true, years: [2025] });
   });
 
   test('the e-mail goes to the parents Desk lists, or else to the child, from the unit staff, with the attestation attached under the child’s name; the page then says when and to whom it was sent', async () => {
@@ -147,8 +166,8 @@ describe('Attestations', () => {
     assert.equal((await choose(chil, 999999)).data.field, 'personId');
   });
 
-  test('imported again, an attestation of the same number replaces the one before, its member chosen by hand and its e-mails kept', async () => {
-    const { upload, year, call, token, personId, base } = await withAttestations();
+  test('imported again, an attestation of the same number replaces the one before, its member chosen by hand and its e-mails kept; the PDF before goes to the Drive’s bin', async () => {
+    const { upload, year, call, token, personId, pdf, drive } = await withAttestations();
     const first = (await upload({ lastName: 'MILAN', firstName: 'CHIL', number: '2025090A', pdf: Buffer.from('%PDF-1.4 first').toString('base64') })).data;
     await call(`/api/attestations/${first.id}`, { method: 'PATCH', token: token('Hathi'), body: { personId: await personId('louveteaux', 'Mowgli') } });
     await call(`/api/attestations/${first.id}/email`, { method: 'POST', token: token('Hathi') });
@@ -156,21 +175,78 @@ describe('Attestations', () => {
     assert.equal(again.data.id, first.id);
     const [kept] = await year();
     assert.deepEqual([forWhom(kept), kept.chosen, typeof kept.sentAt], [['Chil Milan', 'Mowgli Jungle'], true, 'number']);
-    const res = await fetch(`${base}/api/attestations/${first.id}/pdf`, { headers: { Authorization: `Bearer ${token('Hathi')}` } });
-    assert.equal(res.headers.get('content-type'), 'application/pdf');
-    assert.equal(Buffer.from(await res.arrayBuffer()).toString(), '%PDF-1.4 second');
+    assert.deepEqual(await pdf(first.id), { status: 200, type: 'application/pdf', text: '%PDF-1.4 second' });
+    assert.deepEqual(drive('Attestations', '2025'), ['Milan Chil 2025090A.pdf']);
   });
 
-  test('an attestation is deleted alone, or with all those of its year', async () => {
-    const { upload, year, call, token } = await withAttestations();
+  test('an attestation is deleted alone, or with all those of its year, and its PDF goes to the Drive’s bin', async () => {
+    const { upload, year, call, token, drive } = await withAttestations();
     await upload({ name: 'Jungle Mowgli', number: '1' });
     await upload({ name: 'Jungle Gris', number: '2' });
     await upload({ name: 'Jungle Mowgli', number: '1', year: 2024 });
     const [, one] = await year();
     assert.equal((await call(`/api/attestations/${one.id}`, { method: 'DELETE', token: token('Hathi') })).status, 200);
     assert.deepEqual((await year()).map((a) => a.number), ['2']);
+    assert.deepEqual(drive('Attestations', '2025'), ['Jungle Gris 2.pdf']);
     await call('/api/attestations/years/2025', { method: 'DELETE', token: token('Hathi') });
     assert.deepEqual((await call('/api/attestations', { token: token('Hathi') })).data.years, [2024]);
+    assert.deepEqual(drive('Attestations'), ['2024/']);
+  });
+
+  test('the PDFs go to the Drive of the receipts, in « Attestations » beside « Compta », by year of expenses', async () => {
+    const { upload, call, tokens, sections, designate, drive, pdf } = await withAttestations();
+    await designate('louveteaux', 'Baloo');
+    const receipt = { file: Buffer.from('%PDF-1.7 facture').toString('base64'), name: 'Colruyt', date: '2025-11-03', amount: null, toReview: false, otherAmounts: [] };
+    const addReceipt = () => call(`/api/compta/sections/${sections.louveteaux}/receipts`, { method: 'POST', token: tokens.Baloo, body: receipt });
+    const mowgli = (await upload({ lastName: 'JUNGLE', firstName: 'MOWGLI', number: '2025086A' })).data;
+    await upload({ name: 'Ours / Baloo', number: null, year: 2024 });
+    await upload({ name: '', number: '3', year: 2024 });
+    assert.equal((await addReceipt()).status, 201);
+    assert.deepEqual(drive(), ['Attestations/', 'Compta/']);
+    assert.deepEqual(drive('Compta'), ['2025-2026/']);
+    assert.deepEqual(drive('Attestations'), ['2024/', '2025/']);
+    assert.deepEqual(drive('Attestations', '2025'), ['Jungle Mowgli 2025086A.pdf']);
+    assert.deepEqual(drive('Attestations', '2024'), ['Nom illisible 3.pdf', 'Ours   Baloo.pdf']);
+    assert.deepEqual(await pdf(mowgli.id), { status: 200, type: 'application/pdf', text: '%PDF-1.7\n2025086A' });
+  });
+
+  test('without a Drive linked, the module says so and nothing is imported; with attestations in it, no other account takes its place', async () => {
+    const { upload, year, call, token, link } = await withAttestations({ linked: false });
+    assert.equal((await call('/api/attestations', { token: token('Hathi') })).data.driveLinked, false);
+    const refused = await upload({ name: 'Jungle Mowgli', number: '1' });
+    assert.deepEqual([refused.status, refused.data.error], [409, 'drive_not_linked']);
+    assert.deepEqual(await year(), []);
+
+    await link('code-1');
+    assert.equal((await upload({ name: 'Jungle Mowgli', number: '1' })).status, 201);
+    const other = await link('code-2');
+    assert.deepEqual([other.status, other.data.error], [409, 'drive_in_use']);
+  });
+
+  test('a PDF someone removed from the Drive is told gone, and is not sent; its attestation can still be deleted', async () => {
+    const { upload, call, token, google, pdf, smtp } = await withAttestations();
+    const a = (await upload({ lastName: 'JUNGLE', firstName: 'MOWGLI', birthDate: '2016-03-04', number: '1' })).data;
+    google.files.delete(google.idOf('Jungle Mowgli 1.pdf'));
+    const shown = await pdf(a.id);
+    assert.deepEqual([shown.status, JSON.parse(shown.text).error], [404, 'attestation_file_gone']);
+    assert.equal((await call(`/api/attestations/${a.id}/email`, { method: 'POST', token: token('Hathi') })).data.error, 'attestation_file_gone');
+    assert.equal(smtp.messages.length, 0);
+    assert.equal((await call(`/api/attestations/${a.id}`, { method: 'DELETE', token: token('Hathi') })).status, 200);
+  });
+
+  test('a PDF imported before they went to the Drive is still read, without one linked, until imported again', async () => {
+    const { db, upload, year, link, pdf, call, token } = await withAttestations({ linked: false });
+    for (const number of ['1', '2']) {
+      db.prepare(`INSERT INTO attestations (year, number, name, pdf, imported_at) VALUES (2025, ?, 'Jungle Mowgli', ?, 1)`).run(number, Buffer.from('%PDF-1.4 base'));
+    }
+    const [one, two] = await year();
+    assert.equal((await pdf(one.id)).text, '%PDF-1.4 base');
+    assert.equal((await call(`/api/attestations/${two.id}`, { method: 'DELETE', token: token('Hathi') })).status, 200);
+
+    await link('code-1');
+    assert.equal((await upload({ name: 'Jungle Mowgli', number: '1' })).data.id, one.id);
+    assert.equal((await pdf(one.id)).text, '%PDF-1.7\n1');
+    assert.equal(db.prepare('SELECT pdf FROM attestations').get().pdf, null);
   });
 
   test('what is sent must be a PDF', async () => {
@@ -207,4 +283,17 @@ describe('Attestations', () => {
     assert.equal((await call('/api/attestations', { token: token('Hathi') })).data.mail, false);
     assert.equal((await call(`/api/attestations/${a.id}/email`, { method: 'POST', token: token('Hathi') })).data.error, 'mail_off');
   });
+});
+
+test('the attestations imported before the Drive keep their PDF and the e-mails they were sent in', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 52);
+  db.exec(`INSERT INTO attestations (id, year, number, name, pdf, imported_at) VALUES (7, 2025, '1', 'Jungle Mowgli', x'25504446', 1)`);
+  db.exec(`INSERT INTO emails (id, kind, recipients, subject, sent_at) VALUES (3, 'attestation', '[]', 's', 1)`);
+  db.exec('INSERT INTO attestation_emails (email_id, attestation_id) VALUES (3, 7)');
+  migrate(db);
+  const kept = db.prepare('SELECT id, number, pdf, drive_file_id FROM attestations').get();
+  assert.deepEqual([kept.id, kept.number, Buffer.from(kept.pdf).toString(), kept.drive_file_id], [7, '1', '%PDF', null]);
+  assert.equal(db.prepare('SELECT attestation_id FROM attestation_emails').get().attestation_id, 7);
 });

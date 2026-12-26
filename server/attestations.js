@@ -1,6 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { comptaRights, isDate } from './compta.js';
 import { listPeople, parentsByPerson, recipientsOf } from './desk.js';
+import { inFileName } from './drive.js';
 import { letter, paragraph, SIGNATURE, UNIT_STAFF } from './letter.js';
 
 // One child's attestation, as the app cuts it from the federation's PDF: three pages, about 300 kB
@@ -47,7 +48,7 @@ const attestationEmail = ({ name, year }) =>
     paragraph(`Cordialement,\n\n${SIGNATURE}`),
   ]);
 
-export function addAttestationRoutes(r, db, mailer) {
+export function addAttestationRoutes(r, db, mailer, drive) {
   const unitStaff = (ctx) => {
     if (!comptaRights(db, ctx.user.id).unitStaff) throw new HttpError(403, 'forbidden');
   };
@@ -113,6 +114,7 @@ export function addAttestationRoutes(r, db, mailer) {
     unitStaff: comptaRights(db, ctx.user.id).unitStaff,
     linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     mail: mailer.setup !== null,
+    driveLinked: !!drive.linked(),
     years: db.prepare('SELECT DISTINCT year FROM attestations ORDER BY year DESC').all().map((y) => y.year),
   }));
 
@@ -133,7 +135,7 @@ export function addAttestationRoutes(r, db, mailer) {
   r.add(
     'POST',
     '/api/attestations',
-    (ctx) => {
+    async (ctx) => {
       unitStaff(ctx);
       const b = ctx.body ?? {};
       const orNull = (v, field, max) => (v === null ? null : str(v, { max, field }) || null);
@@ -146,16 +148,26 @@ export function addAttestationRoutes(r, db, mailer) {
       const pdf = typeof b.pdf === 'string' ? Buffer.from(b.pdf, 'base64') : Buffer.alloc(0);
       if (!pdf.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new HttpError(400, 'invalid', { field: 'pdf' });
       if (pdf.length > MAX_PDF) throw new HttpError(413, 'too_large');
+      // By last name, as the Drive lists them; the name is empty when the app could not read it.
+      const child = titled(lastName && firstName ? `${lastName} ${firstName}` : name) || 'Nom illisible';
+      const fileId = await drive.putAttestation(year, {
+        name: inFileName(`${[child, number].filter((part) => part !== null).join(' ')}.pdf`),
+        type: 'application/pdf',
+        bytes: pdf,
+      });
+      const before = db.prepare('SELECT drive_file_id FROM attestations WHERE year = ? AND number = ?').get(year, number);
       const { id } = db
         .prepare(
-          `INSERT INTO attestations (year, number, name, last_name, first_name, birth_date, pdf, imported_by, imported_at)
+          `INSERT INTO attestations (year, number, name, last_name, first_name, birth_date, drive_file_id, imported_by, imported_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (year, number) DO UPDATE SET name = excluded.name, last_name = excluded.last_name,
-             first_name = excluded.first_name, birth_date = excluded.birth_date, pdf = excluded.pdf,
+             first_name = excluded.first_name, birth_date = excluded.birth_date, pdf = NULL,
+             drive_file_id = excluded.drive_file_id,
              imported_by = excluded.imported_by, imported_at = excluded.imported_at
            RETURNING id`,
         )
-        .get(year, number, name, lastName, firstName, b.birthDate, pdf, ctx.user.id, Date.now());
+        .get(year, number, name, lastName, firstName, b.birthDate, fileId, ctx.user.id, Date.now());
+      if (before?.drive_file_id) await drive.trash(before.drive_file_id);
       return { status: 201, body: attestations('WHERE a.id = ?', id)[0] };
     },
     { bodyLimit: BODY_LIMIT },
@@ -173,9 +185,16 @@ export function addAttestationRoutes(r, db, mailer) {
     return attestations('WHERE a.id = ?', a.id)[0];
   });
 
-  r.add('GET', '/api/attestations/:id/pdf', (ctx) => {
+  async function pdfOf(id) {
+    const { pdf, drive_file_id } = db.prepare('SELECT pdf, drive_file_id FROM attestations WHERE id = ?').get(id);
+    const bytes = drive_file_id === null ? Buffer.from(pdf) : await drive.read(drive_file_id);
+    if (!bytes) throw new HttpError(404, 'attestation_file_gone');
+    return bytes;
+  }
+
+  r.add('GET', '/api/attestations/:id/pdf', async (ctx) => {
     const a = attestationOf(ctx);
-    return { bytes: db.prepare('SELECT pdf FROM attestations WHERE id = ?').get(a.id).pdf, type: 'application/pdf' };
+    return { bytes: await pdfOf(a.id), type: 'application/pdf' };
   });
 
   const emailOf = (a) => {
@@ -194,7 +213,7 @@ export function addAttestationRoutes(r, db, mailer) {
     const a = attestationOf(ctx);
     const { attachment, subject, text, html } = emailOf(a);
     if (!a.emailTo.length) throw new HttpError(409, 'attestation_no_address');
-    const pdf = db.prepare('SELECT pdf FROM attestations WHERE id = ?').get(a.id).pdf;
+    const pdf = await pdfOf(a.id);
     const sent = await mailer.send({
       kind: 'attestation',
       to: a.emailTo,
@@ -203,22 +222,27 @@ export function addAttestationRoutes(r, db, mailer) {
       subject,
       text,
       html,
-      attachments: [{ name: attachment, type: 'application/pdf', bytes: Buffer.from(pdf) }],
+      attachments: [{ name: attachment, type: 'application/pdf', bytes: pdf }],
       sentBy: ctx.user.id,
     });
     db.prepare('INSERT INTO attestation_emails (email_id, attestation_id) VALUES (?, ?)').run(sent.id, a.id);
     return { status: 201, body: { to: sent.to, sentAt: sent.sentAt } };
   });
 
-  r.add('DELETE', '/api/attestations/:id', (ctx) => {
-    db.prepare('DELETE FROM attestations WHERE id = ?').run(attestationOf(ctx).id);
+  r.add('DELETE', '/api/attestations/:id', async (ctx) => {
+    const { id } = attestationOf(ctx);
+    const { drive_file_id } = db.prepare('SELECT drive_file_id FROM attestations WHERE id = ?').get(id);
+    if (drive_file_id !== null) await drive.trash(drive_file_id);
+    db.prepare('DELETE FROM attestations WHERE id = ?').run(id);
     return { ok: true };
   });
 
   // A year's attestations all at once: a file imported by mistake.
-  r.add('DELETE', '/api/attestations/years/:year', (ctx) => {
+  r.add('DELETE', '/api/attestations/years/:year', async (ctx) => {
     unitStaff(ctx);
-    db.prepare('DELETE FROM attestations WHERE year = ?').run(readYear(ctx.params.year));
+    const year = readYear(ctx.params.year);
+    if (db.prepare('SELECT 1 FROM attestations WHERE year = ? AND drive_file_id IS NOT NULL').get(year)) await drive.trashAttestations(year);
+    db.prepare('DELETE FROM attestations WHERE year = ?').run(year);
     return { ok: true };
   });
 }

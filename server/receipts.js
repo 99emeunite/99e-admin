@@ -1,5 +1,6 @@
 import { HttpError, int, str } from './http.js';
 import { comptaRights, isAmount, isDate } from './compta.js';
+import { inFileName } from './drive.js';
 
 // A photo as the app sends it, shrunk, is a few hundred kB, a PDF as it was received; the body
 // carries it in base64.
@@ -30,8 +31,7 @@ const scoutYearOf = (date) => (date === null ? null : Number(date.slice(0, 4)) -
 /** « 2026-11-03 Colruyt 42,50.jpg », as the Drive lists it: by date. */
 function fileName({ name, date, amount }, mediaType) {
   const euros = amount === null ? null : `${Math.floor(amount / 100)},${String(amount % 100).padStart(2, '0')}`;
-  // A slash would read as a folder in what is downloaded from the Drive.
-  const place = (name ?? 'ticket').replace(/[/\\\u0000-\u001f]/g, ' ');
+  const place = inFileName(name ?? 'ticket');
   const { extension } = KINDS.find((k) => k.type === mediaType);
   return `${[date ?? 'sans date', place, euros].filter((part) => part !== null).join(' ')}.${extension}`;
 }

@@ -7,6 +7,9 @@ const FILES = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 
+// A slash would read as a folder in what is downloaded from the Drive.
+export const inFileName = (s) => s.replace(/[/\\\u0000-\u001f]/g, ' ');
+
 /**
  * The Google Drive an administrator linked. [google] is null on a server that cannot exchange a
  * code (no client secret): no Drive is linked there. [folderName] names the app's folder in it: qa
@@ -31,7 +34,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const account = await accept(code);
     const before = linked();
     // Their files are in the Drive linked: another account's would not show them.
-    if (before && !account.same && db.prepare('SELECT 1 FROM receipts').get()) throw new HttpError(409, 'drive_in_use');
+    if (before && !account.same && db.prepare('SELECT 1 FROM receipts UNION ALL SELECT 1 FROM attestations WHERE drive_file_id IS NOT NULL').get()) throw new HttpError(409, 'drive_in_use');
     const kept = account.same ? await standing(account.accessToken, before.folder_id, 'name') : null;
     const folder = kept ? { id: before.folder_id, name: kept.name } : { id: await createFolder(account.accessToken, { name: folderName }), name: folderName };
     db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, folder_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
@@ -54,8 +57,8 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
   const gone = () => new HttpError(409, 'drive_folder_gone');
 
   /**
-   * Makes [folderId], a folder an administrator picked in Google's window, the one the receipts go
-   * in, and moves there what the app put in the one before. The picker opens the folder to the app
+   * Makes [folderId], a folder an administrator picked in Google's window, the one the files
+   * go in, and moves there what the app put in the one before. The picker opens the folder to the app
    * for the account it was picked with: the Drive does not show it to another.
    */
   async function choose(folderId) {
@@ -115,6 +118,18 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const token = await accessToken();
     return upload(token, await receiptFolder(token, section, startYear), file);
   }
+  /** Puts [file], as putReceipt() does, in the folder of the attestations of [year]; its id in the Drive. */
+  async function putAttestation(year, file) {
+    const token = await accessToken();
+    const attestations = await folderIn(token, linked().folder_id, 'module', 'attestations', 'Attestations');
+    return upload(token, await folderIn(token, attestations, 'year', String(year), String(year)), file);
+  }
+  // Their folder rather than each file: a hundred calls or more would outlast the app's wait.
+  async function trashAttestations(year) {
+    const attestations = await findFolder(await accessToken(), linked().folder_id, 'module', 'attestations');
+    const folder = attestations && (await findFolder(await accessToken(), attestations, 'year', String(year)));
+    if (folder) await trash(folder);
+  }
   async function upload(token, parent, file) {
     const boundary = `file-${crypto.randomUUID()}`;
     const made = await call(token, `${UPLOAD}?uploadType=multipart&fields=id`, {
@@ -156,7 +171,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     return file && Buffer.from(await file.arrayBuffer());
   }
 
-  return { linked, link, unlink, choose, putReceipt, place, trash, read };
+  return { linked, link, unlink, choose, putReceipt, putAttestation, place, trash, trashAttestations, read };
 }
 
 export function addDriveRoutes(r, drive) {

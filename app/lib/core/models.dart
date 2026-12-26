@@ -376,7 +376,7 @@ String? bothTotems(String? totem, String? cubTotem) {
   return both.isEmpty ? null : both.join(' · ');
 }
 
-/// The Google Drive an administrator linked, where the receipts go.
+/// The Google Drive an administrator linked, where the receipts and the attestations go.
 class DriveLink {
   const DriveLink({
     required this.email,
@@ -1961,12 +1961,13 @@ class Meeting {
 }
 
 /// Whether the member is of the unit staff, who reads the Attestations, whether their account is
-/// linked to a member, whether the server sends e-mails, and the years of expenses imported, the
-/// latest first.
+/// linked to a member, whether the server sends e-mails, whether a Drive is linked to import
+/// attestations to, and the years of expenses imported, the latest first.
 typedef AttestationsModule = ({
   bool unitStaff,
   bool linked,
   bool mail,
+  bool driveLinked,
   List<int> years,
 });
 

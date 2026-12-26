@@ -13,8 +13,15 @@ Map<String, dynamic> module({
   bool unitStaff = true,
   bool linked = true,
   bool mail = true,
+  bool driveLinked = true,
   List<int> years = const [2025],
-}) => {'unitStaff': unitStaff, 'linked': linked, 'mail': mail, 'years': years};
+}) => {
+  'unitStaff': unitStaff,
+  'linked': linked,
+  'mail': mail,
+  'driveLinked': driveLinked,
+  'years': years,
+};
 
 Map<String, dynamic> attestation(
   int id,
@@ -166,6 +173,19 @@ void main() {
       expect(second.pageCount, 2);
       expect(second.lines(0), contains('Van den Bos Élodie'));
       // The year's attestations, now on the page.
+      await scrollTo(tester, find.text('Mowgli Jungle'), 200);
+    },
+  );
+
+  testWidgets(
+    'without a Drive linked, nothing is imported and the page says why; the attestations already there stay',
+    (tester) async {
+      final files = FakeFilePick([handMadePdf(mowgli)]);
+      await open(tester, server(mod: module(driveLinked: false)), files: files);
+      expect(find.textContaining('aucun n’est relié'), findsOneWidget);
+      await tester.tap(find.text('Importer le PDF des attestations'));
+      await tester.pumpAndSettle();
+      expect(find.text('Importer les attestations'), findsNothing);
       await scrollTo(tester, find.text('Mowgli Jungle'), 200);
     },
   );

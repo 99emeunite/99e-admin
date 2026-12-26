@@ -454,7 +454,7 @@ export function createApp({ db, config = {} }) {
   addPushRoutes(r, push);
   const remindOfTasks = createTaskReminders(db, push);
   addDuesRoutes(r, db, mailer);
-  addAttestationRoutes(r, db, mailer);
+  addAttestationRoutes(r, db, mailer, drive);
   addMailRoutes(r, mailer);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).

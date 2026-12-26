@@ -784,6 +784,32 @@ const MIGRATIONS = [
   );
   CREATE INDEX push_apps_user ON push_apps(user_id);
   `,
+  // v53. An attestation's PDF is a file of the linked Drive, as a receipt's photo is; those imported
+  // before keep theirs here until they are imported again.
+  `
+  CREATE TABLE attestations_v53 (
+    id INTEGER PRIMARY KEY,
+    year INTEGER NOT NULL,
+    number TEXT,
+    name TEXT NOT NULL,
+    last_name TEXT,
+    first_name TEXT,
+    birth_date TEXT,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    pdf BLOB,
+    drive_file_id TEXT,
+    imported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    imported_at INTEGER NOT NULL,
+    CHECK ((pdf IS NULL) <> (drive_file_id IS NULL))
+  );
+  INSERT INTO attestations_v53 (id, year, number, name, last_name, first_name, birth_date, person_id, pdf, imported_by, imported_at)
+    SELECT id, year, number, name, last_name, first_name, birth_date, person_id, pdf, imported_by, imported_at FROM attestations;
+  DROP TABLE attestations;
+  ALTER TABLE attestations_v53 RENAME TO attestations;
+  CREATE UNIQUE INDEX attestations_number ON attestations(year, number);
+  CREATE INDEX attestations_person ON attestations(person_id);
+  CREATE INDEX attestations_imported_by ON attestations(imported_by);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
