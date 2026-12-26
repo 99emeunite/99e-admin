@@ -126,12 +126,8 @@ void main() {
       s.routes['GET /api/attestations'] = (_) => (200, module());
       await tester.tap(find.text('Importer le PDF des attestations'));
       await tester.pumpAndSettle();
-      expect(
-        find.text(
-          '3 attestations des dépenses de 2025. Une attestation déjà importée, du même numéro, est remplacée.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('3 attestations des dépenses de 2025.'), findsOneWidget);
+      expect(find.textContaining('Déjà importée'), findsNothing);
       expect(find.text('Van den Bos Élodie'), findsOneWidget);
       expect(
         find.text('Date de naissance : 03/06/2016 · n° 2025087A'),
@@ -171,6 +167,41 @@ void main() {
       expect(second.lines(0), contains('Van den Bos Élodie'));
       // The year's attestations, now on the page.
       await scrollTo(tester, find.text('Mowgli Jungle'), 200);
+    },
+  );
+
+  testWidgets(
+    'importing the file again, the dialog says which attestations are already imported and replaced by the one of the same number, and those alone',
+    (tester) async {
+      final s = server(
+        year: () => [
+          attestation(86, 'Mowgli Jungle'),
+          {...attestation(2, 'Gris Jungle'), 'number': '2025114A'},
+          attestation(1, 'Chil Milan'),
+        ],
+      );
+      final files = FakeFilePick([
+        handMadePdf([...mowgli, ...elodie, ...gris]),
+      ]);
+      await open(tester, s, files: files);
+      await tester.tap(find.text('Importer le PDF des attestations'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          '3 attestations des dépenses de 2025, dont 2 déjà importées : elles remplacent celles du même numéro.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Date de naissance : 14/02/2014 · n° 2025086A · Déjà importée : remplacée',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Date de naissance : 03/06/2016 · n° 2025087A'),
+        findsOneWidget,
+      );
     },
   );
 

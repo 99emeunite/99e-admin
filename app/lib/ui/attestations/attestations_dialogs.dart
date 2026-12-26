@@ -25,6 +25,10 @@ class ImportAttestationsDialog extends StatefulWidget {
 
 class _ImportAttestationsDialogState extends State<ImportAttestationsDialog> {
   List<AttestationPdf>? _read;
+
+  /// The year and number of each already imported for the years of [_read]: importing it again
+  /// replaces it. An attestation with no number is never replaced.
+  Set<(int, String)>? _imported;
   String? _trouble;
   var _sent = 0;
   var _busy = false;
@@ -50,8 +54,9 @@ class _ImportAttestationsDialogState extends State<ImportAttestationsDialog> {
     );
   }
 
-  void _readFile() {
+  Future<void> _readFile() async {
     if (!mounted) return;
+    final app = context.readApp;
     try {
       final read = splitAttestations(widget.file);
       setState(() => _read = read);
@@ -64,13 +69,28 @@ class _ImportAttestationsDialogState extends State<ImportAttestationsDialog> {
           PdfTrouble.broken => 'Ce PDF est abîmé : il ne peut pas être lu.',
         },
       );
+      return;
     } on NoAttestation {
       setState(
         () => _trouble =
             'Ce PDF n’a aucune page « Aux parents de » : ce ne sont pas les attestations fiscales des Scouts.',
       );
+      return;
+    }
+    try {
+      final imported = {
+        for (final year in {for (final a in _read!) a.year ?? _year})
+          for (final a in await app.attestations(year))
+            if (a.number case final n?) (year, n),
+      };
+      if (mounted) setState(() => _imported = imported);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
     }
   }
+
+  bool _replaces(AttestationPdf a) =>
+      _imported?.contains((a.year ?? _year, a.number)) ?? false;
 
   Future<void> _import() async {
     final app = context.readApp;
@@ -105,6 +125,21 @@ class _ImportAttestationsDialogState extends State<ImportAttestationsDialog> {
       ),
     );
     Navigator.pop(context, _year);
+  }
+
+  String _summary(List<AttestationPdf> read) {
+    final replaced = read.where(_replaces).length;
+    final all = read.length == 1
+        ? 'Une attestation des dépenses de $_year'
+        : '${read.length} attestations des dépenses de $_year';
+    return switch (replaced) {
+      0 => '$all.',
+      1 when read.length == 1 =>
+        '$all, déjà importée : elle remplace celle du même numéro.',
+      1 => '$all, dont 1 déjà importée : elle remplace celle du même numéro.',
+      _ =>
+        '$all, dont $replaced déjà importées : elles remplacent celles du même numéro.',
+    };
   }
 
   static String _shown(AttestationPdf a) =>
@@ -148,9 +183,7 @@ class _ImportAttestationsDialogState extends State<ImportAttestationsDialog> {
                   child: ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
-                      Text(
-                        '${read.length == 1 ? 'Une attestation' : '${read.length} attestations'} des dépenses de $_year. Une attestation déjà importée, du même numéro, est remplacée.',
-                      ),
+                      Text(_summary(read)),
                       const SizedBox(height: 8),
                       for (final (i, a) in read.indexed)
                         ListTile(
@@ -164,6 +197,7 @@ class _ImportAttestationsDialogState extends State<ImportAttestationsDialog> {
                               if (a.birthDate case final b?)
                                 'Date de naissance : ${frDate(DateTime.parse(b))}',
                               if (a.number case final n?) 'n° $n',
+                              if (_replaces(a)) 'Déjà importée : remplacée',
                             ].join(' · '),
                           ),
                         ),
