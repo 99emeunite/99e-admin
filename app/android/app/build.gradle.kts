@@ -70,7 +70,7 @@ android {
         create("qa") {
             dimension = "env"
             applicationIdSuffix = ".qa"
-            resValue("string", "app_name", "99e Admin QA")
+            resValue("string", "app_name", "99e Admin Test")
         }
         create("prod") {
             dimension = "env"
