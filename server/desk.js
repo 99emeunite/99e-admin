@@ -246,6 +246,22 @@ export function cubTotem(memberships, stored) {
     : { name: stored, fixed: false };
 }
 
+/** What each member of a section goes by in the meutes, by person: null for whom cubTotem gives no name. */
+export const cubTotems = (db) =>
+  new Map(
+    [
+      ...Map.groupBy(
+        db
+          .prepare(
+            `SELECT m.person_id, m.function, s.branch, p.cub_totem
+             FROM memberships m JOIN sections s ON s.id = m.section_id JOIN people p ON p.id = m.person_id`,
+          )
+          .all(),
+        (m) => m.person_id,
+      ),
+    ].map(([id, held]) => [id, cubTotem(held, held[0].cub_totem)?.name ?? null]),
+  );
+
 const bySection = (a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch) || byName.compare(a.name, b.name);
 
 export const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
