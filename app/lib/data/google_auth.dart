@@ -8,6 +8,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+/// What the unit's Google account lets the app do.
+enum GoogleAccess {
+  /// The Drive files this app makes there or is given.
+  drive('https://www.googleapis.com/auth/drive.file');
+
+  const GoogleAccess(this.scope);
+
+  final String scope;
+}
+
 abstract class GoogleAuth {
   /// Prepares sign-in for [clientId]. Calling it again with the same id does nothing;
   /// throws [GoogleClientChanged] if already initialized with another id.
@@ -21,9 +31,9 @@ abstract class GoogleAuth {
   /// ours gets a code from the popup instead.
   bool get givesServerCode;
 
-  /// Asks a Google account, in Google's window, for the Drive files this app makes there: a code
-  /// that only the server can exchange, null if cancelled. Where [givesServerCode] only.
-  Future<String?> driveCode();
+  /// Asks a Google account, in Google's window, for [access] to it: a code that only the server can
+  /// exchange, null if cancelled. Where [givesServerCode] only.
+  Future<String?> accessCode(GoogleAccess access);
 
   /// Asks a Google account, in Google's window, for the Drive files this app makes there or is
   /// given: an access token for this page, null if cancelled. Where [givesServerCode] only.
@@ -87,9 +97,9 @@ class PluginGoogleAuth implements GoogleAuth {
       ))?.serverAuthCode;
 
   @override
-  Future<String?> driveCode() async {
+  Future<String?> accessCode(GoogleAccess access) async {
     try {
-      return await _serverCode(const ['openid', 'email', _driveFile]);
+      return await _serverCode(['openid', 'email', access.scope]);
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;
@@ -99,16 +109,14 @@ class PluginGoogleAuth implements GoogleAuth {
   @override
   Future<String?> driveAccessToken() async {
     try {
-      return (await _plugin.authorizationClient.authorizeScopes(const [
-        _driveFile,
+      return (await _plugin.authorizationClient.authorizeScopes([
+        GoogleAccess.drive.scope,
       ])).accessToken;
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;
     }
   }
-
-  static const _driveFile = 'https://www.googleapis.com/auth/drive.file';
 
   @override
   bool get givesServerCode => kIsWeb;

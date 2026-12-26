@@ -98,20 +98,20 @@ Map<String, dynamic> status({
   'revision': null,
 };
 
-/// Google's window, answering with the next of [tokens], and of [driveCodes] when asked for a Drive.
+/// Google's window, answering with the next of [tokens], and of [accessCodes] when asked for an access.
 class FakeGoogleAuth implements GoogleAuth {
   FakeGoogleAuth(
     this.tokens, {
     this.givesServerCode = false,
-    this.driveCodes = const [],
+    this.accessCodes = const [],
     this.driveAccessTokens = const [],
   });
 
   final List<String?> tokens;
-  final List<String?> driveCodes;
+  final List<String?> accessCodes;
   final List<String?> driveAccessTokens;
   var windowsOpened = 0;
-  var driveWindowsOpened = 0;
+  final accessesAsked = <GoogleAccess>[];
   var accessWindowsOpened = 0;
 
   @override
@@ -124,7 +124,10 @@ class FakeGoogleAuth implements GoogleAuth {
   final bool givesServerCode;
 
   @override
-  Future<String?> driveCode() async => driveCodes[driveWindowsOpened++];
+  Future<String?> accessCode(GoogleAccess access) async {
+    accessesAsked.add(access);
+    return accessCodes[accessesAsked.length - 1];
+  }
 
   @override
   Future<String?> driveAccessToken() async =>

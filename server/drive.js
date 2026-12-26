@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { HttpError } from './http.js';
+import { createGoogleAccount, json } from './google-account.js';
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const FILES = 'https://www.googleapis.com/drive/v3/files';
@@ -14,30 +15,7 @@ const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 export function createDrive(db, { google, fetchDrive, folderName }) {
   const linked = () => db.prepare('SELECT email, refresh_token, folder_id, folder_name, linked_at FROM drive').get();
 
-  // Null for what the Drive does not hold (any more). Drive refuses (403) every call of a Google
-  // Cloud project where its API is not enabled.
-  async function call(accessToken, url, init = {}) {
-    let res;
-    try {
-      res = await fetchDrive(url, {
-        ...init,
-        headers: { ...init.headers, Authorization: `Bearer ${accessToken}` },
-        signal: AbortSignal.timeout(20_000),
-      });
-    } catch {
-      throw new HttpError(503, 'drive_unavailable');
-    }
-    if (res.status === 404) return null;
-    if (!res.ok) {
-      const answer = await res.text().catch(() => '');
-      console.error(`Google Drive answered ${res.status}: ${answer}`);
-      // Google's reasons for an API the project has not enabled, old and new.
-      if (res.status === 403 && /"(SERVICE_DISABLED|accessNotConfigured)"/.test(answer)) throw new HttpError(503, 'drive_api_disabled');
-      throw new HttpError(503, 'drive_unavailable');
-    }
-    return res;
-  }
-  const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchDrive, api: 'drive', scope: SCOPE, linked });
   const fileUrl = (id, params = {}) => `${FILES}/${encodeURIComponent(id)}?${new URLSearchParams(params)}`;
   // Null once it is gone from the Drive, or in its bin.
   const standing = async (accessToken, id, fields) => {
@@ -48,30 +26,18 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
   const createFolder = async (accessToken, folder) =>
     (await (await call(accessToken, `${FILES}?fields=id`, json('POST', { ...folder, mimeType: FOLDER_TYPE })))?.json())?.id ?? null;
 
-  // The same account linked again keeps its folder, unless it is gone from its Drive. Google gives
-  // a lasting grant with the account's first consent only: without one, the grant kept from then
-  // still stands.
+  // The same account linked again keeps its folder, unless it is gone from its Drive.
   async function link(code) {
-    if (!google) throw new HttpError(404, 'not_found');
-    const granted = await google.exchangeCode(code);
-    if (!granted) throw new HttpError(400, 'invalid_google_token');
-    // A session ends on a 401: this one is the administrator's, whatever Google's token is worth.
-    const account = await google.verify(granted.id_token).catch((err) => {
-      throw err.status === 401 ? new HttpError(400, err.code) : err;
-    });
-    if (!String(granted.scope).split(' ').includes(SCOPE)) throw new HttpError(400, 'drive_not_granted');
+    const account = await accept(code);
     const before = linked();
-    const same = before?.email === account.email;
-    const refreshToken = granted.refresh_token ?? (same ? before.refresh_token : null);
-    if (!refreshToken) throw new HttpError(409, 'drive_grant_missing');
     // Their files are in the Drive linked: another account's would not show them.
-    if (before && !same && db.prepare('SELECT 1 FROM receipts').get()) throw new HttpError(409, 'drive_in_use');
-    const kept = same ? await standing(granted.access_token, before.folder_id, 'name') : null;
-    const folder = kept ? { id: before.folder_id, name: kept.name } : { id: await createFolder(granted.access_token, { name: folderName }), name: folderName };
-    if (before && !same) await google.revoke(before.refresh_token);
+    if (before && !account.same && db.prepare('SELECT 1 FROM receipts').get()) throw new HttpError(409, 'drive_in_use');
+    const kept = account.same ? await standing(account.accessToken, before.folder_id, 'name') : null;
+    const folder = kept ? { id: before.folder_id, name: kept.name } : { id: await createFolder(account.accessToken, { name: folderName }), name: folderName };
+    if (before && !account.same) await google.revoke(before.refresh_token);
     db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, folder_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
       account.email,
-      refreshToken,
+      account.refreshToken,
       folder.id,
       folder.name,
       Date.now(),
@@ -83,18 +49,6 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     if (!before) return;
     if (google) await google.revoke(before.refresh_token);
     db.exec('DELETE FROM drive');
-  }
-
-  let access = null;
-  async function accessToken() {
-    const drive = linked();
-    if (!drive || !google) throw new HttpError(409, 'drive_not_linked');
-    if (access?.grant === drive.refresh_token && Date.now() < access.until) return access.token;
-    const granted = await google.refresh(drive.refresh_token);
-    if (!granted) throw new HttpError(409, 'drive_access_lost');
-    // A minute short of its life, for the call that starts with it to end with it.
-    access = { grant: drive.refresh_token, token: granted.access_token, until: Date.now() + (granted.expires_in - 60) * 1000 };
-    return access.token;
   }
 
   const gone = () => new HttpError(409, 'drive_folder_gone');

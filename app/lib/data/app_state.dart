@@ -992,6 +992,12 @@ class AppState extends ChangeNotifier {
         as Uint8List;
   }
 
+  Future<String?> _accessCode(String clientId, GoogleAccess access) async {
+    final google = googleAuth!;
+    await google.initialize(clientId);
+    return google.accessCode(access);
+  }
+
   DriveLink? _driveLink(dynamic data) {
     final drive = (data as Map)['drive'] as Map<String, dynamic>?;
     return drive == null ? null : DriveLink.fromJson(drive);
@@ -1003,9 +1009,7 @@ class AppState extends ChangeNotifier {
 
   /// Links the Drive of the account picked in Google's window; null if cancelled.
   Future<DriveLink?> linkDrive(String clientId) async {
-    final google = googleAuth!;
-    await google.initialize(clientId);
-    final code = await google.driveCode();
+    final code = await _accessCode(clientId, GoogleAccess.drive);
     if (code == null) return null;
     return _driveLink(
       await _call(() => api.post('/api/admin/drive', {'code': code})),

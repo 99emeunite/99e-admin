@@ -30,7 +30,7 @@ void main() {
       final google = FakeGoogleAuth(
         [],
         givesServerCode: true,
-        driveCodes: [null, 'code-1'],
+        accessCodes: [null, 'code-1'],
       );
       await pumpApp(
         tester,
@@ -251,7 +251,7 @@ void main() {
         google: FakeGoogleAuth(
           [],
           givesServerCode: true,
-          driveCodes: ['code-1'],
+          accessCodes: ['code-1'],
         ),
         location: '/admin/drive',
       );
@@ -284,7 +284,7 @@ void main() {
         google: FakeGoogleAuth(
           [],
           givesServerCode: true,
-          driveCodes: ['code-1'],
+          accessCodes: ['code-1'],
         ),
         location: '/admin/drive',
       );
