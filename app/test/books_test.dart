@@ -1689,7 +1689,7 @@ void main() {
   );
 
   testWidgets(
-    'a search under « Tiers » finds a member by their totem or their louveteau totem, whatever the accents',
+    'a search under « Tiers » finds a member by their totem or their louveteau totem, whatever the accents, and shows both beside their name',
     (tester) async {
       final server = books(
         canWrite: false,
@@ -1710,8 +1710,8 @@ void main() {
       );
       await openTab(tester, server, baloo, 'Tiers');
       for (final (typed, found) in [
-        ('hermine RUSEE', ['Raksha']),
-        ('chil raksha', ['Raksha']),
+        ('hermine RUSEE', ['Raksha · Hermine rusée · Chil']),
+        ('chil raksha', ['Raksha · Hermine rusée · Chil']),
         ('boul', ['Boulangerie']),
         ('akela', <String>[]),
       ]) {
@@ -1722,7 +1722,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           [
-            for (final name in ['Raksha', 'Boulangerie'])
+            for (final name in ['Raksha · Hermine rusée · Chil', 'Boulangerie'])
               if (find.text(name).evaluate().isNotEmpty) name,
           ],
           found,
@@ -1733,7 +1733,7 @@ void main() {
   );
 
   testWidgets(
-    'a treasurer finds a creditor, and a member to make one, by their totem or their louveteau totem',
+    'a treasurer finds a creditor, and a member to make one, by their totem or their louveteau totem, shown beside their name',
     (tester) async {
       Map<String, dynamic> member(int id, String name, String? cubTotem) => {
         'id': id,
@@ -1776,12 +1776,12 @@ void main() {
       final search = find.widgetWithText(TextField, 'Rechercher');
       await tester.enterText(search, 'rusee');
       await tester.pumpAndSettle();
-      expect(find.text('Raksha'), findsOneWidget);
-      expect(find.text('Bagheera'), findsNothing);
+      expect(find.text('Raksha · Hermine rusée'), findsOneWidget);
+      expect(find.text('Bagheera · Chil'), findsNothing);
       await tester.enterText(search, 'chil');
       await tester.pumpAndSettle();
-      expect(find.text('Raksha'), findsNothing);
-      expect(find.text('Bagheera'), findsOneWidget);
+      expect(find.text('Raksha · Hermine rusée'), findsNothing);
+      expect(find.text('Bagheera · Chil'), findsOneWidget);
 
       await tester.tap(find.text('Nouveau créditeur'));
       await tester.pumpAndSettle();
@@ -1789,7 +1789,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(search.last, 'ikki');
       await tester.pumpAndSettle();
-      expect(find.text('Kaa Louve'), findsOneWidget);
+      expect(find.text('Kaa Louve · Ikki'), findsOneWidget);
       expect(find.text('Hathi Louve'), findsNothing);
     },
   );

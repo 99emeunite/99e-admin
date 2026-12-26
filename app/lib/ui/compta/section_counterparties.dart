@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/models.dart';
 import '../../core/search.dart';
 import '../icons.dart';
+import '../members/section_screen.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'balance_figures.dart';
@@ -116,7 +117,7 @@ class _SectionCounterpartiesState extends State<SectionCounterparties> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const DuoIcon(DuoIcons.user),
-            title: Text(b.name),
+            title: NameWithTotem(b.name, books.totems[b.personId]?.join(' · ')),
             subtitle: Text(
               [
                 if (b.income.count > 0) _tally(b.income, CategoryKind.income),

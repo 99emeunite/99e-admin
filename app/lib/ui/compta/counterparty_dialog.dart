@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../../core/search.dart';
 import '../dialogs.dart';
 import '../icons.dart';
+import '../members/section_screen.dart';
 import '../messages.dart';
 import '../person_picker.dart';
 import '../scope.dart';
@@ -167,7 +168,10 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             selected: c.id != null && c.id == widget.selectedId,
-                            title: Text(c.name),
+                            title: NameWithTotem(
+                              c.name,
+                              widget.totems[c.personId]?.join(' · '),
+                            ),
                             subtitle: Text(_details(c)),
                             trailing: IconButton(
                               tooltip: 'Modifier ${c.name}',

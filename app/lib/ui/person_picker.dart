@@ -4,6 +4,7 @@ import '../core/models.dart';
 import '../core/search.dart';
 import 'dialogs.dart';
 import 'icons.dart';
+import 'members/section_screen.dart';
 
 sealed class PersonChoice {}
 
@@ -87,10 +88,9 @@ class _PersonPickerState extends State<PersonPicker> {
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             selected: p.id == widget.selectedId,
-                            title: Text(
-                              p.totem == null
-                                  ? p.name
-                                  : '${p.name} · ${p.totem}',
+                            title: NameWithTotem(
+                              p.name,
+                              bothTotems(p.totem, p.cubTotem),
                             ),
                             subtitle: Text(
                               [

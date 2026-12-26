@@ -1,4 +1,5 @@
 import 'package:admin_scouts/ui/messages.dart';
+import 'package:admin_scouts/ui/members/section_screen.dart';
 import 'package:admin_scouts/ui/person_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -302,7 +303,14 @@ void main() {
               matching: find.byType(ListTile),
             ),
           )
-          .map((t) => (t.title! as Text).data)
+          .map(
+            (t) => switch (t.title! as NameWithTotem) {
+              NameWithTotem(:final name, :final totem) => [
+                name,
+                ?totem,
+              ].join(' · '),
+            },
+          )
           .toList();
       expect(titles, ['Xavier Zèbre · Akela', 'Bagheera Panthère']);
       expect(find.text('Même adresse e-mail · Staff d’unité'), findsOneWidget);
