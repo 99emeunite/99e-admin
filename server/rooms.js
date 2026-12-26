@@ -59,18 +59,28 @@ export function bookingEvents(db) {
   };
 }
 
+/**
+ * The animateurs book, and do the tasks, for the sections they lead; the unit staff and the
+ * administrators decide on the bookings to approve, and plan the tasks.
+ */
+export function roomRights(db, user) {
+  const { leads, unitStaff } = comptaRights(db, user.id);
+  return { leads, decides: unitStaff || !!user.is_admin };
+}
+
+/** The sections, the youngest branch first. */
+export const sectionsByBranch = (db) =>
+  db
+    .prepare('SELECT id, name, branch, desk_code, desk_name FROM sections ORDER BY name COLLATE NOCASE')
+    .all()
+    .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch));
+
 export function addRoomRoutes(r, db, calendar) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const roomJson = (room) => ({ id: room.id, name: room.name, needsApproval: !!room.needs_approval, color: room.color });
   const rooms = () => db.prepare('SELECT id, name, needs_approval, color FROM rooms ORDER BY name COLLATE NOCASE').all().map(roomJson);
-
-  // The animateurs book for the sections they lead; the unit staff and the administrators decide on
-  // the bookings to approve.
-  const rightsOf = (user) => {
-    const { leads, unitStaff } = comptaRights(db, user.id);
-    return { leads, decides: unitStaff || !!user.is_admin };
-  };
+  const rightsOf = (user) => roomRights(db, user);
   const bookingJson = (b, { leads, decides }) => ({
     id: b.id,
     roomId: b.room_id,
@@ -92,11 +102,7 @@ export function addRoomRoutes(r, db, calendar) {
 
   r.add('GET', '/api/rooms', (ctx) => {
     const rights = rightsOf(ctx.user);
-    const sections = db
-      .prepare('SELECT id, name, branch, desk_code, desk_name FROM sections ORDER BY name COLLATE NOCASE')
-      .all()
-      .filter((s) => rights.leads(s.id))
-      .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch));
+    const sections = sectionsByBranch(db).filter((s) => rights.leads(s.id));
     const reads = rights.decides || sections.length > 0;
     return {
       reads,
