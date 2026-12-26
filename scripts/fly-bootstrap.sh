@@ -27,7 +27,7 @@ flyctl volumes create admin_scouts_data --app "$app" --region "$region" --size 1
 
 code=$(openssl rand -hex 6)
 flyctl secrets set "SETUP_CODE=$code" --app "$app" --stage
-flyctl tokens create deploy --app "$app" | gh secret set "$secret" --repo xdeclercq/admin-scouts
+flyctl tokens create deploy --app "$app" | gh secret set "$secret" --repo 99emeunite/admin-scouts
 
 echo
 echo "Done. Setup code for $app (to create the first account): $code"

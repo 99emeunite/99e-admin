@@ -5,7 +5,8 @@
 # Android is optional (input android): without it, only the web goes to prod, and the version
 # need not have been tested on Android; such a run is named "… (web only)" (the pipeline page reads
 # it in the name). The web deploy is skipped when prod already runs that image (Android later).
-# Starting this workflow is the approval; only the repository owner may start it.
+# Starting this workflow is the approval; only the repository owner and
+# xdeclercq may start it.
 # A version not newer than the one prod's server runs (or when it does not say) ships only its APK,
 # or is refused web only, unless the input rollback is on: a server older than its database can
 # lose or misplace what newer migrations store (a homework's culture part, a sentence's answers),
@@ -40,7 +41,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/xdeclercq/admin-scouts
+  IMAGE: ghcr.io/99emeunite/admin-scouts
 
 jobs:
   resolve:
@@ -63,8 +64,8 @@ jobs:
           ACTOR: ${{ github.triggering_actor }}
           OWNER: ${{ github.repository_owner }}
         run: |
-          if [ "$ACTOR" != "$OWNER" ]; then
-            echo "::error::Only $OWNER may deploy to prod."
+          if [ "$ACTOR" != "$OWNER" ] && [ "$ACTOR" != xdeclercq ]; then
+            echo "::error::Only $OWNER and xdeclercq may deploy to prod."
             exit 1
           fi
           if [ -n "$SHA" ] && ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then

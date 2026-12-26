@@ -9,7 +9,7 @@
 # A run without Android is named "… (web only)": the pipeline page reads it in the name.
 # For any version that passed the commit stage: also to go back to an earlier one. Each push to
 # main still deploys the web to qa on its own (Deliver), without the APKs (they cost most of the
-# Actions minutes). Only the repository owner may start it.
+# Actions minutes). Only the repository owner and xdeclercq may start it.
 name: Deploy to qa
 run-name: Deploy ${{ inputs.sha }} to qa${{ !inputs.android && ' (web only)' || '' }}
 
@@ -33,7 +33,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/xdeclercq/admin-scouts
+  IMAGE: ghcr.io/99emeunite/admin-scouts
 
 jobs:
   resolve:
@@ -54,8 +54,8 @@ jobs:
           ACTOR: ${{ github.triggering_actor }}
           OWNER: ${{ github.repository_owner }}
         run: |
-          if [ "$ACTOR" != "$OWNER" ]; then
-            echo "::error::Only $OWNER may deploy."
+          if [ "$ACTOR" != "$OWNER" ] && [ "$ACTOR" != xdeclercq ]; then
+            echo "::error::Only $OWNER and xdeclercq may deploy."
             exit 1
           fi
           if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
