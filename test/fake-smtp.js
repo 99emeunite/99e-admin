@@ -39,6 +39,9 @@ function read(lines) {
     text: of('text/plain')[0].bytes.toString(),
     html: of('text/html')[0]?.bytes.toString() ?? null,
     images: of('image/').map((p) => ({ cid: p.headers['Content-ID'], disposition: p.headers['Content-Disposition'], png: p.bytes })),
+    attachments: parts
+      .filter((p) => p.headers['Content-Disposition']?.startsWith('attachment'))
+      .map((p) => ({ type: p.headers['Content-Type'], disposition: p.headers['Content-Disposition'], bytes: p.bytes })),
   };
 }
 
@@ -46,8 +49,8 @@ function read(lines) {
  * [users]: the password of each user; with any, a message is taken after signing in only.
  * [keys]: { key, cert }, offered as STARTTLS, or spoken from the first byte with [tlsFromStart].
  * [refused]: the recipients the server does not take.
- * Its [messages] are { from, to, headers, subject, text, html, images, user, encrypted }, html null
- * and images empty for a message of text alone; [commands] is every
+ * Its [messages] are { from, to, headers, subject, text, html, images, attachments, user, encrypted },
+ * html null and images and attachments empty for a message of text alone; [commands] is every
  * line it received before a message's, with whether the connection was encrypted by then.
  */
 export async function fakeSmtp({ users = null, keys = null, tlsFromStart = false, refused = [] } = {}) {

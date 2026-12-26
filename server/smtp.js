@@ -33,8 +33,29 @@ function mailbox({ name, address }) {
 const crlf = (text) => Buffer.from(text.replace(/\r?\n/g, CRLF));
 const part = (type, bytes, headers = []) => [`Content-Type: ${type}`, 'Content-Transfer-Encoding: base64', ...headers, '', ...bytes.toString('base64').match(/.{1,76}/g)];
 
+// RFC 2231: a name outside ASCII is written percent-encoded, in UTF-8.
+function fileName(name) {
+  const shown = oneLine(name);
+  if (ascii(shown) && !/["\\]/.test(shown)) return `filename="${shown}"`;
+  return `filename*=UTF-8''${encodeURIComponent(shown).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}`;
+}
+
+// What a mail reader shows, then the files that come with it.
+function body({ attachments = [], ...shown }) {
+  if (!attachments.length) return readable(shown);
+  const mixed = crypto.randomUUID();
+  return [
+    `Content-Type: multipart/mixed; boundary="${mixed}"`,
+    '',
+    `--${mixed}`,
+    ...readable(shown),
+    ...attachments.flatMap((a) => [`--${mixed}`, ...part(a.type, a.bytes, [`Content-Disposition: attachment; ${fileName(a.name)}`])]),
+    `--${mixed}--`,
+  ];
+}
+
 // The text alone, or beside it the page a mail reader shows instead, with the images it draws.
-function body({ text, html, images = [] }) {
+function readable({ text, html, images = [] }) {
   const plain = part('text/plain; charset=utf-8', crlf(text));
   if (!html) return plain;
   const [either, page] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -122,7 +143,8 @@ function converse(socket) {
  * Sends a message { from: { name, address }, to: [address], subject, text }, whose answers go to
  * replyTo ({ name, address }) if it has one, through the SMTP server at [host]:[port], signed in as
  * [user] if given. With html, a mail reader shows that page instead of the text, and in it each
- * of images ({ cid, name, png }) where the page says « cid:… ». Port 465 speaks TLS from its first byte
+ * of images ({ cid, name, png }) where the page says « cid:… ». Each of attachments ({ name, type,
+ * bytes }) comes with it as a file. Port 465 speaks TLS from its first byte
  * ([tlsFromStart]); on another the connection starts plain and upgrades when the server offers it.
  * [trust] adds to the TLS options: the tests' certificate authority. It gives up on a server silent
  * for [timeoutMs]: less than the application's wait for an answer (20 s), which then reads why.

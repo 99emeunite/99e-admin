@@ -48,6 +48,27 @@ describe('The SMTP client', () => {
     assert.match(message.headers['Message-ID'], /^<[0-9a-f-]{36}@99e\.example>$/);
   });
 
+  test('a file comes with the message under its name, accents included, and its bytes as they are', async () => {
+    const smtp = await server();
+    const pdf = Buffer.from('%PDF-1.7\n\u00e2\u00e3 stream\n');
+    await smtpSender({ host: '127.0.0.1', port: smtp.port })({
+      ...mail,
+      attachments: [
+        { name: 'Attestation Élodie Van den Bos.pdf', type: 'application/pdf', bytes: pdf },
+        { name: 'Attestation Mowgli.pdf', type: 'application/pdf', bytes: pdf },
+      ],
+    });
+    const [message] = smtp.messages;
+    assert.equal(message.text, 'Bonjour');
+    assert.deepEqual(
+      message.attachments.map((a) => [a.type, a.disposition, a.bytes.equals(pdf)]),
+      [
+        ['application/pdf', "attachment; filename*=UTF-8''Attestation%20%C3%89lodie%20Van%20den%20Bos.pdf", true],
+        ['application/pdf', 'attachment; filename="Attestation Mowgli.pdf"', true],
+      ],
+    );
+  });
+
   test('a line break in a subject or in a sender’s name starts no header of its own', async () => {
     const smtp = await server();
     await smtpSender({ host: '127.0.0.1', port: smtp.port })({
