@@ -157,7 +157,13 @@ Les e-mails se lisent sur `http://localhost:8025` ; mode admin › **E-mails** e
 
 Le Mailpit se met en place une fois (voir [Premier déploiement](#premier-déploiement)) ; aucun workflow ne le déploie. Pour passer à une autre version, changez l'image de `fly.mail.toml`, puis `flyctl deploy --config fly.mail.toml --ha=false`. Il garde les 500 derniers e-mails, jusqu'à son prochain redémarrage.
 
-**prod** n'a pas encore de serveur d'envoi : il n'envoie aucun e-mail.
+**prod** envoie de vrais e-mails, depuis la boîte `admin@99eme.be` chez OVH, qui héberge déjà le domaine et ses e-mails : `SMTP_HOST`, `SMTP_PORT` et `MAIL_FROM` sont dans `fly.prod.toml`. OVH limite une boîte à environ 200 e-mails par heure. Ses identifiants sont des secrets Fly, à définir avant de déployer (sans eux, aucun e-mail ne part), et à redéfinir quand le mot de passe de la boîte change :
+
+```sh
+fly secrets set --stage SMTP_USER=admin@99eme.be SMTP_PASSWORD=… -a 99eme-admin
+```
+
+`--stage` les applique au déploiement suivant ; sans lui, tout de suite.
 
 ## Mise en place avec le nouveau compte Google
 
@@ -312,7 +318,7 @@ Leurs licences sont dans `server/common-passwords.LICENSE.md`.
 
 ## Mot de passe oublié
 
-Sur l'écran de connexion, **Mot de passe oublié ?** envoie à l'adresse du compte un lien pour choisir un nouveau mot de passe (`server/reset-email.js`). Il sert une fois, pendant une heure ; s'en servir déconnecte les autres appareils. La réponse est la même que l'adresse ait un compte ou non ; un e-mail qui n'est pas parti se voit dans mode admin › **E-mails**. Le bouton n'apparaît que si le serveur a `SMTP_HOST` et `APP_URL` : pas encore en prod.
+Sur l'écran de connexion, **Mot de passe oublié ?** envoie à l'adresse du compte un lien pour choisir un nouveau mot de passe (`server/reset-email.js`). Il sert une fois, pendant une heure ; s'en servir déconnecte les autres appareils. La réponse est la même que l'adresse ait un compte ou non ; un e-mail qui n'est pas parti se voit dans mode admin › **E-mails**. Le bouton n'apparaît que si le serveur a `SMTP_HOST` et `APP_URL`.
 
 Sinon, un administrateur génère un mot de passe temporaire depuis **Utilisateurs**, ou en ligne de commande, sur le serveur :
 

@@ -16,8 +16,11 @@ primary_region = "fra"
   DRIVE_FOLDER = "99e Admin"
   GOOGLE_CLIENT_ID = "230429246772-8l92gmfdv2ktg2o57ivmh61p1oe9kmsc.apps.googleusercontent.com"
   # Where the e-mails go. qa's go to the Mailpit of fly.mail.toml, which keeps them and delivers
-  # none: qa never writes to a member, and is given no SMTP_USER nor SMTP_PASSWORD secret. prod is
-  # given no SMTP server yet: it sends no e-mail.
+  # none: qa never writes to a member, and is given no SMTP_USER nor SMTP_PASSWORD secret. prod's
+  # leave from a mailbox of the unit at OVH, whose SMTP_USER and SMTP_PASSWORD are Fly secrets.
+  SMTP_HOST = "smtp.mail.ovh.net"
+  SMTP_PORT = "465"
+  MAIL_FROM = "99e Admin <admin@99eme.be>"
   # The application's address, for the links to reset a password.
   APP_URL = "https://99eme-admin.fly.dev"
 
