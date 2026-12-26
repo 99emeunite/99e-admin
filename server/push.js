@@ -155,6 +155,8 @@ export function createPush(db, { fetchPush, firebase }) {
    * then on: the Android app by its [token] at Firebase, a browser by its subscription.
    */
   function register(userId, { token, endpoint, p256dh, auth }) {
+    // No timing to protect: whether there is a token, not which one.
+    // nosemgrep: ajinabraham.njsscan.crypto.timing_attack_node.node_timing_attack
     if (token !== undefined) {
       if (!toApp) throw new HttpError(409, 'push_app_off');
       if (typeof token !== 'string' || !/^[\w:-]{20,4096}$/.test(token)) throw new HttpError(400, 'invalid', { field: 'token' });
