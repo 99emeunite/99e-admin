@@ -122,7 +122,7 @@ String errorText(Object error) {
     'section_has_tasks' =>
       'Cette section a des tâches à venir dans les Locaux : le staff d’unité les donne d’abord à une autre section, ou les retire.',
     'task_without_day' =>
-      'Aucun jour de cette période ne tombe le jour de la semaine choisi.',
+      'Cette période ne compte aucun jour où faire la tâche : changez-la, ou le jour de la semaine, ou remettez un jour retiré.',
     'offer_gone' =>
       'Cette proposition n’est plus valable : le tour a déjà été repris ou fait, ou sa section a retiré la proposition.',
     'calendar_not_granted' =>

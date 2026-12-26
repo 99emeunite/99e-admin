@@ -21,16 +21,17 @@ const weekdayOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 const frDay = (day) => day.split('-').reverse().join('/');
 const today = () => belgianNow().slice(0, 10);
 
-/** The first day from [day] on that falls on [weekday]; [day] itself for a task of any day. */
-const firstOn = (day, weekday) => (weekday === null ? day : addDays(day, (weekday - weekdayOf(day) + 7) % 7));
-const stepOf = (weekday) => (weekday === null ? 1 : 7);
-/** On how many days a turn may be done: from_day and to_day are the first and the last of them. */
-const daysOf = (t) => (dayNumber(t.to_day) - dayNumber(t.from_day)) / stepOf(t.weekday) + 1;
-/** Whether [day] is one of them. */
-const holds = (t, day) => day >= t.from_day && day <= t.to_day && (dayNumber(day) - dayNumber(t.from_day)) % stepOf(t.weekday) === 0;
+/** The days from [from] to [to] that fall on [weekday]; every one for a task of any day. */
+const daysBetween = (from, to, weekday) =>
+  Array.from({ length: dayNumber(to) - dayNumber(from) + 1 }, (_, i) => addDays(from, i)).filter((day) => weekday === null || weekdayOf(day) === weekday);
+/** The days a turn may be done on: from_day and to_day are the first and the last of them. */
+const daysOf = (t) => {
+  const skipped = JSON.parse(t.skipped_days);
+  return daysBetween(t.from_day, t.to_day, t.weekday).filter((day) => !skipped.includes(day));
+};
 
 const TURN = `t.id, t.task_id, t.section_id, t.from_day, t.to_day, t.done_on, t.offer, t.calendar_due,
-              k.name, k.weekday, k.starts_at, k.ends_at, s.name AS section, u.name AS done_by`;
+              k.name, k.weekday, k.skipped_days, k.starts_at, k.ends_at, s.name AS section, u.name AS done_by`;
 const TURNS = `FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id LEFT JOIN users u ON u.id = t.done_by
                WHERE t.removed = 0`;
 
@@ -44,7 +45,7 @@ export const turnsToCome = (db, where, ...args) =>
  */
 export function taskEvents(db) {
   const due = db.prepare(
-    `SELECT t.id, t.from_day, t.to_day, t.done_on, t.removed, t.calendar_due, k.name, k.weekday, k.starts_at, k.ends_at, s.name AS section
+    `SELECT t.id, t.from_day, t.to_day, t.done_on, t.removed, t.calendar_due, k.name, k.weekday, k.skipped_days, k.starts_at, k.ends_at, s.name AS section
      FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id
      WHERE t.calendar_due > 0 ORDER BY t.id LIMIT 1`,
   );
@@ -56,11 +57,22 @@ export function taskEvents(db) {
     const summary = `${t.name} · ${t.section}`;
     if (t.done_on !== null) return { summary: `✓ ${summary}`, ...on(t, t.done_on) };
     const days = daysOf(t);
-    if (days === 1) return { summary, ...on(t, t.from_day) };
+    if (days.length === 1) return { summary, ...on(t, t.from_day) };
     const description = `À faire une seule fois, ${t.weekday === null ? 'un jour' : `un ${WEEKDAYS[t.weekday - 1]}`} entre le ${frDay(t.from_day)} et le ${frDay(t.to_day)}.`;
+    const span = daysBetween(t.from_day, t.to_day, t.weekday);
+    const skipped = span.filter((day) => !days.includes(day)).map((day) => day.replaceAll('-', ''));
     // Of any day and without hours, one event over the whole turn rather than one a day.
-    if (t.weekday === null && t.starts_at === null) return { summary, description, start: { date: t.from_day }, end: { date: addDays(t.to_day, 1) } };
-    return { summary, description, ...on(t, t.from_day), recurrence: [`RRULE:FREQ=${t.weekday === null ? 'DAILY' : 'WEEKLY'};COUNT=${days}`] };
+    if (t.weekday === null && t.starts_at === null && skipped.length === 0) return { summary, description, start: { date: t.from_day }, end: { date: addDays(t.to_day, 1) } };
+    // COUNT counts the days EXDATE takes away too.
+    const recurrence = [`RRULE:FREQ=${t.weekday === null ? 'DAILY' : 'WEEKLY'};COUNT=${span.length}`];
+    if (skipped.length > 0) {
+      recurrence.push(
+        t.starts_at === null
+          ? `EXDATE;VALUE=DATE:${skipped.join(',')}`
+          : `EXDATE;TZID=${TIME_ZONE}:${skipped.map((day) => `${day}T${t.starts_at.replace(':', '')}00`).join(',')}`,
+      );
+    }
+    return { summary, description, ...on(t, t.from_day), recurrence };
   };
   return {
     next() {
@@ -100,7 +112,7 @@ export function createTaskReminders(db, push) {
   const message = (t, day, eve) => {
     const hours = t.starts_at === null ? '' : `, de ${t.starts_at} à ${t.ends_at}`;
     const once =
-      daysOf(t) === 1
+      t.from_day === t.to_day
         ? ''
         : day === t.to_day
           ? ' C’est le dernier jour pour la faire.'
@@ -114,7 +126,7 @@ export function createTaskReminders(db, push) {
     const hour = now.slice(11);
     const due = [...(hour >= DAY_FROM ? [{ day: date, eve: 0 }] : []), ...(hour >= EVE_FROM ? [{ day: addDays(date, 1), eve: 1 }] : [])];
     for (const { day, eve } of due) {
-      for (const turn of toDo.all(day, day).filter((t) => holds(t, day))) {
+      for (const turn of toDo.all(day, day).filter((t) => daysOf(t).includes(day))) {
         if (!told.run(turn.id, turn.section_id, day, eve, Date.now()).changes) continue;
         await push.notify(animateurs.all(turn.section_id, LED).map((a) => a.user_id), message(turn, day, eve));
       }
@@ -154,11 +166,11 @@ export function addTaskRoutes(r, db, calendar) {
       offer: own ? t.offer : null,
     };
   };
-  const taskJson = (k) => ({ id: k.id, name: k.name, weekday: k.weekday, startsAt: k.starts_at, endsAt: k.ends_at });
+  const taskJson = (k) => ({ id: k.id, name: k.name, weekday: k.weekday, skippedDays: JSON.parse(k.skipped_days), startsAt: k.starts_at, endsAt: k.ends_at });
   const tasksOf = (listed) => {
     const ids = [...new Set(listed.map((t) => t.task_id))];
     return db
-      .prepare(`SELECT id, name, weekday, starts_at, ends_at FROM tasks WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE, id`)
+      .prepare(`SELECT id, name, weekday, skipped_days, starts_at, ends_at FROM tasks WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE, id`)
       .all(JSON.stringify(ids))
       .map(taskJson);
   };
@@ -199,33 +211,35 @@ export function addTaskRoutes(r, db, calendar) {
   };
 
   // The sections take the turns one after the other, each [turnWeeks] long, or the whole period for
-  // one turn. A turn without a day of the task's, at either end of the period, is left out.
+  // one turn. A turn without a day of the task's, at either end of the period or because its days
+  // are skipped, is left out: the next one is still the next section's.
   r.add('POST', '/api/tasks', (ctx) => {
     planner(ctx);
     const { name, startsAt, endsAt } = readTask(ctx.body);
-    const { weekday = null, fromDay, toDay, turnWeeks = null, sectionIds } = ctx.body;
+    const { weekday = null, fromDay, toDay, skippedDays = [], turnWeeks = null, sectionIds } = ctx.body;
     if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid', { field: 'weekday' });
     if (!isDate(fromDay)) throw new HttpError(400, 'invalid', { field: 'fromDay' });
     if (!isDate(toDay) || toDay < fromDay || toDay < today() || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'invalid', { field: 'toDay' });
+    const possible = daysBetween(fromDay, toDay, weekday);
+    if (!Array.isArray(skippedDays) || !skippedDays.every((day) => possible.includes(day))) throw new HttpError(400, 'invalid', { field: 'skippedDays' });
     if (turnWeeks !== null && !(Number.isInteger(turnWeeks) && turnWeeks >= 1 && turnWeeks <= MAX_TURN_WEEKS)) throw new HttpError(400, 'invalid', { field: 'turnWeeks' });
     if (!Array.isArray(sectionIds) || sectionIds.length === 0 || new Set(sectionIds).size !== sectionIds.length) throw new HttpError(400, 'invalid', { field: 'sectionIds' });
     sectionIds.forEach(readSectionId);
 
     const length = turnWeeks === null ? dayNumber(toDay) - dayNumber(fromDay) + 1 : turnWeeks * 7;
+    const days = possible.filter((day) => !skippedDays.includes(day));
     const planned = [];
     for (let start = fromDay; start <= toDay; start = addDays(start, length)) {
-      const end = [addDays(start, length - 1), toDay].sort()[0];
-      const first = firstOn(start, weekday);
-      if (first > end) continue;
-      const days = Math.floor((dayNumber(end) - dayNumber(first)) / stepOf(weekday));
-      planned.push({ fromDay: first, toDay: addDays(first, days * stepOf(weekday)) });
+      const end = addDays(start, length);
+      const own = days.filter((day) => day >= start && day < end);
+      if (own.length > 0) planned.push({ fromDay: own[0], toDay: own.at(-1) });
     }
     if (planned.length === 0) throw new HttpError(400, 'task_without_day');
 
     const id = tx(db, () => {
       const task = db
-        .prepare('INSERT INTO tasks (name, weekday, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id')
-        .get(name, weekday, startsAt, endsAt, Date.now());
+        .prepare('INSERT INTO tasks (name, weekday, skipped_days, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
+        .get(name, weekday, JSON.stringify([...new Set(skippedDays)].sort()), startsAt, endsAt, Date.now());
       const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, calendar_due) VALUES (?, ?, ?, ?, 1)');
       planned.forEach((turn, i) => add.run(task.id, sectionIds[i % sectionIds.length], turn.fromDay, turn.toDay));
       return task.id;
@@ -280,7 +294,7 @@ export function addTaskRoutes(r, db, calendar) {
     if (!decides && !leads(turn.section_id)) throw new HttpError(403, 'forbidden');
     const { doneOn } = ctx.body;
     if (doneOn !== null) {
-      if (!isDate(doneOn) || !holds(turn, doneOn) || doneOn > today()) throw new HttpError(400, 'invalid', { field: 'doneOn' });
+      if (!isDate(doneOn) || !daysOf(turn).includes(doneOn) || doneOn > today()) throw new HttpError(400, 'invalid', { field: 'doneOn' });
     }
     db.prepare('UPDATE task_turns SET done_on = ?, done_by = ?, offer = NULL WHERE id = ?').run(doneOn, doneOn === null ? null : ctx.user.id, turn.id);
     changed('id = ?', turn.id);

@@ -1747,13 +1747,21 @@ typedef RoomsPage = ({
   List<Booking> bookings,
 });
 
+/// The days from [from] to [to] that fall on [weekday] (1 for a Monday, 7 for a Sunday); every one
+/// when null.
+List<DateTime> daysBetween(DateTime from, DateTime to, int? weekday) => [
+  for (var d = from; !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1))
+    if (weekday == null || d.weekday == weekday) d,
+];
+
 /// A task of the premises, to do on [weekday] (1 for a Monday, 7 for a Sunday), or on any day when
-/// null; from [startsAt] to [endsAt] (« 18:00 ») when it has hours.
+/// null, but for the [skippedDays]; from [startsAt] to [endsAt] (« 18:00 ») when it has hours.
 class Task {
   const Task({
     required this.id,
     required this.name,
     required this.weekday,
+    required this.skippedDays,
     required this.startsAt,
     required this.endsAt,
   });
@@ -1762,6 +1770,9 @@ class Task {
     id: j['id'] as int,
     name: j['name'] as String,
     weekday: j['weekday'] as int?,
+    skippedDays: {
+      for (final day in j['skippedDays'] as List) DateTime.parse(day as String),
+    },
     startsAt: j['startsAt'] as String?,
     endsAt: j['endsAt'] as String?,
   );
@@ -1769,6 +1780,7 @@ class Task {
   final int id;
   final String name;
   final int? weekday;
+  final Set<DateTime> skippedDays;
   final String? startsAt;
   final String? endsAt;
 }
@@ -1832,14 +1844,10 @@ class TaskTurn {
   /// The secret of the link by which its section proposes it, for that section alone.
   final String? offer;
 
-  /// The days it may be done on, the first one first: a week apart for a task of one weekday.
+  /// The days it may be done on, the first one first.
   List<DateTime> days(Task task) => [
-    for (
-      var d = fromDay;
-      !d.isAfter(toDay);
-      d = DateTime(d.year, d.month, d.day + (task.weekday == null ? 1 : 7))
-    )
-      d,
+    for (final d in daysBetween(fromDay, toDay, task.weekday))
+      if (!task.skippedDays.contains(d)) d,
   ];
 }
 

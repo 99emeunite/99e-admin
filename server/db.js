@@ -729,6 +729,11 @@ const MIGRATIONS = [
   );
   CREATE INDEX task_reminders_section ON task_reminders(section_id);
   `,
+  // v49. The days of its period a task is not done on, a JSON array of dates: a turn's from_day and
+  // to_day are never among them, those between may be.
+  `
+  ALTER TABLE tasks ADD COLUMN skipped_days TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

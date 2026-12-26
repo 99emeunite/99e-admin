@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
-import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
+import 'task_calendar.dart';
 
 /// Plans a task among the sections of [page], or, for [task], changes its name and its hours: its
 /// day and its turns stay as planned. Pops true once saved.
@@ -29,6 +29,9 @@ class _TaskDialogState extends State<TaskDialog> {
   late DateTime _fromDay = widget.page.today;
   late DateTime _toDay = _later(_fromDay, days: 12 * 7 - 1);
 
+  /// Those taken off the calendar, kept while another period or weekday leaves them out.
+  final _skipped = <DateTime>{};
+
   /// 0 for one turn over the whole period.
   var _turnWeeks = 1;
 
@@ -49,6 +52,9 @@ class _TaskDialogState extends State<TaskDialog> {
 
   static DateTime _later(DateTime day, {required int days}) =>
       DateTime(day.year, day.month, day.day + days);
+
+  List<DateTime> get _days =>
+      daysBetween(_fromDay, _toDay, _weekday == 0 ? null : _weekday);
 
   @override
   void dispose() {
@@ -81,6 +87,7 @@ class _TaskDialogState extends State<TaskDialog> {
           endsAt: endsAt,
           fromDay: _fromDay,
           toDay: _toDay,
+          skippedDays: _days.where(_skipped.contains).toList(),
           turnWeeks: _turnWeeks == 0 ? null : _turnWeeks,
           sectionIds: _sectionIds,
         );
@@ -112,15 +119,6 @@ class _TaskDialogState extends State<TaskDialog> {
     final hour = await showTimePicker(context: context, initialTime: at);
     if (hour != null) setState(() => set(hour));
   }
-
-  Widget _day(String label, DateTime at, void Function(DateTime) set) =>
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: const DuoIcon(DuoIcons.calendarBlank),
-        title: Text(frDayDate(at)),
-        subtitle: Text(label),
-        onTap: () => _pickDay(at, set),
-      );
 
   /// The one section of a single turn; the next in the round otherwise.
   void _toggle(int sectionId) => setState(() {
@@ -224,9 +222,35 @@ class _TaskDialogState extends State<TaskDialog> {
             ),
         ],
         if (planning) ...[
-          _day('Début de la période', _fromDay, (d) => _fromDay = d),
-          _day('Fin de la période', _toDay, (d) => _toDay = d),
-          if (!daysOrdered)
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const Text('Du'),
+              OutlinedButton(
+                onPressed: () => _pickDay(_fromDay, (d) => _fromDay = d),
+                child: Text(frDate(_fromDay)),
+              ),
+              const Text('au'),
+              OutlinedButton(
+                onPressed: () => _pickDay(_toDay, (d) => _toDay = d),
+                child: Text(frDate(_toDay)),
+              ),
+            ],
+          ),
+          if (daysOrdered)
+            TaskCalendar(
+              from: _fromDay,
+              to: _toDay,
+              days: _days,
+              skipped: _skipped,
+              onToggle: (day) => setState(() {
+                if (!_skipped.remove(day)) _skipped.add(day);
+              }),
+            )
+          else
             Text(
               'La fin doit venir après le début.',
               style: TextStyle(color: theme.colorScheme.error),

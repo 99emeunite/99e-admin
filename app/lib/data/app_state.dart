@@ -1139,7 +1139,7 @@ class AppState extends ChangeNotifier {
   ];
 
   /// A task from [fromDay] to [toDay], whose turns, [turnWeeks] long each, or the whole period for
-  /// one, go to the sections of [sectionIds] one after the other.
+  /// one, go to the sections of [sectionIds] one after the other; it is not done on [skippedDays].
   Future<void> planTask({
     required String name,
     required int? weekday,
@@ -1147,6 +1147,7 @@ class AppState extends ChangeNotifier {
     required String? endsAt,
     required DateTime fromDay,
     required DateTime toDay,
+    required List<DateTime> skippedDays,
     required int? turnWeeks,
     required List<int> sectionIds,
   }) => _call(
@@ -1157,6 +1158,7 @@ class AppState extends ChangeNotifier {
       'endsAt': endsAt,
       'fromDay': isoDate(fromDay),
       'toDay': isoDate(toDay),
+      'skippedDays': [for (final d in skippedDays) isoDate(d)],
       'turnWeeks': turnWeeks,
       'sectionIds': sectionIds,
     }),
