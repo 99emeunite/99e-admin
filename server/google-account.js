@@ -2,11 +2,11 @@ import { HttpError } from './http.js';
 
 /**
  * What an administrator lets the app do on a Google account, through the API named [api] (« drive »,
- * « calendar »), which starts the codes of its errors: [scope], and the lasting grant kept with the account.
+ * « calendar »), which starts the codes of its errors: [scopes], and the lasting grant kept with the account.
  * [linked] gives that account ({ email, refresh_token }), if any; [google] is null on a server that
  * cannot exchange a code (no client secret).
  */
-export function createGoogleAccount({ google, fetchApi, api, scope, linked }) {
+export function createGoogleAccount({ google, fetchApi, api, scopes, linked }) {
   // Null for what the account does not hold (any more). Google refuses (403) every call of a Google
   // Cloud project where the API is not enabled.
   async function call(accessToken, url, init = {}) {
@@ -42,7 +42,8 @@ export function createGoogleAccount({ google, fetchApi, api, scope, linked }) {
     const account = await google.verify(granted.id_token).catch((err) => {
       throw err.status === 401 ? new HttpError(400, err.code) : err;
     });
-    if (!String(granted.scope).split(' ').includes(scope)) throw new HttpError(400, `${api}_not_granted`);
+    const given = String(granted.scope).split(' ');
+    if (!scopes.every((scope) => given.includes(scope))) throw new HttpError(400, `${api}_not_granted`);
     const before = linked();
     const same = before?.email === account.email;
     const refreshToken = granted.refresh_token ?? (same ? before.refresh_token : null);

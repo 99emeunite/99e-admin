@@ -16,7 +16,7 @@ export const TIME_ZONE = 'Europe/Brussels';
  */
 export function createCalendar(db, { google, fetchCalendar, calendarName, shows }) {
   const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, linked_at FROM calendar').get();
-  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scope: SCOPE, linked });
+  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: [SCOPE], linked });
   const calendarUrl = (id) => `${CALENDARS}/${encodeURIComponent(id)}`;
 
   // The same account linked again keeps its calendar, unless it is gone.
@@ -83,5 +83,10 @@ export function createCalendar(db, { google, fetchCalendar, calendarName, shows 
   return { linked, link, unlink, send, sendLater, due };
 }
 
-/** « 2027-01-16T14:00 », the time it is in Belgium. */
-export const belgianNow = () => new Date().toLocaleString('sv-SE', { timeZone: TIME_ZONE }).slice(0, 16).replace(' ', 'T');
+/** « 2027-01-16T14:00 », the time in Belgium at [date]. */
+export const belgianTime = (date) => date.toLocaleString('sv-SE', { timeZone: TIME_ZONE }).slice(0, 16).replace(' ', 'T');
+export const belgianNow = () => belgianTime(new Date());
+
+const DAY_MS = 86_400_000;
+export const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+export const addDays = (day, n) => new Date((dayNumber(day) + n) * DAY_MS).toISOString().slice(0, 10);

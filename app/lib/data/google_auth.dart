@@ -11,14 +11,14 @@ import 'package:google_sign_in/google_sign_in.dart';
 /// What the unit's Google account lets the app do.
 enum GoogleAccess {
   /// The Drive files this app makes there or is given.
-  drive('https://www.googleapis.com/auth/drive.file'),
+  drive(['https://www.googleapis.com/auth/drive.file']),
 
   /// The calendars this app makes there.
-  calendar('https://www.googleapis.com/auth/calendar.app.created');
+  calendar(['https://www.googleapis.com/auth/calendar.app.created']);
 
-  const GoogleAccess(this.scope);
+  const GoogleAccess(this.scopes);
 
-  final String scope;
+  final List<String> scopes;
 }
 
 abstract class GoogleAuth {
@@ -102,7 +102,7 @@ class PluginGoogleAuth implements GoogleAuth {
   @override
   Future<String?> accessCode(GoogleAccess access) async {
     try {
-      return await _serverCode(['openid', 'email', access.scope]);
+      return await _serverCode(['openid', 'email', ...access.scopes]);
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;
@@ -112,9 +112,9 @@ class PluginGoogleAuth implements GoogleAuth {
   @override
   Future<String?> driveAccessToken() async {
     try {
-      return (await _plugin.authorizationClient.authorizeScopes([
-        GoogleAccess.drive.scope,
-      ])).accessToken;
+      return (await _plugin.authorizationClient.authorizeScopes(
+        GoogleAccess.drive.scopes,
+      )).accessToken;
     } on GoogleSignInException catch (e) {
       if (e.code == GoogleSignInExceptionCode.canceled) return null;
       rethrow;

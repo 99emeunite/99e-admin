@@ -15,7 +15,7 @@ const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 export function createDrive(db, { google, fetchDrive, folderName }) {
   const linked = () => db.prepare('SELECT email, refresh_token, folder_id, folder_name, linked_at FROM drive').get();
 
-  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchDrive, api: 'drive', scope: SCOPE, linked });
+  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchDrive, api: 'drive', scopes: [SCOPE], linked });
   const fileUrl = (id, params = {}) => `${FILES}/${encodeURIComponent(id)}?${new URLSearchParams(params)}`;
   // Null once it is gone from the Drive, or in its bin.
   const standing = async (accessToken, id, fields) => {

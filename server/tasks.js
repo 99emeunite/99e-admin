@@ -4,18 +4,15 @@ import { newToken } from './auth.js';
 import { sectionJson } from './admin.js';
 import { isDate } from './compta.js';
 import { LED } from './desk.js';
-import { belgianNow, TIME_ZONE } from './calendar.js';
+import { addDays, belgianNow, dayNumber, TIME_ZONE } from './calendar.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 
-const DAY_MS = 86_400_000;
 const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 // Two years: a planning is made for a scout year, or the next one with it.
 const MAX_DAYS = 731;
 const MAX_TURN_WEEKS = 52;
 
 const isHour = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
-const addDays = (day, n) => new Date((dayNumber(day) + n) * DAY_MS).toISOString().slice(0, 10);
 /** 1 for a Monday, 7 for a Sunday. */
 const weekdayOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 const frDay = (day) => day.split('-').reverse().join('/');
