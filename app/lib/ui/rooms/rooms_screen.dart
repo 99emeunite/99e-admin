@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -9,6 +11,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'booking_dialog.dart';
+import 'room_colors.dart';
 
 /// The bookings to come of the unit's rooms, by day, those that wait for the member's approval first.
 class RoomsScreen extends StatefulWidget {
@@ -25,6 +28,9 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
   /// The only room shown; every one when null.
   int? _roomId;
 
+  /// Asks again while the calendar has yet to receive a booking: it does so seconds after it is made.
+  Timer? _again;
+
   @override
   void initState() {
     super.initState();
@@ -32,9 +38,16 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
   }
 
   @override
+  void dispose() {
+    _again?.cancel();
+    super.dispose();
+  }
+
+  @override
   void reload() => _load();
 
   Future<void> _load() async {
+    _again?.cancel();
     try {
       final page = await context.readApp.rooms();
       if (!mounted) return;
@@ -43,6 +56,10 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
         if (!page.rooms.any((r) => r.id == _roomId)) _roomId = null;
         _error = null;
       });
+      if (page.bookings.any((b) => b.inCalendar == false)) {
+        _again?.cancel();
+        _again = Timer(const Duration(seconds: 5), _load);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -95,7 +112,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
 
   Widget _card(Booking b, RoomsPage page) {
     final theme = Theme.of(context);
-    final room = page.rooms.firstWhere((r) => r.id == b.roomId).name;
+    final room = page.rooms.firstWhere((r) => r.id == b.roomId);
     final status = switch (b.status) {
       BookingStatus.pending =>
         page.decides ? null : 'À approuver par le staff d’unité',
@@ -115,9 +132,17 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        '$room · ${b.title}',
-                        style: theme.textTheme.titleMedium,
+                      Row(
+                        children: [
+                          RoomDot(room.color),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${room.name} · ${b.title}',
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                        ],
                       ),
                       Text(
                         DateUtils.isSameDay(b.startsAt, b.endsAt)
@@ -128,6 +153,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                         '${b.section}${b.bookedBy == null ? '' : ' · ${b.bookedBy}'}',
                         style: theme.textTheme.bodySmall,
                       ),
+                      if (b.inCalendar case final sent?) _sync(sent),
                       if (status != null)
                         Text(
                           status,
@@ -151,7 +177,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                   IconButton(
                     tooltip: 'Annuler la réservation',
                     icon: const DuoIcon(DuoIcons.trash),
-                    onPressed: () => _cancel(b, room),
+                    onPressed: () => _cancel(b, room.name),
                   ),
               ],
             ),
@@ -168,7 +194,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                       child: const Text('Accepter'),
                     ),
                     OutlinedButton(
-                      onPressed: () => _refuse(b, room),
+                      onPressed: () => _refuse(b, room.name),
                       child: const Text('Refuser'),
                     ),
                   ],
@@ -177,6 +203,31 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _sync(bool sent) {
+    final theme = Theme.of(context);
+    final color = sent
+        ? theme.colorScheme.onSurfaceVariant
+        : theme.colorScheme.secondary;
+    return Row(
+      children: [
+        Icon(
+          sent ? LineIcons.check : LineIcons.arrowsClockwise,
+          size: 14,
+          color: color,
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            sent
+                ? 'Synchronisée avec Google Agenda'
+                : 'Pas encore synchronisée avec Google Agenda',
+            style: theme.textTheme.bodySmall?.copyWith(color: color),
+          ),
+        ),
+      ],
     );
   }
 
@@ -274,11 +325,20 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                   ),
                   for (final r in page.rooms)
                     ChoiceChip(
+                      avatar: RoomDot(r.color),
+                      showCheckmark: false,
                       label: Text(r.name),
                       selected: _roomId == r.id,
                       onSelected: (_) => setState(() => _roomId = r.id),
                     ),
                 ],
+              ),
+            ],
+            if (page.decides && !page.calendarLinked) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Aucun Google Agenda n’est relié : les réservations ne sont pas synchronisées.',
+                style: theme.textTheme.bodySmall,
               ),
             ],
             if (toDecide.isNotEmpty) ...[

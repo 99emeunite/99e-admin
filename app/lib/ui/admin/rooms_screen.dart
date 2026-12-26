@@ -6,6 +6,7 @@ import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
+import '../rooms/room_colors.dart';
 import '../scope.dart';
 import '../shell.dart';
 
@@ -56,7 +57,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
   Future<void> _edit([Room? room]) async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => _RoomDialog(room: room),
+      builder: (_) => _RoomDialog(room: room, rooms: _rooms!),
     );
     if (saved == true) await _load();
   }
@@ -208,7 +209,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
           for (final r in rooms)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const DuoIcon(DuoIcons.house),
+              leading: RoomDot(r.color, size: 24),
               title: Text(r.name),
               subtitle: Text(
                 r.needsApproval
@@ -240,9 +241,12 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
 }
 
 class _RoomDialog extends StatefulWidget {
-  const _RoomDialog({this.room});
+  const _RoomDialog({this.room, required this.rooms});
 
   final Room? room;
+
+  /// Every room, for a new one to take a colour none has.
+  final List<Room> rooms;
 
   @override
   State<_RoomDialog> createState() => _RoomDialogState();
@@ -250,6 +254,12 @@ class _RoomDialog extends StatefulWidget {
 
 class _RoomDialogState extends State<_RoomDialog> {
   late final _name = TextEditingController(text: widget.room?.name);
+  late var _color =
+      widget.room?.color ??
+      roomColors.keys.firstWhere(
+        (c) => _roomOf(c) == null,
+        orElse: () => roomColors.keys.first,
+      );
   late var _needsApproval = widget.room?.needsApproval ?? false;
   var _busy = false;
   String? _error;
@@ -270,6 +280,7 @@ class _RoomDialogState extends State<_RoomDialog> {
         widget.room?.id,
         name: _name.text.trim(),
         needsApproval: _needsApproval,
+        color: _color,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -280,6 +291,39 @@ class _RoomDialogState extends State<_RoomDialog> {
         });
       }
     }
+  }
+
+  /// The other room of this colour.
+  Room? _roomOf(int color) => widget.rooms
+      .where((r) => r.color == color && r.id != widget.room?.id)
+      .firstOrNull;
+
+  Widget _swatch(int color) {
+    final scheme = Theme.of(context).colorScheme;
+    final other = _roomOf(color);
+    final name = roomColors[color]!.name;
+    return Semantics(
+      button: true,
+      selected: _color == color,
+      child: Tooltip(
+        message: other == null ? name : '$name, déjà celle de ${other.name}',
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => setState(() => _color = color),
+          child: Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(
+                width: 2,
+                color: _color == color ? scheme.onSurface : Colors.transparent,
+              ),
+            ),
+            child: RoomDot(color, size: 28),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -298,6 +342,18 @@ class _RoomDialogState extends State<_RoomDialog> {
           decoration: const InputDecoration(labelText: 'Nom'),
           onChanged: (_) => setState(() {}),
         ),
+        Text(switch (_roomOf(_color)) {
+          null => 'Couleur : ${roomColors[_color]!.name}',
+          final other =>
+            'Couleur : ${roomColors[_color]!.name}, déjà celle de ${other.name}',
+        }),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 4,
+          runSpacing: 4,
+          children: [for (final c in roomColors.keys) _swatch(c)],
+        ),
+        const SizedBox(height: 8),
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Réservations à approuver'),

@@ -1650,17 +1650,22 @@ class Room {
     required this.id,
     required this.name,
     required this.needsApproval,
+    required this.color,
   });
 
   factory Room.fromJson(Map<String, dynamic> j) => Room(
     id: j['id'] as int,
     name: j['name'] as String,
     needsApproval: j['needsApproval'] as bool,
+    color: j['color'] as int,
   );
 
   final int id;
   final String name;
   final bool needsApproval;
+
+  /// Google Calendar's number for it, a key of `roomColors`.
+  final int color;
 }
 
 enum BookingStatus { pending, confirmed, refused }
@@ -1675,6 +1680,7 @@ class Booking {
     required this.startsAt,
     required this.endsAt,
     required this.status,
+    required this.inCalendar,
     required this.bookedBy,
     required this.canCancel,
   });
@@ -1687,6 +1693,7 @@ class Booking {
     startsAt: DateTime.parse(j['startsAt'] as String),
     endsAt: DateTime.parse(j['endsAt'] as String),
     status: BookingStatus.values.byName(j['status'] as String),
+    inCalendar: j['inCalendar'] as bool?,
     bookedBy: j['bookedBy'] as String?,
     canCancel: j['canCancel'] as bool,
   );
@@ -1699,6 +1706,9 @@ class Booking {
   final DateTime endsAt;
   final BookingStatus status;
 
+  /// Whether the Google Calendar has received it as it is; null for one it does not show.
+  final bool? inCalendar;
+
   /// Null once their account is deleted.
   final String? bookedBy;
   final bool canCancel;
@@ -1710,6 +1720,7 @@ typedef RoomsPage = ({
   bool reads,
   bool decides,
   bool linked,
+  bool calendarLinked,
   List<Section> sections,
   List<Room> rooms,
   List<Booking> bookings,

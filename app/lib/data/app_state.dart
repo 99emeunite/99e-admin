@@ -1043,6 +1043,7 @@ class AppState extends ChangeNotifier {
       reads: data['reads'] as bool,
       decides: data['decides'] as bool,
       linked: data['linked'] as bool,
+      calendarLinked: data['calendarLinked'] == true,
       sections: [
         for (final s in data['sections'] as List)
           Section.fromJson(s as Map<String, dynamic>),
@@ -1098,8 +1099,9 @@ class AppState extends ChangeNotifier {
     int? id, {
     required String name,
     required bool needsApproval,
+    required int color,
   }) {
-    final body = {'name': name, 'needsApproval': needsApproval};
+    final body = {'name': name, 'needsApproval': needsApproval, 'color': color};
     return _call(
       () => id == null
           ? api.post('/api/admin/rooms', body)

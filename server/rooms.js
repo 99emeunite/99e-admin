@@ -4,13 +4,17 @@ import { BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
 import { belgianNow } from './calendar.js';
 
+// The colours of Google Calendar's events that no one takes for another, colour-blind or not; the app
+// draws them (app/lib/ui/rooms/room_colors.dart).
+const COLORS = [11, 2, 5, 3, 1, 8, 6];
+
 const isTime = (v) => typeof v === 'string' && /T([01]\d|2[0-3]):[0-5]\d$/.test(v) && isDate(v.slice(0, -6));
 
 // Not over yet nor cancelled, the first to start first; [where] on b, a booking.
 const bookingsToCome = (db, where, ...args) =>
   db
     .prepare(
-      `SELECT b.id, b.room_id, b.section_id, b.title, b.starts_at, b.ends_at, b.status, s.name AS section, u.name AS booked_by
+      `SELECT b.id, b.room_id, b.section_id, b.title, b.starts_at, b.ends_at, b.status, b.calendar_due, s.name AS section, u.name AS booked_by
        FROM bookings b JOIN sections s ON s.id = b.section_id LEFT JOIN users u ON u.id = b.booked_by
        WHERE b.status <> 'cancelled' AND b.ends_at > ? AND ${where} ORDER BY b.starts_at, b.id`,
     )
@@ -22,8 +26,8 @@ export const upcomingBookings = (db, where, ...args) => bookingsToCome(db, `b.st
 export function addRoomRoutes(r, db, calendar) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
-  const roomJson = (room) => ({ id: room.id, name: room.name, needsApproval: !!room.needs_approval });
-  const rooms = () => db.prepare('SELECT id, name, needs_approval FROM rooms ORDER BY name COLLATE NOCASE').all().map(roomJson);
+  const roomJson = (room) => ({ id: room.id, name: room.name, needsApproval: !!room.needs_approval, color: room.color });
+  const rooms = () => db.prepare('SELECT id, name, needs_approval, color FROM rooms ORDER BY name COLLATE NOCASE').all().map(roomJson);
 
   // The animateurs book for the sections they lead; the unit staff and the administrators decide on
   // the bookings to approve.
@@ -39,6 +43,8 @@ export function addRoomRoutes(r, db, calendar) {
     startsAt: b.starts_at,
     endsAt: b.ends_at,
     status: b.status,
+    // Null for one the calendar does not show.
+    inCalendar: b.status === 'confirmed' && calendar.linked() ? b.calendar_due === 0 : null,
     bookedBy: b.booked_by,
     canCancel: decides || leads(b.section_id),
   });
@@ -67,6 +73,7 @@ export function addRoomRoutes(r, db, calendar) {
             .filter((b) => b.status !== 'refused' || rights.leads(b.section_id))
             .map((b) => bookingJson(b, rights))
         : [],
+      calendarLinked: !!calendar.linked(),
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
   });
@@ -126,18 +133,19 @@ export function addRoomRoutes(r, db, calendar) {
   r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), calendar: calendarJson() }), admin);
 
   const readRoom = (body, id = 0) => {
-    const { name: given, needsApproval } = body ?? {};
+    const { name: given, needsApproval, color } = body ?? {};
     const name = str(given, { min: 1, max: 60, field: 'name' });
     if (typeof needsApproval !== 'boolean') throw new HttpError(400, 'invalid', { field: 'needsApproval' });
+    if (!COLORS.includes(color)) throw new HttpError(400, 'invalid', { field: 'color' });
     if (db.prepare('SELECT 1 FROM rooms WHERE name = ? AND id <> ?').get(name, id)) throw new HttpError(409, 'room_name_taken');
-    return { name, needsApproval: needsApproval ? 1 : 0 };
+    return { name, needsApproval: needsApproval ? 1 : 0, color };
   };
   r.add(
     'POST',
     '/api/admin/rooms',
     (ctx) => {
-      const { name, needsApproval } = readRoom(ctx.body);
-      const room = db.prepare('INSERT INTO rooms (name, needs_approval, created_at) VALUES (?, ?, ?) RETURNING id, name, needs_approval').get(name, needsApproval, Date.now());
+      const { name, needsApproval, color } = readRoom(ctx.body);
+      const room = db.prepare('INSERT INTO rooms (name, needs_approval, color, created_at) VALUES (?, ?, ?, ?) RETURNING id, name, needs_approval, color').get(name, needsApproval, color, Date.now());
       return { status: 201, body: roomJson(room) };
     },
     admin,
@@ -147,11 +155,11 @@ export function addRoomRoutes(r, db, calendar) {
     '/api/admin/rooms/:id',
     (ctx) => {
       const id = readId(ctx);
-      const { name, needsApproval } = readRoom(ctx.body, id);
-      const before = db.prepare('SELECT name FROM rooms WHERE id = ?').get(id);
+      const { name, needsApproval, color } = readRoom(ctx.body, id);
+      const before = db.prepare('SELECT name, color FROM rooms WHERE id = ?').get(id);
       if (!before) throw new HttpError(404, 'not_found');
-      const room = db.prepare('UPDATE rooms SET name = ?, needs_approval = ? WHERE id = ? RETURNING id, name, needs_approval').get(name, needsApproval, id);
-      if (name !== before.name) {
+      const room = db.prepare('UPDATE rooms SET name = ?, needs_approval = ?, color = ? WHERE id = ? RETURNING id, name, needs_approval, color').get(name, needsApproval, color, id);
+      if (name !== before.name || color !== before.color) {
         db.prepare(`UPDATE bookings SET calendar_due = calendar_due + 1 WHERE room_id = ? AND status = 'confirmed' AND ends_at > ?`).run(id, belgianNow());
         calendar.sendLater();
       }

@@ -660,6 +660,13 @@ const MIGRATIONS = [
     linked_at INTEGER NOT NULL
   );
   `,
+  // v46. A room's colour, by its number among those of Google Calendar's events (rooms.js). The
+  // rooms there already take one each while there are some left, and the calendar receives it.
+  `
+  ALTER TABLE rooms ADD COLUMN color INTEGER NOT NULL DEFAULT 11;
+  UPDATE rooms SET color = json_extract('[11,2,5,3,1,8,6]', '$[' || ((SELECT COUNT(*) FROM rooms o WHERE o.id < rooms.id) % 7) || ']');
+  UPDATE bookings SET calendar_due = calendar_due + 1 WHERE status = 'confirmed' AND ends_at > strftime('%Y-%m-%dT%H:%M', 'now');
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

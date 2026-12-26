@@ -4,8 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support.dart';
 
-const _hall = {'id': 1, 'name': 'Grand local', 'needsApproval': false};
-const _chalet = {'id': 2, 'name': 'Chalet', 'needsApproval': true};
+const _hall = {
+  'id': 1,
+  'name': 'Grand local',
+  'needsApproval': false,
+  'color': 2,
+};
+const _chalet = {'id': 2, 'name': 'Chalet', 'needsApproval': true, 'color': 11};
 const _meute = {
   'id': 7,
   'name': 'Meute Fleur Rouge',
@@ -21,6 +26,7 @@ Map<String, dynamic> _booking({
   String endsAt = '2099-01-18T17:00',
   String status = 'confirmed',
   bool canCancel = true,
+  bool? inCalendar,
 }) => {
   'id': id,
   'roomId': roomId,
@@ -29,6 +35,7 @@ Map<String, dynamic> _booking({
   'startsAt': startsAt,
   'endsAt': endsAt,
   'status': status,
+  'inCalendar': inCalendar,
   'bookedBy': 'Baloo',
   'canCancel': canCancel,
 };
@@ -37,10 +44,12 @@ Map<String, dynamic> _page(
   List<Map<String, dynamic>> bookings, {
   bool reads = true,
   bool decides = false,
+  bool calendarLinked = true,
 }) => {
   'reads': reads,
   'decides': decides,
   'linked': true,
+  'calendarLinked': calendarLinked,
   'sections': reads ? [_meute] : [],
   'rooms': reads ? [_chalet, _hall] : [],
   'bookings': bookings,
@@ -187,6 +196,46 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a booking says whether Google Agenda has it, and the page asks again until it does',
+    (tester) async {
+      var sent = false;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/rooms': (_) => (
+          200,
+          _page([
+            _booking(inCalendar: sent),
+            _booking(id: 2, roomId: 2, status: 'pending'),
+          ]),
+        ),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms');
+      expect(
+        find.text('Pas encore synchronisée avec Google Agenda'),
+        findsOneWidget,
+      );
+      sent = true;
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(find.text('Synchronisée avec Google Agenda'), findsOneWidget);
+      expect(find.textContaining('Pas encore synchronisée'), findsNothing);
+    },
+  );
+
+  testWidgets('without a Google Agenda linked, the unit staff reads it', (
+    tester,
+  ) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': _baloo}),
+      'GET /api/rooms': (_) =>
+          (200, _page([_booking()], decides: true, calendarLinked: false)),
+    });
+    await pumpApp(tester, server, user: _baloo, location: '/rooms');
+    expect(find.textContaining('Aucun Google Agenda n’est relié'), findsOne);
+    expect(find.textContaining('ynchronisée avec'), findsNothing);
+  });
+
   testWidgets('a cub reads who books the rooms, and none of them', (
     tester,
   ) async {
@@ -202,7 +251,9 @@ void main() {
   testWidgets(
     'an administrator adds a room to approve, links a Google Agenda, and sends it what it misses',
     (tester) async {
-      final rooms = <Map<String, dynamic>>[];
+      final rooms = <Map<String, dynamic>>[
+        {..._hall, 'id': 9, 'color': 11},
+      ];
       Map<String, dynamic>? calendar;
       Map<String, dynamic> linked(int due) => {
         'email': 'unite@gmail.com',
@@ -242,17 +293,27 @@ void main() {
         location: '/admin/rooms',
       );
       // The whole page, without scrolling.
-      await tester.binding.setSurfaceSize(const Size(400, 1400));
+      await tester.binding.setSurfaceSize(const Size(400, 2400));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Nouveau local'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Chalet');
+      // A colour no other room has, until one is chosen.
+      expect(find.text('Couleur : Sauge'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tomate, déjà celle de Grand local'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Couleur : Tomate, déjà celle de Grand local'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Sauge'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Réservations à approuver'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('POST /api/admin/rooms'), [
-        {'name': 'Chalet', 'needsApproval': true},
+        {'name': 'Chalet', 'needsApproval': true, 'color': 2},
       ]);
       expect(find.text('À approuver par le staff d’unité'), findsOneWidget);
 

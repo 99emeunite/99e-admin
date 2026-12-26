@@ -1,5 +1,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { migrate } from '../server/db.js';
+import { DatabaseSync } from 'node:sqlite';
 import { startUnit } from './unit.js';
 import { fakeGoogle, googleConfig } from './fake-google.js';
 
@@ -13,9 +15,9 @@ const DRIVE = 'openid email https://www.googleapis.com/auth/drive.file';
 async function start(config = {}) {
   const unit = await startUnit(servers, config);
   const { call, admin, tokens, sections } = unit;
-  const addRoom = async (name, needsApproval) => (await call('/api/admin/rooms', { method: 'POST', token: admin, body: { name, needsApproval } })).data.id;
-  const hall = await addRoom('Grand local', false);
-  const chalet = await addRoom('Chalet', true);
+  const addRoom = async (name, needsApproval, color) => (await call('/api/admin/rooms', { method: 'POST', token: admin, body: { name, needsApproval, color } })).data.id;
+  const hall = await addRoom('Grand local', false, 2);
+  const chalet = await addRoom('Chalet', true, 11);
   const book = (firstName, branch, roomId, startsAt, endsAt, title = 'Réunion') =>
     call(`/api/rooms/${roomId}/bookings`, { method: 'POST', token: tokens[firstName], body: { sectionId: sections[branch], title, startsAt, endsAt } });
   const page = async (firstName) => (await call('/api/rooms', { token: tokens[firstName] })).data;
@@ -46,6 +48,7 @@ describe('The rooms the sections book', () => {
         startsAt: '2099-01-18T14:00',
         endsAt: '2099-01-18T17:00',
         status: 'confirmed',
+        inCalendar: null,
         bookedBy: 'Raksha',
         canCancel: false,
       },
@@ -120,9 +123,9 @@ describe('The rooms the sections book', () => {
 
   test('an administrator renames a room and deletes one without bookings to come; two rooms do not share a name, and a section with bookings to come is kept', async () => {
     const { call, admin, hall, chalet, book, cancel, adminPage, sections } = await start();
-    const edit = (id, name) => call(`/api/admin/rooms/${id}`, { method: 'PATCH', token: admin, body: { name, needsApproval: false } });
+    const edit = (id, name) => call(`/api/admin/rooms/${id}`, { method: 'PATCH', token: admin, body: { name, needsApproval: false, color: 11 } });
     assert.equal((await edit(chalet, 'grand LOCAL')).data.error, 'room_name_taken');
-    assert.deepEqual((await edit(chalet, 'Cabane')).data, { id: chalet, name: 'Cabane', needsApproval: false });
+    assert.deepEqual((await edit(chalet, 'Cabane')).data, { id: chalet, name: 'Cabane', needsApproval: false, color: 11 });
 
     const { id } = (await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00')).data;
     const remove = () => call(`/api/admin/rooms/${hall}`, { method: 'DELETE', token: admin });
@@ -159,20 +162,23 @@ describe('The Google Calendar of the rooms', () => {
     assert.equal((await adminPage()).calendar.due, 0);
   });
 
-  test('a room renamed is renamed in the calendar’s bookings to come', async () => {
+  test('a room renamed, or of another colour, is so in the calendar’s bookings to come', async () => {
     const google = linkedGoogle();
     const { call, admin, hall, book, link, sent } = await start(googleConfig(google));
     await link('code-1');
     await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00');
     await sent();
-    await call(`/api/admin/rooms/${hall}`, { method: 'PATCH', token: admin, body: { name: 'Salle', needsApproval: false } });
+    await call(`/api/admin/rooms/${hall}`, { method: 'PATCH', token: admin, body: { name: 'Salle', needsApproval: false, color: 5 } });
     await sent();
     assert.deepEqual(events(google), ['Salle · MEUTE FLEUR ROUGE : Réunion 2099-01-18T14:00:00 2099-01-18T17:00:00']);
+    const [event] = [...google.calendars.values()][0].events.values();
+    assert.equal(event.colorId, '5');
+    assert.equal((await call('/api/admin/rooms', { method: 'POST', token: admin, body: { name: 'Cave', needsApproval: false, color: 9 } })).data.field, 'color');
   });
 
   test('with Google not answering, a section books and cancels all the same; the calendar receives it later, and the administrator reads what it misses', async () => {
     const google = linkedGoogle();
-    const { hall, book, cancel, link, adminPage, sent } = await start(googleConfig(google));
+    const { hall, chalet, book, page, cancel, link, adminPage, sent } = await start(googleConfig(google));
     await link('code-1');
     const first = (await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00')).data.id;
     await sent();
@@ -180,10 +186,17 @@ describe('The Google Calendar of the rooms', () => {
     assert.equal((await cancel('Baloo', first)).status, 200);
     assert.equal((await book('Kaa', 'eclaireurs', hall, '2099-01-18T14:00', '2099-01-18T17:00')).status, 201);
     assert.deepEqual([(await sent()).data.error, (await adminPage()).calendar.due], ['calendar_unavailable', 2]);
+    await book('Baloo', 'louveteaux', chalet, '2099-01-18T14:00', '2099-01-18T17:00');
+    const shown = async () => {
+      const { calendarLinked, bookings } = await page('Baloo');
+      return [calendarLinked, bookings.map((b) => [b.status, b.inCalendar])];
+    };
+    assert.deepEqual(await shown(), [true, [['confirmed', false], ['pending', null]]]);
     google.down = false;
     assert.equal((await sent()).data.calendar.due, 0);
     assert.equal(events(google).length, 1);
     assert.doesNotMatch(events(google)[0], /MEUTE/);
+    assert.deepEqual(await shown(), [true, [['confirmed', true], ['pending', null]]]);
   });
 
   test('linked again, the account keeps its calendar, or gets a new one with the bookings to come if someone deleted it', async () => {
@@ -224,4 +237,12 @@ describe('The Google Calendar of the rooms', () => {
     await call('/api/admin/drive', { method: 'DELETE', token: admin });
     assert.deepEqual(google.revoked, ['lasting-drive']);
   });
+});
+
+test('the rooms defined before they had a colour take one each', () => {
+  const db = new DatabaseSync(':memory:');
+  migrate(db, 45);
+  for (const name of ['Chalet', 'Grand local', 'Cave']) db.prepare('INSERT INTO rooms (name, needs_approval, created_at) VALUES (?, 0, 0)').run(name);
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT color FROM rooms ORDER BY id').all().map((r) => r.color), [11, 2, 5]);
 });

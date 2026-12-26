@@ -44,7 +44,7 @@ export function createCalendar(db, { google, fetchCalendar, calendarName }) {
   const due = () =>
     db
       .prepare(
-        `SELECT b.id, b.title, b.starts_at, b.ends_at, b.status, b.calendar_due, r.name AS room, s.name AS section
+        `SELECT b.id, b.title, b.starts_at, b.ends_at, b.status, b.calendar_due, r.name AS room, r.color, s.name AS section
          FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN sections s ON s.id = b.section_id
          WHERE b.calendar_due > 0 ORDER BY b.id LIMIT 1`,
       )
@@ -62,6 +62,7 @@ export function createCalendar(db, { google, fetchCalendar, calendarName }) {
           status: 'confirmed',
           summary: `${b.room} · ${b.section} : ${b.title}`,
           location: b.room,
+          colorId: String(b.color),
           start: { dateTime: `${b.starts_at}:00`, timeZone: TIME_ZONE },
           end: { dateTime: `${b.ends_at}:00`, timeZone: TIME_ZONE },
         };
