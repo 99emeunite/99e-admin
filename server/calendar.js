@@ -80,7 +80,7 @@ export function createCalendar(db, { google, fetchCalendar, calendarName, shows 
     if (linked()) send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
   }
 
-  return { linked, link, unlink, send, sendLater, due };
+  return { name: calendarName, linked, link, unlink, send, sendLater, due };
 }
 
 /** « 2027-01-16T14:00 », the time in Belgium at [date]. */

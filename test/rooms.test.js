@@ -146,7 +146,7 @@ describe('The Google Calendar of the rooms', () => {
 
     const { calendar } = (await link('code-1')).data;
     await sent();
-    assert.equal(calendar.email, 'unite@gmail.com');
+    assert.deepEqual([calendar.email, calendar.calendarName], ['unite@gmail.com', '99e Admin – Locaux']);
     assert.deepEqual([...google.calendars.values()].map((c) => [c.summary, c.timeZone]), [['99e Admin – Locaux', 'Europe/Brussels']]);
     assert.deepEqual(events(google), ['Grand local · MEUTE FLEUR ROUGE : Réunion 2099-07-18T14:00:00 2099-07-18T17:00:00']);
     assert.equal([...google.calendars.values()][0].events.get(`booking${kept}`).start.timeZone, 'Europe/Brussels');

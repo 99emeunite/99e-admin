@@ -169,7 +169,7 @@ export function addRoomRoutes(r, db, calendar, meetings) {
 
   const calendarJson = () => {
     const c = calendar.linked();
-    return c ? { email: c.email, calendarId: c.calendar_id, linkedAt: c.linked_at, due: calendar.due() } : null;
+    return c ? { email: c.email, calendarId: c.calendar_id, calendarName: calendar.name, linkedAt: c.linked_at, due: calendar.due() } : null;
   };
   r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), calendar: calendarJson(), meetings: meetingsLinkJson(meetings) }), admin);
 

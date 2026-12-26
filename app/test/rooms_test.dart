@@ -258,6 +258,7 @@ void main() {
       Map<String, dynamic> linked(int due) => {
         'email': 'unite@gmail.com',
         'calendarId': 'calendar-1',
+        'calendarName': '99e Admin – Locaux',
         'linkedAt': DateTime(2026, 12, 26).millisecondsSinceEpoch,
         'due': due,
       };
@@ -323,7 +324,11 @@ void main() {
       expect(server.bodiesOf('POST /api/admin/calendar'), [
         {'code': 'code-1'},
       ]);
-      expect(find.text('Agenda de unite@gmail.com'), findsOneWidget);
+      expect(find.text('99e Admin – Locaux'), findsOneWidget);
+      expect(
+        find.text('Agenda de unite@gmail.com, relié le 26/12/2026'),
+        findsOneWidget,
+      );
       expect(
         find.text('2 changements ne sont pas encore dans l’agenda.'),
         findsOneWidget,

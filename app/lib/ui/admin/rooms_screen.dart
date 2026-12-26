@@ -125,7 +125,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
       Text('Google Agenda', style: theme.textTheme.titleLarge),
       const SizedBox(height: 8),
       Text(
-        'Les réservations confirmées s’affichent dans un calendrier que $appName crée dans le compte Google relié ici, et tient à jour. Partagez-le depuis Google Agenda, dans ses paramètres. Ce qui y est ajouté à la main ne réserve pas le local.',
+        'Les réservations confirmées s’affichent dans un nouveau calendrier, à part des autres, que $appName crée dans le compte Google relié ici, et tient à jour. Partagez-le depuis Google Agenda, dans ses paramètres. Ce qui y est ajouté à la main ne réserve pas le local.',
         style: small,
       ),
       const SizedBox(height: 16),
@@ -135,8 +135,10 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const DuoIcon(DuoIcons.calendarCheck),
-          title: Text('Agenda de ${calendar.email}'),
-          subtitle: Text('Relié le ${frDate(calendar.linkedAt)}'),
+          title: Text(calendar.calendarName),
+          subtitle: Text(
+            'Agenda de ${calendar.email}, relié le ${frDate(calendar.linkedAt)}',
+          ),
           trailing: IconButton(
             tooltip: 'Délier',
             icon: const DuoIcon(DuoIcons.linkBreak),

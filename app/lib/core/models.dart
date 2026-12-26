@@ -1885,6 +1885,7 @@ class CalendarLink {
   const CalendarLink({
     required this.email,
     required this.calendarId,
+    required this.calendarName,
     required this.linkedAt,
     required this.due,
   });
@@ -1892,12 +1893,14 @@ class CalendarLink {
   factory CalendarLink.fromJson(Map<String, dynamic> j) => CalendarLink(
     email: j['email'] as String,
     calendarId: j['calendarId'] as String,
+    calendarName: j['calendarName'] as String,
     linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
     due: j['due'] as int,
   );
 
   final String email;
   final String calendarId;
+  final String calendarName;
   final DateTime linkedAt;
   final int due;
 }
