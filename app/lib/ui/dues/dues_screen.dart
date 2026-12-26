@@ -5,11 +5,11 @@ import '../../core/models.dart';
 import '../../core/search.dart';
 import '../compta/balance_figures.dart';
 import '../icons.dart';
-import '../members/member_search.dart';
 import '../members/section_screen.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
+import '../search_field.dart';
 import '../shell.dart';
 import 'dues_dialogs.dart';
 import 'dues_emails.dart';
@@ -521,7 +521,11 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           _emails(dues),
         ],
         const SizedBox(height: 16),
-        MemberSearchField(_search, onChanged: () => setState(() {})),
+        SearchField(
+          _search,
+          label: 'Rechercher un membre',
+          onChanged: () => setState(() {}),
+        ),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,

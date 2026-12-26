@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models.dart';
 import '../admin/invites_screen.dart';
 import '../branch_logo.dart';
+import '../detail_row.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
@@ -167,23 +167,6 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
     final p = found.person;
     final admin = context.app.user?.isAdmin ?? false;
     final theme = Theme.of(context);
-    Widget row(
-      DuoIconData icon,
-      String text, {
-      bool copy = false,
-      Widget? trailing,
-    }) => ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: DuoIcon(icon),
-      title: SelectableText(text),
-      trailing: copy
-          ? IconButton(
-              tooltip: 'Copier',
-              icon: const DuoIcon(DuoIcons.copy),
-              onPressed: () => Clipboard.setData(ClipboardData(text: text)),
-            )
-          : trailing,
-    );
     Widget link({
       required Widget leading,
       required String title,
@@ -198,7 +181,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
       onTap: to == null ? null : () => _open(to),
     );
     return [
-      if (p.totem != null) row(DuoIcons.pawPrint, 'Totem : ${p.totem}'),
+      if (p.totem != null) DetailRow(DuoIcons.pawPrint, 'Totem : ${p.totem}'),
       if (p.cubTotem case final cub?)
         ListTile(
           contentPadding: EdgeInsets.zero,
@@ -212,18 +195,22 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
                   onPressed: () => _nameCub(p),
                 ),
         ),
-      if (p.birthDate != null) row(DuoIcons.cake, bornText(p.birthDate!)),
-      if (p.email != null) row(DuoIcons.envelopeSimple, p.email!, copy: true),
-      if (p.mobile != null) row(DuoIcons.deviceMobile, p.mobile!, copy: true),
-      if (p.phone != null) row(DuoIcons.phone, p.phone!, copy: true),
+      if (p.birthDate != null) DetailRow(DuoIcons.cake, bornText(p.birthDate!)),
+      if (p.email != null)
+        DetailRow(DuoIcons.envelopeSimple, p.email!, copy: true),
+      if (p.mobile != null)
+        DetailRow(DuoIcons.deviceMobile, p.mobile!, copy: true),
+      if (p.phone != null) DetailRow(DuoIcons.phone, p.phone!, copy: true),
       if (p.address != null)
-        row(DuoIcons.house, p.address!, trailing: _mapButton(p.address!)),
+        DetailRow(DuoIcons.house, p.address!, trailing: _mapButton(p.address!)),
       for (final c in p.contacts) ...[
         const Divider(),
         Text(c.title, style: theme.textTheme.titleSmall),
-        if (c.email != null) row(DuoIcons.envelopeSimple, c.email!, copy: true),
-        if (c.mobile != null) row(DuoIcons.deviceMobile, c.mobile!, copy: true),
-        if (c.phone != null) row(DuoIcons.phone, c.phone!, copy: true),
+        if (c.email != null)
+          DetailRow(DuoIcons.envelopeSimple, c.email!, copy: true),
+        if (c.mobile != null)
+          DetailRow(DuoIcons.deviceMobile, c.mobile!, copy: true),
+        if (c.phone != null) DetailRow(DuoIcons.phone, c.phone!, copy: true),
       ],
       const Divider(),
       Text(

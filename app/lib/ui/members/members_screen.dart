@@ -7,6 +7,7 @@ import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
+import '../search_field.dart';
 import '../shell.dart';
 import 'member_search.dart';
 import 'section_screen.dart';
@@ -153,7 +154,11 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                   : 'Votre compte n’est relié à aucun membre de l’unité, l’application ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
             )
           else if (registry.people.isNotEmpty) ...[
-            MemberSearchField(_search, onChanged: () => setState(() {})),
+            SearchField(
+              _search,
+              label: 'Rechercher un membre',
+              onChanged: () => setState(() {}),
+            ),
             const SizedBox(height: 16),
           ],
           if (searching) ...[

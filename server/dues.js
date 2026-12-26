@@ -3,7 +3,7 @@ import { tx } from './db.js';
 import { scoutYearJson, sectionJson } from './admin.js';
 import { comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
 import { DEFAULT_TEMPLATES, duesEmail, showsDuesQr, unknownFields } from './dues-email.js';
-import { LED, byPerson, cubTotems, parentsByPerson, recipientsOf, sectionsLed } from './desk.js';
+import { IN_ROUTE, LED, byPerson, cubTotems, parentsByPerson, recipientsOf, sectionsLed } from './desk.js';
 
 // The unit's amounts, in cents, for a year before any was entered.
 const DEFAULT_RATES = { one: 12000, two: 11000, three: 10000, leader: 5000, route: 2500, solidarity: 1000 };
@@ -106,11 +106,9 @@ export function addDuesRoutes(r, db, mailer) {
     const members = db
       .prepare(
         `SELECT p.id, p.first_name, p.last_name, p.totem, p.email, p.family, json_group_array(DISTINCT s.name) AS sections,
-                -- The unit's Route is Desk's « Clan Iama »; its members' functions there, « Iama local » or
-                -- « Animateur », are not « Scout », though they lead nobody.
-                MAX(m.function <> ? AND s.branch NOT IN ('route', 'iama')) AS leader,
+                MAX(m.function <> ? AND NOT ${IN_ROUTE}) AS leader,
                 MAX(m.function <> ? AND s.branch = 'staff') AS staff,
-                MAX(s.branch IN ('route', 'iama')) AS route
+                MAX(${IN_ROUTE}) AS route
          FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id GROUP BY p.id`,
       )
       .all(LED, LED)

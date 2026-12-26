@@ -224,6 +224,11 @@ const byName = new Intl.Collator('fr', { sensitivity: 'base' });
 const CUB_LEADER = 'Akela';
 /** Desk's function for the members a section leads; every other one leads. */
 export const LED = 'Scout';
+/**
+ * Of a section s, in SQL. The unit's Route is Desk's « Clan Iama »; its members' functions there,
+ * « Iama local » or « Animateur », are not « Scout », though they lead nobody.
+ */
+export const IN_ROUTE = "s.branch IN ('route', 'iama')";
 
 /** The sections led by the member an account is linked to, once for each function held there, and whether they keep its books. */
 export const sectionsLed = (db, userId) =>

@@ -5,11 +5,11 @@ import '../../core/models.dart';
 import '../../core/search.dart';
 import '../dialogs.dart';
 import '../icons.dart';
-import '../members/member_search.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../person_picker.dart';
 import '../scope.dart';
+import '../search_field.dart';
 import '../shell.dart';
 import 'attestations_dialogs.dart';
 
@@ -346,7 +346,11 @@ class _AttestationsScreenState extends State<AttestationsScreen>
           style: theme.textTheme.bodySmall,
         ),
       const SizedBox(height: 16),
-      MemberSearchField(_search, onChanged: () => setState(() {})),
+      SearchField(
+        _search,
+        label: 'Rechercher un membre',
+        onChanged: () => setState(() {}),
+      ),
       const SizedBox(height: 8),
       Wrap(
         spacing: 8,

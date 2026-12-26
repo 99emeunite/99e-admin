@@ -8,6 +8,7 @@ import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
+import '../search_field.dart';
 import '../shell.dart';
 import 'member_search.dart';
 import 'members_screen.dart';
@@ -149,8 +150,9 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
                       'Desk ne compte encore personne dans cette section.',
                     )
                   else
-                    MemberSearchField(
+                    SearchField(
                       _search,
+                      label: 'Rechercher un membre',
                       onChanged: () => setState(() {}),
                     ),
                   if (people.isNotEmpty && _found(people).isEmpty) ...[

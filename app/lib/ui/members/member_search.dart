@@ -1,8 +1,5 @@
-import 'package:flutter/material.dart';
-
 import '../../core/models.dart';
 import '../../core/search.dart';
-import '../icons.dart';
 import '../messages.dart';
 
 /// Whether [p]'s card holds every word of [query] in its fields: their name, their totem and their
@@ -36,36 +33,4 @@ List<String> _asTyped(String? number) {
       .replaceFirst(RegExp(r'^(00)?32(?=\d{8,})'), '')
       .replaceFirst(RegExp(r'^0+'), '');
   return [number, '0$own', '+32$own', '0032$own'];
-}
-
-/// Where a search among members is typed; [onChanged] also once it is cleared.
-class MemberSearchField extends StatelessWidget {
-  const MemberSearchField(
-    this.controller, {
-    super.key,
-    required this.onChanged,
-  });
-
-  final TextEditingController controller;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    decoration: InputDecoration(
-      labelText: 'Rechercher un membre',
-      prefixIcon: const DuoIcon(DuoIcons.magnifyingGlass),
-      suffixIcon: controller.text.isEmpty
-          ? null
-          : IconButton(
-              tooltip: 'Effacer',
-              icon: const Icon(LineIcons.x),
-              onPressed: () {
-                controller.clear();
-                onChanged();
-              },
-            ),
-    ),
-    onChanged: (_) => onChanged(),
-  );
 }
