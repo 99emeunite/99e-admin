@@ -1,4 +1,5 @@
 import 'package:admin_scouts/ui/messages.dart';
+import 'package:admin_scouts/ui/members/person_screen.dart';
 import 'package:admin_scouts/ui/members/section_screen.dart';
 import 'package:admin_scouts/ui/person_picker.dart';
 import 'package:flutter/material.dart';
@@ -51,7 +52,7 @@ void main() {
       await tester.tap(find.byTooltip('Passer en mode admin'));
       await tester.pumpAndSettle();
       expect(find.text('Administration'), findsOneWidget);
-      expect(find.text('0 utilisateur'), findsOneWidget);
+      expect(find.text('Tous (0)'), findsOneWidget);
       await tester.tap(find.text('Invitations'));
       await tester.pumpAndSettle();
 
@@ -192,48 +193,196 @@ void main() {
     },
   );
 
+  final accounts = [
+    accountJson(userJson(), createdAt: day),
+    accountJson(
+      userJson(
+        id: 2,
+        name: 'Baloo',
+        email: 'baloo@example.be',
+        isAdmin: false,
+        googleEmail: 'ours.brun@gmail.com',
+      ),
+      createdAt: day,
+      personId: 7,
+      personName: 'Baptiste Ours',
+      totem: 'Koala',
+      sections: ['Meute'],
+      active: true,
+    ),
+    accountJson(
+      userJson(
+        id: 3,
+        name: 'Éléonore',
+        email: 'eleonore@example.be',
+        isAdmin: false,
+      ),
+      createdAt: day,
+      personId: 8,
+      personName: 'Éléonore Louve',
+    ),
+  ];
+  List<String> listed(WidgetTester tester) => [
+    for (final t in tester.widgetList<ListTile>(find.byType(ListTile)))
+      '${(t.title! as Text).data} | ${(t.subtitle! as Text).data}',
+  ];
+
   testWidgets(
-    'the users list says who is administrator and which member each account is, and offers no account action on oneself',
+    'the users list gives each account a name and its sections, and is searched by name, member, totem and e-mail, whatever the accents',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (
+        'GET /api/admin/users': (_) => (200, {'users': accounts}),
+      });
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      expect(listed(tester), [
+        'Akela (vous) | Administrateur · Relié à aucun membre',
+        'Baloo | Meute',
+        'Éléonore | Dans aucune section',
+      ]);
+      for (final (query, name) in [
+        ('eleo', 'Éléonore'),
+        ('ours bapt', 'Baloo'),
+        ('koala', 'Baloo'),
+        ('brun@gmail', 'Baloo'),
+        ('akela@', 'Akela (vous)'),
+      ]) {
+        await tester.enterText(find.byType(TextField), query);
+        await tester.pump();
+        expect(listed(tester).single, startsWith('$name |'), reason: query);
+      }
+      await tester.enterText(find.byType(TextField), 'kaa');
+      await tester.pump();
+      expect(find.text('Aucun utilisateur ne correspond.'), findsOneWidget);
+      await tester.tap(find.byTooltip('Effacer'));
+      await tester.pump();
+      expect(listed(tester), hasLength(3));
+    },
+  );
+
+  testWidgets(
+    'the users list is filtered to those no longer animateur, in the Route nor of the unit staff, by the last Desk import',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/users': (_) =>
+            (200, {'users': accounts, 'deskImportedAt': day}),
+      });
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      expect(find.text('Tous (3)'), findsOneWidget);
+      await tester.tap(
+        find.text('Ni animateur, ni Route, ni staff d’unité (2)'),
+      );
+      await tester.pump();
+      expect(listed(tester), [
+        'Akela (vous) | Administrateur · Relié à aucun membre',
+        'Éléonore | Dans aucune section',
+      ]);
+      expect(
+        find.textContaining('D’après l’import Desk du ${dayAfter(0)}'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'louve');
+      await tester.pump();
+      expect(listed(tester), ['Éléonore | Dans aucune section']);
+    },
+  );
+
+  testWidgets(
+    'a user’s page gives the details of their account and opens their member’s card; one’s own offers no account action',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/users': (_) => (200, {'users': accounts}),
+        'GET /api/members': (_) => (
           200,
           {
-            'users': [
-              {...userJson(), 'createdAt': day},
-              {
-                ...userJson(
-                  id: 2,
-                  name: 'Baloo',
-                  email: 'baloo@example.be',
-                  isAdmin: false,
-                  googleEmail: 'baloo@gmail.com',
-                ),
-                'createdAt': day,
-                'personId': 7,
-                'personName': 'Baloo Ours',
-              },
-            ],
+            'sections': [],
+            'people': [],
+            'delegates': 0,
+            'canImport': true,
+            'linked': false,
+            'lastDeskImport': null,
           },
         ),
       });
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
-      expect(find.text('2 utilisateurs'), findsOneWidget);
-      expect(find.text('Akela (vous)'), findsOneWidget);
+      await tester.tap(find.text('Akela (vous)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Administrateur'), findsOneWidget);
+      expect(find.text('Se connecte avec un mot de passe'), findsOneWidget);
+      expect(find.text('Relier à un membre'), findsOneWidget);
+      expect(find.text('Mot de passe temporaire'), findsNothing);
+      expect(find.text('Supprimer le compte'), findsNothing);
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Baloo'));
+      await tester.pumpAndSettle();
+      expect(find.text('baloo@example.be'), findsOneWidget);
+      expect(find.text('Administrateur'), findsNothing);
       expect(
         find.text(
-          'Relié à aucun membre\nakela@example.be · administrateur · depuis le ${dayAfter(0)}',
+          'Se connecte avec un mot de passe ou Google (ours.brun@gmail.com)',
         ),
         findsOneWidget,
       );
+      expect(find.text('Compte créé le ${dayAfter(0)}'), findsOneWidget);
+      await tester.tap(find.text('Baptiste Ours'));
+      await tester.pumpAndSettle();
+      expect(find.byType(PersonScreen), findsOneWidget);
       expect(
-        find.text(
-          'Membre Baloo Ours\nbaloo@example.be · Google · depuis le ${dayAfter(0)}',
-        ),
-        findsOneWidget,
+        tester.widget<PersonScreen>(find.byType(PersonScreen)).personId,
+        7,
       );
-      expect(find.byTooltip('Actions'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'from a user’s page, an administrator makes them administrator, gives them a temporary password, then deletes their account and is back on the list without it',
+    (tester) async {
+      var users = accounts;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/users': (_) => (200, {'users': users}),
+        'PATCH /api/admin/users/2': (_) {
+          users = [
+            accounts[0],
+            {...accounts[1], 'isAdmin': true},
+          ];
+          return (200, {'ok': true});
+        },
+        'POST /api/admin/users/2/reset-password': (_) =>
+            (200, {'password': 'ABCDEFGHJKLM'}),
+        'DELETE /api/admin/users/2': (_) {
+          users = [accounts[0]];
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      await tester.tap(find.text('Baloo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rendre administrateur'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/admin/users/2'), [
+        {'isAdmin': true},
+      ]);
+      expect(find.text('Retirer les droits d’administrateur'), findsOneWidget);
+
+      await tester.tap(find.text('Mot de passe temporaire'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Générer'));
+      await tester.pumpAndSettle();
+      expect(find.text('ABCDEFGHJKLM'), findsOneWidget);
+      await tester.tap(find.text('Fermer'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Supprimer le compte'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Supprimer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tous (1)'), findsOneWidget);
+      expect(find.text('Baloo'), findsNothing);
     },
   );
 
@@ -283,9 +432,7 @@ void main() {
         'GET /api/admin/users': (_) => (
           200,
           {
-            'users': [
-              {...userJson(), 'createdAt': day},
-            ],
+            'users': [accountJson(userJson(), createdAt: day)],
           },
         ),
         'GET /api/admin/people': (_) => (200, people),
@@ -293,6 +440,8 @@ void main() {
       });
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       await tester.tap(find.text('Akela (vous)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Relier à un membre'));
       await tester.pumpAndSettle();
       expect(find.text('Relier Akela à un membre'), findsOneWidget);
       expect(find.textContaining('Baloo'), findsNothing);
@@ -338,13 +487,13 @@ void main() {
           200,
           {
             'users': [
-              {...userJson(), 'createdAt': day},
-              {
-                ...userJson(id: 2, name: 'Baloo', isAdmin: false),
-                'createdAt': day,
-                'personId': 7,
-                'personName': 'Baloo Ours',
-              },
+              accountJson(userJson(), createdAt: day),
+              accountJson(
+                userJson(id: 2, name: 'Baloo', isAdmin: false),
+                createdAt: day,
+                personId: 7,
+                personName: 'Baloo Ours',
+              ),
             ],
           },
         ),
@@ -354,6 +503,8 @@ void main() {
       });
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       await tester.tap(find.text('Baloo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Changer de membre'));
       await tester.pumpAndSettle();
       expect(find.text('Relié à Baloo Ours.'), findsOneWidget);
       await tester.tap(find.text('Bagheera Panthère'));
@@ -368,7 +519,7 @@ void main() {
         {'userId': 2},
       ]);
 
-      await tester.tap(find.text('Baloo'));
+      await tester.tap(find.text('Changer de membre'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Délier'));
       await tester.pumpAndSettle();

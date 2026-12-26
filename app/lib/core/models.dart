@@ -43,6 +43,10 @@ class Member {
     required this.createdAt,
     this.personId,
     this.personName,
+    this.totem,
+    this.cubTotem,
+    required this.sections,
+    required this.active,
   });
 
   factory Member.fromJson(Map<String, dynamic> j) => Member(
@@ -50,6 +54,10 @@ class Member {
     createdAt: DateTime.fromMillisecondsSinceEpoch(j['createdAt'] as int),
     personId: j['personId'] as int?,
     personName: j['personName'] as String?,
+    totem: j['totem'] as String?,
+    cubTotem: j['cubTotem'] as String?,
+    sections: [for (final s in j['sections'] as List) s as String],
+    active: j['active'] as bool,
   );
 
   final User user;
@@ -58,7 +66,16 @@ class Member {
   /// The member from Desk this account is linked to.
   final int? personId;
   final String? personName;
+  final String? totem;
+  final String? cubTotem;
+  final List<String> sections;
+
+  /// An animateur, in the Route or of the unit staff, as Desk last listed them.
+  final bool active;
 }
+
+/// Every account, and when the unit's members were last imported from Desk: never when null.
+typedef Accounts = ({List<Member> members, DateTime? deskImportedAt});
 
 /// A member of the unit as the list to link an account from shows them.
 class PersonSummary {

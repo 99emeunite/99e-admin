@@ -7,6 +7,7 @@ import 'admin/drive_screen.dart';
 import 'admin/invites_screen.dart';
 import 'admin/mail_screen.dart';
 import 'admin/rooms_screen.dart';
+import 'admin/user_screen.dart';
 import 'admin/users_screen.dart';
 import 'admin/years_screen.dart';
 import 'home_screen.dart';
@@ -128,7 +129,16 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           child: child,
         ),
         routes: [
-          GoRoute(path: '/admin/users', builder: (_, _) => const UsersScreen()),
+          GoRoute(
+            path: '/admin/users',
+            builder: (_, _) => const UsersScreen(),
+            routes: overModule({
+              ':id': ModulePage(
+                (route) =>
+                    UserScreen(userId: int.parse(route.pathParameters['id']!)),
+              ),
+            }),
+          ),
           GoRoute(
             path: '/admin/invites',
             builder: (_, _) => const InvitesScreen(),

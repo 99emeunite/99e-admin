@@ -423,6 +423,41 @@ describe('Desk import', () => {
     assert.equal((await people(meute))[1].user, null);
   });
 
+  test('the users’ list tells who still leads a section, is in the Route or of the unit staff, by the last import', async () => {
+    const { call, register, admin, importDesk } = await start();
+    const bagheera = { 'ID Membre': '1000006', 'Membre : Nom': 'Panthère', 'Membre : Prénom': 'Bagheera', Totem: 'Panthère noire' };
+    const now = (...lines) => importDesk(csv(line(mowgli, 'meute'), ...lines), true);
+    await now(
+      line(baloo, 'meute', 'Animateur responsable'),
+      line(kaa, 'troupe', 'Animateur'),
+      line(raksha, 'iama', 'Iama local'),
+      line(hathi, 'unit', "Animateur d'unité"),
+      line(bagheera, 'clan'),
+    );
+    for (const p of (await call('/api/admin/people', { token: admin })).data.people) {
+      const inviteCode = (await call('/api/admin/invites', { method: 'POST', token: admin })).data.code;
+      const { user } = (await register({ email: p.email, name: p.firstName, inviteCode })).data;
+      await call(`/api/admin/people/${p.id}`, { method: 'PATCH', token: admin, body: { userId: user.id } });
+    }
+    const listed = async () =>
+      Object.fromEntries((await call('/api/admin/users', { token: admin })).data.users.map((u) => [u.name, u]));
+    const active = async () => Object.values(await listed()).filter((u) => u.active).map((u) => u.name);
+
+    // Akela's account is linked to no member; Mowgli is led.
+    assert.deepEqual(await active(), ['Bagheera', 'Baloo', 'Hathi', 'Kaa', 'Raksha']);
+    const { Akela, Baloo, Bagheera } = await listed();
+    assert.deepEqual([Akela.sections, Akela.totem, Akela.cubTotem], [[], null, null]);
+    assert.deepEqual([Baloo.sections, Baloo.totem, Baloo.cubTotem], [['MEUTE FLEUR ROUGE'], 'Ours brun', 'Akela']);
+    assert.deepEqual([Bagheera.sections, Bagheera.totem], [['CLAN DES CIMES'], 'Panthère noire']);
+
+    // Kaa has left the unit, Hathi is only the troupe's délégué.
+    await now(line(baloo, 'meute', 'Animateur'), line(raksha, 'iama', 'Iama local'), line(bagheera, 'clan'), line(hathi, 'unit', 'Délégué'));
+    assert.deepEqual(await active(), ['Bagheera', 'Baloo', 'Raksha']);
+    assert.equal((await listed()).Kaa.personId, null);
+    const { deskImportedAt } = (await call('/api/admin/users', { token: admin })).data;
+    assert.equal(deskImportedAt, (await call('/api/members', { token: admin })).data.lastDeskImport.at);
+  });
+
   test('an animateur invited by name has the account they open with the code linked to them, and is invited once', async () => {
     const { call, register, admin, importDesk, sections, people } = await start();
     await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur'), line(kaa, 'meute', 'Animateur')), true);

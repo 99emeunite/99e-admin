@@ -83,6 +83,27 @@ Map<String, dynamic> userJson({
   'googleEmail': googleEmail,
 };
 
+/// [user] as the administration lists them, linked to the member [personId] when given.
+Map<String, dynamic> accountJson(
+  Map<String, dynamic> user, {
+  int createdAt = 0,
+  int? personId,
+  String? personName,
+  String? totem,
+  String? cubTotem,
+  List<String> sections = const [],
+  bool active = false,
+}) => {
+  ...user,
+  'createdAt': createdAt,
+  'personId': personId,
+  'personName': personName,
+  'totem': totem,
+  'cubTotem': cubTotem,
+  'sections': sections,
+  'active': active,
+};
+
 Map<String, dynamic> status({
   bool needsSetup = false,
   bool setupCodeRequired = false,

@@ -723,12 +723,10 @@ void main() {
         200,
         {
           'users': [
-            {...userJson(), 'createdAt': 0, 'personId': 9},
-            {
-              ...userJson(id: 5, name: 'Baloo O.', email: 'baloo@example.be'),
-              'createdAt': 0,
-              'personId': null,
-            },
+            accountJson(userJson(), personId: 9),
+            accountJson(
+              userJson(id: 5, name: 'Baloo O.', email: 'baloo@example.be'),
+            ),
           ],
         },
       ),

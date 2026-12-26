@@ -474,9 +474,7 @@ void main() {
         'GET /api/admin/users': (_) => (
           200,
           {
-            'users': [
-              {...admin, 'createdAt': 0},
-            ],
+            'users': [accountJson(admin)],
           },
         ),
       });

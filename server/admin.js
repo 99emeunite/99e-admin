@@ -1,7 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { hashPassword, readableCode, setPassword } from './auth.js';
 import { tx } from './db.js';
-import { LED } from './desk.js';
+import { IN_ROUTE, LED, cubTotems } from './desk.js';
 import { inviteEmail } from './invite-email.js';
 import { UNIT_STAFF } from './letter.js';
 import { upcomingBookings } from './rooms.js';
@@ -36,28 +36,39 @@ export function addAdminRoutes(r, db, { mailer, https }) {
   r.add(
     'GET',
     '/api/admin/users',
-    () => ({
-      users: db
-        .prepare(
-          `SELECT u.id, u.email, u.name, u.is_admin, u.created_at, u.password_hash <> '' AS has_password,
-                  g.email AS google_email, p.id AS person_id, p.first_name || ' ' || p.last_name AS person_name
-           FROM users u LEFT JOIN google_identities g ON g.user_id = u.id
-           LEFT JOIN people p ON p.user_id = u.id
-           ORDER BY u.name COLLATE NOCASE, u.id`,
-        )
-        .all()
-        .map((u) => ({
-          id: u.id,
-          email: u.email,
-          name: u.name,
-          isAdmin: !!u.is_admin,
-          hasPassword: !!u.has_password,
-          googleEmail: u.google_email,
-          createdAt: u.created_at,
-          personId: u.person_id,
-          personName: u.person_name,
-        })),
-    }),
+    () => {
+      const inMeute = cubTotems(db);
+      return {
+        users: db
+          .prepare(
+            `SELECT u.id, u.email, u.name, u.is_admin, u.created_at, u.password_hash <> '' AS has_password,
+                    g.email AS google_email, p.id AS person_id, p.first_name || ' ' || p.last_name AS person_name, p.totem,
+                    json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections,
+                    COALESCE(MAX(m.function <> ? OR ${IN_ROUTE}), 0) AS active
+             FROM users u LEFT JOIN google_identities g ON g.user_id = u.id
+             LEFT JOIN people p ON p.user_id = u.id
+             LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
+             GROUP BY u.id ORDER BY u.name COLLATE NOCASE, u.id`,
+          )
+          .all(LED)
+          .map((u) => ({
+            id: u.id,
+            email: u.email,
+            name: u.name,
+            isAdmin: !!u.is_admin,
+            hasPassword: !!u.has_password,
+            googleEmail: u.google_email,
+            createdAt: u.created_at,
+            personId: u.person_id,
+            personName: u.person_name,
+            totem: u.totem,
+            cubTotem: inMeute.get(u.person_id) ?? null,
+            sections: JSON.parse(u.sections),
+            active: !!u.active,
+          })),
+        deskImportedAt: db.prepare('SELECT MAX(imported_at) AS at FROM desk_imports').get().at,
+      };
+    },
     admin,
   );
   r.add(

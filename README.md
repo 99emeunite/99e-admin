@@ -12,7 +12,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, ou celui que le comptable fixe pour un membre en particulier, même 0 €, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement et par des rappels ; qui a payé, qui n'a pas payé, et ce qui est reçu en solidarité. |
 | **Locaux** | Les locaux de l'unité, que les animateurs réservent pour leur section, d'une heure à une autre, sur un ou plusieurs jours ; selon le local, la réservation est confirmée d'office ou attend l'accord du staff d'unité. Les réservations confirmées s'affichent dans un Google Agenda. Le staff d'unité y planifie aussi les tâches des locaux (sortie des poubelles, nettoyage des communs), à tour de rôle entre les sections, qui les cochent une fois faites et se les échangent par un QR code ou par un lien. |
-| **Mode admin** | Utilisateurs, invitations, années scoutes (et l'année en cours), les locaux et leur Google Agenda, le Google Drive des tickets et des attestations, et les e-mails envoyés. |
+| **Mode admin** | Utilisateurs (avec une recherche, et un filtre de ceux qui ne sont plus ni animateur, ni de la Route, ni du staff d'unité d'après le dernier import Desk), invitations, années scoutes (et l'année en cours), les locaux et leur Google Agenda, le Google Drive des tickets et des attestations, et les e-mails envoyés. |
 
 **Import Desk** : dans [Desk](https://desk.lesscouts.be), « Export des membres avec contacts » (CSV), puis **Membres › Importer de Desk**. L'application montre ce qui change avant de l'appliquer ; le registre devient celui du fichier.
 
@@ -384,7 +384,7 @@ Leurs licences sont dans `server/common-passwords.LICENSE.md`.
 
 Sur l'écran de connexion, **Mot de passe oublié ?** envoie à l'adresse du compte un lien pour choisir un nouveau mot de passe (`server/reset-email.js`). Il sert une fois, pendant une heure ; s'en servir déconnecte les autres appareils. La réponse est la même que l'adresse ait un compte ou non ; un e-mail qui n'est pas parti se voit dans mode admin › **E-mails**. Le bouton n'apparaît que si le serveur a `SMTP_HOST` et `APP_URL`.
 
-Sinon, un administrateur génère un mot de passe temporaire depuis **Utilisateurs**, ou en ligne de commande, sur le serveur :
+Sinon, un administrateur génère un mot de passe temporaire depuis la page du compte, sous **Utilisateurs**, ou en ligne de commande, sur le serveur :
 
 ```sh
 npm run reset-password -- prenom@example.be

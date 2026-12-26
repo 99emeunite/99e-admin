@@ -1,15 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/models.dart';
-import '../dialogs.dart';
-import '../icons.dart';
+import '../../core/search.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
+import '../search_field.dart';
 import '../shell.dart';
-import '../person_picker.dart';
 
-enum _Action { admin, resetPassword, delete }
+enum _Shown {
+  all('Tous'),
+  inactive('Ni animateur, ni Route, ni staff d’unité');
+
+  const _Shown(this.label);
+
+  final String label;
+
+  bool shows(Member m) => switch (this) {
+    all => true,
+    inactive => !m.active,
+  };
+}
+
+/// The member an account is linked to, by their sections.
+String sectionsText(Member m) => m.personId == null
+    ? 'Relié à aucun membre'
+    : m.sections.isEmpty
+    ? 'Dans aucune section'
+    : m.sections.join(', ');
 
 class UsersScreen extends StatefulWidget {
   const UsersScreen({super.key});
@@ -19,8 +38,10 @@ class UsersScreen extends StatefulWidget {
 }
 
 class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
-  List<Member>? _members;
+  Accounts? _accounts;
   Object? _error;
+  var _shown = _Shown.all;
+  final _search = TextEditingController();
 
   @override
   void initState() {
@@ -29,14 +50,20 @@ class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
   }
 
   @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   void reload() => _load();
 
   Future<void> _load() async {
     try {
-      final members = await context.readApp.members();
+      final got = await context.readApp.accounts();
       if (!mounted) return;
       setState(() {
-        _members = members;
+        _accounts = got;
         _error = null;
       });
     } catch (e) {
@@ -44,152 +71,92 @@ class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
     }
   }
 
-  Future<void> _act(User user, _Action action) async {
-    final app = context.readApp;
-    try {
-      switch (action) {
-        case _Action.admin:
-          await app.setAdmin(user.id, !user.isAdmin);
-        case _Action.resetPassword:
-          if (!await confirm(
-            context,
-            title: 'Nouveau mot de passe pour ${user.name} ?',
-            message:
-                'Son mot de passe actuel ne marchera plus et ses appareils seront déconnectés.',
-            action: 'Générer',
-          )) {
-            return;
-          }
-          final password = await app.resetPassword(user.id);
-          if (!mounted) return;
-          await showSecret(
-            context,
-            title: 'Mot de passe temporaire',
-            message:
-                'Transmettez-le à ${user.name}, qui le changera dans « Mon compte ».',
-            secret: password,
-          );
-        case _Action.delete:
-          if (!mounted ||
-              !await confirm(
-                context,
-                title: 'Supprimer le compte de ${user.name} ?',
-                message:
-                    'Cette personne ne pourra plus se connecter. Pour revenir, il lui faudra une nouvelle invitation.',
-                action: 'Supprimer',
-              )) {
-            return;
-          }
-          await app.deleteMember(user.id);
-      }
-      await _load();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
+  Future<void> _open(Member m) async {
+    await context.push('/admin/users/${m.user.id}');
+    await _load();
   }
 
-  /// The server refuses an account a second member, so its old link goes first.
-  Future<void> _link(Member m) async {
-    final app = context.readApp;
-    try {
-      final people = await app.people();
-      if (!mounted) return;
-      final chosen = await showDialog<PersonChoice>(
-        context: context,
-        builder: (_) => PersonPicker(
-          title: 'Relier ${m.user.name} à un membre',
-          intro: m.personName == null
-              ? 'Ce compte n’est relié à aucun membre, la Compta ne sait donc pas quelle section est la sienne.'
-              : 'Relié à ${m.personName}.',
-          people: [
-            for (final p in people)
-              if (p.userId == null || p.userId == m.user.id) p,
-          ],
-          email: m.user.email,
-          selectedId: m.personId,
-          noPerson: m.personId == null ? null : 'Délier',
-        ),
-      );
-      if (chosen == null) return;
-      if (m.personId case final old?) await app.linkPerson(old, null);
-      if (chosen case PickedPerson(:final person)) {
-        await app.linkPerson(person.id, m.user.id);
-      }
-      await _load();
-    } catch (e) {
-      if (!mounted) return;
-      showError(context, e);
-      // The old link may be gone already.
-      await _load();
-    }
-  }
+  bool _found(Member m) => matches(
+    [
+      m.user.name,
+      m.user.email,
+      ?m.user.googleEmail,
+      ?m.personName,
+      ?m.totem,
+      ?m.cubTotem,
+    ].join(' '),
+    _search.text,
+  );
 
   @override
   Widget build(BuildContext context) {
-    final members = _members;
-    if (members == null) {
+    final accounts = _accounts;
+    if (accounts == null) {
       return _error == null
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
+    final theme = Theme.of(context);
     final me = context.app.user!.id;
+    final members = accounts.members;
+    final shown = [
+      for (final m in members)
+        if (_shown.shows(m) && _found(m)) m,
+    ];
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
         children: [
-          Text(
-            '${members.length} utilisateur${members.length > 1 ? 's' : ''}',
-            style: Theme.of(context).textTheme.titleMedium,
+          SearchField(
+            _search,
+            label: 'Rechercher un utilisateur',
+            onChanged: () => setState(() {}),
           ),
-          for (final m in members)
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final s in _Shown.values)
+                ChoiceChip(
+                  label: Text('${s.label} (${members.where(s.shows).length})'),
+                  selected: s == _shown,
+                  onSelected: (_) => setState(() => _shown = s),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (_shown == _Shown.inactive)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(switch (accounts.deskImportedAt) {
+                final at? =>
+                  'D’après l’import Desk du ${frDate(at)}, avec les comptes reliés à aucun membre.',
+                null => 'Aucun membre n’a encore été importé de Desk.',
+              }, style: theme.textTheme.bodySmall),
+            ),
+          if (shown.isEmpty) const Text('Aucun utilisateur ne correspond.'),
+          for (final m in shown)
             ListTile(
               contentPadding: EdgeInsets.zero,
+              dense: true,
+              minTileHeight: 48,
+              minVerticalPadding: 4,
               title: Text(
                 m.user.id == me ? '${m.user.name} (vous)' : m.user.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodyLarge,
               ),
               subtitle: Text(
                 [
-                  m.personName == null
-                      ? 'Relié à aucun membre'
-                      : 'Membre ${m.personName}',
-                  [
-                    m.user.email,
-                    if (m.user.isAdmin) 'administrateur',
-                    if (m.user.googleEmail != null) 'Google',
-                    'depuis le ${frDate(m.createdAt)}',
-                  ].join(' · '),
-                ].join('\n'),
+                  if (m.user.isAdmin) 'Administrateur',
+                  sectionsText(m),
+                ].join(' · '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              onTap: () => _link(m),
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (m.user.id != me)
-                    PopupMenuButton<_Action>(
-                      icon: const Icon(LineIcons.dotsThreeVertical),
-                      tooltip: 'Actions',
-                      onSelected: (a) => _act(m.user, a),
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: _Action.admin,
-                          child: Text(
-                            m.user.isAdmin
-                                ? 'Retirer les droits d’administrateur'
-                                : 'Rendre administrateur',
-                          ),
-                        ),
-                        const PopupMenuItem(
-                          value: _Action.resetPassword,
-                          child: Text('Mot de passe temporaire'),
-                        ),
-                        const PopupMenuItem(
-                          value: _Action.delete,
-                          child: Text('Supprimer le compte'),
-                        ),
-                      ],
-                    ),
-                ],
-              ),
+              onTap: () => _open(m),
             ),
         ],
       ),

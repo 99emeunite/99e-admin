@@ -288,12 +288,18 @@ class AppState extends ChangeNotifier {
     await _endSession();
   }
 
-  Future<List<Member>> members() async {
+  Future<Accounts> accounts() async {
     final data = await _read('/api/admin/users') as Map;
-    return [
-      for (final u in data['users'] as List)
-        Member.fromJson(u as Map<String, dynamic>),
-    ];
+    final imported = data['deskImportedAt'] as int?;
+    return (
+      members: [
+        for (final u in data['users'] as List)
+          Member.fromJson(u as Map<String, dynamic>),
+      ],
+      deskImportedAt: imported == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(imported),
+    );
   }
 
   Future<List<PersonSummary>> people() => _people('/api/admin/people');

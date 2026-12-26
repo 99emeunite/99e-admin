@@ -60,10 +60,10 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
   Future<void> _link(Person person) async {
     final app = context.readApp;
     try {
-      final users = await app.members();
+      final (:members, deskImportedAt: _) = await app.accounts();
       if (!mounted) return;
       final free = [
-        for (final m in users)
+        for (final m in members)
           if (m.personId == null) m.user,
       ];
       final chosen = await showDialog<User>(
