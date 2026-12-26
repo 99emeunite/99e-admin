@@ -1,4 +1,4 @@
-// Choosing a file on the device, behind a small interface so widget tests can use a fake.
+// Choosing a file on the device, or saving one there, behind a small interface so widget tests can use a fake.
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 
@@ -9,6 +9,9 @@ abstract class FilePick {
   /// The photos of receipts chosen, and with [pdfs] the PDF files, in the order the device gives
   /// them; none if cancelled.
   Future<List<Uint8List>> receipts({required bool pdfs});
+
+  /// Saves a PDF where the member chooses; a browser downloads it.
+  Future<void> savePdf(String fileName, Uint8List pdf);
 }
 
 class PluginFilePick implements FilePick {
@@ -32,4 +35,11 @@ class PluginFilePick implements FilePick {
         : await FilePicker.pickFiles(type: FileType.image);
     return [for (final f in files) await f.readAsBytes()];
   }
+
+  @override
+  Future<void> savePdf(String fileName, Uint8List pdf) => FilePicker.saveFile(
+    fileName: fileName,
+    bytes: pdf,
+    mimeType: 'application/pdf',
+  );
 }

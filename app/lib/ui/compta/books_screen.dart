@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
@@ -8,6 +9,7 @@ import '../shell.dart';
 import 'add_invoice.dart';
 import 'add_receipts.dart';
 import 'balance_figures.dart';
+import 'books_pdf.dart';
 import 'category_breakdown.dart';
 import 'entries.dart';
 import 'section_activities.dart';
@@ -44,6 +46,7 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
   SectionBooks? _books;
   Object? _error;
   var _shown = true;
+  var _exporting = false;
 
   @override
   void initState() {
@@ -117,6 +120,28 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _export() async {
+    final app = context.readApp;
+    setState(() => _exporting = true);
+    try {
+      final books = await app.books(widget.sectionId, widget.yearId);
+      final pdf = await booksPdf(books, asOf: app.keptSince ?? DateTime.now());
+      // A section's name may hold what a file's cannot.
+      final section = books.section.name.replaceAll(
+        RegExp(r'[\\/:*?"<>|]'),
+        '-',
+      );
+      await app.filePick.savePdf(
+        'Compta $section ${books.year.label}.pdf',
+        pdf,
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   Widget _heading(String text) {
     final theme = Theme.of(context);
     return Padding(
@@ -173,11 +198,23 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
       initialIndex: widget.receipts ? BooksScreen.receiptsTab : 0,
       child: Scaffold(
         appBar: AppBar(
-          title: Text(
-            books == null
-                ? 'Dépenses et recettes'
-                : '${books.section.name} · ${books.year.label}',
+          // Smaller on a phone rather than cut before the year.
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              books == null
+                  ? 'Dépenses et recettes'
+                  : '${books.section.name} · ${books.year.label}',
+            ),
           ),
+          actions: [
+            if (books != null)
+              IconButton(
+                tooltip: 'Exporter en PDF',
+                icon: const DuoIcon(DuoIcons.filePdf),
+                onPressed: _exporting ? null : _export,
+              ),
+          ],
           // Five names do not fit across a phone at the width a fifth of it leaves each.
           bottom: TabBar(
             isScrollable: narrow,

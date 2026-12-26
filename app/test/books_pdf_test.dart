@@ -1,0 +1,175 @@
+import 'package:admin_scouts/ui/messages.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'books_test.dart' show accounts, baloo, books, entry, raksha;
+import 'compta_test.dart' show activity;
+import 'pdf_text.dart';
+import 'support.dart';
+
+/// The name and the text of the PDF the meute's page saves for 2026-2027, [before] it is asked for.
+Future<({String name, String text})> export(
+  WidgetTester tester,
+  FakeServer server, {
+  void Function()? before,
+}) async {
+  final files = FakeFilePick([]);
+  await pumpApp(
+    tester,
+    server,
+    user: baloo,
+    files: files,
+    location: '/compta/sections/1/years/1',
+  );
+  before?.call();
+  // The fonts are read from the disk.
+  await tester.runAsync(() async {
+    await tester.tap(find.byTooltip('Exporter en PDF'));
+    while (files.saved.isEmpty) {
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  });
+  await tester.pumpAndSettle();
+  final (:name, :pdf) = files.saved.single;
+  return (name: name, text: pdfText(pdf).replaceAll('\u00a0', ' '));
+}
+
+void main() {
+  testWidgets(
+    'whoever reads a section’s books exports its year as a PDF: each activity’s figures and whether it is closed, the totals, the categories, then the operations of each activity, the earliest first',
+    (tester) async {
+      final (:name, :text) = await export(
+        tester,
+        books(
+          canWrite: false,
+          bankAccounts: accounts,
+          activities: [
+            activity(5, 1, 'Camp', [1], closedIn: [1]),
+            // Closed in another section only.
+            activity(6, 1, 'Fête d’unité', [1, 2], common: true, closedIn: [2]),
+            activity(7, 1, 'Hike', [1]),
+          ],
+          entries: () => [
+            entry(
+              4,
+              'expense',
+              '2026-11-02',
+              5000,
+              'Location de la salle',
+              activityId: 6,
+            ),
+            entry(
+              3,
+              'expense',
+              '2026-10-10',
+              1250,
+              'Bricolage',
+              creditor: raksha,
+            ),
+            entry(
+              2,
+              'expense',
+              '2026-10-03',
+              3000,
+              'Courses du samedi',
+              bankAccountId: 7,
+              lines: [
+                {'categoryId': 1, 'amount': 2000},
+                {'categoryId': null, 'amount': 1000},
+              ],
+            ),
+            entry(
+              1,
+              'income',
+              '2026-09-20',
+              120000,
+              'Participation',
+              lines: [
+                {'categoryId': 3, 'amount': 120000},
+              ],
+            ),
+          ],
+        ),
+      );
+      expect(name, 'Compta Meute 2026-2027.pdf');
+      final summary = text.substring(
+        text.indexOf('Récapitulatif'),
+        text.indexOf('Répartition'),
+      );
+      expect(
+        summary,
+        contains(
+          'Activité État Dépenses Recettes Bénéfice '
+          'Camp Clôturée 42,50 € 1 200,00 € 1 157,50 € '
+          'Fête d’unité Ouverte 50,00 € 0,00 € −50,00 € '
+          'Hike Ouverte 0,00 € 0,00 € 0,00 € '
+          'Total 2026-2027 92,50 € 1 200,00 € 1 107,50 € '
+          'Dont 12,50 € de dépenses encore à payer ou à rembourser.',
+        ),
+      );
+      expect(
+        text,
+        contains(
+          'Répartition par catégorie '
+          'Dépenses Montant Part Autre 72,50 € 78 % Nourriture / boissons 20,00 € 22 % '
+          'Recettes Montant Part Cotisations 1 200,00 € 100 %',
+        ),
+      );
+      final details = text.substring(text.indexOf('Détail des activités'));
+      expect(
+        details,
+        contains(
+          'Date Opération Dépense Recette '
+          '20/09/2026 Participation Cotisations · Reçue en espèces 1 200,00 € '
+          '03/10/2026 Courses du samedi Nourriture / boissons 20,00 € · Autre 10,00 € · Payée sur Compte courant 30,00 € '
+          '10/10/2026 Bricolage Autre · Avancée par Raksha · à rembourser 12,50 €',
+        ),
+      );
+      expect(
+        details,
+        contains('Ouverte · Activité commune · Dépenses 50,00 €'),
+      );
+      expect(details, contains('Bénéfice 0,00 € Aucune dépense ni recette.'));
+    },
+  );
+
+  testWidgets(
+    'a year of more operations than a page holds is exported whole, the columns named again on each page',
+    (tester) async {
+      final (name: _, :text) = await export(
+        tester,
+        books(
+          canWrite: false,
+          entries: () => [
+            for (var i = 200; i > 0; i--)
+              entry(i, 'expense', '2026-10-03', 100, 'Achat n°$i.'),
+          ],
+        ),
+      );
+      for (var i = 1; i <= 200; i++) {
+        expect('Achat n°$i.'.allMatches(text), hasLength(1));
+      }
+      expect(
+        'Date Opération Dépense Recette'.allMatches(text).length,
+        greaterThan(5),
+      );
+    },
+  );
+
+  testWidgets(
+    'offline, the PDF is made of the books the device kept, dated of when the server gave them',
+    (tester) async {
+      final server = books(
+        canWrite: false,
+        entries: () => [entry(1, 'expense', '2026-10-03', 100, 'Timbres')],
+      );
+      final (name: _, :text) = await export(
+        tester,
+        server,
+        before: () => server.offline = true,
+      );
+      expect(text, contains('situation au ${frDate(DateTime.now())}'));
+      expect(text, contains('Timbres'));
+    },
+  );
+}

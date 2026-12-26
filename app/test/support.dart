@@ -132,14 +132,20 @@ class FakeGoogleAuth implements GoogleAuth {
 }
 
 /// The device's file picker, answering with the next of [files], and of [receiptPicks] when asked
-/// for receipts; [pdfsAsked] tells, for each of these, whether PDFs could be chosen.
+/// for receipts; [pdfsAsked] tells, for each of these, whether PDFs could be chosen; [saved] is what the
+/// app saved.
 class FakeFilePick implements FilePick {
   FakeFilePick(this.files, {this.receiptPicks = const []});
 
   final List<Uint8List?> files;
   final List<List<Uint8List>> receiptPicks;
   final pdfsAsked = <bool>[];
+  final saved = <({String name, Uint8List pdf})>[];
   var opened = 0;
+
+  @override
+  Future<void> savePdf(String fileName, Uint8List pdf) async =>
+      saved.add((name: fileName, pdf: pdf));
 
   @override
   Future<Uint8List?> csv() async => files[opened++];
