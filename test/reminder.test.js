@@ -29,7 +29,7 @@ async function start({ smtp = true, config = {}, account = true } = {}) {
   await s.designate('louveteaux', 'Baloo');
   await s.designate('staff', 'Hathi');
   const meute = s.sections.louveteaux;
-  const year = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2026 } })).data;
+  const { year } = s;
   const camp = (await s.call(`/api/compta/sections/${meute}/activities`, { method: 'POST', token: s.tokens.Baloo, body: { yearId: year.id, name: 'Camp' } })).data;
   if (account) {
     await s.call(`/api/compta/sections/${meute}/bank-accounts`, {

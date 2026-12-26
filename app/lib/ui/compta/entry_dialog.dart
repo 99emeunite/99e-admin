@@ -41,6 +41,7 @@ class EntryDialog extends StatefulWidget {
   const EntryDialog({
     super.key,
     required this.kind,
+    required this.yearId,
     this.entry,
     this.closed = false,
     required this.branch,
@@ -59,6 +60,7 @@ class EntryDialog extends StatefulWidget {
   });
 
   final CategoryKind kind;
+  final int yearId;
   final Entry? entry;
   final bool closed;
   final Branch branch;
@@ -244,6 +246,7 @@ class _EntryDialogState extends State<EntryDialog> {
       context: context,
       builder: (_) => CounterpartyPicker(
         kind: widget.kind,
+        yearId: widget.yearId,
         counterparties: _counterparties,
         totems: widget.totems,
         selectedId: _counterpartyId,

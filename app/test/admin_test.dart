@@ -297,6 +297,10 @@ void main() {
         'GET /api/members': (_) => (
           200,
           {
+            'year': {'id': 1, 'startYear': 2026, 'current': true},
+            'years': [
+              {'id': 1, 'startYear': 2026, 'current': true},
+            ],
             'sections': [],
             'people': [],
             'delegates': 0,

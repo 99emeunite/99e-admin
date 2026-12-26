@@ -3,7 +3,7 @@ import { tx } from './db.js';
 import { newToken } from './auth.js';
 import { sectionJson } from './admin.js';
 import { isDate } from './compta.js';
-import { LED } from './desk.js';
+import { LED, currentYearId } from './desk.js';
 import { addDays, belgianNow, dayNumber, TIME_ZONE } from './calendar.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 
@@ -104,7 +104,7 @@ export function createTaskReminders(db, push) {
   const told = db.prepare('INSERT INTO task_reminders (turn_id, section_id, day, eve, sent_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING');
   const animateurs = db.prepare(
     `SELECT DISTINCT p.user_id FROM people p JOIN memberships m ON m.person_id = p.id
-     WHERE m.section_id = ? AND m.function <> ? AND p.user_id IS NOT NULL`,
+     WHERE m.section_id = ? AND m.function <> ? AND m.scout_year_id = ? AND p.user_id IS NOT NULL`,
   );
   const message = (t, day, eve) => {
     const hours = t.starts_at === null ? '' : `, de ${t.starts_at} à ${t.ends_at}`;
@@ -125,7 +125,7 @@ export function createTaskReminders(db, push) {
     for (const { day, eve } of due) {
       for (const turn of toDo.all(day, day).filter((t) => daysOf(t).includes(day))) {
         if (!told.run(turn.id, turn.section_id, day, eve, Date.now()).changes) continue;
-        await push.notify(animateurs.all(turn.section_id, LED).map((a) => a.user_id), message(turn, day, eve));
+        await push.notify(animateurs.all(turn.section_id, LED, currentYearId(db)).map((a) => a.user_id), message(turn, day, eve));
       }
     }
   };

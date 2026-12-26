@@ -304,8 +304,9 @@ class AppState extends ChangeNotifier {
 
   Future<List<PersonSummary>> people() => _people('/api/admin/people');
 
-  /// For a treasurer to choose a counterparty among.
-  Future<List<PersonSummary>> unitMembers() => _people('/api/compta/people');
+  /// The members of the scout year [yearId], for a treasurer to choose a counterparty among.
+  Future<List<PersonSummary>> unitMembers(int yearId) =>
+      _people('/api/compta/people?yearId=$yearId');
 
   Future<List<PersonSummary>> _people(String path) async {
     final data = await _read(path) as Map;
@@ -362,10 +363,22 @@ class AppState extends ChangeNotifier {
   Future<void> deleteInvite(String code) =>
       _call(() => api.delete('/api/admin/invites/$code'));
 
-  Future<Registry> registry() async {
-    final data = await _read('/api/members') as Map;
+  String _ofYear(String path, int? yearId) =>
+      yearId == null ? path : '$path?yearId=$yearId';
+
+  ScoutYear? _year(dynamic year) =>
+      year == null ? null : ScoutYear.fromJson(year as Map<String, dynamic>);
+
+  /// In the scout year [yearId], the current one if null, as for the sections and the délégués.
+  Future<Registry> registry(int? yearId) async {
+    final data = await _read(_ofYear('/api/members', yearId)) as Map;
     final last = data['lastDeskImport'] as Map<String, dynamic>?;
     return (
+      year: _year(data['year']),
+      years: [
+        for (final y in data['years'] as List)
+          ScoutYear.fromJson(y as Map<String, dynamic>),
+      ],
       sections: [
         for (final s in data['sections'] as List)
           Section.fromJson(s as Map<String, dynamic>),
@@ -397,11 +410,12 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  Future<({Section section, List<Person> people})> sectionPeople(
-    int sectionId,
-  ) async {
-    final data = await _read('/api/members/sections/$sectionId') as Map;
+  Future<({ScoutYear? year, Section section, List<Person> people})>
+  sectionPeople(int sectionId, int? yearId) async {
+    final data =
+        await _read(_ofYear('/api/members/sections/$sectionId', yearId)) as Map;
     return (
+      year: _year(data['year']),
       section: Section.fromJson(data['section'] as Map<String, dynamic>),
       people: [
         for (final p in data['people'] as List)
@@ -412,28 +426,38 @@ class AppState extends ChangeNotifier {
 
   /// The délégués and suppléants délégués, [Person.functions] their roles, with the sections they
   /// lead.
-  Future<List<PersonInSections>> delegates() async {
-    final data = await _read('/api/members/delegates') as Map;
-    return [
-      for (final p in (data['delegates'] as List).cast<Map<String, dynamic>>())
-        (
-          person: Person.fromJson(p),
-          sections: [for (final s in p['sections'] as List) s as String],
-        ),
-    ];
+  Future<({ScoutYear? year, List<PersonInSections> people})> delegates(
+    int? yearId,
+  ) async {
+    final data = await _read(_ofYear('/api/members/delegates', yearId)) as Map;
+    return (
+      year: _year(data['year']),
+      people: [
+        for (final p
+            in (data['delegates'] as List).cast<Map<String, dynamic>>())
+          (
+            person: Person.fromJson(p),
+            sections: [for (final s in p['sections'] as List) s as String],
+          ),
+      ],
+    );
   }
 
-  /// What importing [file] would do; with [apply], done.
-  Future<DeskImport> deskImport(Uint8List file, {required bool apply}) async =>
-      DeskImport.fromJson(
-        await _call(
-              () => api.post('/api/members/desk-import', {
-                'file': base64Encode(file),
-                'apply': apply,
-              }),
-            )
-            as Map<String, dynamic>,
-      );
+  /// What importing [file] into the scout year [yearId] would do; with [apply], done.
+  Future<DeskImport> deskImport(
+    Uint8List file, {
+    required int yearId,
+    required bool apply,
+  }) async => DeskImport.fromJson(
+    await _call(
+          () => api.post('/api/members/desk-import', {
+            'file': base64Encode(file),
+            'yearId': yearId,
+            'apply': apply,
+          }),
+        )
+        as Map<String, dynamic>,
+  );
 
   /// [userId] null unlinks.
   Future<void> linkPerson(int personId, int? userId) =>

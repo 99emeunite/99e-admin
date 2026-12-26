@@ -34,7 +34,9 @@ String errorText(Object error) {
     'scout_year_current' =>
       'C’est l’année en cours : choisissez-en d’abord une autre.',
     'scout_year_in_use' =>
-      'Cette année scoute a des activités : elle ne peut pas être supprimée.',
+      'Cette année scoute a des activités ou des membres : elle ne peut pas être supprimée.',
+    'scout_year_without_members' =>
+      'Importez d’abord de Desk les membres de cette année, dans le module Membres : les accès de chacun viennent des membres de l’année en cours.',
     'activity_name_taken' =>
       'Cette année, une activité de ce nom existe déjà dans la section.',
     'section_name_taken' => 'Une section porte déjà ce nom.',

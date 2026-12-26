@@ -3,12 +3,13 @@ import 'package:flutter/material.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
+import '../members/members_screen.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 
-/// The scout years the Compta is kept by, from the latest.
+/// The scout years the Compta is kept, and the members are imported, by, from the latest.
 class YearsScreen extends StatefulWidget {
   const YearsScreen({super.key});
 
@@ -103,7 +104,7 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
           ),
           const SizedBox(height: 8),
           Text(
-            'La comptabilité de chaque section se tient par année scoute, de septembre à septembre. La Compta et les Ventes s’ouvrent sur l’année en cours.',
+            'La comptabilité et les membres vont par année scoute, de septembre à septembre. Les accès de chacun viennent de ses fonctions dans l’année en cours : importez les membres d’une année avant de la choisir.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),
@@ -117,7 +118,9 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
                     ? 'Année scoute ${y.label} (en cours)'
                     : 'Année scoute ${y.label}',
               ),
-              subtitle: Text(activitiesText(y.activities!)),
+              subtitle: Text(
+                '${activitiesText(y.activities!)} · ${membersText(y.members!)}',
+              ),
               trailing: y.current
                   ? null
                   : Row(

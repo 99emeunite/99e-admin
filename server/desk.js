@@ -1,6 +1,6 @@
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
-import { BRANCHES, sectionJson } from './admin.js';
+import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
 import { ADDRESS } from './smtp.js';
 
 // Desk's branch names, as its export writes them (with or without accents), to ours. Desk lists the
@@ -230,15 +230,30 @@ export const LED = 'Scout';
  */
 export const IN_ROUTE = "s.branch IN ('route', 'iama')";
 
-/** The sections led by the member an account is linked to, once for each function held there, and whether they keep its books. */
+/** Null before an administrator makes the first scout year. */
+export const currentYearId = (db) => db.prepare('SELECT id FROM scout_years WHERE is_current').get()?.id ?? null;
+
+/** The scout year a request asks for (?yearId=), else the current one; null before the first is made. */
+export function yearAsked(db, ctx) {
+  const asked = ctx.query.get('yearId');
+  const id = asked === null ? currentYearId(db) : int(asked, 1, Number.MAX_SAFE_INTEGER, 'yearId');
+  const year = db.prepare('SELECT id, start_year, is_current FROM scout_years WHERE id = ?').get(id);
+  if (asked !== null && !year) throw new HttpError(404, 'not_found');
+  return year ?? null;
+}
+
+/**
+ * The sections led, in the current scout year, by the member an account is linked to, once for each
+ * function held there, and whether they keep its books. It opens these sections' other years too.
+ */
 export const sectionsLed = (db, userId) =>
   db
     .prepare(
       `SELECT m.section_id, s.branch, EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
        FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id
-       WHERE p.user_id = ? AND m.function <> ?`,
+       WHERE p.user_id = ? AND m.function <> ? AND m.scout_year_id = ?`,
     )
-    .all(userId, LED);
+    .all(userId, LED, currentYearId(db));
 
 /**
  * The name a meute's animateur goes by there, from the functions held in louveteaux sections:
@@ -252,17 +267,18 @@ export function cubTotem(memberships, stored) {
     : { name: stored, fixed: false };
 }
 
-/** What each member of a section goes by in the meutes, by person: null for whom cubTotem gives no name. */
-export const cubTotems = (db) =>
+/** What each member of a section goes by in the meutes in a scout year, by person: null for whom cubTotem gives no name. */
+export const cubTotems = (db, yearId) =>
   new Map(
     [
       ...Map.groupBy(
         db
           .prepare(
             `SELECT m.person_id, m.function, s.branch, p.cub_totem
-             FROM memberships m JOIN sections s ON s.id = m.section_id JOIN people p ON p.id = m.person_id`,
+             FROM memberships m JOIN sections s ON s.id = m.section_id JOIN people p ON p.id = m.person_id
+             WHERE m.scout_year_id = ?`,
           )
-          .all(),
+          .all(yearId),
         (m) => m.person_id,
       ),
     ].map(([id, held]) => [id, cubTotem(held, held[0].cub_totem)?.name ?? null]),
@@ -287,34 +303,51 @@ export const recipientsOf = (themself, own, parents) => {
 export const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
 
 /**
- * The registry becomes the file's: its people are added or updated, those it no longer lists are
- * removed, and every membership and every contact is the file's. A section is found by its Desk
- * code, or else by its name (one an administrator made before the first import), or else created.
+ * The registry of the scout [year] becomes the file's: its people are those registered in it, with
+ * the file's sections and functions; the other years keep theirs. Someone registered in no year any
+ * more is removed. What a year has once, a person's details and contacts and a section's name in
+ * Desk, is the file's unless a later year has them. A section is found by its Desk code, or else by
+ * its name (one an administrator made before the first import), or else created.
  */
-function importDesk(db, file, userId, apply) {
+function importDesk(db, file, year, userId, apply) {
   let summary;
   try {
     tx(db, () => {
-      const known = new Set(db.prepare('SELECT desk_id FROM people').all().map((p) => p.desk_id));
-      const gone = [...known].filter((d) => !file.people.has(d));
-      // Read before the memberships go: the sections they leave.
-      const leaving = new Map();
-      const before = db.prepare(
-        `SELECT p.first_name, p.last_name, p.totem, p.cub_totem, s.name AS section, s.branch, m.function
-         FROM people p LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
-         WHERE p.desk_id = ?`,
+      // Imported for the first time, a year is compared with the last one before it.
+      const compared = db
+        .prepare(
+          `SELECT id, start_year FROM scout_years y WHERE start_year <= ?
+           AND EXISTS (SELECT 1 FROM registrations r WHERE r.scout_year_id = y.id) ORDER BY start_year DESC LIMIT 1`,
+        )
+        .get(year.start_year);
+      const before = new Map(
+        [
+          ...Map.groupBy(
+            db
+              .prepare(
+                `SELECT p.desk_id, p.first_name, p.last_name, p.totem, p.cub_totem, s.id AS section_id, s.name AS section, s.branch, m.function
+                 FROM registrations r JOIN people p ON p.id = r.person_id
+                 LEFT JOIN memberships m ON m.person_id = r.person_id AND m.scout_year_id = r.scout_year_id
+                 LEFT JOIN sections s ON s.id = m.section_id WHERE r.scout_year_id = ?`,
+              )
+              .all(compared?.id ?? null),
+            (r) => r.desk_id,
+          ),
+        ].map(([deskId, rows]) => {
+          const [p] = rows;
+          const held = rows.filter((r) => r.section_id !== null);
+          return [
+            deskId,
+            {
+              firstName: p.first_name,
+              lastName: p.last_name,
+              totem: p.totem,
+              cubTotem: cubTotem(held, p.cub_totem)?.name ?? null,
+              sections: new Map(held.map((r) => [r.section_id, r.section])),
+            },
+          ];
+        }),
       );
-      for (const d of gone) {
-        const rows = before.all(d);
-        const [r] = rows;
-        leaving.set(d, {
-          firstName: r.first_name,
-          lastName: r.last_name,
-          totem: r.totem,
-          cubTotem: cubTotem(rows, r.cub_totem)?.name ?? null,
-          sections: [...new Set(rows.filter((x) => x.section).map((x) => x.section))],
-        });
-      }
       const stored = db.prepare('SELECT cub_totem FROM people WHERE desk_id = ?');
       const storedCubTotem = (d) => stored.get(d)?.cub_totem ?? null;
       const sections = [];
@@ -336,7 +369,10 @@ function importDesk(db, file, userId, apply) {
             state = 'created';
           }
         }
-        db.prepare('UPDATE sections SET desk_name = ? WHERE id = ?').run(s.deskName, row.id);
+        db.prepare(
+          `UPDATE sections SET desk_name = ? WHERE id = ? AND NOT EXISTS (
+             SELECT 1 FROM memberships m JOIN scout_years y ON y.id = m.scout_year_id WHERE m.section_id = sections.id AND y.start_year > ?)`,
+        ).run(s.deskName, row.id, year.start_year);
         sectionId.set(s.code, row.id);
         const people = [...s.people].map((d) => {
           const p = file.people.get(d);
@@ -349,75 +385,99 @@ function importDesk(db, file, userId, apply) {
             functions,
           };
         });
-        sections.push({ code: s.code, name: row.name, branch: row.branch, members: s.people.size, state, people: people.sort(byPerson) });
+        sections.push({ id: row.id, code: s.code, name: row.name, branch: row.branch, members: s.people.size, state, people: people.sort(byPerson) });
       }
 
       const upsert = db.prepare(
         `INSERT INTO people (desk_id, last_name, first_name, gender, birth_date, email, phone, mobile,
-                             street, number, box, postal_code, city, totem, family)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             street, number, box, postal_code, city, totem)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (desk_id) DO UPDATE SET
            last_name = excluded.last_name, first_name = excluded.first_name, gender = excluded.gender,
            birth_date = excluded.birth_date, email = excluded.email, phone = excluded.phone,
            mobile = excluded.mobile, street = excluded.street, number = excluded.number, box = excluded.box,
-           postal_code = excluded.postal_code, city = excluded.city, totem = excluded.totem, family = excluded.family
+           postal_code = excluded.postal_code, city = excluded.city, totem = excluded.totem
          RETURNING id`,
       );
-      const member = db.prepare('INSERT INTO memberships (person_id, section_id, function) VALUES (?, ?, ?)');
-      const delegate = db.prepare('INSERT INTO delegates (person_id, function) VALUES (?, ?)');
+      const registeredLater = db.prepare(
+        `SELECT p.id FROM people p JOIN registrations r ON r.person_id = p.id JOIN scout_years y ON y.id = r.scout_year_id
+         WHERE p.desk_id = ? AND y.start_year > ?`,
+      );
+      const register = db.prepare('INSERT INTO registrations (scout_year_id, person_id, family) VALUES (?, ?, ?)');
+      const member = db.prepare('INSERT INTO memberships (scout_year_id, person_id, section_id, function) VALUES (?, ?, ?, ?)');
+      const delegate = db.prepare('INSERT INTO delegates (scout_year_id, person_id, function) VALUES (?, ?, ?)');
       const contact = db.prepare(
         'INSERT INTO contacts (person_id, kind, last_name, first_name, email, phone, mobile) VALUES (?, ?, ?, ?, ?, ?, ?)',
       );
-      db.exec('DELETE FROM memberships; DELETE FROM delegates; DELETE FROM contacts;');
-      for (const p of file.people.values()) {
+      const saveDetails = (p) => {
         const { id } = upsert.get(
           p.deskId, p.lastName, p.firstName, p.gender, p.birthDate, p.email, p.phone, p.mobile,
-          p.street, p.number, p.box, p.postalCode, p.city, p.totem, p.family,
+          p.street, p.number, p.box, p.postalCode, p.city, p.totem,
         );
+        db.prepare('DELETE FROM contacts WHERE person_id = ?').run(id);
+        for (const c of p.contacts) contact.run(id, c.kind, c.lastName, c.firstName, c.email, c.phone, c.mobile);
+        return id;
+      };
+      db.prepare('DELETE FROM registrations WHERE scout_year_id = ?').run(year.id);
+      for (const p of file.people.values()) {
+        const id = registeredLater.get(p.deskId, year.start_year)?.id ?? saveDetails(p);
+        register.run(year.id, id, p.family);
         for (const f of p.functions) {
           const [code, fn] = f.split('\u0000');
-          member.run(id, sectionId.get(code), fn);
+          member.run(year.id, id, sectionId.get(code), fn);
         }
-        for (const fn of p.delegations) delegate.run(id, fn);
-        for (const c of p.contacts) contact.run(id, c.kind, c.lastName, c.firstName, c.email, c.phone, c.mobile);
+        for (const fn of p.delegations) delegate.run(year.id, id, fn);
       }
-      // Coming back to lead the section later does not make them its treasurer again unasked.
-      db.prepare(
-        `DELETE FROM treasurers WHERE NOT EXISTS (SELECT 1 FROM memberships m WHERE m.person_id = treasurers.person_id
-         AND m.section_id = treasurers.section_id AND m.function <> ?)`,
-      ).run(LED);
-      const remove = db.prepare('DELETE FROM people WHERE desk_id = ?');
-      for (const d of gone) remove.run(d);
+      if (year.is_current) {
+        // Coming back to lead the section later does not make them its treasurer again unasked.
+        db.prepare(
+          `DELETE FROM treasurers WHERE NOT EXISTS (SELECT 1 FROM memberships m WHERE m.person_id = treasurers.person_id
+           AND m.section_id = treasurers.section_id AND m.function <> ? AND m.scout_year_id = ?)`,
+        ).run(LED, year.id);
+        db.prepare(
+          `DELETE FROM invites WHERE used_at IS NULL AND person_id IS NOT NULL
+           AND person_id NOT IN (SELECT person_id FROM registrations WHERE scout_year_id = ?)`,
+        ).run(year.id);
+      }
+      db.exec('DELETE FROM people WHERE id NOT IN (SELECT person_id FROM registrations)');
 
       const now = Date.now();
-      db.prepare('INSERT INTO desk_imports (imported_by, imported_at, people) VALUES (?, ?, ?)').run(userId, now, file.people.size);
+      db.prepare('INSERT INTO desk_imports (scout_year_id, imported_by, imported_at, people) VALUES (?, ?, ?, ?)').run(year.id, userId, now, file.people.size);
       const sectionOf = new Map(sections.map((x) => [x.code, x]));
+      const inFile = [...file.people.values()].map((p) => {
+        const held = [...p.functions].map((f) => {
+          const [code, fn] = f.split('\u0000');
+          return { ...sectionOf.get(code), function: fn };
+        });
+        return {
+          deskId: p.deskId,
+          firstName: p.firstName,
+          lastName: p.lastName,
+          totem: p.totem,
+          cubTotem: cubTotem(held, storedCubTotem(p.deskId))?.name ?? null,
+          sections: new Map(held.map((h) => [h.id, h.name])),
+        };
+      });
+      const listed = ({ deskId: _, sections, ...p }) => ({ ...p, sections: [...sections.values()] });
       summary = {
         people: file.people.size,
-        arriving: [...file.people.values()]
-          .filter((p) => !known.has(p.deskId))
-          .map((p) => {
-            const held = [...p.functions].map((f) => {
-              const [code, fn] = f.split('\u0000');
-              return { ...sectionOf.get(code), function: fn };
-            });
-            return {
-              firstName: p.firstName,
-              lastName: p.lastName,
-              totem: p.totem,
-              cubTotem: cubTotem(held, null)?.name ?? null,
-              sections: [...new Set(held.map((h) => h.name))],
-            };
-          })
+        comparedTo: compared?.start_year ?? null,
+        arriving: inFile.filter((p) => !before.has(p.deskId)).map(listed).sort(byPerson),
+        moving: inFile
+          .filter((p) => before.has(p.deskId) && new Set(p.sections.keys()).symmetricDifference(before.get(p.deskId).sections).size > 0)
+          .map((p) => ({ ...listed(p), from: [...before.get(p.deskId).sections.values()] }))
           .sort(byPerson),
-        leaving: [...leaving.values()].sort(byPerson),
+        leaving: [...before]
+          .filter(([deskId]) => !file.people.has(deskId))
+          .map(([, p]) => listed(p))
+          .sort(byPerson),
         delegates: [...file.people.values()]
           .filter((p) => p.delegations.size)
           .map((p) => ({ firstName: p.firstName, lastName: p.lastName, totem: p.totem, functions: [...p.delegations] }))
           .sort(byPerson),
         sections: sections
           .sort(bySection)
-          .map(({ code, ...x }) => x),
+          .map(({ id: _, code, ...x }) => x),
       };
       if (!apply) throw PREVIEW;
     });
@@ -452,51 +512,63 @@ const contactJson = (c) => ({
   mobile: c.mobile,
 });
 
-/** The unit's families, their members by name, each with their sections; by their first member. */
-export function listFamilies(db) {
+/** The unit's families in a scout year, their members by name, each with their sections; by their first member. */
+export function listFamilies(db, yearId) {
   const families = new Map();
   const members = db
     .prepare(
-      `SELECT p.id, p.first_name, p.last_name, p.family,
+      `SELECT p.id, p.first_name, p.last_name, r.family,
               json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections
-       FROM people p LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
-       WHERE p.family IS NOT NULL GROUP BY p.id`,
+       FROM registrations r JOIN people p ON p.id = r.person_id
+       LEFT JOIN memberships m ON m.person_id = r.person_id AND m.scout_year_id = r.scout_year_id LEFT JOIN sections s ON s.id = m.section_id
+       WHERE r.scout_year_id = ? AND r.family IS NOT NULL GROUP BY p.id`,
     )
-    .all()
+    .all(yearId)
     .map((p) => ({ family: p.family, id: p.id, firstName: p.first_name, lastName: p.last_name, sections: JSON.parse(p.sections) }))
     .sort(byPerson);
   for (const { family, ...m } of members) families.set(family, [...(families.get(family) ?? []), m]);
   return [...families].map(([key, members]) => ({ key, members }));
 }
 
-/** Every member of the unit, by name, with their sections. */
-export const listPeople = (db) => {
-  const inMeute = cubTotems(db);
-  return db
+/** The people registered in [year], SQL that may name p, a person: by name, with what they are in it. */
+const peopleIn = (db, year, ...args) =>
+  db
     .prepare(
-      `SELECT p.id, p.first_name, p.last_name, p.email, p.totem, p.user_id, u.name AS user_name,
+      `SELECT p.id, p.first_name, p.last_name, p.email, p.totem, p.cub_totem, p.user_id, u.name AS user_name,
               json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections,
+              json_group_array(json_object('branch', s.branch, 'function', m.function)) FILTER (WHERE s.name IS NOT NULL) AS held,
               MAX(m.function <> ?) AS leader,
               EXISTS (SELECT 1 FROM invites i WHERE i.person_id = p.id AND i.used_at IS NULL AND i.expires_at >= ?) AS invited
-       FROM people p LEFT JOIN users u ON u.id = p.user_id
-       LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
+       FROM people p JOIN registrations r ON r.person_id = p.id AND r.scout_year_id = ${year}
+       LEFT JOIN users u ON u.id = p.user_id
+       LEFT JOIN memberships m ON m.person_id = p.id AND m.scout_year_id = r.scout_year_id LEFT JOIN sections s ON s.id = m.section_id
        GROUP BY p.id`,
     )
-    .all(LED, Date.now())
+    .all(LED, Date.now(), ...args)
     .map((p) => ({
       id: p.id,
       firstName: p.first_name,
       lastName: p.last_name,
       email: p.email,
       totem: p.totem,
-      cubTotem: inMeute.get(p.id) ?? null,
+      cubTotem: cubTotem(JSON.parse(p.held), p.cub_totem)?.name ?? null,
       sections: JSON.parse(p.sections),
       leader: p.leader === 1,
       invited: p.invited === 1,
       user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
     }))
     .sort(byPerson);
-};
+
+/** Every member of the unit in a scout year. */
+export const listPeople = (db, yearId) => peopleIn(db, '?', yearId);
+
+/** Everyone who is or was a member, as in the last scout year they were. */
+export const listEveryone = (db) =>
+  peopleIn(
+    db,
+    `(SELECT l.scout_year_id FROM registrations l JOIN scout_years y ON y.id = l.scout_year_id
+      WHERE l.person_id = p.id ORDER BY y.start_year DESC LIMIT 1)`,
+  );
 
 export function addDeskRoutes(r, db) {
   const admin = { auth: 'admin' };
@@ -504,14 +576,16 @@ export function addDeskRoutes(r, db) {
   const contacts = db.prepare('SELECT kind, last_name, first_name, email, phone, mobile FROM contacts WHERE person_id = ? ORDER BY id');
   const family = db.prepare(
     `SELECT p.id, p.first_name, p.last_name, json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections
-     FROM people p LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
-     WHERE p.family = ? AND p.id <> ? GROUP BY p.id`,
+     FROM registrations own JOIN registrations r ON r.scout_year_id = own.scout_year_id AND r.family = own.family AND r.person_id <> own.person_id
+     JOIN people p ON p.id = r.person_id
+     LEFT JOIN memberships m ON m.person_id = r.person_id AND m.scout_year_id = r.scout_year_id LEFT JOIN sections s ON s.id = m.section_id
+     WHERE own.scout_year_id = ? AND own.person_id = ? GROUP BY p.id`,
   );
-  const card = (p) => ({
+  const card = (p, yearId) => ({
     ...personJson(p),
     contacts: contacts.all(p.id).map(contactJson),
     family: family
-      .all(p.family, p.id)
+      .all(yearId, p.id)
       .map((f) => ({ id: f.id, firstName: f.first_name, lastName: f.last_name, sections: JSON.parse(f.sections) }))
       .sort(byPerson),
   });
@@ -523,29 +597,33 @@ export function addDeskRoutes(r, db) {
     return { all, reads: (sectionId) => all || led.some((l) => l.section_id === sectionId) };
   };
   /**
-   * The members of the sections [rights] reads, each with their whole card, for a search to read
+   * The members, in the scout [year], of the sections [rights] reads, each with their whole card, for a search to read
    * every field of it, the functions they hold in any section, these sections, and what they are in each.
+   * Who keeps a section's books is only known for the current year.
    */
-  const peopleRead = (rights) => {
+  const peopleRead = (rights, year) => {
     const held = Map.groupBy(
       db
         .prepare(
           `SELECT m.person_id, m.section_id, m.function, s.name, s.branch,
                   EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = m.person_id AND t.section_id = m.section_id) AS treasurer
-           FROM memberships m JOIN sections s ON s.id = m.section_id`,
+           FROM memberships m JOIN sections s ON s.id = m.section_id WHERE m.scout_year_id = ?`,
         )
-        .all()
+        .all(year.id)
         .sort(bySection),
       (m) => m.person_id,
     );
     return db
-      .prepare('SELECT p.*, u.name AS user_name FROM people p LEFT JOIN users u ON u.id = p.user_id')
-      .all()
+      .prepare(
+        `SELECT p.*, u.name AS user_name FROM registrations r JOIN people p ON p.id = r.person_id LEFT JOIN users u ON u.id = p.user_id
+         WHERE r.scout_year_id = ?`,
+      )
+      .all(year.id)
       // A délégué Desk lists in no section holds nothing.
       .map((p) => ({ p, held: held.get(p.id) ?? [] }))
       .filter(({ held }) => rights.all || held.some((m) => rights.reads(m.section_id)))
       .map(({ p, held }) => ({
-        ...card(p),
+        ...card(p, year.id),
         cubTotem: cubTotem(held, p.cub_totem),
         functions: [...new Set(held.map((m) => m.function))],
         sections: [...new Set(held.map((m) => m.name))],
@@ -554,7 +632,7 @@ export function addDeskRoutes(r, db) {
           name: ms[0].name,
           branch: ms[0].branch,
           functions: ms.map((m) => m.function),
-          treasurer: !!ms[0].treasurer,
+          treasurer: !!(year.is_current && ms[0].treasurer),
         })),
       }))
       .sort(byPerson);
@@ -562,24 +640,28 @@ export function addDeskRoutes(r, db) {
 
   r.add('GET', '/api/members', (ctx) => {
     const rights = rightsOf(ctx.user);
+    const year = yearAsked(db, ctx);
+    const yearId = year?.id ?? null;
     const last = db
       .prepare(
         `SELECT d.imported_at, d.people, u.name AS by_name FROM desk_imports d
-         LEFT JOIN users u ON u.id = d.imported_by ORDER BY d.id DESC LIMIT 1`,
+         LEFT JOIN users u ON u.id = d.imported_by WHERE d.scout_year_id = ? ORDER BY d.id DESC LIMIT 1`,
       )
-      .get();
+      .get(yearId);
     return {
+      year: year && scoutYearJson(year),
+      years: db.prepare('SELECT id, start_year, is_current FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
       sections: db
         .prepare(
           `SELECT s.id, s.name, s.branch, s.desk_code, s.desk_name, COUNT(DISTINCT m.person_id) AS members
-           FROM sections s LEFT JOIN memberships m ON m.section_id = s.id GROUP BY s.id`,
+           FROM sections s LEFT JOIN memberships m ON m.section_id = s.id AND m.scout_year_id = ? GROUP BY s.id`,
         )
-        .all()
+        .all(yearId)
         .filter((s) => rights.reads(s.id))
         .sort(bySection)
         .map((s) => ({ ...sectionJson(s), members: s.members })),
-      people: peopleRead(rights),
-      delegates: rights.all ? db.prepare('SELECT COUNT(DISTINCT person_id) AS n FROM delegates').get().n : null,
+      people: year ? peopleRead(rights, year) : [],
+      delegates: rights.all ? db.prepare('SELECT COUNT(DISTINCT person_id) AS n FROM delegates WHERE scout_year_id = ?').get(yearId).n : null,
       canImport: rights.all,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
       lastDeskImport: last ? { at: last.imported_at, people: last.people, by: last.by_name } : null,
@@ -587,61 +669,67 @@ export function addDeskRoutes(r, db) {
   });
   r.add('POST', '/api/members/desk-import', (ctx) => {
     if (!rightsOf(ctx.user).all) throw new HttpError(403, 'forbidden');
-    const { file, apply } = ctx.body ?? {};
+    const { file, yearId, apply } = ctx.body ?? {};
     if (typeof file !== 'string') throw new HttpError(400, 'invalid', { field: 'file' });
     if (typeof apply !== 'boolean') throw new HttpError(400, 'invalid', { field: 'apply' });
-    return importDesk(db, read(Buffer.from(file, 'base64')), ctx.user.id, apply);
+    const year = Number.isInteger(yearId) && db.prepare('SELECT id, start_year, is_current FROM scout_years WHERE id = ?').get(yearId);
+    if (!year) throw new HttpError(400, 'invalid', { field: 'yearId' });
+    return importDesk(db, read(Buffer.from(file, 'base64')), year, ctx.user.id, apply);
   });
   r.add('GET', '/api/members/sections/:id', (ctx) => {
     const id = readId(ctx);
     const section = db.prepare('SELECT id, name, branch, desk_code, desk_name FROM sections WHERE id = ?').get(id);
     if (!section) throw new HttpError(404, 'not_found');
     if (!rightsOf(ctx.user).reads(id)) throw new HttpError(403, 'forbidden');
+    const year = yearAsked(db, ctx);
+    const yearId = year?.id ?? null;
     const people = db
       .prepare(
         `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions,
                 EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
          FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id
-         WHERE m.section_id = ? GROUP BY p.id`,
+         WHERE m.section_id = ? AND m.scout_year_id = ? GROUP BY p.id`,
       )
-      .all(id)
+      .all(id, yearId)
       .map((p) => {
         const functions = JSON.parse(p.functions);
         return {
-          ...card(p),
+          ...card(p, yearId),
           cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
           functions,
-          treasurer: !!p.treasurer,
+          treasurer: !!(year.is_current && p.treasurer),
         };
       })
       .sort(byPerson);
-    return { section: sectionJson(section), people };
+    return { year: year && scoutYearJson(year), section: sectionJson(section), people };
   });
   r.add('GET', '/api/members/delegates', (ctx) => {
     if (!rightsOf(ctx.user).all) throw new HttpError(403, 'forbidden');
+    const year = yearAsked(db, ctx);
+    const yearId = year?.id ?? null;
     const led = db.prepare(
       `SELECT DISTINCT s.name, s.branch FROM memberships m JOIN sections s ON s.id = m.section_id
-       WHERE m.person_id = ? AND m.function <> ?`,
+       WHERE m.person_id = ? AND m.function <> ? AND m.scout_year_id = ?`,
     );
     const delegates = db
       .prepare(
         `SELECT p.*, u.name AS user_name, json_group_array(d.function) AS functions
          FROM delegates d JOIN people p ON p.id = d.person_id LEFT JOIN users u ON u.id = p.user_id
-         GROUP BY p.id`,
+         WHERE d.scout_year_id = ? GROUP BY p.id`,
       )
-      .all()
+      .all(yearId)
       .map((p) => ({
-        ...card(p),
+        ...card(p, yearId),
         functions: JSON.parse(p.functions),
         sections: led
-          .all(p.id, LED)
+          .all(p.id, LED, yearId)
           .sort(bySection)
           .map((s) => s.name),
       }))
       .sort(byPerson);
-    return { delegates };
+    return { year: year && scoutYearJson(year), delegates };
   });
-  r.add('GET', '/api/admin/people', () => ({ people: listPeople(db) }), admin);
+  r.add('GET', '/api/admin/people', () => ({ people: listPeople(db, currentYearId(db)) }), admin);
   r.add(
     'PATCH',
     '/api/admin/people/:id',

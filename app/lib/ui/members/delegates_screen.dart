@@ -9,11 +9,14 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'members_screen.dart';
+import 'members_year.dart';
 import 'section_screen.dart';
 
-/// The délégués and suppléants délégués, grouped by role, each with the sections they lead.
+/// The délégués and suppléants délégués of a scout year, grouped by role, each with the sections they lead.
 class DelegatesScreen extends StatefulWidget {
-  const DelegatesScreen({super.key});
+  const DelegatesScreen({super.key, this.yearId});
+
+  final int? yearId;
 
   @override
   State<DelegatesScreen> createState() => _DelegatesScreenState();
@@ -21,6 +24,7 @@ class DelegatesScreen extends StatefulWidget {
 
 class _DelegatesScreenState extends State<DelegatesScreen>
     with ReloadsWhenBack {
+  ScoutYear? _year;
   List<PersonInSections>? _delegates;
   Object? _error;
 
@@ -35,10 +39,11 @@ class _DelegatesScreenState extends State<DelegatesScreen>
 
   Future<void> _load() async {
     try {
-      final got = await context.readApp.delegates();
+      final got = await context.readApp.delegates(widget.yearId);
       if (!mounted) return;
       setState(() {
-        _delegates = got;
+        _year = got.year;
+        _delegates = got.people;
         _error = null;
       });
     } catch (e) {
@@ -47,7 +52,7 @@ class _DelegatesScreenState extends State<DelegatesScreen>
   }
 
   Future<void> _show(Person person) async {
-    await context.push('/members/people/${person.id}');
+    await context.push(membersPath('people/${person.id}', widget.yearId));
     await _load();
   }
 
@@ -65,6 +70,7 @@ class _DelegatesScreenState extends State<DelegatesScreen>
               onRefresh: _load,
               child: PageBody(
                 children: [
+                  OtherYear(_year),
                   Row(
                     children: [
                       const BranchLogo(Branch.staff),

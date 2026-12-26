@@ -33,6 +33,7 @@ class CounterpartyPicker extends StatefulWidget {
   const CounterpartyPicker({
     super.key,
     required this.kind,
+    required this.yearId,
     required this.counterparties,
     required this.totems,
     this.selectedId,
@@ -42,6 +43,9 @@ class CounterpartyPicker extends StatefulWidget {
   });
 
   final CategoryKind kind;
+
+  /// Whose members may be chosen.
+  final int yearId;
   final List<Counterparty> counterparties;
 
   /// As in [SectionBooks].
@@ -96,6 +100,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
       context: context,
       builder: (_) => CounterpartyDialog(
         kind: widget.kind,
+        yearId: widget.yearId,
         counterparty: counterparty,
         supplier: widget.supplier,
         suggestedName: widget.suggestedName,
@@ -197,6 +202,7 @@ class CounterpartyDialog extends StatefulWidget {
   const CounterpartyDialog({
     super.key,
     required this.kind,
+    required this.yearId,
     this.counterparty,
     this.supplier = false,
     this.suggestedName,
@@ -204,6 +210,7 @@ class CounterpartyDialog extends StatefulWidget {
   });
 
   final CategoryKind kind;
+  final int yearId;
   final Counterparty? counterparty;
 
   /// As in [CounterpartyPicker]: a new one is from outside the unit.
@@ -241,7 +248,7 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
   Future<void> _pickMember() async {
     final app = context.readApp;
     try {
-      final people = await app.unitMembers();
+      final people = await app.unitMembers(widget.yearId);
       if (!mounted) return;
       final picked = await showDialog<PersonChoice>(
         context: context,

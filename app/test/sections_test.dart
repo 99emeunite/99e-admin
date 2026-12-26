@@ -31,6 +31,9 @@ Finder logo(String asset) => find.byWidgetPredicate(
       (w.image as AssetImage).assetName == asset,
 );
 
+const thisYear = {'id': 1, 'startYear': 2026, 'current': true};
+const nextYear = {'id': 2, 'startYear': 2027, 'current': false};
+
 /// The registry as an administrator reads it; [delegates] null and [canImport] false for an
 /// animateur. [people]: those to search among.
 Map<String, dynamic> registryJson(
@@ -39,7 +42,10 @@ Map<String, dynamic> registryJson(
   bool canImport = true,
   bool linked = true,
   List<Map<String, dynamic>> people = const [],
+  Map<String, dynamic> year = thisYear,
 }) => {
+  'year': year,
+  'years': [nextYear, thisYear],
   'sections': sections,
   'people': people,
   'delegates': delegates,
@@ -224,6 +230,7 @@ void main() {
         ),
       });
       await pumpApp(tester, server, user: userJson());
+      await tall(tester);
       await tester.tap(find.text('Membres'));
       await tester.pumpAndSettle();
 
@@ -540,7 +547,7 @@ void main() {
       );
       expect(
         find.text(
-          'Ce membre n’est plus dans le registre, ou vous n’avez pas accès à sa fiche.',
+          'Ce membre n’est pas dans le registre de cette année, ou vous n’avez pas accès à sa fiche.',
         ),
         findsOneWidget,
       );
@@ -1043,6 +1050,13 @@ void main() {
             200,
             {
               'people': 244,
+              'comparedTo': 2026,
+              'moving': [
+                {
+                  ...member('Kaa', 'Python', null, 'sections', ['LA TROUPE']),
+                  'from': ['MEUTE FLEUR ROUGE'],
+                },
+              ],
               'arriving': [
                 member('Mowgli', 'Jungle', null, 'sections', [
                   'MEUTE FLEUR ROUGE',
@@ -1098,7 +1112,7 @@ void main() {
       await tester.tap(find.text('Importer de Desk'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Importer de Desk ?'), findsOneWidget);
+      expect(find.text('Importer de Desk en 2026-2027 ?'), findsOneWidget);
       expect(
         find.text('244 membres dans le fichier, dont 2 nouveaux.'),
         findsOneWidget,
@@ -1107,11 +1121,13 @@ void main() {
       expect(find.text('MEUTE FLEUR ROUGE, Staff d’unité'), findsOneWidget);
       expect(
         find.text(
-          '1 membre n’est plus dans Desk : il sera retiré du registre.',
+          '1 membre n’est plus dans Desk : il sera retiré de 2026-2027.',
         ),
         findsOneWidget,
       );
       expect(find.text('Raksha Louve · Louve grise'), findsOneWidget);
+      expect(find.text('1 membre change de section.'), findsOneWidget);
+      expect(find.text('MEUTE FLEUR ROUGE → LA TROUPE'), findsOneWidget);
       expect(find.text('3 membres · nouvelle section'), findsOneWidget);
       expect(
         find.text('8 membres · rejoint la section du même nom'),
@@ -1142,11 +1158,113 @@ void main() {
       await tester.tap(find.text('Importer'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('POST /api/members/desk-import'), [
-        {'file': base64Encode(file), 'apply': false},
-        {'file': base64Encode(file), 'apply': true},
+        {'file': base64Encode(file), 'yearId': 1, 'apply': false},
+        {'file': base64Encode(file), 'yearId': 1, 'apply': true},
       ]);
-      expect(find.text('Import Desk terminé : 244 membres.'), findsOneWidget);
+      expect(
+        find.text('Import Desk de 2026-2027 terminé : 244 membres.'),
+        findsOneWidget,
+      );
       expect(find.text('Louveteaux · 3 membres'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the Membres open on the current year; another year chosen, the import, the section’s page and the member’s card are that year’s, where no treasurer is designated and no one is invited',
+    (tester) async {
+      await tall(tester);
+      final baloo = person(4, 'Baloo', 'Ours', ['Animateur']);
+      late final FakeServer server;
+      Map<String, dynamic> asked() =>
+          server.requests.last.query['yearId'] == '2' ? nextYear : thisYear;
+      server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson([meute], people: [registered(baloo)], year: asked()),
+        ),
+        'GET /api/members/sections/3': (_) => (
+          200,
+          {
+            'year': asked(),
+            'section': meute,
+            'people': [baloo],
+          },
+        ),
+        'POST /api/members/desk-import': (_) => (
+          200,
+          {
+            'people': 2,
+            'comparedTo': 2026,
+            'arriving': [],
+            'moving': [],
+            'leaving': [
+              {
+                'firstName': 'Kaa',
+                'lastName': 'Python',
+                'totem': null,
+                'cubTotem': null,
+                'sections': ['Meute'],
+              },
+            ],
+            'delegates': [],
+            'sections': [],
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        files: FakeFilePick([utf8.encode('x')]),
+        location: '/members',
+      );
+      expect(server.requests.last.query, isEmpty);
+
+      // Without a connection, a year not read yet leaves the one shown.
+      server.offline = true;
+      await tester.tap(find.widgetWithText(ChoiceChip, '2027-2028'));
+      await tester.pumpAndSettle();
+      server.offline = false;
+      await tester.tap(find.text('Meute'));
+      await tester.pumpAndSettle();
+      expect(address(tester), '/members/sections/3');
+      await back(tester);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '2027-2028'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Les membres de 2027-2028 ne sont pas encore'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Importer de Desk'));
+      await tester.pumpAndSettle();
+      expect(find.text('Importer de Desk en 2027-2028 ?'), findsOneWidget);
+      expect(
+        find.text(
+          '1 membre quitte l’unité : il reste dans 2026-2027, sans être repris en 2027-2028.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(
+        server.bodiesOf('POST /api/members/desk-import').single['yearId'],
+        2,
+      );
+
+      await tester.tap(find.text('Meute'));
+      await tester.pumpAndSettle();
+      expect(address(tester), '/members/sections/3?year=2');
+      expect(find.text('Année scoute 2027-2028'), findsOneWidget);
+      await tester.tap(find.text('Baloo Ours'));
+      await tester.pumpAndSettle();
+      expect(address(tester), '/members/people/4?year=2');
+      expect(find.text('Année scoute 2027-2028'), findsOneWidget);
+      expect(find.text('Comptable de la section'), findsNothing);
+      expect(find.text('Inviter'), findsNothing);
+      expect(find.text('Relier à un compte'), findsOneWidget);
     },
   );
 

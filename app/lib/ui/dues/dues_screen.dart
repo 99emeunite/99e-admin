@@ -447,8 +447,8 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
     return [
       _heading('Aperçu'),
       if (members.isEmpty)
-        const Text(
-          'Aucun membre : l’import Desk les ajoute, dans le module Membres.',
+        Text(
+          'Aucun membre en ${dues.year.label} : l’import Desk de cette année les ajoute, dans le module Membres.',
         )
       else ...[
         Figures([

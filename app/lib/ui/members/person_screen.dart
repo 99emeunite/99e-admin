@@ -12,15 +12,18 @@ import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'members_year.dart';
 import 'section_screen.dart';
 
 /// A member's details, their contacts, the sections they are in and the other members of their
-/// family, each opening on its page where the reader may open it, and the account linked to them.
-/// An administrator changes the account, who keeps a section's books and the louveteau totem here.
+/// family in a scout year, each opening on its page where the reader may open it, and the account linked to them.
+/// An administrator changes the account and the louveteau totem here and, in the current year, who
+/// keeps a section's books.
 class PersonScreen extends StatefulWidget {
-  const PersonScreen({super.key, required this.personId});
+  const PersonScreen({super.key, required this.personId, this.yearId});
 
   final int personId;
+  final int? yearId;
 
   @override
   State<PersonScreen> createState() => _PersonScreenState();
@@ -41,7 +44,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
 
   Future<void> _load() async {
     try {
-      final got = await context.readApp.registry();
+      final got = await context.readApp.registry(widget.yearId);
       if (!mounted) return;
       setState(() {
         _registry = got;
@@ -154,7 +157,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
                 children: found == null
                     ? const [
                         Text(
-                          'Ce membre n’est plus dans le registre, ou vous n’avez pas accès à sa fiche.',
+                          'Ce membre n’est pas dans le registre de cette année, ou vous n’avez pas accès à sa fiche.',
                         ),
                       ]
                     : _card(registry, found),
@@ -166,6 +169,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
   List<Widget> _card(Registry registry, RegisteredPerson found) {
     final p = found.person;
     final admin = context.app.user?.isAdmin ?? false;
+    final current = registry.year?.current ?? false;
     final theme = Theme.of(context);
     Widget link({
       required Widget leading,
@@ -181,6 +185,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
       onTap: to == null ? null : () => _open(to),
     );
     return [
+      OtherYear(registry.year),
       if (p.totem != null) DetailRow(DuoIcons.pawPrint, 'Totem : ${p.totem}'),
       if (p.cubTotem case final cub?)
         ListTile(
@@ -226,10 +231,10 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
             for (final f in m.functions) f == ledFunction ? 'Animé' : f,
           ].join(', '),
           to: registry.sections.any((s) => s.id == m.sectionId)
-              ? '/members/sections/${m.sectionId}'
+              ? membersPath('sections/${m.sectionId}', widget.yearId)
               : null,
         ),
-        if (admin && m.functions.any((f) => f != ledFunction))
+        if (admin && current && m.functions.any((f) => f != ledFunction))
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: const DuoIcon(DuoIcons.wallet),
@@ -256,7 +261,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
             title: f.name,
             subtitle: f.sections.join(', '),
             to: registry.people.any((r) => r.person.id == f.id)
-                ? '/members/people/${f.id}'
+                ? membersPath('people/${f.id}', widget.yearId)
                 : null,
           ),
       ],
@@ -277,7 +282,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
                 child: const Text('Délier le compte'),
               )
             else ...[
-              if (p.functions.any((f) => f != ledFunction))
+              if (current && p.functions.any((f) => f != ledFunction))
                 FilledButton(
                   onPressed: () => _invite(p),
                   child: const Text('Inviter'),

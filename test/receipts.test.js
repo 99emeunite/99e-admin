@@ -15,7 +15,7 @@ async function start({ linked = true } = {}) {
   const unit = await startUnit(servers, googleConfig(google));
   const { call, admin, sections, designate, tokens, base } = unit;
   if (linked) await call('/api/admin/drive', { method: 'POST', token: admin, body: { code: 'code-1' } });
-  const yearId = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2026 } })).data.id;
+  const yearId = unit.year.id;
   await designate('louveteaux', 'Baloo');
   const meute = sections.louveteaux;
   const add = (who, file, fields = {}, sectionId = meute) =>

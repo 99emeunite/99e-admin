@@ -226,7 +226,8 @@ describe('sign-up through Google', () => {
 
   test('an invite made for an animateur links the account Google opens to them', async () => {
     const file = Buffer.from(csv(line(baloo, 'meute', 'Animateur'))).toString('base64');
-    await admin('/api/members/desk-import', { method: 'POST', body: { file, apply: true } });
+    const year = (await admin('/api/admin/years', { method: 'POST', body: { startYear: 2026 } })).data;
+    await admin('/api/members/desk-import', { method: 'POST', body: { file, yearId: year.id, apply: true } });
     const [person] = (await admin('/api/admin/people')).data.people;
     const { code } = (await admin('/api/admin/invites', { method: 'POST', body: { personId: person.id } })).data;
     const r = await google(client(base), idToken({ sub: 'g-baloo', email: 'baloo.ours@gmail.com', name: 'Baloo' }), { inviteCode: code });

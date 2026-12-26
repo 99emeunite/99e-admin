@@ -30,11 +30,12 @@ async function start() {
   const register = (body) => call('/api/auth/register', { method: 'POST', body: { password: 'correct horse', ...body } });
   const admin = (await register({ email: 'akela@example.be', name: 'Akela' })).data.token;
   // As the app sends it: the file's bytes in base64.
-  const importDesk = (csv, apply, encoding = 'utf8') =>
-    call('/api/members/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(csv, encoding).toString('base64'), apply } });
+  const year = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2026 } })).data;
+  const importDesk = (csv, apply, encoding = 'utf8', yearId = year.id) =>
+    call('/api/members/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(csv, encoding).toString('base64'), yearId, apply } });
   const sections = async () => (await call('/api/members', { token: admin })).data.sections;
   const people = async (sectionId) => (await call(`/api/members/sections/${sectionId}`, { token: admin })).data.people;
-  return { db, call, register, admin, importDesk, sections, people };
+  return { db, call, register, admin, year, importDesk, sections, people };
 }
 
 
@@ -46,10 +47,12 @@ describe('Desk import', () => {
     // By surname: Jungle, then Ours.
     assert.deepEqual(preview.data, {
       people: 2,
+      comparedTo: null,
       arriving: [
         { firstName: 'Mowgli', lastName: 'Jungle', totem: null, cubTotem: null, sections: ['MEUTE FLEUR ROUGE'] },
         { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', cubTotem: 'Akela', sections: ['MEUTE FLEUR ROUGE'] },
       ],
+      moving: [],
       leaving: [],
       delegates: [],
       sections: [
@@ -129,7 +132,9 @@ describe('Desk import', () => {
     const preview = await importDesk(csv(line({ ...mowgli, 'Membre : Nom': 'Jungle-Loup' }, 'meute'), line(kaa, 'troupe'), line(hathi, 'meute')), false);
     assert.deepEqual(preview.data, {
       people: 3,
+      comparedTo: 2026,
       arriving: [{ firstName: 'Hathi', lastName: 'Éléphant', totem: null, cubTotem: null, sections: ['Meute Fleur Rouge'] }],
+      moving: [],
       // With the sections they leave, under the names given here.
       leaving: [{ firstName: 'Raksha', lastName: 'Louve', totem: 'Louve grise', cubTotem: null, sections: ['Meute Fleur Rouge'] }],
       delegates: [],
@@ -571,9 +576,9 @@ describe('the members, a module', () => {
   });
 
   test('only the unit staff and the administrators import a Desk file, or see what importing it would do', async () => {
-    const { call, admin, tokens } = await startUnit(servers);
+    const { call, admin, tokens, year } = await startUnit(servers);
     const withoutKaa = Buffer.from(csv(...UNIT.filter((l) => !l.includes('Python')))).toString('base64');
-    const importAs = (token, apply) => call('/api/members/desk-import', { method: 'POST', token, body: { file: withoutKaa, apply } });
+    const importAs = (token, apply) => call('/api/members/desk-import', { method: 'POST', token, body: { file: withoutKaa, yearId: year.id, apply } });
     for (const token of [tokens.Baloo, tokens.Mowgli]) {
       for (const apply of [false, true]) {
         const refused = await importAs(token, apply);
@@ -589,6 +594,154 @@ describe('the members, a module', () => {
     assert.deepEqual((await call('/api/members', { token: admin })).data.lastDeskImport.by, 'Bagheera');
     assert.equal((await importAs(admin, true)).status, 200);
   });
+});
+
+describe('the members by scout year', () => {
+  const next = async ({ call, admin }, startYear = 2027) =>
+    (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear } })).data;
+  const makeCurrent = ({ call, admin }, year) => call(`/api/admin/years/${year.id}/current`, { method: 'POST', token: admin, body: {} });
+  const names = (people) => people.map((p) => p.firstName);
+
+  test('a year imported for the first time is compared with the one before it: who arrives, who changes section, who leaves; the year before keeps its members', async () => {
+    const s = await start();
+    const { call, admin, year, importDesk } = s;
+    await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur'), line(kaa, 'meute')), true);
+    const later = await next(s);
+    const file = csv(line(mowgli, 'troupe'), line(baloo, 'meute', 'Animateur responsable'), line(hathi, 'meute'));
+    const preview = (await importDesk(file, false, 'utf8', later.id)).data;
+    assert.equal(preview.comparedTo, 2026);
+    assert.deepEqual(names(preview.arriving), ['Hathi']);
+    // Baloo's function changes, not their section.
+    assert.deepEqual(preview.moving, [
+      { firstName: 'Mowgli', lastName: 'Jungle', totem: null, cubTotem: null, sections: ['LA TROUPE RANGERS'], from: ['MEUTE FLEUR ROUGE'] },
+    ]);
+    assert.deepEqual(names(preview.leaving), ['Kaa']);
+    await importDesk(file, true, 'utf8', later.id);
+
+    const read = async (yearId) => (await call(`/api/members?yearId=${yearId}`, { token: admin })).data;
+    const inSections = (r) => r.people.map((p) => [p.firstName, p.sections, p.functions]);
+    const before = await read(year.id);
+    assert.deepEqual([before.year, before.years.map((y) => y.startYear), before.lastDeskImport.people], [year, [2027, 2026], 3]);
+    assert.deepEqual(inSections(before), [
+      ['Mowgli', ['MEUTE FLEUR ROUGE'], ['Scout']],
+      ['Baloo', ['MEUTE FLEUR ROUGE'], ['Animateur']],
+      ['Kaa', ['MEUTE FLEUR ROUGE'], ['Scout']],
+    ]);
+    const after = await read(later.id);
+    assert.deepEqual(inSections(after), [
+      ['Hathi', ['MEUTE FLEUR ROUGE'], ['Scout']],
+      ['Mowgli', ['LA TROUPE RANGERS'], ['Scout']],
+      ['Baloo', ['MEUTE FLEUR ROUGE'], ['Animateur responsable']],
+    ]);
+    const [meute] = after.sections;
+    const page = async (yearId) => (await call(`/api/members/sections/${meute.id}?yearId=${yearId}`, { token: admin })).data;
+    assert.deepEqual([names((await page(year.id)).people), names((await page(later.id)).people)], [['Mowgli', 'Baloo', 'Kaa'], ['Hathi', 'Baloo']]);
+    assert.deepEqual(before.people.find((p) => p.firstName === 'Mowgli').id, after.people.find((p) => p.firstName === 'Mowgli').id);
+    // Without a year asked for, the current one.
+    assert.deepEqual((await call('/api/members', { token: admin })).data.year, year);
+    assert.equal((await call('/api/members?yearId=999', { token: admin })).status, 404);
+    // Imported again, a year is compared with itself.
+    assert.deepEqual((await importDesk(file, false, 'utf8', later.id)).data.comparedTo, 2027);
+  });
+
+  test('an import is of one scout year: none, or one that does not exist, is refused', async () => {
+    const { call, admin, importDesk } = await start();
+    const file = csv(line(mowgli, 'meute'));
+    assert.deepEqual((await importDesk(file, true, 'utf8', 999)).data, { error: 'invalid', field: 'yearId' });
+    const without = await call('/api/members/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(file).toString('base64'), apply: true } });
+    assert.deepEqual([without.status, without.data], [400, { error: 'invalid', field: 'yearId' }]);
+  });
+
+  test('a year before imported late leaves the details, the contacts and the families of a later one as they are', async () => {
+    const s = await start();
+    const { call, admin, year, importDesk } = s;
+    const father = contact('Père', 'Jungle', 'Shere', { EMail: 'shere@example.be' });
+    await importDesk(csv(line(mowgli, 'meute', 'Scout', { EMail: 'new@example.be' }), line(mowgli, 'meute', 'Scout', father), line(kaa, 'meute')), true);
+    const before = await next(s, 2025);
+    await importDesk(
+      csv(line(mowgli, 'meute', 'Scout', { EMail: 'old@example.be', SECTION: 'ANCIENNE MEUTE' }), line(kaa, 'meute', 'Scout', { EMail: 'old@example.be' }), line(raksha, 'meute')),
+      true,
+      'utf8',
+      before.id,
+    );
+    const card = async (yearId) => (await call(`/api/members?yearId=${yearId}`, { token: admin })).data.people.find((p) => p.firstName === 'Mowgli');
+    const [then, now] = [await card(before.id), await card(year.id)];
+    for (const m of [then, now]) assert.deepEqual([m.email, m.contacts.map((c) => c.email)], ['new@example.be', ['shere@example.be']]);
+    assert.deepEqual([names(then.family), names(now.family)], [['Kaa'], []]);
+    assert.equal((await call('/api/members', { token: admin })).data.sections[0].deskName, 'MEUTE FLEUR ROUGE');
+  });
+
+  test('what an account may do follows the current year: an animateur who changes section reads the new one, in every year, and one who left the unit reads nothing more', async () => {
+    const s = await startUnit(servers);
+    const { call, admin, year, importDesk, sections, tokens, designate, compta } = s;
+    await designate('louveteaux', 'Raksha');
+    const later = await next(s);
+    const refused = await makeCurrent(s, later);
+    assert.deepEqual([refused.status, refused.data.error], [409, 'scout_year_without_members']);
+    // Raksha goes to the troupe, Kaa leaves.
+    const file = csv(...UNIT.filter((l) => !l.includes('Louve,') && !l.includes('Python')), line(raksha, 'troupe', 'Animateur'));
+    await importDesk(file, later.id);
+    const branches = async (firstName) => (await compta(firstName)).sections.map((x) => [x.branch, x.canWrite]);
+    assert.deepEqual([await branches('Raksha'), await branches('Kaa')], [[['louveteaux', true]], [['eclaireurs', false]]], 'until the year is current');
+
+    assert.equal((await makeCurrent(s, later)).status, 200);
+    assert.deepEqual([await branches('Raksha'), await branches('Kaa')], [[['eclaireurs', false]], []]);
+    const read = (who, branch, yearId) => call(`/api/members/sections/${sections[branch]}?yearId=${yearId}`, { token: tokens[who] });
+    assert.deepEqual(names((await read('Raksha', 'eclaireurs', year.id)).data.people), ['Kaa']);
+    assert.equal((await read('Raksha', 'louveteaux', year.id)).status, 403);
+    assert.equal((await read('Kaa', 'eclaireurs', year.id)).status, 403);
+    const users = (await call('/api/admin/users', { token: admin })).data.users;
+    assert.deepEqual(users.filter((u) => ['Raksha', 'Kaa'].includes(u.name)).map((u) => [u.name, u.sections, u.active]), [
+      ['Kaa', [], false],
+      ['Raksha', ['LA TROUPE RANGERS'], true],
+    ]);
+
+    // Neither the current year nor one with members is deleted.
+    const deleted = await call(`/api/admin/years/${year.id}`, { method: 'DELETE', token: admin });
+    assert.deepEqual([deleted.status, deleted.data.error], [409, 'scout_year_in_use']);
+  });
+
+  test('importing the year to come changes neither the treasurers nor the pending invites of the current one', async () => {
+    const s = await startUnit(servers);
+    const { call, admin, importDesk, designate, people, compta } = s;
+    await designate('louveteaux', 'Raksha');
+    const chil = { 'ID Membre': '1000007', 'Membre : Nom': 'Milan', 'Membre : Prénom': 'Chil' };
+    await importDesk(csv(...UNIT, line(chil, 'meute', 'Animateur')));
+    const personId = (await people('louveteaux')).find((p) => p.firstName === 'Chil').id;
+    const invite = (await call('/api/admin/invites', { method: 'POST', token: admin, body: { personId } })).data;
+    const later = await next(s);
+    await importDesk(csv(...UNIT.filter((l) => !l.includes('Louve,'))), later.id);
+    assert.deepEqual((await compta('Raksha')).sections.map((x) => x.canWrite), [true]);
+    assert.deepEqual((await call('/api/admin/invites', { token: admin })).data.invites.filter((i) => !i.usedAt).map((i) => i.code), [invite.code]);
+  });
+});
+
+test('the members imported before the scout years counted are those of the current one, with their families, their délégués and the last import', () => {
+  for (const [years, expected] of [
+    ['INSERT INTO scout_years (id, start_year, is_current, created_at) VALUES (1, 2025, 0, 0), (2, 2026, 1, 0)', 2026],
+    // Without any, the year the import falls in: 1 June 2026.
+    ['', 2025],
+  ]) {
+    const db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON');
+    migrate(db, 54);
+    db.exec(`${years};
+      INSERT INTO sections (id, name, branch, created_at) VALUES (1, 'Meute', 'louveteaux', 1);
+      INSERT INTO people (id, desk_id, last_name, first_name, family) VALUES (1, '1', 'Jungle', 'Mowgli', '1'), (2, '2', 'Ours', 'Baloo', '1');
+      INSERT INTO memberships (person_id, section_id, function) VALUES (1, 1, 'Scout'), (2, 1, 'Animateur');
+      INSERT INTO delegates (person_id, function) VALUES (2, 'Délégué');
+      INSERT INTO contacts (person_id, kind) VALUES (1, 'Père');
+      INSERT INTO treasurers (person_id, section_id) VALUES (2, 1);
+      INSERT INTO desk_imports (imported_at, people) VALUES (${Date.UTC(2026, 5, 1)}, 2);`);
+    migrate(db);
+    const rows = (sql) => db.prepare(sql).all().map((r) => Object.values(r));
+    const Y = 'JOIN scout_years y ON y.id = t.scout_year_id';
+    assert.deepEqual(rows(`SELECT y.start_year, t.person_id, t.family FROM registrations t ${Y}`), [[expected, 1, '1'], [expected, 2, '1']]);
+    assert.deepEqual(rows(`SELECT y.start_year, t.person_id, t.function FROM memberships t ${Y}`), [[expected, 1, 'Scout'], [expected, 2, 'Animateur']]);
+    assert.deepEqual(rows(`SELECT y.start_year, t.person_id FROM delegates t ${Y}`), [[expected, 2]]);
+    assert.deepEqual(rows(`SELECT y.start_year, t.people FROM desk_imports t ${Y}`), [[expected, 2]]);
+    assert.deepEqual([rows('SELECT person_id FROM treasurers'), rows('SELECT person_id FROM contacts')], [[[2]], [[1]]]);
+  }
 });
 
 test('the sections made before the Desk import stay, with their ids and branches', () => {

@@ -1,7 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { hashPassword, readableCode, setPassword } from './auth.js';
 import { tx } from './db.js';
-import { IN_ROUTE, LED, cubTotems } from './desk.js';
+import { IN_ROUTE, LED, cubTotems, currentYearId } from './desk.js';
 import { inviteEmail } from './invite-email.js';
 import { UNIT_STAFF } from './letter.js';
 import { upcomingBookings } from './rooms.js';
@@ -37,7 +37,8 @@ export function addAdminRoutes(r, db, { mailer, https }) {
     'GET',
     '/api/admin/users',
     () => {
-      const inMeute = cubTotems(db);
+      const yearId = currentYearId(db);
+      const inMeute = cubTotems(db, yearId);
       return {
         users: db
           .prepare(
@@ -47,10 +48,10 @@ export function addAdminRoutes(r, db, { mailer, https }) {
                     COALESCE(MAX(m.function <> ? OR ${IN_ROUTE}), 0) AS active
              FROM users u LEFT JOIN google_identities g ON g.user_id = u.id
              LEFT JOIN people p ON p.user_id = u.id
-             LEFT JOIN memberships m ON m.person_id = p.id LEFT JOIN sections s ON s.id = m.section_id
+             LEFT JOIN memberships m ON m.person_id = p.id AND m.scout_year_id = ? LEFT JOIN sections s ON s.id = m.section_id
              GROUP BY u.id ORDER BY u.name COLLATE NOCASE, u.id`,
           )
-          .all(LED)
+          .all(LED, yearId)
           .map((u) => ({
             id: u.id,
             email: u.email,
@@ -66,7 +67,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
             sections: JSON.parse(u.sections),
             active: !!u.active,
           })),
-        deskImportedAt: db.prepare('SELECT MAX(imported_at) AS at FROM desk_imports').get().at,
+        deskImportedAt: db.prepare('SELECT MAX(imported_at) AS at FROM desk_imports WHERE scout_year_id = ?').get(yearId).at,
       };
     },
     admin,
@@ -165,7 +166,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
         person = db.prepare('SELECT user_id, first_name, email FROM people WHERE id = ?').get(personId);
         if (!person) throw new HttpError(404, 'not_found');
         if (person.user_id !== null) throw new HttpError(409, 'person_has_account');
-        if (!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND function <> ?').get(personId, LED)) {
+        if (!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND function <> ? AND scout_year_id = ?').get(personId, LED, currentYearId(db))) {
           throw new HttpError(400, 'invite_not_a_leader');
         }
         // Invited again, they are sent the code they may already have.
@@ -219,11 +220,13 @@ export function addAdminRoutes(r, db, { mailer, https }) {
     () => ({
       years: db
         .prepare(
-          `SELECT y.id, y.start_year, y.is_current, COUNT(a.id) AS activities FROM scout_years y
+          `SELECT y.id, y.start_year, y.is_current, COUNT(a.id) AS activities,
+                  (SELECT COUNT(*) FROM registrations r WHERE r.scout_year_id = y.id) AS members
+           FROM scout_years y
            LEFT JOIN activities a ON a.scout_year_id = y.id GROUP BY y.id ORDER BY y.start_year DESC`,
         )
         .all()
-        .map((y) => ({ ...scoutYearJson(y), activities: y.activities })),
+        .map((y) => ({ ...scoutYearJson(y), activities: y.activities, members: y.members })),
     }),
     admin,
   );
@@ -250,6 +253,9 @@ export function addAdminRoutes(r, db, { mailer, https }) {
     (ctx) => {
       const id = readId(ctx);
       if (!db.prepare('SELECT 1 FROM scout_years WHERE id = ?').get(id)) throw new HttpError(404, 'not_found');
+      // Every right comes from the current year's members: without them, only the administrators would keep any.
+      const registered = db.prepare('SELECT 1 FROM registrations WHERE scout_year_id = ?');
+      if (registered.get(currentYearId(db)) && !registered.get(id)) throw new HttpError(409, 'scout_year_without_members');
       tx(db, () => {
         db.prepare('UPDATE scout_years SET is_current = 0 WHERE is_current').run();
         db.prepare('UPDATE scout_years SET is_current = 1 WHERE id = ?').run(id);
@@ -263,7 +269,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
     '/api/admin/years/:id',
     (ctx) => {
       const id = readId(ctx);
-      if (db.prepare('SELECT 1 FROM activities WHERE scout_year_id = ?').get(id)) throw new HttpError(409, 'scout_year_in_use');
+      if (db.prepare('SELECT 1 FROM activities WHERE scout_year_id = ? UNION ALL SELECT 1 FROM registrations WHERE scout_year_id = ?').get(id, id)) throw new HttpError(409, 'scout_year_in_use');
       if (db.prepare('SELECT 1 FROM scout_years WHERE id = ? AND is_current').get(id)) throw new HttpError(409, 'scout_year_current');
       if (!db.prepare('DELETE FROM scout_years WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
       return { ok: true };

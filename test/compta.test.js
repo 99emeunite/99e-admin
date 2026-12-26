@@ -14,19 +14,19 @@ const shown = (c) => c.sections.map((s) => [s.branch, s.canWrite]);
 
 describe('Compta: who reads and who keeps which books', () => {
   test('an animateur reads their section’s books and its treasurers keep them; a cub and another section’s animateurs see none', async () => {
-    const { designate, compta, people } = await start();
+    const { designate, compta, people, year } = await start();
     assert.equal((await designate('louveteaux', 'Baloo')).status, 200);
     assert.equal((await people('louveteaux')).find((p) => p.firstName === 'Baloo').treasurer, true);
 
     assert.deepEqual(shown(await compta('Baloo')), [['louveteaux', true]]);
     assert.deepEqual(shown(await compta('Raksha')), [['louveteaux', false]]);
     assert.deepEqual(shown(await compta('Kaa')), [['eclaireurs', false]]);
-    assert.deepEqual(await compta('Mowgli'), { years: [], activities: [], sections: [], unitTreasurer: false, unitStaff: false, linked: true, driveLinked: false });
+    assert.deepEqual(await compta('Mowgli'), { years: [year], activities: [], sections: [], unitTreasurer: false, unitStaff: false, linked: true, driveLinked: false });
   });
 
   test('an account linked to no member sees no section, an administrator’s too, and is told it is linked to none', async () => {
-    const { call, admin } = await start();
-    assert.deepEqual((await call('/api/compta', { token: admin })).data, { years: [], activities: [], sections: [], unitTreasurer: false, unitStaff: false, linked: false, driveLinked: false });
+    const { call, admin, year } = await start();
+    assert.deepEqual((await call('/api/compta', { token: admin })).data, { years: [year], activities: [], sections: [], unitTreasurer: false, unitStaff: false, linked: false, driveLinked: false });
   });
 
   test('a délégué reads their own section’s books only: the role does not put them in the unit staff', async () => {
@@ -88,7 +88,7 @@ describe('Compta: bank accounts', () => {
   // A section's page lists its bank accounts, whatever the scout year.
   async function withAccounts() {
     const s = await start();
-    const year = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2026 } })).data;
+    const { year } = s;
     const page = async (who, branch) =>
       (await s.call(`/api/compta/sections/${s.sections[branch]}/years/${year.id}/entries`, { token: s.tokens[who] })).data;
     return { ...s, page };
@@ -188,7 +188,7 @@ describe('Compta: bank accounts', () => {
 describe('Compta: activities by scout year and section', () => {
   async function withYear() {
     const s = await start();
-    const year = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2026 } })).data;
+    const { year } = s;
     const forSection = (who, branch, name, yearId = year.id) =>
       s.call(`/api/compta/sections/${s.sections[branch]}/activities`, { method: 'POST', token: s.tokens[who], body: { yearId, name } });
     const common = (who, name, branches) =>
@@ -291,7 +291,7 @@ describe('Compta: activities by scout year and section', () => {
     await forSection('Baloo', 'louveteaux', 'Camp');
     await common('Hathi', 'Souper d’unité', ['louveteaux', 'staff']);
     const years = (await call('/api/admin/years', { token: admin })).data.years;
-    assert.deepEqual(years, [{ id: year.id, startYear: 2026, current: true, activities: 2 }]);
+    assert.deepEqual(years, [{ id: year.id, startYear: 2026, current: true, activities: 2, members: 6 }]);
     const refused = await call(`/api/admin/years/${year.id}`, { method: 'DELETE', token: admin });
     assert.deepEqual([refused.status, refused.data.error], [409, 'scout_year_in_use']);
 
@@ -397,7 +397,7 @@ describe('Compta: a section’s expenses and income', () => {
     const s = await start();
     await s.designate('louveteaux', 'Baloo');
     await s.designate('staff', 'Hathi');
-    const year = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2026 } })).data;
+    const { year } = s;
     const camp = (await s.call(`/api/compta/sections/${s.sections.louveteaux}/activities`, {
       method: 'POST',
       token: s.tokens.Baloo,
@@ -890,9 +890,41 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual([(await compta('Bagheera')).unitStaff, (await compta('Baloo')).unitStaff], [true, false]);
 
     const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
-    assert.deepEqual((await families('Hathi', next.id)).data.families[0].members.map((m) => m.entries), [[], [], []]);
+    assert.deepEqual((await families('Hathi', next.id)).data.families, [], 'no one registered yet');
+    // That year Raksha has moved out, and the families of 2026-2027 stay as they were.
+    await importDesk(csv(...others, line(raksha, 'meute', 'Animateur'), line(kaa, 'troupe', 'Animateur responsable', { EMail: 'mowgli@example.be' })), next.id);
+    assert.deepEqual((await families('Hathi', next.id)).data.families[0].members.map((m) => [m.firstName, m.entries]), [['Mowgli', []], ['Kaa', []]]);
+    assert.deepEqual((await families('Hathi')).data.families[0].members.map((m) => m.firstName), ['Mowgli', 'Raksha', 'Kaa']);
     assert.equal((await families('Hathi', 999)).status, 404);
     for (const who of ['Baloo', 'Raksha', 'Kaa', 'Mowgli']) assert.equal((await families(who)).status, 403, who);
+  });
+
+  test('a treasurer charges, for an activity of a scout year, those who were in the section that year', async () => {
+    const { call, admin, tokens, importDesk, expense, dues, people, sections, year } = await withBooks();
+    const meute = await people('louveteaux');
+    const id = (firstName) => meute.find((p) => p.firstName === firstName).id;
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    // Mowgli goes up to the troupe.
+    await importDesk(csv(...UNIT.filter((l) => !l.startsWith(mowgli['ID Membre'])), line(mowgli, 'troupe')), next.id);
+    const camp = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: next.id, name: 'Camp' } })).data;
+    const { kind, ...fields } = expense;
+    const charge = (activityId, ...names) =>
+      call(`/api/compta/sections/${sections.louveteaux}/member-incomes`, {
+        method: 'POST',
+        token: tokens.Baloo,
+        body: { ...fields, activityId, categories: [{ categoryId: dues.id, amount: fields.amount }], personIds: names.map(id) },
+      });
+    const refused = await charge(camp.id, 'Mowgli');
+    assert.deepEqual([refused.status, refused.data], [400, { error: 'invalid', field: 'personIds' }]);
+    assert.equal((await charge(camp.id, 'Raksha')).status, 201);
+    assert.equal((await charge(expense.activityId, 'Mowgli')).status, 201);
+
+    const page = async (yearId) => (await call(`/api/compta/sections/${sections.louveteaux}/years/${yearId}/entries`, { token: tokens.Baloo })).data;
+    assert.deepEqual((await page(year.id)).members.map((m) => m.name), ['Baloo Ours', 'Mowgli Jungle', 'Raksha Louve']);
+    assert.deepEqual((await page(next.id)).members.map((m) => m.name), ['Baloo Ours', 'Raksha Louve']);
+    const chosenAmong = async (query) =>
+      (await call(`/api/compta/people${query}`, { token: tokens.Baloo })).data.people.find((p) => p.firstName === 'Mowgli').sections;
+    assert.deepEqual([await chosenAmong(''), await chosenAmong(`?yearId=${next.id}`)], [['MEUTE FLEUR ROUGE'], ['LA TROUPE RANGERS']]);
   });
 
   test('a member who owes the section and advanced it an expense is one person in its books, as is someone from outside the unit under one name whatever its case', async () => {

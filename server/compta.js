@@ -1,7 +1,7 @@
 import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { LED, cubTotems, listFamilies, listPeople, sectionsLed } from './desk.js';
+import { LED, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
 import { ADDRESS } from './smtp.js';
 import { reminderEmail } from './reminder.js';
 
@@ -425,7 +425,7 @@ export function addComptaRoutes(r, db, mailer) {
   };
   r.add('GET', '/api/compta/people', (ctx) => {
     treasurer(ctx);
-    return { people: listPeople(db) };
+    return { people: listPeople(db, yearAsked(db, ctx)?.id ?? null) };
   });
   // A member is once at most among the creditors, and once among the debtors: the one already there
   // is chosen rather than another made.
@@ -528,25 +528,25 @@ export function addComptaRoutes(r, db, mailer) {
         receipts: e.receipts,
         receiptIds: JSON.parse(e.receipt_ids),
       }));
-  // Who owes the section by default, once for each section they are in: its members, or every member
-  // of the unit for the unit staff's. Its animateurs are its creditors by default.
-  const debtorsOf = (sectionId) =>
+  // Who owes the section by default for a scout year, once for each section they are in then: its
+  // members, or every member of the unit for the unit staff's. Its animateurs are its creditors by default.
+  const debtorsOf = (sectionId, yearId) =>
     db
       .prepare(
         `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, MAX(m.function <> ?) AS leader
          FROM memberships m JOIN people p ON p.id = m.person_id JOIN sections s ON s.id = m.section_id
-         WHERE m.section_id = ? OR (SELECT branch FROM sections WHERE id = ?) = 'staff'
+         WHERE m.scout_year_id = ? AND (m.section_id = ? OR (SELECT branch FROM sections WHERE id = ?) = 'staff')
          GROUP BY p.id, s.id ORDER BY s.name COLLATE NOCASE, s.id, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
       )
-      .all(LED, sectionId, sectionId)
+      .all(LED, yearId, sectionId, sectionId)
       .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
       .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, sectionId: p.section_id, sectionName: p.section_name, leader: p.leader === 1 }));
   // The unit's lists, and the section's debtors and creditors by default not yet in them, without an
   // id until a treasurer chooses one (POST /api/compta/counterparties).
-  const counterpartiesOf = (sectionId) => {
+  const counterpartiesOf = (sectionId, yearId) => {
     const listed = counterparties();
     const has = new Set(listed.map((c) => `${c.kind} ${c.personId}`));
-    const debtors = debtorsOf(sectionId);
+    const debtors = debtorsOf(sectionId, yearId);
     const byDefault = (kind, people) =>
       [...new Map(people.map((p) => [p.id, p])).values()]
         .filter((p) => !has.has(`${kind} ${p.id}`))
@@ -558,8 +558,8 @@ export function addComptaRoutes(r, db, mailer) {
     ];
   };
   // The totem and the louveteau totem of each member who has one, to search them by.
-  const totems = () => {
-    const inMeute = cubTotems(db);
+  const totems = (yearId) => {
+    const inMeute = cubTotems(db, yearId);
     return db
       .prepare('SELECT id, totem FROM people')
       .all()
@@ -652,12 +652,12 @@ export function addComptaRoutes(r, db, mailer) {
       categories: db.prepare('SELECT id, kind, name FROM categories ORDER BY name, id').all().map(categoryJson),
       bankAccounts: bankAccountsOf(sectionId),
       // Their e-mail addresses and accounts are the treasurers' to repay them by.
-      counterparties: canWrite ? counterpartiesOf(sectionId) : [],
+      counterparties: canWrite ? counterpartiesOf(sectionId, yearId) : [],
       // Those its treasurers may charge an income each.
-      members: canWrite ? debtorsOf(sectionId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
+      members: canWrite ? debtorsOf(sectionId, yearId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
       entries: ofYear,
       // Its treasurers may choose anyone of the unit as a counterparty.
-      totems: Object.fromEntries(totems().filter(([id]) => canWrite || inEntries.has(id))),
+      totems: Object.fromEntries(totems(yearId).filter(([id]) => canWrite || inEntries.has(id))),
       transfers: transfers(
         'section_id = ? AND date >= ? AND date < ?',
         sectionId,
@@ -681,7 +681,7 @@ export function addComptaRoutes(r, db, mailer) {
     if (!year) throw new HttpError(404, 'not_found');
     return {
       year: scoutYearJson(year),
-      families: listFamilies(db).map((f) => ({
+      families: listFamilies(db, yearId).map((f) => ({
         ...f,
         members: f.members.map((m) => ({ ...m, entries: named(entries('cr.person_id = ? AND a.scout_year_id = ?', m.id, yearId)) })),
       })),
@@ -728,7 +728,8 @@ export function addComptaRoutes(r, db, mailer) {
     const e = readEntry(ctx.body, sectionId, 'income');
     if (e.counterpartyId !== null) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
     const { personIds } = ctx.body;
-    const members = new Set(debtorsOf(sectionId).map((m) => m.id));
+    const { scout_year_id: yearId } = db.prepare('SELECT scout_year_id FROM activities WHERE id = ?').get(e.activityId);
+    const members = new Set(debtorsOf(sectionId, yearId).map((m) => m.id));
     const chosen =
       Array.isArray(personIds) && personIds.length > 0 && personIds.every((id) => members.has(id)) && new Set(personIds).size === personIds.length;
     if (!chosen) throw new HttpError(400, 'invalid', { field: 'personIds' });
@@ -928,8 +929,8 @@ export function addComptaRoutes(r, db, mailer) {
         return { ok: true };
       }
       const leads = db
-        .prepare('SELECT 1 FROM memberships WHERE section_id = ? AND person_id = ? AND function <> ?')
-        .get(sectionId, personId, LED);
+        .prepare('SELECT 1 FROM memberships WHERE section_id = ? AND person_id = ? AND function <> ? AND scout_year_id = ?')
+        .get(sectionId, personId, LED, currentYearId(db));
       if (!leads) throw new HttpError(400, 'not_a_leader');
       db.prepare('INSERT OR IGNORE INTO treasurers (person_id, section_id) VALUES (?, ?)').run(personId, sectionId);
       return { ok: true };

@@ -34,7 +34,15 @@ class FakeServer {
   var answersLost = false;
 
   /// [key]: what a write is sent under, for the server to do it once.
-  final requests = <({String route, Map<String, dynamic> body, String? key})>[];
+  final requests =
+      <
+        ({
+          String route,
+          Map<String, String> query,
+          Map<String, dynamic> body,
+          String? key,
+        })
+      >[];
 
   late final client = MockClient((req) async {
     final route = '${req.method} ${req.url.path}';
@@ -43,6 +51,7 @@ class FakeServer {
         : jsonDecode(req.body) as Map<String, dynamic>;
     requests.add((
       route: route,
+      query: req.url.queryParameters,
       body: body,
       key: req.headers['Idempotency-Key'],
     ));

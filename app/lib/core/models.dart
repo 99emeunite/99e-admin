@@ -228,11 +228,14 @@ typedef RegisteredPerson = ({
   List<Membership> memberships,
 });
 
-/// What a member reads of the unit's registry: their [sections] and the [people] in them, to
+/// What a member reads of the unit's registry in a scout [year], among [years]; null before the first
+/// is made: their [sections] and the [people] in them, to
 /// search among, [Person.functions] those they hold in any section; how many délégués it counts
 /// (null unless they read every section), whether they may import Desk's file, and whether their
 /// account is [linked] to a member.
 typedef Registry = ({
+  ScoutYear? year,
+  List<ScoutYear> years,
   List<Section> sections,
   List<RegisteredPerson> people,
   int? delegates,
@@ -557,13 +560,14 @@ class Receipt {
 /// [driveLinked] false while no Drive is linked to put a receipt in.
 typedef Receipts = ({bool canWrite, bool driveLinked, List<Receipt> receipts});
 
-/// Global to every section: the Compta is kept by scout year.
+/// Global to every section: the Compta is kept, and the members are imported, by scout year.
 class ScoutYear {
   const ScoutYear({
     required this.id,
     required this.startYear,
     required this.current,
     this.activities,
+    this.members,
   });
 
   factory ScoutYear.fromJson(Map<String, dynamic> j) => ScoutYear(
@@ -571,6 +575,7 @@ class ScoutYear {
     startYear: j['startYear'] as int,
     current: j['current'] as bool,
     activities: j['activities'] as int?,
+    members: j['members'] as int?,
   );
 
   final int id;
@@ -578,11 +583,15 @@ class ScoutYear {
   /// 2026 for 2026-2027.
   final int startYear;
 
-  /// The one under way, which administrators choose: the Compta and the Ventes open on it.
+  /// The one under way, which administrators choose: the modules open on it, and what an account may do comes
+  /// from its members.
   final bool current;
 
   /// In every section; null where the server does not count them.
   final int? activities;
+
+  /// Imported from Desk; null where the server does not count them.
+  final int? members;
 
   String get label => scoutYearLabel(startYear);
 }
@@ -1184,8 +1193,16 @@ String spaced(String iban) => [
     iban.substring(i, i + 4 > iban.length ? iban.length : i + 4),
 ].join(' ');
 
-/// A member arriving in the registry, or leaving it, with the sections they join or leave.
+/// A member arriving in a year's registry, or leaving it, with the sections they join or leave.
 typedef DeskMoving = ({String name, String? totem, List<String> sections});
+
+/// A member whose sections change, [from] those they were in.
+typedef DeskChanging = ({
+  String name,
+  String? totem,
+  List<String> from,
+  List<String> sections,
+});
 
 /// A member as a Desk file lists them in a section.
 typedef DeskListed = ({String name, String? totem, List<String> functions});
@@ -1194,7 +1211,9 @@ typedef DeskListed = ({String name, String? totem, List<String> functions});
 class DeskImport {
   const DeskImport({
     required this.people,
+    required this.comparedTo,
     required this.arriving,
+    required this.moving,
     required this.leaving,
     required this.delegates,
     required this.sections,
@@ -1220,7 +1239,17 @@ class DeskImport {
     ];
     return DeskImport(
       people: j['people'] as int,
+      comparedTo: j['comparedTo'] as int?,
       arriving: moving(j['arriving']),
+      moving: [
+        for (final p in (j['moving'] as List).cast<Map<String, dynamic>>())
+          (
+            name: name(p),
+            totem: totemShown(p['totem'] as String?, p['cubTotem'] as String?),
+            from: strings(p['from']),
+            sections: strings(p['sections']),
+          ),
+      ],
       leaving: moving(j['leaving']),
       delegates: [
         for (final p in (j['delegates'] as List).cast<Map<String, dynamic>>())
@@ -1246,10 +1275,15 @@ class DeskImport {
   /// In the file.
   final int people;
 
-  /// New in the registry.
-  final List<DeskMoving> arriving;
+  /// The start of the scout year the file is compared with: its own once imported, else the last
+  /// one imported before it; null for the first of all.
+  final int? comparedTo;
 
-  /// No longer in Desk: out of the registry.
+  /// Not in the year compared with.
+  final List<DeskMoving> arriving;
+  final List<DeskChanging> moving;
+
+  /// In the year compared with, no longer in Desk.
   final List<DeskMoving> leaving;
 
   /// Their [DeskListed.functions] the roles of délégué and suppléant délégué, which put no one in

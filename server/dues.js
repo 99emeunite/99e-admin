@@ -72,7 +72,7 @@ export function addDuesRoutes(r, db, mailer) {
       )
       .all(year.id);
 
-  /** Every member of the unit by family, a member alone as a family of their own, with what they owe for [year] and the dues they have. */
+  /** Every member of the unit in [year] by family, a member alone as a family of their own, with what they owe for [year] and the dues they have. */
   const familiesOf = (year, rates) => {
     const dues = Map.groupBy(
       db
@@ -83,7 +83,7 @@ export function addDuesRoutes(r, db, mailer) {
         .all(year.id),
       (d) => d.person_id,
     );
-    const inMeute = cubTotems(db);
+    const inMeute = cubTotems(db, year.id);
     const parents = parentsByPerson(db);
     const emailed = Object.fromEntries(
       Object.keys(DEFAULT_TEMPLATES).map((kind) => [
@@ -105,13 +105,15 @@ export function addDuesRoutes(r, db, mailer) {
     );
     const members = db
       .prepare(
-        `SELECT p.id, p.first_name, p.last_name, p.totem, p.email, p.family, json_group_array(DISTINCT s.name) AS sections,
+        `SELECT p.id, p.first_name, p.last_name, p.totem, p.email, r.family, json_group_array(DISTINCT s.name) AS sections,
                 MAX(m.function <> ? AND NOT ${IN_ROUTE}) AS leader,
                 MAX(m.function <> ? AND s.branch = 'staff') AS staff,
                 MAX(${IN_ROUTE}) AS route
-         FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id GROUP BY p.id`,
+         FROM registrations r JOIN people p ON p.id = r.person_id
+         JOIN memberships m ON m.person_id = r.person_id AND m.scout_year_id = r.scout_year_id JOIN sections s ON s.id = m.section_id
+         WHERE r.scout_year_id = ? GROUP BY p.id`,
       )
-      .all(LED, LED)
+      .all(LED, LED, year.id)
       .map((p) => ({
         family: p.family,
         email: p.email,

@@ -39,8 +39,9 @@ export async function startUnit(servers, config = {}) {
   };
   const register = (body) => call('/api/auth/register', { method: 'POST', body: { password: 'correct horse', ...body } });
   const admin = (await register({ email: 'akela@example.be', name: 'Akela' })).data.token;
-  const importDesk = (file) =>
-    call('/api/members/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(file).toString('base64'), apply: true } });
+  const year = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2026 } })).data;
+  const importDesk = (file, yearId = year.id) =>
+    call('/api/members/desk-import', { method: 'POST', token: admin, body: { file: Buffer.from(file).toString('base64'), yearId, apply: true } });
   await importDesk(csv(...UNIT));
 
   const sections = Object.fromEntries(
@@ -68,5 +69,5 @@ export async function startUnit(servers, config = {}) {
       body: { treasurer },
     });
   const compta = async (firstName) => (await call('/api/compta', { token: tokens[firstName] })).data;
-  return { db, app, base, call, admin, importDesk, sections, people, designate, compta, tokens };
+  return { db, app, base, call, admin, year, importDesk, sections, people, designate, compta, tokens };
 }

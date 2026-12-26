@@ -123,7 +123,7 @@ class _FamiliesScreenState extends State<FamiliesScreen> with ReloadsWhenBack {
                     const Padding(
                       padding: EdgeInsets.only(top: 16),
                       child: Text(
-                        'Aucune famille : l’import Desk les forme à partir des adresses e-mail, des téléphones et des adresses que partagent les membres.',
+                        'Aucune famille cette année : l’import Desk de l’année les forme à partir des adresses e-mail, des téléphones et des adresses que partagent les membres.',
                       ),
                     ),
                   for (final f in sorted)

@@ -814,6 +814,62 @@ const MIGRATIONS = [
   `
   ALTER TABLE attestations ADD COLUMN typed_emails TEXT;
   `,
+  // v55. An import of Desk is of one scout year: registrations are the people Desk lists in it, with
+  // their family there, and what they are in it hangs on them. Someone who left stays in the years
+  // they were in. The registry until now is the current year's; without any year, the one the last
+  // import falls in is made, for it to be of one.
+  `
+  INSERT INTO scout_years (start_year, is_current, created_at)
+    SELECT CAST(strftime('%Y', day) AS INTEGER) - (strftime('%m', day) < '09'), 1, CAST(strftime('%s', 'now') AS INTEGER) * 1000
+    FROM (SELECT COALESCE(date(MAX(imported_at) / 1000, 'unixepoch'), date('now')) AS day FROM desk_imports)
+    WHERE EXISTS (SELECT 1 FROM people) AND NOT EXISTS (SELECT 1 FROM scout_years);
+  CREATE TABLE registrations (
+    scout_year_id INTEGER NOT NULL REFERENCES scout_years(id),
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    family TEXT,
+    PRIMARY KEY (scout_year_id, person_id)
+  );
+  CREATE INDEX registrations_person ON registrations(person_id);
+  INSERT INTO registrations (scout_year_id, person_id, family)
+    SELECT y.id, p.id, p.family FROM people p JOIN scout_years y ON y.is_current;
+  ALTER TABLE people DROP COLUMN family;
+  CREATE TABLE memberships_v55 (
+    scout_year_id INTEGER NOT NULL,
+    person_id INTEGER NOT NULL,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    function TEXT NOT NULL,
+    PRIMARY KEY (scout_year_id, person_id, section_id, function),
+    FOREIGN KEY (scout_year_id, person_id) REFERENCES registrations(scout_year_id, person_id) ON DELETE CASCADE
+  );
+  INSERT INTO memberships_v55 (scout_year_id, person_id, section_id, function)
+    SELECT y.id, m.person_id, m.section_id, m.function FROM memberships m JOIN scout_years y ON y.is_current;
+  DROP TABLE memberships;
+  ALTER TABLE memberships_v55 RENAME TO memberships;
+  CREATE INDEX memberships_section ON memberships(section_id, scout_year_id);
+  CREATE TABLE delegates_v55 (
+    scout_year_id INTEGER NOT NULL,
+    person_id INTEGER NOT NULL,
+    function TEXT NOT NULL,
+    PRIMARY KEY (scout_year_id, person_id, function),
+    FOREIGN KEY (scout_year_id, person_id) REFERENCES registrations(scout_year_id, person_id) ON DELETE CASCADE
+  );
+  INSERT INTO delegates_v55 (scout_year_id, person_id, function)
+    SELECT y.id, d.person_id, d.function FROM delegates d JOIN scout_years y ON y.is_current;
+  DROP TABLE delegates;
+  ALTER TABLE delegates_v55 RENAME TO delegates;
+  CREATE TABLE desk_imports_v55 (
+    id INTEGER PRIMARY KEY,
+    scout_year_id INTEGER NOT NULL REFERENCES scout_years(id) ON DELETE CASCADE,
+    imported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    imported_at INTEGER NOT NULL,
+    people INTEGER NOT NULL
+  );
+  INSERT INTO desk_imports_v55 (id, scout_year_id, imported_by, imported_at, people)
+    SELECT d.id, y.id, d.imported_by, d.imported_at, d.people FROM desk_imports d JOIN scout_years y ON y.is_current;
+  DROP TABLE desk_imports;
+  ALTER TABLE desk_imports_v55 RENAME TO desk_imports;
+  CREATE INDEX desk_imports_year ON desk_imports(scout_year_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

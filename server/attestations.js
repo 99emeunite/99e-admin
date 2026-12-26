@@ -1,6 +1,6 @@
 import { EMAIL_RE, HttpError, int, str } from './http.js';
 import { comptaRights, isDate } from './compta.js';
-import { listPeople, parentsByPerson, recipientsOf } from './desk.js';
+import { listEveryone, parentsByPerson, recipientsOf } from './desk.js';
 import { inFileName } from './drive.js';
 import { letter, paragraph, SIGNATURE, UNIT_STAFF } from './letter.js';
 import { ADDRESS } from './smtp.js';
@@ -59,7 +59,10 @@ export function addAttestationRoutes(r, db, mailer, drive) {
 
   const people = () => db.prepare('SELECT id, first_name, last_name, birth_date, email FROM people').all();
 
-  /** The attestations of [where], each with the member it is for and whom its e-mail goes to. */
+  /**
+   * The attestations of [where], each with the member it is for and whom its e-mail goes to. A
+   * member's sections are those they were in during the year of expenses, which two scout years share.
+   */
   const attestations = (where, ...values) => {
     const all = people();
     const byId = new Map(all.map((p) => [p.id, p]));
@@ -67,12 +70,14 @@ export function addAttestationRoutes(r, db, mailer, drive) {
     const sections = new Map(
       db
         .prepare(
-          `SELECT m.person_id, json_group_array(DISTINCT s.name) AS names FROM memberships m JOIN sections s ON s.id = m.section_id
-           GROUP BY m.person_id`,
+          `SELECT m.person_id, y.start_year, json_group_array(DISTINCT s.name) AS names
+           FROM memberships m JOIN sections s ON s.id = m.section_id JOIN scout_years y ON y.id = m.scout_year_id
+           GROUP BY m.person_id, y.start_year`,
         )
         .all()
-        .map((m) => [m.person_id, JSON.parse(m.names)]),
+        .map((m) => [`${m.person_id} ${m.start_year}`, JSON.parse(m.names)]),
     );
+    const sectionsIn = (personId, year) => [...new Set([year - 1, year].flatMap((y) => sections.get(`${personId} ${y}`) ?? []))];
     return db
       .prepare(
         `SELECT a.id, a.year, a.number, a.name, a.last_name, a.first_name, a.birth_date, a.person_id, a.typed_emails,
@@ -95,7 +100,7 @@ export function addAttestationRoutes(r, db, mailer, drive) {
           name: read,
           birthDate: a.birth_date,
           person: person
-            ? { id: person.id, firstName: person.first_name, lastName: person.last_name, sections: sections.get(person.id) ?? [] }
+            ? { id: person.id, firstName: person.first_name, lastName: person.last_name, sections: sectionsIn(person.id, a.year) }
             : null,
           chosen: a.person_id !== null,
           emailTo: typed ? JSON.parse(a.typed_emails) : fromDesk,
@@ -132,7 +137,7 @@ export function addAttestationRoutes(r, db, mailer, drive) {
 
   r.add('GET', '/api/attestations/people', (ctx) => {
     unitStaff(ctx);
-    return { people: listPeople(db) };
+    return { people: listEveryone(db) };
   });
 
   // One child's attestation, cut from the PDF of all of them by the app, which reads in it whose it

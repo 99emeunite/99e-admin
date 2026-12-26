@@ -2,11 +2,11 @@
 
 L'application d'administration de la 99e unité scoute : une application Flutter (web, Android et iOS) et son serveur Node.js, avec sa base SQLite, sur [fly.io](https://fly.io).
 
-Les comptes s'ouvrent sur invitation : le premier devient administrateur, les suivants demandent un code qu'un administrateur génère, au besoin au nom d'un animateur, dont la fiche est alors reliée au compte. On se connecte par mot de passe ou avec Google. Les droits viennent des fonctions que Desk donne au membre relié au compte : un animateur voit sa section, le staff d'unité toutes ; les animés n'ont pas accès aux modules.
+Les comptes s'ouvrent sur invitation : le premier devient administrateur, les suivants demandent un code qu'un administrateur génère, au besoin au nom d'un animateur, dont la fiche est alors reliée au compte. On se connecte par mot de passe ou avec Google. Les droits viennent des fonctions que Desk donne, dans l'année scoute en cours, au membre relié au compte : un animateur voit sa section, le staff d'unité toutes ; les animés n'ont pas accès aux modules.
 
 | Module | |
 | --- | --- |
-| **Membres** | Le registre importé de Desk, par section et par fonction, avec les contacts, les familles et une recherche. |
+| **Membres** | Le registre importé de Desk, par année scoute, par section et par fonction, avec les contacts, les familles et une recherche. |
 | **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive ; factures de plusieurs pages, scannées ou importées en PDF, qui sont des dépenses dues à un fournisseur jusqu'à leur échéance. Plusieurs opérations d'une activité se sélectionnent pour être supprimées ou déplacées ensemble vers une autre. L'année d'une section s'exporte en PDF : récapitulatif et état de ses activités, totaux, catégories, puis le détail de chaque activité. |
 | **Attestations** | Les attestations fiscales de frais de garde que les Scouts envoient à l’unité, toutes dans un PDF : importé, il est découpé par enfant, chaque attestation va au membre de son nom (et de sa date de naissance), puis part par e-mail à ses parents, en pièce jointe. Pour le staff d’unité. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
@@ -14,7 +14,11 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | **Locaux** | Les locaux de l'unité, que les animateurs réservent pour leur section, d'une heure à une autre, sur un ou plusieurs jours ; selon le local, la réservation est confirmée d'office ou attend l'accord du staff d'unité. Les réservations confirmées s'affichent dans un Google Agenda. Le staff d'unité y planifie aussi les tâches des locaux (sortie des poubelles, nettoyage des communs), à tour de rôle entre les sections, qui les cochent une fois faites et se les échangent par un QR code ou par un lien. |
 | **Mode admin** | Utilisateurs (avec une recherche, et un filtre de ceux qui ne sont plus ni animateur, ni de la Route, ni du staff d'unité d'après le dernier import Desk), invitations, années scoutes (et l'année en cours), les locaux et leur Google Agenda, le Google Drive des tickets et des attestations, et les e-mails envoyés. |
 
-**Import Desk** : dans [Desk](https://desk.lesscouts.be), « Export des membres avec contacts » (CSV), puis **Membres › Importer de Desk**. L'application montre ce qui change avant de l'appliquer ; le registre devient celui du fichier.
+**Import Desk** : dans [Desk](https://desk.lesscouts.be), « Export des membres avec contacts » (CSV), puis **Membres › Importer de Desk**. L'import va dans l'année scoute choisie en haut de la page. L'application montre avant de l'appliquer qui arrive, qui change de section et qui part, par rapport à cette année si elle est déjà importée, sinon à la dernière importée avant elle ; le registre de l'année devient celui du fichier, les autres années gardent le leur.
+
+- Chaque module prend les membres de l'année qu'il montre : les débiteurs, les créditeurs et les familles de la Compta, les Cotisations. Une année sans import n'a donc aucun membre. Les Attestations cherchent parmi tous ceux qui sont ou ont été membres, et montrent leurs sections pendant l'année des dépenses.
+- Les coordonnées et les contacts d'un membre sont ceux de l'année la plus récente où il figure ; seuls ses sections, ses fonctions et sa famille sont gardés par année.
+- En septembre : ajouter l'année (mode admin › **Années**), y importer le fichier de Desk, puis la choisir comme année en cours. Les accès, les invitations et les notifications suivent alors les nouvelles fonctions ; une année sans membres ne peut pas devenir l'année en cours.
 
 Les règles détaillées sont dans les tests et dans les messages de commit.
 

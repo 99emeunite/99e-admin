@@ -39,7 +39,7 @@ async function withUnit(config = {}, contacts = []) {
     ),
   );
   await designate('staff', 'Hathi');
-  const year = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2026 } })).data;
+  const { year } = s;
   const activity = (await call(`/api/compta/sections/${sections.staff}/activities`, {
     method: 'POST',
     token: tokens.Hathi,
@@ -114,7 +114,7 @@ describe('Cotisations', () => {
   });
 
   test('a member of the Route owes its amount and is no animateur, whatever their function there, in Desk’s « Route » or its « Iama locaux », unless they lead another section', async () => {
-    const { call, admin, importDesk, tokens } = await startUnit(servers);
+    const { call, importDesk, tokens, year } = await startUnit(servers);
     await importDesk(
       csv(
         ...UNIT,
@@ -128,7 +128,6 @@ describe('Cotisations', () => {
         line(akru, 'troupe', 'Animateur'),
       ),
     );
-    const year = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2026 } })).data;
     const read = (await call(`/api/dues/years/${year.id}`, { token: tokens.Hathi })).data;
     const members = read.families.flatMap((f) => f.members);
     assert.deepEqual(
@@ -142,6 +141,28 @@ describe('Cotisations', () => {
         ['Akru', 5000, true, false],
       ],
     );
+  });
+
+  test('a year’s dues are those of its members: their section, their function and their family that year', async () => {
+    const { call, admin, importDesk, dues, year } = await withUnit();
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    assert.deepEqual((await dues('Hathi', next.id)).data.families, [], 'not imported yet');
+    // Akru has left, Gris has become an animateur: Mowgli is the only animé of the family.
+    await importDesk(csv(...UNIT, line(gris, 'troupe', 'Animateur', { Numéro: '1' })), next.id);
+    const owed = async (yearId) =>
+      (await dues('Hathi', yearId)).data.families
+        .flatMap((f) => f.members)
+        .filter((m) => ['Mowgli', 'Gris', 'Akru'].includes(m.firstName))
+        .map((m) => [m.firstName, m.sections, m.amount]);
+    assert.deepEqual(await owed(next.id), [
+      ['Gris', ['LA TROUPE RANGERS'], 5000],
+      ['Mowgli', ['MEUTE FLEUR ROUGE'], 12000],
+    ]);
+    assert.deepEqual(await owed(year.id), [
+      ['Akru', ['LA TROUPE RANGERS'], 10000],
+      ['Gris', ['MEUTE FLEUR ROUGE'], 10000],
+      ['Mowgli', ['MEUTE FLEUR ROUGE'], 10000],
+    ]);
   });
 
   test('each member of the preview has their totem, and in a meute’s staff their louveteau totem, for a search to find them by either', async () => {
@@ -456,6 +477,7 @@ describe('Cotisations: the amount of one member', () => {
     assert.deepEqual([read.amount, read.ownAmount], [10000, 6000]);
     assert.equal((await s.member('Gris')).ownAmount, null);
     const next = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2027 } })).data;
+    await s.importDesk(csv(...UNIT), next.id);
     const later = (await s.dues('Hathi', next.id)).data.families.flatMap((f) => f.members).find((m) => m.firstName === 'Mowgli');
     assert.equal(later.ownAmount, null, 'another year follows the rule');
 

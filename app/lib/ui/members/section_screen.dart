@@ -12,18 +12,21 @@ import '../search_field.dart';
 import '../shell.dart';
 import 'member_search.dart';
 import 'members_screen.dart';
+import 'members_year.dart';
 
-/// A section and its members, as Desk lists them, grouped by function.
+/// A section and its members in a scout year, as Desk lists them, grouped by function.
 class SectionScreen extends StatefulWidget {
-  const SectionScreen({super.key, required this.sectionId});
+  const SectionScreen({super.key, required this.sectionId, this.yearId});
 
   final int sectionId;
+  final int? yearId;
 
   @override
   State<SectionScreen> createState() => _SectionScreenState();
 }
 
 class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
+  ScoutYear? _year;
   Section? _section;
   List<Person>? _people;
   Object? _error;
@@ -46,9 +49,13 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
 
   Future<void> _load() async {
     try {
-      final got = await context.readApp.sectionPeople(widget.sectionId);
+      final got = await context.readApp.sectionPeople(
+        widget.sectionId,
+        widget.yearId,
+      );
       if (!mounted) return;
       setState(() {
+        _year = got.year;
         _section = got.section;
         _people = got.people;
         _error = null;
@@ -68,8 +75,8 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
       context,
       title: 'Supprimer la section ${section.name} ?',
       message: section.branch == Branch.staff || _people!.isEmpty
-          ? 'Elle disparaîtra de la liste des sections.'
-          : 'Elle disparaîtra de la liste des sections. Si elle est encore dans Desk, le prochain import la recréera.',
+          ? 'Elle disparaîtra de la liste des sections, et ses membres n’y seront plus, dans aucune année.'
+          : 'Elle disparaîtra de la liste des sections, et ses membres n’y seront plus, dans aucune année. Si elle est encore dans Desk, le prochain import la recréera.',
       action: 'Supprimer',
     )) {
       return;
@@ -89,7 +96,7 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
   ];
 
   Future<void> _show(Person person) async {
-    await context.push('/members/people/${person.id}');
+    await context.push(membersPath('people/${person.id}', widget.yearId));
     await _load();
   }
 
@@ -123,6 +130,7 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
               onRefresh: _load,
               child: PageBody(
                 children: [
+                  OtherYear(_year),
                   Row(
                     children: [
                       BranchLogo(section.branch),

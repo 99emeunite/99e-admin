@@ -104,7 +104,7 @@ describe('Attestations', () => {
       ['Elodie Van Den Bos', 'Élodie Van den Bos'],
     ]);
     const gris = (await year()).find((a) => a.name === 'Gris Jungle');
-    assert.deepEqual(gris.person.sections, ['MEUTE FLEUR ROUGE']);
+    assert.deepEqual(gris.person.sections, [], 'not imported, 2024-2025 and 2025-2026 say nothing of anyone’s section');
     assert.equal(gris.birthDate, '2016-07-08');
     assert.equal(gris.number, '2025087A');
     // Of two members of the name, without a birth date to tell them apart: neither.
@@ -113,6 +113,24 @@ describe('Attestations', () => {
 
     const module = (await call('/api/attestations', { token: token('Hathi') })).data;
     assert.deepEqual(module, { unitStaff: true, linked: true, mail: true, driveLinked: true, years: [2025] });
+  });
+
+  test('a member is listed with their sections of the year of expenses, which two scout years share; one who has left the unit since is still found', async () => {
+    const { upload, year, call, admin, importDesk, token } = await withAttestations();
+    const before = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2025 } })).data;
+    const chil = { 'ID Membre': '1000099', 'Membre : Nom': 'Milan', 'Membre : Prénom': 'Chil' };
+    await importDesk(csv(line(mowgli, 'troupe'), line(chil, 'meute')), before.id);
+    await upload({ name: 'Jungle Mowgli', lastName: 'JUNGLE', firstName: 'MOWGLI', birthDate: '2016-03-04', number: '1' });
+    await upload({ name: 'Milan Chil', lastName: 'MILAN', firstName: 'CHIL', birthDate: '2016-03-04', number: '2' });
+    await upload({ name: 'Jungle Mowgli', lastName: 'JUNGLE', firstName: 'MOWGLI', birthDate: '2016-03-04', number: '1', year: 2026 });
+    const listed = async (y) => (await year(y)).map((a) => [a.person.firstName, a.person.sections]);
+    assert.deepEqual(await listed(2025), [['Mowgli', ['LA TROUPE RANGERS']], ['Chil', ['MEUTE FLEUR ROUGE']]]);
+    assert.deepEqual(await listed(2026), [['Mowgli', ['LA TROUPE RANGERS', 'MEUTE FLEUR ROUGE']]]);
+    const { people } = (await call('/api/attestations/people', { token: token('Hathi') })).data;
+    assert.deepEqual(people.filter((p) => ['Chil', 'Mowgli'].includes(p.firstName)).map((p) => [p.firstName, p.sections]), [
+      ['Mowgli', ['MEUTE FLEUR ROUGE']],
+      ['Chil', ['MEUTE FLEUR ROUGE']],
+    ]);
   });
 
   test('the e-mail goes to the parents Desk lists, or else to the child, from the unit staff, with the attestation attached under the child’s name; the page then says when and to whom it was sent', async () => {

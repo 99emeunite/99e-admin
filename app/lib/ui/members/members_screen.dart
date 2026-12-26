@@ -10,11 +10,12 @@ import '../scope.dart';
 import '../search_field.dart';
 import '../shell.dart';
 import 'member_search.dart';
+import 'members_year.dart';
 import 'section_screen.dart';
 
-/// The sections whose members the member may read: their own for an animateur, every one for the
-/// unit staff and for an administrator, with the délégués. A search lists, in their place, the
-/// members of these sections whose card holds what is typed.
+/// By scout year, the sections whose members the member may read: their own for an animateur, every
+/// one for the unit staff and for an administrator, with the délégués. A search lists, in their
+/// place, the members of these sections whose card holds what is typed.
 class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key});
 
@@ -24,6 +25,9 @@ class MembersScreen extends StatefulWidget {
 
 class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
   Registry? _registry;
+
+  /// Null for the current one.
+  int? _yearId;
   Object? _error;
   var _busy = false;
   final _search = TextEditingController();
@@ -44,9 +48,10 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
   void reload() => _load();
 
   Future<void> _load() async {
+    final yearId = _yearId;
     try {
-      final got = await context.readApp.registry();
-      if (!mounted) return;
+      final got = await context.readApp.registry(yearId);
+      if (!mounted || yearId != _yearId) return;
       setState(() {
         _registry = got;
         _error = null;
@@ -56,8 +61,23 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
     }
   }
 
+  /// The year shown stays until the other one is read.
+  Future<void> _choose(ScoutYear year) async {
+    final yearId = year.current ? null : year.id;
+    try {
+      final got = await context.readApp.registry(yearId);
+      if (!mounted) return;
+      setState(() {
+        _registry = got;
+        _yearId = yearId;
+      });
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _openDelegates() async {
-    await context.push('/members/delegates');
+    await context.push(membersPath('delegates', _yearId));
     await _load();
   }
 
@@ -66,36 +86,38 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
   }
 
   Future<void> _open(Section section) async {
-    await context.push('/members/sections/${section.id}');
+    await context.push(membersPath('sections/${section.id}', _yearId));
     await _load();
   }
 
   Future<void> _show(Person person) async {
-    await context.push('/members/people/${person.id}');
+    await context.push(membersPath('people/${person.id}', _yearId));
     await _load();
   }
 
   /// The file is read twice by the server: first to show what the import would do, then, once
   /// confirmed, to do it.
-  Future<void> _importDesk() async {
+  Future<void> _importDesk(ScoutYear year) async {
     final app = context.readApp;
     final file = await app.filePick.csv();
     if (file == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      final preview = await app.deskImport(file, apply: false);
+      final preview = await app.deskImport(file, yearId: year.id, apply: false);
       if (!mounted) return;
       final go = await showDialog<bool>(
         context: context,
-        builder: (_) => _DeskPreview(preview),
+        builder: (_) => _DeskPreview(preview, year),
       );
       if (go != true) return;
-      final done = await app.deskImport(file, apply: true);
+      final done = await app.deskImport(file, yearId: year.id, apply: true);
       await _load();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Import Desk terminé : ${membersText(done.people)}.'),
+          content: Text(
+            'Import Desk de ${year.label} terminé : ${membersText(done.people)}.',
+          ),
         ),
       );
     } catch (e) {
@@ -116,6 +138,7 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
     final theme = Theme.of(context);
     final admin = context.app.user?.isAdmin ?? false;
     final last = registry.lastDeskImport;
+    final year = registry.year;
     const unitBranches = {Branch.route, Branch.iama, Branch.staff};
     final youth = [
       for (final s in registry.sections)
@@ -153,7 +176,27 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                   ? 'Vous n’avez accès aux membres d’aucune section. Les animateurs voient ceux de leur section, et le staff d’unité ceux de toutes.'
                   : 'Votre compte n’est relié à aucun membre de l’unité, l’application ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
             )
-          else if (registry.people.isNotEmpty) ...[
+          else ...[
+            if (year == null)
+              const Text(
+                'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin, puis les membres s’y importent de Desk.',
+              )
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final y in registry.years)
+                    ChoiceChip(
+                      label: Text(y.label),
+                      selected: y.id == year.id,
+                      onSelected: (_) => _choose(y),
+                    ),
+                ],
+              ),
+            const SizedBox(height: 16),
+          ],
+          if (registry.people.isNotEmpty) ...[
             SearchField(
               _search,
               label: 'Rechercher un membre',
@@ -190,18 +233,22 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                       label: const Text('Nouvelle section'),
                     ),
                   OutlinedButton.icon(
-                    onPressed: _busy ? null : _importDesk,
+                    onPressed: _busy || year == null
+                        ? null
+                        : () => _importDesk(year),
                     icon: const DuoIcon(DuoIcons.fileArrowUp),
                     label: const Text('Importer de Desk'),
                   ),
                 ],
               ),
-            if (last != null || registry.canImport) ...[
+            if (year != null) ...[
               const SizedBox(height: 8),
               Text(
                 last == null
-                    ? 'Exportez de Desk les membres avec contacts (CSV), puis importez-les ici.'
-                    : 'Dernier import Desk le ${frDate(last.at)}${last.by == null ? '' : ' par ${last.by}'} : ${membersText(last.people)}.',
+                    ? registry.canImport
+                          ? 'Les membres de ${year.label} ne sont pas encore importés : exportez de Desk les membres avec contacts (CSV), puis importez-les ici.'
+                          : 'Les membres de ${year.label} ne sont pas encore importés de Desk.'
+                    : 'Dernier import Desk de ${year.label} le ${frDate(last.at)}${last.by == null ? '' : ' par ${last.by}'} : ${membersText(last.people)}.',
                 style: theme.textTheme.bodySmall,
               ),
             ],
@@ -242,10 +289,14 @@ String? deskOrigin(Section s) => s.deskCode == null
 /// « 1 membre », « 41 membres ».
 String membersText(int n) => '$n membre${n > 1 ? 's' : ''}';
 
+String _sections(List<String> names) =>
+    names.isEmpty ? 'Sans section' : names.join(', ');
+
 class _DeskPreview extends StatelessWidget {
-  const _DeskPreview(this.preview);
+  const _DeskPreview(this.preview, this.year);
 
   final DeskImport preview;
+  final ScoutYear year;
 
   @override
   Widget build(BuildContext context) {
@@ -253,6 +304,10 @@ class _DeskPreview extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.textTheme.bodySmall;
     final error = theme.colorScheme.error;
+    final before = switch (p.comparedTo) {
+      final from? when from != year.startYear => scoutYearLabel(from),
+      _ => null,
+    };
     Widget member(Widget name, String detail) => ListTile(
       dense: true,
       contentPadding: EdgeInsets.zero,
@@ -277,30 +332,44 @@ class _DeskPreview extends StatelessWidget {
       ],
     ];
     return AlertDialog(
-      title: const Text('Importer de Desk ?'),
+      title: Text('Importer de Desk en ${year.label} ?'),
       scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '${membersText(p.people)} dans le fichier, dont ${p.arriving.length} nouveau${p.arriving.length > 1 ? 'x' : ''}.',
+            '${membersText(p.people)} dans le fichier, dont ${p.arriving.length} nouveau${p.arriving.length > 1 ? 'x' : ''}${before == null ? '' : ' par rapport à $before'}.',
           ),
           for (final m in p.arriving)
             member(NameWithTotem(m.name, m.totem), m.sections.join(', ')),
-          if (p.leaving.isNotEmpty) ...[
+          if (p.moving.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              p.leaving.length == 1
-                  ? '1 membre n’est plus dans Desk : il sera retiré du registre.'
-                  : '${p.leaving.length} membres ne sont plus dans Desk : ils seront retirés du registre.',
-              style: TextStyle(color: error),
+              p.moving.length == 1
+                  ? '1 membre change de section.'
+                  : '${p.moving.length} membres changent de section.',
             ),
-            for (final m in p.leaving)
+            for (final m in p.moving)
               member(
                 NameWithTotem(m.name, m.totem),
-                m.sections.isEmpty ? 'Sans section' : m.sections.join(', '),
+                '${_sections(m.from)} → ${_sections(m.sections)}',
               ),
+          ],
+          if (p.leaving.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(switch ((p.leaving.length, before)) {
+              (1, null) =>
+                '1 membre n’est plus dans Desk : il sera retiré de ${year.label}.',
+              (final n, null) =>
+                '$n membres ne sont plus dans Desk : ils seront retirés de ${year.label}.',
+              (1, final before) =>
+                '1 membre quitte l’unité : il reste dans $before, sans être repris en ${year.label}.',
+              (final n, final before) =>
+                '$n membres quittent l’unité : ils restent dans $before, sans être repris en ${year.label}.',
+            }, style: TextStyle(color: error)),
+            for (final m in p.leaving)
+              member(NameWithTotem(m.name, m.totem), _sections(m.sections)),
           ],
           const SizedBox(height: 8),
           for (final s in p.sections)

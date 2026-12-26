@@ -13,6 +13,7 @@ import 'dues/dues_screen.dart';
 import 'icons.dart';
 import 'members/delegates_screen.dart';
 import 'members/members_screen.dart';
+import 'members/members_year.dart';
 import 'members/person_screen.dart';
 import 'members/section_screen.dart';
 import 'rooms/rooms_screen.dart';
@@ -99,14 +100,20 @@ final modules = <Module>[
     name: 'Membres',
     page: const MembersScreen(),
     pages: {
-      'delegates': ModulePage((_) => const DelegatesScreen()),
+      'delegates': ModulePage(
+        (route) => DelegatesScreen(yearId: yearIn(route)),
+      ),
       'people/:id': ModulePage(
-        (route) =>
-            PersonScreen(personId: int.parse(route.pathParameters['id']!)),
+        (route) => PersonScreen(
+          personId: int.parse(route.pathParameters['id']!),
+          yearId: yearIn(route),
+        ),
       ),
       'sections/:id': ModulePage(
-        (route) =>
-            SectionScreen(sectionId: int.parse(route.pathParameters['id']!)),
+        (route) => SectionScreen(
+          sectionId: int.parse(route.pathParameters['id']!),
+          yearId: yearIn(route),
+        ),
       ),
     },
   ),

@@ -40,6 +40,7 @@ Future<bool> editEntry(
     context: context,
     builder: (_) => EntryDialog(
       kind: kind,
+      yearId: books.year.id,
       entry: entry,
       closed: closedIn != null,
       branch: books.section.branch,

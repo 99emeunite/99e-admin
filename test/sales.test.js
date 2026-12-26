@@ -2,7 +2,8 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrate } from '../server/db.js';
-import { startUnit } from './unit.js';
+import { startUnit, UNIT } from './unit.js';
+import { csv } from './desk-file.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -36,7 +37,7 @@ async function withShop() {
 
 /** The year, an activity of the meute in it and an income category, for Baloo to put the sales in. */
 async function withBooks(s) {
-  const year = (await s.call('/api/admin/years', { method: 'POST', token: s.admin, body: { startYear: 2026 } })).data;
+  const { year } = s;
   const activity = (await s.call(`/api/compta/sections/${s.sections.louveteaux}/activities`, {
     method: 'POST',
     token: s.tokens.Baloo,
@@ -328,6 +329,7 @@ describe('Ventes: an article’s activity and category', () => {
     assert.deepEqual(await issues(), [['Calendrier', null], ['Gaufres', null]]);
 
     const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    await s.importDesk(csv(...UNIT), next.id);
     await call(`/api/admin/years/${next.id}/current`, { method: 'POST', token: admin, body: {} });
     assert.deepEqual(await issues(), [['Calendrier', 'other_year'], ['Gaufres', null]]);
 
@@ -350,6 +352,7 @@ describe('Ventes: an article’s activity and category', () => {
       await editArticle(a.id, { name, price, activityId: activity.id, categoryId: null });
     }
     const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    await s.importDesk(csv(...UNIT), next.id);
     await call(`/api/admin/years/${next.id}/current`, { method: 'POST', token: admin, body: {} });
     const again = (await call(`/api/compta/sections/${sections.louveteaux}/activities`, { method: 'POST', token: tokens.Baloo, body: { yearId: next.id, name: 'Vente de calendriers' } })).data;
     const move = (body, who = 'Raksha') =>
