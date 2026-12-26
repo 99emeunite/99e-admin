@@ -104,7 +104,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
           context,
           title: 'Clôturer l’activité ${activity.name} ?',
           message: [
-            'Plus aucune dépense ni recette de ${books.section.name} n’y sera ajoutée, modifiée ou supprimée : seules les dates de remboursement de ses débiteurs et de ses créditeurs pourront encore être notées. Vous pourrez la rouvrir.',
+            'Plus aucune dépense ni recette de ${books.section.name} n’y sera ajoutée, modifiée ou supprimée : seules les dates de paiement de ses recettes et de ses factures, et de remboursement de ses créditeurs, pourront encore être notées. Vous pourrez la rouvrir.',
             if (activity.common)
               'Les autres sections de cette activité commune ne sont pas concernées.',
           ].join(' '),
@@ -214,7 +214,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
                 leading: const DuoIcon(DuoIcons.lock),
                 title: const Text('Activité clôturée'),
                 subtitle: const Text(
-                  'Ses dépenses et recettes ne changent plus, sauf les dates de remboursement de ses débiteurs et de ses créditeurs.',
+                  'Ses dépenses et recettes ne changent plus, sauf les dates de paiement de ses recettes et de ses factures, et de remboursement de ses créditeurs.',
                 ),
                 trailing: books.canWrite
                     ? TextButton(

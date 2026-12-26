@@ -767,7 +767,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Reçue sur'), findsNothing);
-      expect(find.text('Remboursement reçu sur'), findsNothing);
+      expect(find.text('Paiement reçu sur'), findsNothing);
       expect(find.text('2 sur 2'), findsOneWidget);
       expect(find.text('0 sur 1'), findsOneWidget);
       expect(
@@ -807,7 +807,7 @@ void main() {
         },
       ]);
       expect(find.text('Acompte camp'), findsOneWidget);
-      expect(find.textContaining('2 membres · 2 à rembourser'), findsOneWidget);
+      expect(find.textContaining('2 membres · 2 à payer'), findsOneWidget);
       expect(find.text('+70,00 €'), findsOneWidget);
       expect(find.text('Mowgli Jungle'), findsNothing);
 
@@ -815,7 +815,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Baloo Ours'), findsOneWidget);
       expect(find.text('Mowgli Jungle'), findsOneWidget);
-      expect(find.text('à rembourser'), findsNWidgets(2));
+      expect(find.text('à payer'), findsNWidgets(2));
       expect(find.text('+35,00 €'), findsNWidgets(2));
       await tester.tap(find.text('Mowgli Jungle'));
       await tester.pumpAndSettle();
@@ -872,14 +872,14 @@ void main() {
           )
           .map((t) => t.data!)
           .elementAt(1);
-      expect(under('Akela Loup'), '2 animés de la famille · à rembourser');
-      expect(under('Baloo Ours'), 'animateur · à rembourser');
-      expect(under('Mowgli Jungle'), 'à rembourser');
+      expect(under('Akela Loup'), '2 animés de la famille · à payer');
+      expect(under('Baloo Ours'), 'animateur · à payer');
+      expect(under('Mowgli Jungle'), 'à payer');
     },
   );
 
   testWidgets(
-    'an income may have a debtor, chosen among the unit’s debtors and not its creditors, who owes it the section and says when they repaid it, and on which account only once they have',
+    'an income may have a debtor, chosen among the unit’s debtors and not its creditors, who owes it the section and says when they paid it, and on which account only once they have',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
       final mowgli = {
@@ -928,18 +928,18 @@ void main() {
       expect(find.text('Raksha'), findsNothing);
       await tester.tap(find.text('Mowgli'));
       await tester.pumpAndSettle();
-      expect(find.text('Pas encore remboursé'), findsOneWidget);
+      expect(find.text('Pas encore payée'), findsOneWidget);
       expect(find.text('Reçue sur'), findsNothing);
-      expect(find.text('Remboursement reçu sur'), findsNothing);
-      await tester.ensureVisible(find.text('Pas encore remboursé'));
-      await tester.tap(find.text('Pas encore remboursé'));
+      expect(find.text('Paiement reçu sur'), findsNothing);
+      await tester.ensureVisible(find.text('Pas encore payée'));
+      await tester.tap(find.text('Pas encore payée'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
-      expect(find.text('Remboursement reçu sur'), findsOneWidget);
-      await tester.tap(find.byTooltip('Pas encore remboursé'));
+      expect(find.text('Paiement reçu sur'), findsOneWidget);
+      await tester.tap(find.byTooltip('Pas encore payée'));
       await tester.pumpAndSettle();
-      expect(find.text('Remboursement reçu sur'), findsNothing);
+      expect(find.text('Paiement reçu sur'), findsNothing);
 
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
@@ -952,10 +952,7 @@ void main() {
         ],
         ['income', 6, 8],
       );
-      expect(
-        find.textContaining('Due par Mowgli · à rembourser'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Due par Mowgli · à payer'), findsOneWidget);
     },
   );
 
@@ -2046,6 +2043,61 @@ void main() {
         [
           {'closed': true},
         ],
+      );
+    },
+  );
+
+  testWidgets(
+    'an income of a closed activity is paid, not repaid: on its line, in its form, and where it waits for a connection',
+    (tester) async {
+      final server = books(
+        canWrite: true,
+        activities: [
+          activity(5, 1, 'Camp', [1], closedIn: [1]),
+        ],
+        entries: () => [
+          entry(
+            9,
+            'income',
+            '2026-10-03',
+            4000,
+            'Acompte camp',
+            creditor: {'id': 6, 'name': 'Mowgli'},
+          ),
+        ],
+        bankAccounts: accounts,
+      );
+      await openCamp(tester, server, baloo);
+      expect(find.textContaining('Due par Mowgli · à payer'), findsOneWidget);
+      server.offline = true;
+      await tester.tap(find.text('Acompte camp'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'L’activité Camp est clôturée : seule la date de paiement peut encore changer.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Date de paiement'), findsOneWidget);
+      await tester.ensureVisible(find.text('Pas encore payée'));
+      await tester.tap(find.text('Pas encore payée'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('10'));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('Payée le 10/10/2026'), findsOneWidget);
+      expect(find.text('Paiement reçu sur'), findsOneWidget);
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Due par Mowgli · payée le 10/10/2026 en espèces'),
+        findsOneWidget,
+      );
+      await tester.tap(find.textContaining('1 saisie en attente'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Recette : Acompte camp · paiement du 10/10/2026'),
+        findsOneWidget,
       );
     },
   );

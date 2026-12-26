@@ -137,6 +137,9 @@ class _EntryDialogState extends State<EntryDialog> {
 
   bool get _expense => widget.kind == CategoryKind.expense;
 
+  /// An expense its creditor advanced is repaid; an income or an invoice is paid.
+  bool get _advanced => _expense && !_invoice;
+
   bool get _invoice =>
       widget.invoice != null || (widget.entry?.invoice ?? false);
 
@@ -418,7 +421,7 @@ class _EntryDialogState extends State<EntryDialog> {
       for (final id in [_other, for (final c in _categories) c.id])
         if (!_lines.any((l) => l.categoryId == id)) id,
     ];
-    final unpaid = _invoice ? 'Pas encore payée' : 'Pas encore remboursé';
+    final unpaid = _advanced ? 'Pas encore remboursé' : 'Pas encore payée';
     final spread = _lines.length > 1
         ? _lines.fold(0, (sum, l) => sum + (parseCents(l.amount.text) ?? 0))
         : null;
@@ -476,7 +479,7 @@ class _EntryDialogState extends State<EntryDialog> {
             contentPadding: EdgeInsets.zero,
             leading: const DuoIcon(DuoIcons.lock),
             title: Text(
-              'L’activité ${widget.activities.single.name} est clôturée : seule la date de ${_invoice ? 'paiement' : 'remboursement'} peut encore changer.',
+              'L’activité ${widget.activities.single.name} est clôturée : seule la date de ${_advanced ? 'remboursement' : 'paiement'} peut encore changer.',
             ),
           ),
         ListTile(
@@ -586,7 +589,7 @@ class _EntryDialogState extends State<EntryDialog> {
         if (forMembers) ...[
           const SizedBox(height: 8),
           const Text(
-            'Une recette par membre coché, à son nom, à rembourser : vous noterez ensuite le paiement de chacun.',
+            'Une recette par membre coché, à son nom, à payer : vous noterez ensuite le paiement de chacun.',
           ),
           for (final (name, people) in _memberGroups) _members(name, people),
           if (total != null && chosen > 0)
@@ -634,10 +637,10 @@ class _EntryDialogState extends State<EntryDialog> {
             title: Text(switch (_repaidOn) {
               null => unpaid,
               final on =>
-                '${_invoice ? 'Payée' : 'Remboursé'} le ${frDate(on)}',
+                '${_advanced ? 'Remboursé' : 'Payée'} le ${frDate(on)}',
             }),
             subtitle: Text(
-              _invoice ? 'Date de paiement' : 'Date de remboursement',
+              _advanced ? 'Date de remboursement' : 'Date de paiement',
             ),
             onTap: () async {
               final picked = await _pick(_repaidOn ?? _date);
@@ -664,7 +667,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 (true, false) => 'Payée depuis',
                 (true, true) => 'Remboursée depuis',
                 (false, false) => 'Reçue sur',
-                (false, true) => 'Remboursement reçu sur',
+                (false, true) => 'Paiement reçu sur',
               },
             ),
             items: [

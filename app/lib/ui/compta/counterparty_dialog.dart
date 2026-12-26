@@ -122,7 +122,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
                   ? 'Celui qui a établi la facture, et que la section paie.'
                   : widget.kind == CategoryKind.expense
                   ? 'Celui qui a avancé la dépense à la place de la section, et que la section rembourse.'
-                  : 'Celui qui doit la recette à la section, et la lui rembourse.',
+                  : 'Celui qui doit la recette à la section, et la lui paie.',
             ),
             const SizedBox(height: 8),
             TextField(

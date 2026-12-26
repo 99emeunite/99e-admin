@@ -62,7 +62,13 @@ Future<bool> editEntry(
               receiptId: receipt?.id,
             )
           : closedIn != null
-          ? (fields) => app.updateRepaidOn(entry.id, fields.repaidOn)
+          ? (fields) => app.updateRepaidOn(
+              entry.id,
+              fields.repaidOn,
+              of: kind == CategoryKind.income
+                  ? 'Recette : ${fields.description}'
+                  : null,
+            )
           : (fields) => app.updateEntry(entry.id, fields),
       saveInvoice: invoice == null
           ? null
@@ -288,18 +294,18 @@ String _repayment(SectionBooks books, EntryFields f) => f.repaidOn == null
     ? 'à rembourser'
     : 'remboursée le ${frDate(f.repaidOn!)} ${_where(books, f.bankAccountId)}';
 
-/// « à payer pour le 04/11/2026 », « en retard, à payer pour le 04/11/2026 », « payée le 02/11/2026
+/// « à payer », « à payer pour le 04/11/2026 », « en retard, à payer pour le 04/11/2026 », « payée le 02/11/2026
 /// sur Compte courant ».
 String _payment(SectionBooks books, EntryFields f) => switch (f.repaidOn) {
-  null => _toPay(f.dueOn!),
+  null => f.dueOn == null ? 'à payer' : _toPay(f.dueOn!),
   final on => 'payée le ${frDate(on)} ${_where(books, f.bankAccountId)}',
 };
 
 String _toPay(DateTime dueOn) =>
     '${dueOn.isBefore(DateUtils.dateOnly(DateTime.now())) ? 'en retard, ' : ''}à payer pour le ${frDate(dueOn)}';
 
-/// « Payée en espèces », « Avancée par Raksha · à rembourser », « Facture de Colruyt · payée le
-/// 02/11/2026 sur Compte courant ».
+/// « Payée en espèces », « Avancée par Raksha · à rembourser », « Due par Mowgli · à payer »,
+/// « Facture de Colruyt · payée le 02/11/2026 sur Compte courant ».
 String howPaid(SectionBooks books, Entry entry) {
   final f = entry.fields;
   final expense = entry.kind == CategoryKind.expense;
@@ -309,7 +315,9 @@ String howPaid(SectionBooks books, Entry entry) {
   return switch (entry.counterpartyName) {
     null => '${expense ? 'Payée' : 'Reçue'} ${_where(books, f.bankAccountId)}',
     final counterparty =>
-      '${expense ? 'Avancée' : 'Due'} par $counterparty · ${_repayment(books, f)}',
+      expense
+          ? 'Avancée par $counterparty · ${_repayment(books, f)}'
+          : 'Due par $counterparty · ${_payment(books, f)}',
   };
 }
 
@@ -481,9 +489,9 @@ class _EntryBatchState extends State<EntryBatch> {
                 withActivity: widget.withActivity,
               ),
               '${entries.length} membres · ${switch (due) {
-                0 => 'toutes remboursées',
-                1 => '1 à rembourser',
-                _ => '$due à rembourser',
+                0 => 'toutes payées',
+                1 => '1 à payer',
+                _ => '$due à payer',
               }}',
             ].join('\n'),
           ),
@@ -509,7 +517,7 @@ class _EntryBatchState extends State<EntryBatch> {
                     e.fields.description.replaceFirst('$title : ', ''),
                   e.counterpartyName == null
                       ? 'Reçue ${_where(books, e.fields.bankAccountId)}'
-                      : _repayment(books, e.fields),
+                      : _payment(books, e.fields),
                 ].join(' · '),
               ),
               trailing: Text('+${euros(e.fields.amount)}', style: titleSmall),
