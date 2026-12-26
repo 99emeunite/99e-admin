@@ -76,26 +76,34 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
   }
   // Found in [parent] by a property the app gives it, [key] = [value]: the folder in the Drive, or
   // what it stands for, may be renamed.
-  async function folderIn(token, parent, key, value, name) {
+  async function findFolder(token, parent, key, value) {
     const q = `'${parent}' in parents and appProperties has { key='${key}' and value='${value}' } and trashed = false`;
     const found = await call(token, `${FILES}?${new URLSearchParams({ q, fields: 'files(id)' })}`);
-    if (!found) throw gone();
-    const [folder] = (await found.json()).files;
-    if (folder) return folder.id;
-    const made = await createFolder(token, { name, parents: [parent], appProperties: { [key]: value } });
-    if (!made) throw gone();
-    return made;
+    return found ? (await found.json()).files[0]?.id : undefined;
   }
-  // The scout year's folder (« 2026-2027 », or « Sans date » for [startYear] null), then the
-  // section's in it.
+  async function folderIn(token, parent, key, value, name) {
+    const id = (await findFolder(token, parent, key, value)) ?? (await createFolder(token, { name, parents: [parent], appProperties: { [key]: value } }));
+    if (!id) throw gone();
+    return id;
+  }
+  // The years' folders were first made beside where « Compta » is now.
+  async function bringYears(token, compta) {
+    const root = linked().folder_id;
+    const q = `'${root}' in parents and trashed = false`;
+    const inside = await call(token, `${FILES}?${new URLSearchParams({ q, fields: 'files(id,appProperties)', pageSize: '1000' })}`);
+    if (!inside) throw gone();
+    for (const { id, appProperties } of (await inside.json()).files) {
+      if (appProperties?.year) await call(token, fileUrl(id, { addParents: compta, removeParents: root }), json('PATCH', {}));
+    }
+  }
+  // In « Compta », the scout year's folder (« 2026-2027 », or « Sans date » for [startYear] null),
+  // then the section's in it.
   async function receiptFolder(token, section, startYear) {
-    const year = await folderIn(
-      token,
-      linked().folder_id,
-      'year',
-      String(startYear ?? 'none'),
-      startYear === null ? 'Sans date' : `${startYear}-${startYear + 1}`,
-    );
+    const compta = await folderIn(token, linked().folder_id, 'module', 'compta', 'Compta');
+    const value = String(startYear ?? 'none');
+    // Before any year is made there, so that none is ever in both places, even after a move cut short.
+    if (!(await findFolder(token, compta, 'year', value))) await bringYears(token, compta);
+    const year = await folderIn(token, compta, 'year', value, startYear === null ? 'Sans date' : `${startYear}-${startYear + 1}`);
     return folderIn(token, year, 'section', String(section.id), section.name);
   }
 
@@ -103,9 +111,11 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
    * Puts [file] ({ name, type, bytes }) in the folder of [section] ({ id, name }) for the scout year
    * starting in [startYear] (null: no date); its id in the Drive.
    */
-  async function put(section, startYear, file) {
+  async function putReceipt(section, startYear, file) {
     const token = await accessToken();
-    const parent = await receiptFolder(token, section, startYear);
+    return upload(token, await receiptFolder(token, section, startYear), file);
+  }
+  async function upload(token, parent, file) {
     const boundary = `file-${crypto.randomUUID()}`;
     const made = await call(token, `${UPLOAD}?uploadType=multipart&fields=id`, {
       method: 'POST',
@@ -124,7 +134,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
   }
 
   /**
-   * Names the file [name] and moves it where put() would put it now, from wherever it is; a file
+   * Names the file [name] and moves it where putReceipt() would put it now, from wherever it is; a file
    * someone removed from the Drive has neither name nor folder to change.
    */
   async function place(id, section, startYear, name) {
@@ -146,7 +156,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     return file && Buffer.from(await file.arrayBuffer());
   }
 
-  return { linked, link, unlink, choose, put, place, trash, read };
+  return { linked, link, unlink, choose, putReceipt, place, trash, read };
 }
 
 export function addDriveRoutes(r, drive) {

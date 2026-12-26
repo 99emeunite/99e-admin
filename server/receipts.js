@@ -96,7 +96,7 @@ export function addReceiptRoutes(r, db, drive) {
       if (bytes.length > MAX_FILE) throw new HttpError(413, 'too_large');
       const kind = KINDS.find((k) => bytes.subarray(0, k.starts.length).equals(k.starts));
       if (!kind) throw new HttpError(400, 'invalid', { field: 'file' });
-      const fileId = await drive.put(section, scoutYearOf(fields.date), { name: fileName(fields, kind.type), type: kind.type, bytes });
+      const fileId = await drive.putReceipt(section, scoutYearOf(fields.date), { name: fileName(fields, kind.type), type: kind.type, bytes });
       const { id } = db
         .prepare(
           'INSERT INTO receipts (section_id, name, date, amount, media_type, to_review, other_amounts, drive_file_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',

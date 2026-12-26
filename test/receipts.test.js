@@ -30,13 +30,13 @@ async function start({ linked = true } = {}) {
     return { status: res.status, type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) };
   };
   const root = (await call('/api/admin/drive', { token: admin })).data.drive?.folderId;
-  // What the account's Drive shows in the folder at the end of [path], from the app's, by name.
-  const drive = (...path) => google.listed('unite@gmail.com', google.folderAt('unite@gmail.com', root, ...path)).sort();
+  // What the account's Drive shows in the folder at the end of [path], from « Compta » in the app's, by name.
+  const drive = (...path) => google.listed('unite@gmail.com', google.folderAt('unite@gmail.com', root, 'Compta', ...path)).sort();
   return { ...unit, google, meute, yearId, add, list, file, root, drive };
 }
 
 describe('Receipts', () => {
-  test('a treasurer adds a receipt’s photo: it goes to the folder of its scout year, then of its section, in the linked Drive, and the section’s animateurs and the unit staff see it', async () => {
+  test('a treasurer adds a receipt’s photo: it goes to « Compta » in the linked Drive, in the folder of its scout year, then of its section, and the section’s animateurs and the unit staff see it', async () => {
     const { google, add, list, file, drive, meute } = await start();
     const added = await add('Baloo', photo('colruyt'), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
     assert.equal(added.status, 201);
@@ -70,7 +70,7 @@ describe('Receipts', () => {
     }
   });
 
-  test('an administrator chooses the Drive folder: the years’ folders move into it, and the receipts added later go there too', async () => {
+  test('an administrator chooses the Drive folder: « Compta » moves into it with its years, and the receipts added later go there too', async () => {
     const { google, add, call, admin, root } = await start();
     await add('Baloo', photo('colruyt'), { name: 'Colruyt', date: '2026-11-03', amount: 4250 });
     const scouts = google.made('unite@gmail.com', { name: 'Scouts', mimeType: 'application/vnd.google-apps.folder' });
@@ -79,10 +79,25 @@ describe('Receipts', () => {
     assert.deepEqual([chosen.data.drive.folderId, chosen.data.drive.folderName], [scouts, 'Scouts']);
 
     await add('Baloo', photo('brico'), { name: 'Brico', date: '2027-03-12', amount: 1990 });
-    const inScouts = (...path) => google.listed('unite@gmail.com', google.folderAt('unite@gmail.com', scouts, ...path)).sort();
+    const inScouts = (...path) => google.listed('unite@gmail.com', google.folderAt('unite@gmail.com', scouts, 'Compta', ...path)).sort();
     assert.deepEqual(inScouts(), ['2026-2027/']);
     assert.deepEqual(inScouts('2026-2027', 'MEUTE FLEUR ROUGE'), ['2026-11-03 Colruyt 42,50.jpg', '2027-03-12 Brico 19,90.jpg']);
     assert.deepEqual(google.listed('unite@gmail.com', root), []);
+  });
+
+  test('the years’ folders made before « Compta » was move into it, all of them, with their receipts', async () => {
+    const { google, add, file, drive, root } = await start();
+    await add('Baloo', photo('colruyt'), { name: 'Colruyt', date: '2026-11-03' });
+    await add('Baloo', photo('brico'), { name: 'Brico', date: '2025-11-03' });
+    for (const year of ['2025-2026', '2026-2027']) google.files.get(google.idOf(year)).parents = [root];
+    google.files.get(google.idOf('Compta')).trashed = true;
+    google.made('unite@gmail.com', { name: 'Notes', mimeType: 'text/plain', parents: [root] });
+
+    assert.equal((await add('Baloo', photo('aldi'), { name: 'Aldi', date: '2026-11-04' })).status, 201);
+    assert.deepEqual(google.listed('unite@gmail.com', root).sort(), ['Compta/', 'Notes']);
+    assert.deepEqual(drive(), ['2025-2026/', '2026-2027/']);
+    assert.deepEqual(drive('2026-2027', 'MEUTE FLEUR ROUGE'), ['2026-11-03 Colruyt.jpg', '2026-11-04 Aldi.jpg']);
+    assert.deepEqual((await file('Baloo', 2)).bytes, photo('brico'));
   });
 
   test('the Compta and a section’s page tell the treasurer whether a Drive is linked to add receipts to', async () => {
