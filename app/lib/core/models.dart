@@ -1983,6 +1983,7 @@ class Attestation {
     required this.person,
     required this.chosen,
     required this.emailTo,
+    required this.emailsTyped,
     required this.sentAt,
     required this.sentTo,
   });
@@ -2006,6 +2007,8 @@ class Attestation {
             ),
       chosen: j['chosen'] as bool,
       emailTo: (j['emailTo'] as List).cast<String>(),
+      // Absent from a page kept on the device by an earlier version of the app.
+      emailsTyped: j['emailsTyped'] == true,
       sentAt: j['sentAt'] == null
           ? null
           : DateTime.fromMillisecondsSinceEpoch(j['sentAt'] as int),
@@ -2025,14 +2028,20 @@ class Attestation {
   /// Whether the unit staff chose its [person] rather than its name finding them.
   final bool chosen;
 
-  /// Whom its e-mail goes to, empty without a [person] or an address in Desk.
+  /// Whom its e-mail goes to: the addresses Desk gives for its [person], else those typed for it.
   final List<String> emailTo;
+
+  /// Whether [emailTo] was typed by the unit staff, Desk giving no address.
+  final bool emailsTyped;
 
   /// When it was last sent, and to whom.
   final DateTime? sentAt;
   final List<String>? sentTo;
 
-  bool get sendable => person != null && emailTo.isNotEmpty;
+  bool get sendable => emailTo.isNotEmpty;
+
+  /// The child, as Desk names them, else as the attestation does.
+  String get child => person?.name ?? (name.isEmpty ? 'Nom illisible' : name);
 }
 
 typedef AttestationEmail = ({

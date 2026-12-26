@@ -255,7 +255,7 @@ class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
         if (mounted) {
           setState(() {
             _busy = false;
-            _error = '${a.person!.name} : ${errorText(e)}';
+            _error = '${a.child} : ${errorText(e)}';
           });
         }
         return;
@@ -280,8 +280,11 @@ class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
   }
 
   String _state(Attestation a) {
-    if (a.person == null) return 'Aucun membre de ce nom dans l’unité';
-    if (a.emailTo.isEmpty) return 'Aucune adresse e-mail dans Desk';
+    if (!a.sendable) {
+      return a.person == null
+          ? 'Aucun membre de ce nom dans l’unité'
+          : 'Aucune adresse e-mail dans Desk';
+    }
     return [
       a.emailTo.join(', '),
       if (_sent.contains(a.id))
@@ -325,7 +328,7 @@ class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
               padding: const EdgeInsets.all(16),
               children: [
                 Text(
-                  'Un e-mail par enfant, à ses parents d’après Desk (ou à lui-même si Desk ne donne aucune adresse de ses parents), avec son attestation en pièce jointe. Il part au nom du staff d’unité, qui en reçoit les réponses.',
+                  'Un e-mail par enfant, à ses parents d’après Desk (ou à lui-même si Desk ne donne aucune adresse de ses parents), sinon aux adresses encodées à la main, avec son attestation en pièce jointe. Il part au nom du staff d’unité, qui en reçoit les réponses.',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 8),
@@ -354,7 +357,7 @@ class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
                           contentPadding: EdgeInsets.zero,
                           controlAffinity: ListTileControlAffinity.leading,
                           value: _chosen.contains(a.id),
-                          title: Text(a.person?.name ?? a.name),
+                          title: Text(a.child),
                           subtitle: Text(_state(a)),
                           onChanged: _busy || !a.sendable
                               ? null
@@ -365,9 +368,9 @@ class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
                                 ),
                         ),
                       ),
-                      if (a.person != null)
+                      if (a.person != null || a.sendable)
                         IconButton(
-                          tooltip: 'Aperçu de l’e-mail pour ${a.person!.name}',
+                          tooltip: 'Aperçu de l’e-mail pour ${a.child}',
                           icon: const DuoIcon(DuoIcons.magnifyingGlass),
                           onPressed: _busy
                               ? null
@@ -384,6 +387,93 @@ class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
   }
 }
 
+/// Types the addresses [attestation] goes to while Desk gives none; pops true once saved.
+class AttestationEmailsDialog extends StatefulWidget {
+  const AttestationEmailsDialog({super.key, required this.attestation});
+
+  final Attestation attestation;
+
+  @override
+  State<AttestationEmailsDialog> createState() =>
+      _AttestationEmailsDialogState();
+}
+
+class _AttestationEmailsDialogState extends State<AttestationEmailsDialog> {
+  late final _emails = TextEditingController(
+    text: widget.attestation.emailTo.join('\n'),
+  );
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _emails.dispose();
+    super.dispose();
+  }
+
+  List<String> get _typed => [
+    for (final e in _emails.text.split(RegExp(r'[\s,;]+')))
+      if (e.isNotEmpty) e,
+  ];
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.readApp.typeAttestationEmails(
+        widget.attestation.id,
+        _typed,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.attestation;
+    return FormDialog(
+      title: 'Adresses e-mail',
+      // Emptying the field takes back the addresses typed before.
+      save: !_busy && (_typed.isNotEmpty || a.emailsTyped) ? _save : null,
+      children: [
+        Text(
+          'L’attestation de ${a.child} part à ces adresses, tant que Desk n’en donne aucune pour l’enfant ou ses parents.',
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _emails,
+          autofocus: true,
+          keyboardType: TextInputType.multiline,
+          minLines: 2,
+          maxLines: 6,
+          autocorrect: false,
+          decoration: const InputDecoration(
+            labelText: 'Une ou plusieurs adresses',
+            helperText: 'Une par ligne, ou séparées par une virgule',
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _error!,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
 /// The e-mail that would bring [a] to the parents.
 Future<void> showAttestationEmail(BuildContext context, Attestation a) async {
   try {
@@ -394,7 +484,7 @@ Future<void> showAttestationEmail(BuildContext context, Attestation a) async {
       builder: (context) {
         final theme = Theme.of(context);
         return ScreenDialog(
-          title: 'E-mail pour ${a.person!.name}',
+          title: 'E-mail pour ${a.child}',
           close: 'Fermer',
           body: SingleChildScrollView(
             padding: const EdgeInsets.all(16),

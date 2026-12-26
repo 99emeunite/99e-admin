@@ -810,6 +810,10 @@ const MIGRATIONS = [
   CREATE INDEX attestations_person ON attestations(person_id);
   CREATE INDEX attestations_imported_by ON attestations(imported_by);
   `,
+  // v54. The addresses the unit staff typed for an attestation Desk gives none for: a JSON list.
+  `
+  ALTER TABLE attestations ADD COLUMN typed_emails TEXT;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

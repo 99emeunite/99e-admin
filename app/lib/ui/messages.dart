@@ -110,9 +110,9 @@ String errorText(Object error) {
       'Le staff d’unité n’a pas de compte bancaire par défaut dont le titulaire est connu : ajoutez-le dans la Compta, pour les QR codes de paiement.',
     'dues_no_address' => 'Desk ne donne aucune adresse e-mail pour ce membre.',
     'attestation_no_member' =>
-      'Aucun membre de l’unité ne porte le nom de cette attestation : choisissez-le.',
+      'Aucun membre de l’unité ne porte le nom de cette attestation : choisissez-le, ou encodez les adresses e-mail à la main.',
     'attestation_no_address' =>
-      'Desk ne donne aucune adresse e-mail pour ce membre ni pour ses parents.',
+      'Desk ne donne aucune adresse e-mail pour ce membre ni pour ses parents : encodez-les à la main.',
     'dues_template_fields' =>
       'Champs inconnus, ou QR code dans l’objet : ${(error.data['fields'] as List).map((f) => '{$f}').join(', ')}.',
     'dues_template_qr' =>
@@ -157,6 +157,10 @@ String errorText(Object error) {
     'forbidden' => 'Vous n’avez pas le droit de faire cela.',
     'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
+    'invalid' when error.data['email'] != null =>
+      '« ${error.data['email']} » n’est pas une adresse e-mail valide.',
+    'invalid' when error.data['field'] == 'emails' =>
+      'Encodez dix adresses e-mail au plus.',
     'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',
     'invalid' when error.data['field'] == 'endsAt' =>
       'La fin doit venir après le début, et ne pas être passée.',

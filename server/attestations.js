@@ -1,13 +1,16 @@
-import { HttpError, int, str } from './http.js';
+import { EMAIL_RE, HttpError, int, str } from './http.js';
 import { comptaRights, isDate } from './compta.js';
 import { listPeople, parentsByPerson, recipientsOf } from './desk.js';
 import { inFileName } from './drive.js';
 import { letter, paragraph, SIGNATURE, UNIT_STAFF } from './letter.js';
+import { ADDRESS } from './smtp.js';
 
 // One child's attestation, as the app cuts it from the federation's PDF: three pages, about 300 kB
 // with the letter's picture. The body carries it in base64.
 const MAX_PDF = 4 * 1024 * 1024;
 const BODY_LIMIT = 6 * 1024 * 1024;
+
+const MAX_TYPED_EMAILS = 10;
 
 const byName = new Intl.Collator('fr', { sensitivity: 'base' });
 
@@ -39,11 +42,11 @@ function matchOf(a, people) {
   );
 }
 
-/** The e-mail that brings a child's parents their attestation for [year]. */
+/** The e-mail that brings a child's parents their attestation for [year]; [name] is empty when the app could not read it. */
 const attestationEmail = ({ name, year }) =>
-  letter(`Attestation fiscale ${year} : ${name}`, [
+  letter(`Attestation fiscale ${year}${name && ` : ${name}`}`, [
     paragraph('Bonjour,'),
-    paragraph(`Voici l’attestation fiscale de votre enfant, ${name}, pour l’année ${year} chez les scouts : vous la trouverez en pièce jointe.`),
+    paragraph(`Voici l’attestation fiscale de votre enfant${name && `, ${name},`} pour l’année ${year} chez les scouts : vous la trouverez en pièce jointe.`),
     paragraph('La lettre qui l’accompagne explique comment l’utiliser dans votre déclaration d’impôt.'),
     paragraph(`Cordialement,\n\n${SIGNATURE}`),
   ]);
@@ -72,7 +75,7 @@ export function addAttestationRoutes(r, db, mailer, drive) {
     );
     return db
       .prepare(
-        `SELECT a.id, a.year, a.number, a.name, a.last_name, a.first_name, a.birth_date, a.person_id,
+        `SELECT a.id, a.year, a.number, a.name, a.last_name, a.first_name, a.birth_date, a.person_id, a.typed_emails,
                 (SELECT e.sent_at FROM attestation_emails ae JOIN emails e ON e.id = ae.email_id
                  WHERE ae.attestation_id = a.id ORDER BY e.sent_at DESC LIMIT 1) AS sent_at,
                 (SELECT e.recipients FROM attestation_emails ae JOIN emails e ON e.id = ae.email_id
@@ -82,6 +85,8 @@ export function addAttestationRoutes(r, db, mailer, drive) {
       .all(...values)
       .map((a) => {
         const person = (a.person_id && byId.get(a.person_id)) || matchOf(a, all);
+        const fromDesk = person ? recipientsOf(false, person.email, parents.get(person.id) ?? []) : [];
+        const typed = !fromDesk.length && a.typed_emails !== null;
         const read = a.last_name && a.first_name ? `${titled(a.first_name)} ${titled(a.last_name)}` : titled(a.name);
         return {
           id: a.id,
@@ -93,7 +98,8 @@ export function addAttestationRoutes(r, db, mailer, drive) {
             ? { id: person.id, firstName: person.first_name, lastName: person.last_name, sections: sections.get(person.id) ?? [] }
             : null,
           chosen: a.person_id !== null,
-          emailTo: person ? recipientsOf(false, person.email, parents.get(person.id) ?? []) : [],
+          emailTo: typed ? JSON.parse(a.typed_emails) : fromDesk,
+          emailsTyped: typed,
           sentAt: a.sent_at,
           sentTo: a.sent_to === null ? null : JSON.parse(a.sent_to),
           sortKey: person ? `${person.last_name} ${person.first_name}` : (a.last_name ?? a.name),
@@ -131,7 +137,7 @@ export function addAttestationRoutes(r, db, mailer, drive) {
 
   // One child's attestation, cut from the PDF of all of them by the app, which reads in it whose it
   // is. Imported again, the attestation of the same number replaces the one before, keeping the
-  // member chosen for it and the e-mails it was sent in.
+  // member chosen for it, the addresses typed and the e-mails it was sent in.
   r.add(
     'POST',
     '/api/attestations',
@@ -173,11 +179,24 @@ export function addAttestationRoutes(r, db, mailer, drive) {
     { bodyLimit: BODY_LIMIT },
   );
 
-  // The member it is for, when the one found by its name is not, or none is; null finds them again
-  // by its name.
+  /** The addresses typed for an attestation, each once; null for none. */
+  const readEmails = (v) => {
+    if (!Array.isArray(v) || v.length > MAX_TYPED_EMAILS) throw new HttpError(400, 'invalid', { field: 'emails' });
+    const emails = v.map((e) => str(e, { max: 200, field: 'emails' }));
+    const wrong = emails.find((e) => !EMAIL_RE.test(e) || !ADDRESS.test(e));
+    if (wrong !== undefined) throw new HttpError(400, 'invalid', { field: 'emails', email: wrong });
+    return emails.length ? JSON.stringify([...new Map(emails.map((e) => [e.toLowerCase(), e])).values()]) : null;
+  };
+
+  // Either the member it is for, when the one found by its name is not, or none is (null finds them
+  // again by its name), or the addresses it goes to while Desk gives none.
   r.add('PATCH', '/api/attestations/:id', (ctx) => {
     const a = attestationOf(ctx);
-    const { personId } = ctx.body ?? {};
+    const { personId, emails } = ctx.body ?? {};
+    if (emails !== undefined) {
+      db.prepare('UPDATE attestations SET typed_emails = ? WHERE id = ?').run(readEmails(emails), a.id);
+      return attestations('WHERE a.id = ?', a.id)[0];
+    }
     if (personId !== null && !(Number.isInteger(personId) && db.prepare('SELECT 1 FROM people WHERE id = ?').get(personId))) {
       throw new HttpError(400, 'invalid', { field: 'personId' });
     }
@@ -198,9 +217,9 @@ export function addAttestationRoutes(r, db, mailer, drive) {
   });
 
   const emailOf = (a) => {
-    if (!a.person) throw new HttpError(409, 'attestation_no_member');
-    const name = `${a.person.firstName} ${a.person.lastName}`;
-    return { attachment: `Attestation fiscale ${a.year} ${name}.pdf`, ...attestationEmail({ name, year: a.year }) };
+    if (!a.person && !a.emailTo.length) throw new HttpError(409, 'attestation_no_member');
+    const name = a.person ? `${a.person.firstName} ${a.person.lastName}` : a.name;
+    return { attachment: `${`Attestation fiscale ${a.year} ${name}`.trim()}.pdf`, ...attestationEmail({ name, year: a.year }) };
   };
 
   r.add('GET', '/api/attestations/:id/email', (ctx) => {

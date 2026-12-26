@@ -32,12 +32,12 @@ enum _Shown {
   };
 }
 
-enum _Action { download, preview, send, choose, byName, delete }
+enum _Action { download, preview, send, choose, byName, emails, delete }
 
 /// The fiscal attestations of the children, for the unit staff: the PDF of all of them that Les
 /// Scouts send each spring is imported, cut into one per child, each going to the member of its
-/// name, or to the one chosen for it; each is sent to the child's parents, with a search and the
-/// attestations shown by where they stand.
+/// name, or to the one chosen for it; each is sent to the child's parents, or to the addresses typed
+/// for it when Desk gives none, with a search and the attestations shown by where they stand.
 class AttestationsScreen extends StatefulWidget {
   const AttestationsScreen({super.key});
 
@@ -129,7 +129,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
         case _Action.download:
           final pdf = await app.attestationPdf(a.id);
           await app.filePick.savePdf(
-            'Attestation fiscale ${a.year} ${a.person?.name ?? a.name}.pdf',
+            'Attestation fiscale ${a.year} ${a.child}.pdf',
             pdf,
           );
         case _Action.preview:
@@ -158,6 +158,12 @@ class _AttestationsScreenState extends State<AttestationsScreen>
           await app.chooseAttestationMember(a.id, choice.person.id);
         case _Action.byName:
           await app.chooseAttestationMember(a.id, null);
+        case _Action.emails:
+          final saved = await showDialog<bool>(
+            context: context,
+            builder: (_) => AttestationEmailsDialog(attestation: a),
+          );
+          if (saved != true) return;
         case _Action.delete:
           final sure = await confirm(
             context,
@@ -195,8 +201,9 @@ class _AttestationsScreenState extends State<AttestationsScreen>
   }
 
   String _status(Attestation a) => switch (a) {
-    Attestation(person: null) => 'Aucun membre de ce nom dans l’unité',
-    Attestation(emailTo: []) => 'Aucune adresse e-mail dans Desk',
+    Attestation(person: null, sendable: false) =>
+      'Aucun membre de ce nom dans l’unité',
+    Attestation(sendable: false) => 'Aucune adresse e-mail dans Desk',
     Attestation(sentAt: final at?, sentTo: final to) =>
       'Envoyée le ${frDate(at)} à ${to!.join(', ')}',
     _ => 'Pas encore envoyée',
@@ -213,6 +220,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
       if (otherName) 'Sur l’attestation : ${a.name}',
       ...?person?.sections,
       if (a.chosen) 'choisi à la main',
+      if (a.emailsTyped) 'Encodé à la main : ${a.emailTo.join(', ')}',
     ].join(' · ');
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -222,7 +230,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
               DuoIcons.certificate,
               color: stuck ? theme.colorScheme.error : null,
             ),
-      title: Text(person?.name ?? a.name),
+      title: Text(a.child),
       subtitle: Text.rich(
         TextSpan(
           text: about.isEmpty ? null : '$about\n',
@@ -242,14 +250,14 @@ class _AttestationsScreenState extends State<AttestationsScreen>
       ),
       trailing: PopupMenuButton<_Action>(
         icon: const Icon(LineIcons.dotsThreeVertical),
-        tooltip: 'Actions pour ${person?.name ?? a.name}',
+        tooltip: 'Actions pour ${a.child}',
         onSelected: (action) => _act(action, a),
         itemBuilder: (_) => [
           const PopupMenuItem(
             value: _Action.download,
             child: Text('Télécharger le PDF'),
           ),
-          if (person != null)
+          if (person != null || a.sendable)
             const PopupMenuItem(
               value: _Action.preview,
               child: Text('Aperçu de l’e-mail'),
@@ -267,6 +275,15 @@ class _AttestationsScreenState extends State<AttestationsScreen>
             const PopupMenuItem(
               value: _Action.byName,
               child: Text('Revenir au membre de son nom'),
+            ),
+          if (a.emailsTyped || !a.sendable)
+            PopupMenuItem(
+              value: _Action.emails,
+              child: Text(
+                a.emailsTyped
+                    ? 'Modifier les adresses e-mail'
+                    : 'Encoder des adresses e-mail',
+              ),
             ),
           const PopupMenuItem(value: _Action.delete, child: Text('Supprimer')),
         ],
@@ -301,7 +318,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
       ),
       if (stuck > 0)
         Text(
-          'Pour une attestation sans membre, choisissez le membre dans son menu ; sans adresse, ajoutez-la dans Desk puis importez à nouveau le fichier de Desk, dans le module Membres.',
+          'Pour une attestation sans membre, choisissez le membre dans son menu ; sans adresse, ajoutez-la dans Desk puis importez à nouveau le fichier de Desk, dans le module Membres. Dans les deux cas, vous pouvez aussi encoder une ou plusieurs adresses e-mail à la main, dans son menu.',
           style: theme.textTheme.bodySmall,
         ),
       const SizedBox(height: 8),

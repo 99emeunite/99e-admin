@@ -166,6 +166,47 @@ describe('Attestations', () => {
     assert.equal((await choose(chil, 999999)).data.field, 'personId');
   });
 
+  test('for an attestation without a member, or whose member has no address, the unit staff types one or more addresses: it goes to them, until Desk gives one', async () => {
+    const { upload, year, call, token, personId, smtp } = await withAttestations();
+    const chilRead = { lastName: 'MILAN', firstName: 'CHIL', birthDate: '2013-12-12', number: '1' };
+    await upload(chilRead);
+    await upload({ lastName: 'VAN DEN BOS', firstName: 'ELODIE', birthDate: '2015-06-03', number: '2' });
+    await upload({ name: '', number: '3' });
+    const byNumber = async (n) => (await year()).find((a) => a.number === n);
+    const patch = (a, body) => call(`/api/attestations/${a.id}`, { method: 'PATCH', token: token('Hathi'), body });
+    const send = (a) => call(`/api/attestations/${a.id}/email`, { method: 'POST', token: token('Hathi') });
+    const [chil, elodie, unread] = [await byNumber('1'), await byNumber('2'), await byNumber('3')];
+
+    const typed = (await patch(chil, { emails: ['kaa@example.be', 'ikki@example.be', 'KAA@example.be'] })).data;
+    assert.deepEqual([typed.person, typed.emailsTyped, typed.emailTo.map((e) => e.toLowerCase())], [null, true, ['kaa@example.be', 'ikki@example.be']]);
+    await patch(elodie, { emails: ['mang@example.be'] });
+    await patch(unread, { emails: ['rama@example.be'] });
+    for (const a of [chil, elodie, unread]) assert.equal((await send(a)).status, 201);
+    assert.deepEqual(
+      smtp.messages.map((m) => [m.to.map((e) => e.toLowerCase()), m.subject]),
+      [
+        [['kaa@example.be', 'ikki@example.be'], 'Attestation fiscale 2025 : Chil Milan'],
+        [['mang@example.be'], 'Attestation fiscale 2025 : Élodie Van den Bos'],
+        [['rama@example.be'], 'Attestation fiscale 2025'],
+      ],
+    );
+    const preview = (await call(`/api/attestations/${unread.id}/email`, { token: token('Hathi') })).data;
+    assert.match(preview.text, /de votre enfant pour l’année 2025/);
+    assert.equal(preview.attachment, 'Attestation fiscale 2025.pdf');
+
+    // Imported again, it keeps them.
+    assert.equal((await upload(chilRead)).data.emailsTyped, true);
+    const chosen = (await patch(chil, { personId: await personId('louveteaux', 'Mowgli') })).data;
+    assert.deepEqual([chosen.emailsTyped, chosen.emailTo], [false, ['shere@example.be', 'maman@example.be']]);
+
+    const cleared = (await patch(elodie, { emails: [] })).data;
+    assert.deepEqual([cleared.emailsTyped, cleared.emailTo], [false, []]);
+    for (const wrong of ['mang', 'mang@example', 'mang@éxample.be', '']) {
+      assert.deepEqual((await patch(elodie, { emails: ['ok@example.be', wrong] })).data, { error: 'invalid', field: 'emails', email: wrong });
+    }
+    assert.equal((await patch(elodie, { emails: Array(11).fill('mang@example.be') })).data.field, 'emails');
+  });
+
   test('imported again, an attestation of the same number replaces the one before, its member chosen by hand and its e-mails kept; the PDF before goes to the Drive’s bin', async () => {
     const { upload, year, call, token, personId, pdf, drive } = await withAttestations();
     const first = (await upload({ lastName: 'MILAN', firstName: 'CHIL', number: '2025090A', pdf: Buffer.from('%PDF-1.4 first').toString('base64') })).data;
@@ -265,6 +306,7 @@ describe('Attestations', () => {
       ['GET', '/api/attestations/people'],
       ['POST', '/api/attestations', { year: 2025, name: 'x', pdf: Buffer.from('%PDF-1.7').toString('base64') }],
       ['PATCH', `/api/attestations/${a.id}`, { personId: null }],
+      ['PATCH', `/api/attestations/${a.id}`, { emails: ['kaa@example.be'] }],
       ['GET', `/api/attestations/${a.id}/pdf`],
       ['GET', `/api/attestations/${a.id}/email`],
       ['POST', `/api/attestations/${a.id}/email`],

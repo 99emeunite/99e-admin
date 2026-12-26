@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:admin_scouts/core/pdf_file.dart';
-import 'package:flutter/widgets.dart' show Scrollable;
+import 'package:flutter/material.dart' show Scrollable, TextField;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'attestations_pdf_test.dart' show elodie, gris, handMadePdf, mowgli;
@@ -29,6 +29,7 @@ Map<String, dynamic> attestation(
   Map<String, dynamic>? person,
   bool chosen = false,
   List<String> emailTo = const [],
+  bool emailsTyped = false,
   int? sentAt,
   List<String>? sentTo,
 }) => {
@@ -40,6 +41,7 @@ Map<String, dynamic> attestation(
   'person': person,
   'chosen': chosen,
   'emailTo': emailTo,
+  'emailsTyped': emailsTyped,
   'sentAt': sentAt,
   'sentTo': sentTo,
 };
@@ -394,6 +396,93 @@ void main() {
         files.saved.single.name,
         'Attestation fiscale 2025 Chil Milan.pdf',
       );
+    },
+  );
+
+  testWidgets(
+    'for an attestation without a member, the unit staff types several addresses at once, on lines or with commas; it can then be sent to them',
+    (tester) async {
+      var typed = false;
+      final s = server(
+        year: () => [
+          year2025().first,
+          attestation(
+            3,
+            'Chil Milan',
+            emailTo: typed ? ['kaa@example.be', 'ikki@example.be'] : [],
+            emailsTyped: typed,
+          ),
+        ],
+        more: {
+          'PATCH /api/attestations/3': (body) {
+            if ((body['emails'] as List).contains('kaa')) {
+              return (
+                400,
+                {'error': 'invalid', 'field': 'emails', 'email': 'kaa'},
+              );
+            }
+            typed = true;
+            return (200, attestation(3, 'Chil Milan'));
+          },
+          'POST /api/attestations/3/email': (_) => (
+            201,
+            {
+              'to': ['kaa@example.be', 'ikki@example.be'],
+              'sentAt': 1,
+            },
+          ),
+        },
+      );
+      await open(tester, s);
+      await scrollTo(tester, find.byTooltip('Actions pour Mowgli Jungle'), 200);
+      await tester.tap(find.byTooltip('Actions pour Mowgli Jungle'));
+      await tester.pumpAndSettle();
+      expect(find.text('Choisir le membre'), findsOneWidget);
+      expect(find.text('Encoder des adresses e-mail'), findsNothing);
+      await tester.tapAt(const Offset(5, 400));
+      await tester.pumpAndSettle();
+
+      await scrollTo(tester, find.byTooltip('Actions pour Chil Milan'), 200);
+      await tester.tap(find.byTooltip('Actions pour Chil Milan'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Encoder des adresses e-mail'));
+      await tester.pumpAndSettle();
+      final field = find.widgetWithText(TextField, 'Une ou plusieurs adresses');
+      await tester.enterText(field, 'kaa');
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('« kaa » n’est pas une adresse e-mail valide.'),
+        findsOneWidget,
+      );
+      await tester.enterText(field, ' kaa@example.be,\nikki@example.be\n');
+      await tester.pump();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(s.bodiesOf('PATCH /api/attestations/3').last, {
+        'emails': ['kaa@example.be', 'ikki@example.be'],
+      });
+
+      await scrollTo(
+        tester,
+        find.textContaining(
+          'Encodé à la main : kaa@example.be, ikki@example.be',
+        ),
+        200,
+      );
+      await scrollTo(tester, find.text('Envoyer les attestations'), -200);
+      await tester.tap(find.text('Envoyer les attestations'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('kaa@example.be, ikki@example.be\nPas encore envoyée'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Mowgli Jungle').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Envoyer (1)'));
+      await tester.pumpAndSettle();
+      expect(s.bodiesOf('POST /api/attestations/3/email'), hasLength(1));
     },
   );
 

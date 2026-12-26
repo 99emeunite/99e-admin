@@ -1866,6 +1866,10 @@ class AppState extends ChangeNotifier {
   Future<void> chooseAttestationMember(int id, int? personId) =>
       _call(() => api.patch('/api/attestations/$id', {'personId': personId}));
 
+  /// Sends the attestation [id] to [emails] while Desk gives no address for it; none clears them.
+  Future<void> typeAttestationEmails(int id, List<String> emails) =>
+      _call(() => api.patch('/api/attestations/$id', {'emails': emails}));
+
   Future<Uint8List> attestationPdf(int id) async =>
       await _call(() => api.getBytes('/api/attestations/$id/pdf')) as Uint8List;
 
