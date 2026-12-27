@@ -1,5 +1,6 @@
 import 'package:admin_scouts/ui/icons.dart';
 import 'package:admin_scouts/ui/rooms/task_dialog.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
 import 'package:qr_flutter/qr_flutter.dart';
@@ -1760,6 +1761,29 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'on a wide screen, the wheel scrolls the tasks wherever the mouse is, at the sides of the page too',
+    (tester) async {
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (200, _page([_turn()])),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await tester.binding.setSurfaceSize(const Size(1600, 400));
+      await tester.pumpAndSettle();
+
+      final month = find.text('janvier 2099');
+      final mouse = TestPointer(1, PointerDeviceKind.mouse);
+      for (final x in [20.0, 800.0, 1580.0]) {
+        final before = tester.getTopLeft(month).dy;
+        await tester.sendEventToBinding(mouse.hover(Offset(x, 300)));
+        await tester.sendEventToBinding(mouse.scroll(const Offset(0, 40)));
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(month).dy, before - 40, reason: 'at $x');
+      }
+    },
+  );
 
   testWidgets('a cub reads whose the tasks are, and none of them', (
     tester,

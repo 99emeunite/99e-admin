@@ -734,10 +734,10 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
             : RefreshIndicator(
                 onRefresh: _load,
                 // Not a list: every row is built, for a tap on the grid to bring any into view.
-                child: PageWidth(
-                  child: SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(bottom: 16),
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: PageWidth(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: _body(page),
