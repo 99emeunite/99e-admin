@@ -217,7 +217,7 @@ SMTP_HOST=localhost SMTP_PORT=1025 MAIL_FROM="99e Admin <99e-admin@example.be>" 
 
 Les e-mails se lisent sur `http://localhost:8025` ; mode admin › **E-mails** en envoie un d'essai.
 
-**qa** envoie les siens à son propre Mailpit, l'application Fly `99eme-admin-mail` (`fly.mail.toml`), et les montre sur `https://99eme-admin-mail.fly.dev`, sous mot de passe. Trois choses l'empêchent d'écrire à un membre :
+**qa** envoie les siens à son propre Mailpit, l'application Fly `99eme-admin-mail` (`fly.mail.toml`), et les montre sur `https://admin-test-mail.99eme.be` et `https://99eme-admin-mail.fly.dev`, sous mot de passe. Trois choses l'empêchent d'écrire à un membre :
 
 - son `SMTP_HOST` est dans `fly.qa.toml`, et `scripts/check-fly-configs.sh` (lancé par *Deliver*) refuse tout autre serveur d'envoi que ce Mailpit ;
 - ce Mailpit ne remet aucun e-mail, et son port SMTP n'est joignable que par le réseau privé de Fly ;
@@ -267,7 +267,7 @@ Tant que l'écran de consentement est en mode *Test*, seuls les **Utilisateurs t
 
 ## Déploiement (fly.io)
 
-Deux environnements, chacun avec sa base : **qa** (`https://admin-test.99eme.be`) et **prod** (`https://admin.99eme.be`). Chacune de ces adresses est un CNAME de la zone DNS de `99eme.be`, chez OVH, vers son application Fly (`99eme-admin-test` ou `99eme-admin`), qui en tient le certificat (`fly certs check admin.99eme.be -a 99eme-admin`) ; les adresses `https://<app>.fly.dev` restent ouvertes : les APK et les workflows s'en servent. Chaque version suit un pipeline de déploiement : une étape n'accepte qu'une version qui a passé les précédentes.
+Deux environnements, chacun avec sa base : **qa** (`https://admin-test.99eme.be` et `https://99eme-admin-test.fly.dev`) et **prod** (`https://admin.99eme.be` et `https://99eme-admin.fly.dev`). Chaque adresse en `99eme.be`, celle du Mailpit de qa comprise (voir [E-mails](#e-mails)), est un CNAME de la zone DNS de `99eme.be`, chez OVH, vers son application Fly, qui en tient le certificat (`fly certs check admin.99eme.be -a 99eme-admin`) ; les APK et les workflows se servent des adresses en `fly.dev`. Chaque version suit un pipeline de déploiement : une étape n'accepte qu'une version qui a passé les précédentes.
 
 | Étape | Lancée | Workflow | Ce qu'elle fait |
 | --- | --- | --- | --- |
