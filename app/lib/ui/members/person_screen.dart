@@ -173,13 +173,13 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
     final theme = Theme.of(context);
     Widget link({
       required Widget leading,
-      required String title,
+      required Widget title,
       required String subtitle,
       required String? to,
     }) => ListTile(
       contentPadding: EdgeInsets.zero,
       leading: leading,
-      title: Text(title),
+      title: title,
       subtitle: Text(subtitle),
       trailing: to == null ? null : const Icon(LineIcons.caretRight),
       onTap: to == null ? null : () => _open(to),
@@ -226,7 +226,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
       for (final m in found.memberships) ...[
         link(
           leading: BranchLogo(m.branch, size: 40),
-          title: m.name,
+          title: Text(m.name),
           subtitle: [
             for (final f in m.functions) f == ledFunction ? 'Animé' : f,
           ].join(', '),
@@ -258,7 +258,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
         for (final f in p.family)
           link(
             leading: const DuoIcon(DuoIcons.usersFour),
-            title: f.name,
+            title: Text(f.name),
             subtitle: f.sections.join(', '),
             to: registry.people.any((r) => r.person.id == f.id)
                 ? membersPath('people/${f.id}', widget.yearId)

@@ -581,7 +581,7 @@ export function addDeskRoutes(r, db) {
      LEFT JOIN memberships m ON m.person_id = r.person_id AND m.scout_year_id = r.scout_year_id LEFT JOIN sections s ON s.id = m.section_id
      WHERE own.scout_year_id = ? AND own.person_id = ? GROUP BY p.id`,
   );
-  const card = (p, yearId) => ({
+  const cardsIn = (yearId) => (p) => ({
     ...personJson(p),
     contacts: contacts.all(p.id).map(contactJson),
     family: family
@@ -613,6 +613,7 @@ export function addDeskRoutes(r, db) {
         .sort(bySection),
       (m) => m.person_id,
     );
+    const card = cardsIn(year.id);
     return db
       .prepare(
         `SELECT p.*, u.name AS user_name FROM registrations r JOIN people p ON p.id = r.person_id LEFT JOIN users u ON u.id = p.user_id
@@ -623,7 +624,7 @@ export function addDeskRoutes(r, db) {
       .map((p) => ({ p, held: held.get(p.id) ?? [] }))
       .filter(({ held }) => rights.all || held.some((m) => rights.reads(m.section_id)))
       .map(({ p, held }) => ({
-        ...card(p, year.id),
+        ...card(p),
         cubTotem: cubTotem(held, p.cub_totem),
         functions: [...new Set(held.map((m) => m.function))],
         sections: [...new Set(held.map((m) => m.name))],
@@ -683,6 +684,7 @@ export function addDeskRoutes(r, db) {
     if (!rightsOf(ctx.user).reads(id)) throw new HttpError(403, 'forbidden');
     const year = yearAsked(db, ctx);
     const yearId = year?.id ?? null;
+    const card = cardsIn(yearId);
     const people = db
       .prepare(
         `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions,
@@ -694,7 +696,7 @@ export function addDeskRoutes(r, db) {
       .map((p) => {
         const functions = JSON.parse(p.functions);
         return {
-          ...card(p, yearId),
+          ...card(p),
           cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
           functions,
           treasurer: !!(year.is_current && p.treasurer),
@@ -707,6 +709,7 @@ export function addDeskRoutes(r, db) {
     if (!rightsOf(ctx.user).all) throw new HttpError(403, 'forbidden');
     const year = yearAsked(db, ctx);
     const yearId = year?.id ?? null;
+    const card = cardsIn(yearId);
     const led = db.prepare(
       `SELECT DISTINCT s.name, s.branch FROM memberships m JOIN sections s ON s.id = m.section_id
        WHERE m.person_id = ? AND m.function <> ? AND m.scout_year_id = ?`,
@@ -719,7 +722,7 @@ export function addDeskRoutes(r, db) {
       )
       .all(yearId)
       .map((p) => ({
-        ...card(p, yearId),
+        ...card(p),
         functions: JSON.parse(p.functions),
         sections: led
           .all(p.id, LED, yearId)
