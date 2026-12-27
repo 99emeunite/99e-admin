@@ -403,14 +403,22 @@ class DriveLink {
     required this.folderId,
     required this.folderName,
     required this.linkedAt,
+    required this.backsUp,
+    required this.backedUpAt,
   });
 
-  factory DriveLink.fromJson(Map<String, dynamic> j) => DriveLink(
-    email: j['email'] as String,
-    folderId: j['folderId'] as String,
-    folderName: j['folderName'] as String,
-    linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
-  );
+  factory DriveLink.fromJson(Map<String, dynamic> j) {
+    final backup = j['backup'] as Map<String, dynamic>?;
+    final at = backup?['at'] as int?;
+    return DriveLink(
+      email: j['email'] as String,
+      folderId: j['folderId'] as String,
+      folderName: j['folderName'] as String,
+      linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
+      backsUp: backup != null,
+      backedUpAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+    );
+  }
 
   /// Of the Google account whose Drive it is.
   final String email;
@@ -419,6 +427,12 @@ class DriveLink {
   final String folderId;
   final String folderName;
   final DateTime linkedAt;
+
+  /// Whether the server copies its database to this Drive every day.
+  final bool backsUp;
+
+  /// Null before the first copy.
+  final DateTime? backedUpAt;
 
   String get folderUrl => 'https://drive.google.com/drive/folders/$folderId';
 }

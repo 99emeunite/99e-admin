@@ -88,7 +88,7 @@ class _DriveScreenState extends State<DriveScreen> with ReloadsWhenBack {
       context,
       title: 'Délier le Drive de ${_drive!.email} ?',
       message:
-          'Ce qui y est déjà déposé y reste, mais $appName n’y aura plus accès.',
+          'Ce qui y est déjà déposé y reste, mais $appName n’y aura plus accès.${_drive!.backsUp ? ' La base de données n’y sera plus sauvegardée.' : ''}',
       action: 'Délier',
     )) {
       return;
@@ -140,6 +140,10 @@ class _DriveScreenState extends State<DriveScreen> with ReloadsWhenBack {
             ),
             Text('Dossier « ${drive.folderName} »'),
             SelectableText(drive.folderUrl, style: small),
+            if (drive.backsUp) ...[
+              const SizedBox(height: 8),
+              _BackupState(drive.backedUpAt),
+            ],
             if (canChoose) ...[
               const SizedBox(height: 8),
               Align(
@@ -176,5 +180,29 @@ class _DriveScreenState extends State<DriveScreen> with ReloadsWhenBack {
         ],
       ),
     );
+  }
+}
+
+class _BackupState extends StatelessWidget {
+  const _BackupState(this.at);
+
+  final DateTime? at;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = this.at;
+    if (at == null) {
+      return const Text(
+        'La base de données n’est pas encore sauvegardée dans ce Drive.',
+      );
+    }
+    final when = '${frDate(at)} à ${frTime(at)}';
+    // One copy a day: past two days, at least one was missed.
+    return DateTime.now().difference(at) < const Duration(days: 2)
+        ? Text('Dernière sauvegarde de la base de données : $when')
+        : Text(
+            'La base de données n’est plus sauvegardée depuis le $when : reliez à nouveau ce compte Google.',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          );
   }
 }

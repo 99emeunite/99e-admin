@@ -45,7 +45,7 @@ describe('The Google Drive of the receipts', () => {
     assert.equal(linked.status, 200);
     assert.deepEqual([...google.files.values()], [{ email: 'unite@gmail.com', name: '99e Admin', mimeType: 'application/vnd.google-apps.folder', trashed: false }]);
     const { linkedAt, ...shown } = await drive();
-    assert.deepEqual(shown, { email: 'unite@gmail.com', folderId: 'file-1', folderName: '99e Admin' });
+    assert.deepEqual(shown, { email: 'unite@gmail.com', folderId: 'file-1', folderName: '99e Admin', backup: null });
     assert.ok(Date.now() - linkedAt < 60_000);
     assert.deepEqual(linked.data.drive, { ...shown, linkedAt });
   });

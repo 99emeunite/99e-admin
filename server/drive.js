@@ -16,7 +16,7 @@ export const inFileName = (s) => s.replace(/[/\\\u0000-\u001f]/g, ' ');
  * and prod may be linked to the same account.
  */
 export function createDrive(db, { google, fetchDrive, folderName }) {
-  const linked = () => db.prepare('SELECT email, refresh_token, folder_id, folder_name, linked_at FROM drive').get();
+  const linked = () => db.prepare('SELECT email, refresh_token, folder_id, folder_name, linked_at, backed_up_at FROM drive').get();
 
   const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchDrive, api: 'drive', scopes: [SCOPE], linked });
   const fileUrl = (id, params = {}) => `${FILES}/${encodeURIComponent(id)}?${new URLSearchParams(params)}`;
@@ -130,6 +130,20 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const folder = attestations && (await findFolder(await accessToken(), attestations, 'year', String(year)));
     if (folder) await trash(folder);
   }
+  const backupFolder = (token) => folderIn(token, linked().folder_id, 'module', 'backups', 'Sauvegardes');
+  /** Puts [file], as putReceipt() does, in the folder of the database's backups; its id in the Drive. */
+  async function putBackup(file) {
+    const token = await accessToken();
+    return upload(token, await backupFolder(token), file);
+  }
+  /** The backups in the Drive: { id, name }. */
+  async function backups() {
+    const token = await accessToken();
+    const q = `'${await backupFolder(token)}' in parents and trashed = false`;
+    const inside = await call(token, `${FILES}?${new URLSearchParams({ q, fields: 'files(id,name)', pageSize: '1000' })}`);
+    if (!inside) throw gone();
+    return (await inside.json()).files;
+  }
   async function upload(token, parent, file) {
     const boundary = `file-${crypto.randomUUID()}`;
     const made = await call(token, `${UPLOAD}?uploadType=multipart&fields=id`, {
@@ -171,12 +185,22 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     return file && Buffer.from(await file.arrayBuffer());
   }
 
-  return { linked, link, unlink, choose, putReceipt, putAttestation, place, trash, trashAttestations, read };
+  return { linked, link, unlink, choose, putReceipt, putAttestation, putBackup, backups, place, trash, trashAttestations, read };
 }
 
-export function addDriveRoutes(r, drive) {
+/** [backsUp]: whether this server copies its database to the Drive. */
+export function addDriveRoutes(r, drive, { backsUp }) {
   const admin = { auth: 'admin' };
-  const driveJson = (d) => (d ? { email: d.email, folderId: d.folder_id, folderName: d.folder_name, linkedAt: d.linked_at } : null);
+  const driveJson = (d) =>
+    d
+      ? {
+          email: d.email,
+          folderId: d.folder_id,
+          folderName: d.folder_name,
+          linkedAt: d.linked_at,
+          backup: backsUp ? { at: d.backed_up_at } : null,
+        }
+      : null;
 
   r.add('GET', '/api/admin/drive', () => ({ drive: driveJson(drive.linked()) }), admin);
   r.add(

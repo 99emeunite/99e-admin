@@ -9,6 +9,7 @@ import { addAdminRoutes } from './admin.js';
 import { addDeskRoutes } from './desk.js';
 import { addComptaRoutes } from './compta.js';
 import { createDrive, addDriveRoutes } from './drive.js';
+import { createBackups } from './backup.js';
 import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { createCalendar } from './calendar.js';
@@ -78,6 +79,7 @@ export function createApp({ db, config = {} }) {
     firebaseAccount: null,
     firebase: globalThis.fetch,
     driveFolder: '99e Admin',
+    backupKey: null,
     roomsCalendar: '99e Admin – Locaux',
     smtpHost: null,
     smtpPort: 587,
@@ -435,7 +437,7 @@ export function createApp({ db, config = {} }) {
   addDeskRoutes(r, db);
   addComptaRoutes(r, db, mailer);
   const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive, folderName: cfg.driveFolder });
-  addDriveRoutes(r, drive);
+  addDriveRoutes(r, drive, { backsUp: !!cfg.backupKey });
   addReceiptRoutes(r, db, drive);
   addSalesRoutes(r, db);
   const calendar = createCalendar(db, {
@@ -566,5 +568,6 @@ export function createApp({ db, config = {} }) {
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
   handle.sendToCalendar = calendar.sendLater;
   handle.remindOfTasks = remindOfTasks;
+  handle.backUp = createBackups(db, { key: cfg.backupKey, drive });
   return handle;
 }

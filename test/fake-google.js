@@ -92,7 +92,7 @@ export function fakeGoogle(codes) {
       const found = [...google.files].filter(
         ([, f]) => f.email === email && f.parents?.[0] === parent && (!key || f.appProperties?.[key] === value) && !f.trashed,
       );
-      return json({ files: found.map(([id, { appProperties }]) => ({ id, appProperties })) });
+      return json({ files: found.map(([id, { name, appProperties }]) => ({ id, name, appProperties })) });
     }
     const id = pathname.split('/').at(-1);
     const file = own(id);

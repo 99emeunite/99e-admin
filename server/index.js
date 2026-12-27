@@ -2,6 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { openDb } from './db.js';
 import { createApp } from './app.js';
+import { backupKey } from './backup.js';
 
 const env = process.env;
 const dataDir = env.DATA_DIR ?? path.resolve('data');
@@ -31,6 +32,7 @@ const handler = createApp({
     testIcons: env.TEST_ICONS === 'true' || env.TEST_ICONS === '1',
     firebaseAccount: env.FIREBASE_ACCOUNT?.trim() ? JSON.parse(env.FIREBASE_ACCOUNT) : null,
     ...(env.DRIVE_FOLDER?.trim() ? { driveFolder: env.DRIVE_FOLDER.trim() } : {}),
+    backupKey: env.BACKUP_KEY?.trim() ? backupKey(env.BACKUP_KEY.trim()) : null,
     ...(env.ROOMS_CALENDAR?.trim() ? { roomsCalendar: env.ROOMS_CALENDAR.trim() } : {}),
     ...(env.WEB_DIR ? { webDir: path.resolve(env.WEB_DIR) } : {}),
   },
@@ -56,6 +58,11 @@ setInterval(handler.sendToCalendar, 10 * 60_000).unref();
 const remindOfTasks = () => handler.remindOfTasks().catch((err) => console.error(`The tasks' notifications were not sent: ${err.message}`));
 remindOfTasks();
 setInterval(remindOfTasks, 5 * 60_000).unref();
+
+// Soon after midnight, or once Google answers again: a copy made that day is not made twice.
+const backUp = () => handler.backUp().catch((err) => console.error(`The database was not backed up: ${err.message}`));
+backUp();
+setInterval(backUp, 30 * 60_000).unref();
 
 function shutdown() {
   server.close(() => {

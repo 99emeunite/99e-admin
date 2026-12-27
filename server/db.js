@@ -870,6 +870,10 @@ const MIGRATIONS = [
   ALTER TABLE desk_imports_v55 RENAME TO desk_imports;
   CREATE INDEX desk_imports_year ON desk_imports(scout_year_id);
   `,
+  // v56. When the database was last copied to this Drive (backup.js); null: not yet.
+  `
+  ALTER TABLE drive ADD COLUMN backed_up_at INTEGER;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

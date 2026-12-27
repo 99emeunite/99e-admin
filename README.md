@@ -182,6 +182,7 @@ admin.example.be {
 | `GOOGLE_CLIENT_SECRET` | _(aucun)_ | Son secret ; sans lui, pas de bouton Google sur le web, ni de Drive, ni d'agenda. Secret Fly |
 | `GOOGLE_API_KEY` | _(aucun)_ | Clé d'API du même projet, pour choisir le dossier du Drive. Secret Fly |
 | `DRIVE_FOLDER` | `99e Admin` | Dossier que l'application crée dans le Drive relié (« 99e Admin Test » en qa). Un Drive déjà relié garde son dossier et le nom de celui-ci : renommez-le dans Google Drive |
+| `BACKUP_KEY` | _(aucun)_ | Clé (32 octets en base64) qui chiffre la [sauvegarde](#sauvegarde) quotidienne de la base dans le Drive relié ; sans elle, pas de sauvegarde. Secret Fly, en prod seulement |
 | `ROOMS_CALENDAR` | `99e Admin – Locaux` | Agenda que l'application crée pour les locaux dans le compte Google relié (« 99e Admin Test - Locaux » en qa). Un agenda déjà créé garde son nom : renommez-le dans Google Agenda |
 | `SETUP_CODE` | _(aucun)_ | Code exigé pour créer le premier compte. À définir sur tout serveur public |
 | `TEST_ICONS` | `false` | Sert les icônes de la webapp avec un bandeau « TEST » (`true` en qa) |
@@ -323,6 +324,8 @@ flyctl machine destroy <machine-id> --app 99eme-admin --force
 
 Vérifiez l'application, puis supprimez l'ancien volume (`flyctl volumes destroy <old-volume-id>`).
 
+Si les instantanés sont perdus ou trop récents, repartez d'une [sauvegarde du Drive](#restaurer-une-sauvegarde-du-drive).
+
 ## Builds Android
 
 *Deploy to qa* construit les deux APK (ARM 64 bits) et les distribue par [Firebase App Distribution](https://firebase.google.com/docs/app-distribution) : celui de qa au groupe `admin-test`, celui de prod au groupe `admin-prod` quand *Promote to prod* met ce commit en prod. Le *version code* est le nombre de minutes depuis le 01/01/2026 (UTC). Sans les ids Firebase, les jobs Android ne font qu'avertir.
@@ -369,6 +372,45 @@ Le projet iOS (`app/ios`, bundle `be.scouts99eme.admin`, iOS 15 au moins pour ML
 Relisez à la main tout changement de la connexion, des sessions ou des droits.
 
 ## Sauvegarde
+
+La base de prod est copiée à deux endroits :
+
+| | Où | Gardé |
+| --- | --- | --- |
+| Instantanés du volume | chez Fly | 14 jours (voir [Restaurer la base de prod](#restaurer-la-base-de-prod)) |
+| Copie chiffrée, chaque jour peu après minuit (`server/backup.js`) | le Google Drive relié, dossier « Sauvegardes » | 30 jours, et la première de chaque mois pendant un an ; une copie retirée passe encore 30 jours dans la corbeille du Drive |
+
+La page mode admin › **Drive** dit de quand date la dernière copie, en rouge après deux jours sans copie. Les tickets et les attestations, déjà dans le Drive, ne sont pas dans la copie.
+
+**Mise en place**, une fois. Sans la clé, les copies sont illisibles : gardez-la dans un gestionnaire de mots de passe, hors de Fly et de ce Drive, avant de la donner à Fly. Reliez ensuite le Drive de l'unité (mode admin › **Drive**) : sans Drive relié, rien n'est copié.
+
+```sh
+openssl rand -base64 32                                    # la clé, à garder
+fly secrets set --stage BACKUP_KEY=… -a 99eme-admin        # appliquée au déploiement suivant
+```
+
+Changer de clé ne rechiffre pas les anciennes copies : gardez l'ancienne aussi longtemps qu'elles.
+
+### Restaurer une sauvegarde du Drive
+
+Téléchargez la copie depuis le dossier « Sauvegardes », puis ouvrez-la ; la commande vérifie son intégrité. À essayer de temps en temps, sans aller plus loin :
+
+```sh
+BACKUP_KEY=… node scripts/open-backup.js admin-scouts-2026-12-27.db.gz.enc restored.db
+```
+
+Pour la remettre en prod (sur une application Fly perdue, refaites d'abord le [premier déploiement](#premier-déploiement) et ses secrets). Ce qui a été saisi depuis la copie est perdu :
+
+```sh
+flyctl volumes snapshots create <volume-id>                 # l'état actuel, au cas où
+flyctl ssh sftp put restored.db /data/restored.db --app 99eme-admin
+flyctl ssh console --app 99eme-admin -C "sh -c 'chown node:node /data/restored.db && rm -f /data/admin-scouts.db-wal /data/admin-scouts.db-shm && mv /data/restored.db /data/admin-scouts.db'"
+flyctl machine restart <machine-id> --app 99eme-admin
+```
+
+Supprimez ensuite `restored.db` de votre ordinateur : elle n'est pas chiffrée.
+
+### À la main
 
 ```sh
 sqlite3 data/admin-scouts.db ".backup backup.db"                  # avec npm start

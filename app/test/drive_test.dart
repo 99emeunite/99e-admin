@@ -299,4 +299,67 @@ void main() {
       expect(find.text('Aucun Google Drive n’est relié.'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'the page tells when the database was last copied to the Drive, and in red once copies are missed',
+    (tester) async {
+      Map<String, dynamic>? backup;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/auth/status': (_) =>
+            (200, status(googleClientId: 'client-1', googleCode: true)),
+        'GET /api/admin/drive': (_) => (
+          200,
+          {
+            'drive': {
+              'email': 'unite@gmail.com',
+              'folderId': 'folder-1',
+              'folderName': '99e Admin',
+              'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+              'backup': backup,
+            },
+          },
+        ),
+      });
+      Future<void> open() async {
+        await tester.pumpWidget(const SizedBox());
+        await pumpApp(
+          tester,
+          server,
+          user: userJson(),
+          google: FakeGoogleAuth([], givesServerCode: true),
+          location: '/admin/drive',
+        );
+      }
+
+      await open();
+      expect(find.textContaining('sauvegard'), findsNothing);
+
+      backup = {'at': null};
+      await open();
+      expect(
+        find.text(
+          'La base de données n’est pas encore sauvegardée dans ce Drive.',
+        ),
+        findsOneWidget,
+      );
+
+      backup = {'at': DateTime.now().millisecondsSinceEpoch};
+      await open();
+      expect(
+        find.textContaining('Dernière sauvegarde de la base de données : '),
+        findsOneWidget,
+      );
+
+      backup = {'at': DateTime(2026, 1, 5, 0, 12).millisecondsSinceEpoch};
+      await open();
+      final late = find.text(
+        'La base de données n’est plus sauvegardée depuis le 05/01/2026 à 00:12 : reliez à nouveau ce compte Google.',
+      );
+      expect(
+        tester.widget<Text>(late).style!.color,
+        Theme.of(tester.element(late)).colorScheme.error,
+      );
+    },
+  );
 }
