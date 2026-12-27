@@ -123,6 +123,8 @@ class Invite {
     this.usedAt,
     this.usedBy,
     this.personName,
+    this.emailedAt,
+    required this.sendable,
   });
 
   factory Invite.fromJson(Map<String, dynamic> j) => Invite(
@@ -133,6 +135,10 @@ class Invite {
         : DateTime.fromMillisecondsSinceEpoch(j['usedAt'] as int),
     usedBy: j['usedBy'] as String?,
     personName: j['personName'] as String?,
+    emailedAt: j['emailedAt'] == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(j['emailedAt'] as int),
+    sendable: j['sendable'] == true,
   );
 
   final String code;
@@ -144,6 +150,12 @@ class Invite {
 
   /// The member from Desk it was made for.
   final String? personName;
+
+  /// When its e-mail last left; null too for one sent before the server kept it.
+  final DateTime? emailedAt;
+
+  /// Not answered yet, by someone the server can write to.
+  final bool sendable;
 
   bool get used => usedAt != null;
   bool expiredAt(DateTime now) => !used && expiresAt.isBefore(now);

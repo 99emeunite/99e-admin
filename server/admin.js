@@ -120,7 +120,8 @@ export function addAdminRoutes(r, db, { mailer, https }) {
     () => ({
       invites: db
         .prepare(
-          `SELECT i.code, i.created_at, i.expires_at, i.used_at, u.name AS used_by_name,
+          `SELECT i.code, i.created_at, i.expires_at, i.used_at, i.emailed_at, u.name AS used_by_name,
+                  p.email IS NOT NULL AND p.user_id IS NULL AND i.used_at IS NULL AS sendable,
                   p.first_name || ' ' || p.last_name AS person_name
            FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN people p ON p.id = i.person_id
            ORDER BY i.created_at DESC`,
@@ -133,6 +134,8 @@ export function addAdminRoutes(r, db, { mailer, https }) {
           usedAt: i.used_at,
           usedBy: i.used_by_name,
           personName: i.person_name,
+          emailedAt: i.emailed_at,
+          sendable: !!mailer.setup && !!i.sendable,
         })),
     }),
     admin,
@@ -141,18 +144,32 @@ export function addAdminRoutes(r, db, { mailer, https }) {
   r.add('GET', '/api/admin/invites/template', () => templates.json('invite'), admin);
   r.add('PATCH', '/api/admin/invites/template', (ctx) => templates.write('invite', ctx.body), admin);
 
-  // An e-mail that does not leave is told, not thrown: the administrator passes the code on themself.
-  const sendInvite = async (ctx, person, { code, expiresAt }) => {
-    if (!mailer.setup || !person?.email) return null;
+  /** The animateur [personId], who may be invited: without an account, and leading this year. */
+  const invitee = (personId) => {
+    const person = db.prepare('SELECT user_id, first_name, last_name, email FROM people WHERE id = ?').get(personId);
+    if (!person) throw new HttpError(404, 'not_found');
+    if (person.user_id !== null) throw new HttpError(409, 'person_has_account');
+    if (!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND function <> ? AND scout_year_id = ?').get(personId, LED, currentYearId(db))) {
+      throw new HttpError(400, 'invite_not_a_leader');
+    }
+    return person;
+  };
+  const mailInvite = async (ctx, person, { code, expiresAt }) => {
     const link = `${https ? 'https' : 'http'}://${ctx.req.headers.host}/sign-in?invite=${code}`;
+    const { sentAt } = await mailer.send({
+      kind: 'invite',
+      to: [person.email],
+      fromName: UNIT_STAFF.name,
+      ...inviteEmail(templates.read('invite'), { firstName: person.first_name, lastName: person.last_name, code, expiresAt, link }),
+      sentBy: ctx.user.id,
+    });
+    db.prepare('UPDATE invites SET emailed_at = ? WHERE code = ?').run(sentAt, code);
+  };
+  // An e-mail that does not leave is told, not thrown: the administrator passes the code on themself.
+  const sendInvite = async (ctx, person, invite) => {
+    if (!mailer.setup || !person?.email) return null;
     try {
-      await mailer.send({
-        kind: 'invite',
-        to: [person.email],
-        fromName: UNIT_STAFF.name,
-        ...inviteEmail(templates.read('invite'), { firstName: person.first_name, lastName: person.last_name, code, expiresAt, link }),
-        sentBy: ctx.user.id,
-      });
+      await mailInvite(ctx, person, invite);
       return { to: person.email, error: null };
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
@@ -168,12 +185,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
       let person = null;
       if (personId !== null) {
         if (!Number.isInteger(personId)) throw new HttpError(400, 'invalid', { field: 'personId' });
-        person = db.prepare('SELECT user_id, first_name, last_name, email FROM people WHERE id = ?').get(personId);
-        if (!person) throw new HttpError(404, 'not_found');
-        if (person.user_id !== null) throw new HttpError(409, 'person_has_account');
-        if (!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND function <> ? AND scout_year_id = ?').get(personId, LED, currentYearId(db))) {
-          throw new HttpError(400, 'invite_not_a_leader');
-        }
+        person = invitee(personId);
         // Invited again, they are sent the code they may already have.
         const pending = db
           .prepare('SELECT code, expires_at FROM invites WHERE person_id = ? AND used_at IS NULL AND expires_at >= ?')
@@ -182,6 +194,8 @@ export function addAdminRoutes(r, db, { mailer, https }) {
           const invite = { code: pending.code, expiresAt: pending.expires_at };
           return { ...invite, email: await sendInvite(ctx, person, invite) };
         }
+        // An expired one, sent again or extended, would be a second code for them.
+        db.prepare('DELETE FROM invites WHERE person_id = ? AND used_at IS NULL').run(personId);
       }
       const code = readableCode(10);
       const expiresAt = now + INVITE_DAYS * DAY;
@@ -193,6 +207,24 @@ export function addAdminRoutes(r, db, { mailer, https }) {
         personId,
       );
       return { status: 201, body: { code, expiresAt, email: await sendInvite(ctx, person, { code, expiresAt }) } };
+    },
+    admin,
+  );
+  r.add(
+    'POST',
+    '/api/admin/invites/:code/send',
+    async (ctx) => {
+      const { code } = ctx.params;
+      const invite = db.prepare('SELECT person_id FROM invites WHERE code = ? AND person_id IS NOT NULL AND used_at IS NULL').get(code);
+      if (!invite) throw new HttpError(404, 'not_found');
+      const person = invitee(invite.person_id);
+      if (!person.email) throw new HttpError(409, 'invite_no_address');
+      // An invite extended further keeps its date.
+      const { expires_at: expiresAt } = db
+        .prepare('UPDATE invites SET expires_at = MAX(expires_at, ?) WHERE code = ? RETURNING expires_at')
+        .get(Date.now() + INVITE_DAYS * DAY, code);
+      await mailInvite(ctx, person, { code, expiresAt });
+      return { to: person.email, expiresAt };
     },
     admin,
   );

@@ -1,3 +1,4 @@
+import 'package:admin_scouts/data/api.dart';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:admin_scouts/ui/members/person_screen.dart';
 import 'package:admin_scouts/ui/members/section_screen.dart';
@@ -317,7 +318,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(asked(server), [11]);
       expect(find.text('1 invitation envoyée par e-mail.'), findsOneWidget);
-      expect(find.text('Inviter des animateurs'), findsNothing);
+      expect(find.text('Toutes les sections'), findsNothing);
+      expect(find.text('Raksha Louve'), findsNothing);
     });
 
     testWidgets(
@@ -339,6 +341,94 @@ void main() {
       },
     );
   });
+
+  testWidgets(
+    'the e-mail of an invite not answered yet is sent again, and says why when it does not leave; one used or in no one’s name has none to send',
+    (tester) async {
+      Map<String, dynamic> invite(
+        String code, {
+        String? name,
+        int expiresIn = 5,
+        int? emailedAt,
+        bool used = false,
+      }) => {
+        'code': code,
+        'createdAt': day,
+        'expiresAt': day + expiresIn * 86400000,
+        'usedAt': used ? day : null,
+        'usedBy': used ? name : null,
+        'personName': name,
+        'emailedAt': emailedAt,
+        'sendable': name != null && !used,
+      };
+      final nobody = invite('AAAAABBBBB');
+      final baloo = invite(
+        'CCCCCDDDDD',
+        name: 'Baloo Ours',
+        emailedAt: day,
+        used: true,
+      );
+      var kaa = invite(
+        'ABCDEFGHJK',
+        name: 'Kaa Python',
+        expiresIn: -3,
+        emailedAt: day - 17 * 86400000,
+      );
+      var down = true;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/invites': (_) => (
+          200,
+          {
+            'invites': [nobody, baloo, kaa],
+          },
+        ),
+        'POST /api/admin/invites/ABCDEFGHJK/send': (_) {
+          if (down) return (503, {'error': 'mail_unavailable'});
+          kaa = invite(
+            'ABCDEFGHJK',
+            name: 'Kaa Python',
+            expiresIn: 14,
+            emailedAt: day,
+          );
+          return (200, {'to': 'kaa@example.be', 'expiresAt': kaa['expiresAt']});
+        },
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/invites',
+      );
+      expect(
+        find.text(
+          'Pour Kaa Python\nExpiré le ${dayAfter(-3)}\nE-mail envoyé le ${dayAfter(-17)}',
+        ),
+        findsOneWidget,
+      );
+      final send = find.byTooltip('Envoyer à nouveau l’e-mail');
+      expect(send, findsOneWidget);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(errorText(ApiException(503, 'mail_unavailable'))),
+        findsOneWidget,
+      );
+      ScaffoldMessenger.of(tester.element(send)).clearSnackBars();
+      await tester.pumpAndSettle();
+
+      down = false;
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(find.text('Invitation envoyée à kaa@example.be.'), findsOneWidget);
+      expect(
+        find.text(
+          'Pour Kaa Python\nValable jusqu’au ${dayAfter(14)}\nE-mail envoyé le ${dayAfter(0)}',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets(
     'an administrator changes the text of the invitation’s e-mail, and reads which field it cannot hold',

@@ -109,11 +109,19 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
     );
   });
 
+  void _send(Invite invite) => _run(() async {
+    final to = await context.readApp.sendInvite(invite.code);
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('Invitation envoyée à $to.')));
+  });
+
   void _editTemplate() {
     final app = context.readApp;
     editEmailTemplate(
       context,
-      title: 'Texte de l’invitation',
+      title: 'Texte de l’e-mail',
       load: app.inviteTemplate,
       save: app.setInviteTemplate,
       note: '{lien} doit rester dans le message.',
@@ -183,6 +191,9 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
                 [
                   if (i.personName case final name?) 'Pour $name',
                   _state(i, now),
+                  if (!i.used)
+                    if (i.emailedAt case final at?)
+                      'E-mail envoyé le ${frDate(at)}',
                 ].join('\n'),
               ),
               trailing: i.used
@@ -196,6 +207,12 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
                           onPressed: () =>
                               Clipboard.setData(ClipboardData(text: i.spaced)),
                         ),
+                        if (i.sendable)
+                          IconButton(
+                            tooltip: 'Envoyer à nouveau l’e-mail',
+                            icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+                            onPressed: _busy ? null : () => _send(i),
+                          ),
                         IconButton(
                           tooltip: 'Prolonger de 14 jours',
                           icon: const DuoIcon(DuoIcons.clockClockwise),

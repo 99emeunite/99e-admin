@@ -7,6 +7,7 @@ import { fakeSmtp } from './fake-smtp.js';
 import { startUnit } from './unit.js';
 import { csv, kaa, line } from './desk-file.js';
 
+const DAY = 86_400_000;
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
 
@@ -182,6 +183,63 @@ www.99eme.be – admin@99eme.be
 
     const opened = await call('/api/auth/register', { method: 'POST', body: { email: 'chil@example.be', name: 'Chil', password: 'correct horse', inviteCode: code } });
     assert.equal(opened.status, 201);
+  });
+
+  test('the e-mail of an invite not answered yet is sent again with the same code, valid 14 days from then even once expired, or longer if it was', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const { call, admin, invite } = await startWithChil(setup(smtp));
+    const { code } = (await invite()).data;
+    const post = (action) => call(`/api/admin/invites/${code}/${action}`, { method: 'POST', token: admin });
+    const listed = async () => (await call('/api/admin/invites', { token: admin })).data.invites.find((i) => i.code === code);
+    assert.deepEqual([(await listed()).emailedAt, (await listed()).sendable], [Date.now(), true]);
+
+    t.mock.timers.tick(20 * DAY);
+    const sent = await post('send');
+    const expiresAt = Date.now() + 14 * DAY;
+    assert.deepEqual([sent.status, sent.data], [200, { to: 'chil@example.be', expiresAt }]);
+    assert.deepEqual([(await listed()).emailedAt, (await listed()).expiresAt], [Date.now(), expiresAt]);
+    assert.equal(smtp.messages.length, 2);
+    assert.ok(smtp.messages[1].text.includes(`/sign-in?invite=${code}`));
+    assert.ok(smtp.messages[1].text.includes(new Date(expiresAt).toLocaleDateString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Brussels' })));
+
+    await post('extend');
+    assert.equal((await post('send')).data.expiresAt, expiresAt + 14 * DAY);
+
+    await call('/api/auth/register', { method: 'POST', body: { email: 'chil@example.be', name: 'Chil', password: 'correct horse', inviteCode: code } });
+    assert.equal((await post('send')).status, 404);
+    assert.equal((await listed()).sendable, false);
+    assert.equal(smtp.messages.length, 3);
+  });
+
+  test('no e-mail is sent again to an animateur without an address, for an invite in no one’s name, nor from a server that sends none', async () => {
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const answers = async ({ call, admin, invite }, body) => {
+      const { code } = (await invite(body)).data;
+      const [{ sendable, emailedAt }] = (await call('/api/admin/invites', { token: admin })).data.invites;
+      const { status, data } = await call(`/api/admin/invites/${code}/send`, { method: 'POST', token: admin });
+      return [sendable, emailedAt, status, data.error];
+    };
+    const unreachable = await startWithChil(setup(smtp), '');
+    assert.deepEqual(await answers(unreachable), [false, null, 409, 'invite_no_address']);
+    assert.deepEqual(await answers(unreachable, {}), [false, null, 404, 'not_found']);
+    assert.deepEqual(await answers(await startWithChil({})), [false, null, 409, 'mail_off']);
+    assert.deepEqual(smtp.messages, []);
+  });
+
+  test('an animateur invited anew once their invite has expired holds one code, the new one', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const { call, admin, invite } = await startWithChil(setup(smtp));
+    const first = (await invite()).data.code;
+    t.mock.timers.tick(15 * DAY);
+    const second = (await invite()).data.code;
+    const codes = (await call('/api/admin/invites', { token: admin })).data.invites.map((i) => i.code);
+    assert.ok(codes.includes(second));
+    assert.ok(!codes.includes(first));
   });
 
   test('an administrator changes the text of the e-mail, which keeps its link and only fields that exist, the code never in the subject', async () => {

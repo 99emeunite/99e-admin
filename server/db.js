@@ -890,6 +890,10 @@ const MIGRATIONS = [
   INSERT INTO email_templates (kind, subject, body, updated_at) SELECT kind, subject, body, updated_at FROM dues_templates;
   DROP TABLE dues_templates;
   `,
+  // v59. When the e-mail of an invite last left; null: none did, or before this was kept.
+  `
+  ALTER TABLE invites ADD COLUMN emailed_at INTEGER;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

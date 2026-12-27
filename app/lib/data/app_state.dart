@@ -384,6 +384,12 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// Sends its e-mail again, for an invite valid 14 days at least; the address it left for.
+  Future<String> sendInvite(String code) async {
+    final data = await _call(() => api.post('/api/admin/invites/$code/send'));
+    return (data as Map)['to'] as String;
+  }
+
   Future<void> extendInvite(String code) =>
       _call(() => api.post('/api/admin/invites/$code/extend'));
 
