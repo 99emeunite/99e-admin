@@ -1974,6 +1974,12 @@ class TaskTurn {
     for (final d in daysBetween(fromDay, toDay, task.weekday))
       if (!task.skippedDays.contains(d)) d,
   ];
+
+  /// The days a calendar shows it on: the one it was done, else each it may be.
+  List<DateTime> shownOn(Task task) => switch (doneOn) {
+    null => days(task),
+    final day => [day],
+  };
 }
 
 /// The tasks of the premises and their turns, the first to start first: those not done, and those
@@ -1994,6 +2000,9 @@ typedef TasksPage = ({
   List<Task> tasks,
   List<TaskTurn> turns,
 });
+
+/// The turns with a day in a period, and their tasks.
+typedef PeriodTurns = ({List<Task> tasks, List<TaskTurn> turns});
 
 /// A turn its section proposes by a link, as whoever opens the link reads it: [own] when the turn
 /// is their section's; [sections] are the other sections they lead, for which they may take it

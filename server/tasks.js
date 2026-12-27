@@ -139,6 +139,8 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     if (!rightsOf(ctx.user).decides) throw new HttpError(403, 'forbidden');
   };
 
+  const reads = (rights) => rights.decides || sectionsByBranch(db).some((s) => rights.leads(s.id));
+
   const turns = (where, ...args) => db.prepare(`SELECT ${TURN} ${TURNS} AND ${where} ORDER BY t.from_day, t.id`).all(...args);
   const turnOf = (ctx) => {
     const [turn] = turns('t.id = ?', readId(ctx));
@@ -192,10 +194,9 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     const rights = rightsOf(ctx.user);
     const sections = sectionsByBranch(db);
     const led = sections.filter((s) => rights.leads(s.id));
-    const reads = rights.decides || led.length > 0;
-    const listed = reads ? turns('(t.done_on IS NULL OR t.to_day >= ?)', addDays(today(), -DONE_SHOWN_DAYS)) : [];
+    const listed = reads(rights) ? turns('(t.done_on IS NULL OR t.to_day >= ?)', addDays(today(), -DONE_SHOWN_DAYS)) : [];
     return {
-      reads,
+      reads: reads(rights),
       plans: rights.decides,
       sections: led.map(sectionJson),
       everySection: rights.decides ? sections.map(sectionJson) : [],
@@ -213,6 +214,16 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     if (!isDate(fromDay)) throw new HttpError(400, 'invalid', { field: 'fromDay' });
     if (!isDate(toDay) || toDay < fromDay || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'invalid', { field: 'toDay' });
   };
+  // Those over long ago too, which the page above no longer lists: for a calendar to show any month.
+  r.add('GET', '/api/tasks/turns', (ctx) => {
+    const rights = rightsOf(ctx.user);
+    if (!reads(rights)) throw new HttpError(403, 'forbidden');
+    const fromDay = ctx.query.get('fromDay');
+    const toDay = ctx.query.get('toDay');
+    readPeriod(fromDay, toDay);
+    const listed = turns('t.from_day <= ? AND t.to_day >= ?', toDay, fromDay);
+    return { tasks: tasksOf(listed), turns: listed.map((t) => turnJson(t, rights)) };
+  });
   // For whoever plans a task to see which days the unit meets.
   r.add('GET', '/api/tasks/meetings', async (ctx) => {
     planner(ctx);

@@ -22,9 +22,11 @@ String turnWhen(Task task, TaskTurn turn) {
   return '$once, du ${frDate(turn.fromDay)} au ${frDate(turn.toDay)}${_hours(task)}';
 }
 
+String meetingTitle(Meeting meeting) => meeting.title ?? 'Réunion sans titre';
+
 /// « Réunion, de 14:00 à 17:00 », « Hike, jusqu’au 01/02/2099 ».
 String meetingText(Meeting meeting) {
-  final title = meeting.title ?? 'Réunion sans titre';
+  final title = meetingTitle(meeting);
   return meeting.toDay.isAfter(meeting.fromDay)
       ? '$title, jusqu’au ${frDate(meeting.toDay)}'
       : meeting.startsAt == null

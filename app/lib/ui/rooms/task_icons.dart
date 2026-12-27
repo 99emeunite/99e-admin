@@ -35,7 +35,16 @@ const taskIcons = <String, ({String name, DuoIconData icon})>{
   'door': (name: 'Porte', icon: DuoIcons.door),
 };
 
-/// The icon of a fixed task on its colour; the one of every other task, on grey, when null.
+/// The icon of a fixed task; the one of every other task when null.
+DuoIconData taskIcon(FixedTask? fixed) =>
+    fixed == null ? DuoIcons.calendarCheck : taskIcons[fixed.icon]!.icon;
+
+/// The colour of a fixed task; grey for every other task, when null.
+Color taskColor(FixedTask? fixed, ColorScheme scheme) => fixed == null
+    ? scheme.surfaceContainerHighest
+    : eventColors[fixed.color]!.color;
+
+/// The icon of a task on its colour.
 class TaskBadge extends StatelessWidget {
   const TaskBadge(this.fixed, {super.key, this.size = 28});
 
@@ -44,19 +53,7 @@ class TaskBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (icon, ground, ink) = switch (fixed) {
-      null => (
-        DuoIcons.calendarCheck,
-        scheme.surfaceContainerHighest,
-        scheme.onSurface,
-      ),
-      final f => (
-        taskIcons[f.icon]!.icon,
-        eventColors[f.color]!.color,
-        inkOn(eventColors[f.color]!.color),
-      ),
-    };
+    final ground = taskColor(fixed, Theme.of(context).colorScheme);
     return Container(
       width: size,
       height: size,
@@ -64,7 +61,7 @@ class TaskBadge extends StatelessWidget {
         color: ground,
         borderRadius: BorderRadius.circular(size / 4),
       ),
-      child: Icon(icon.line, size: size * 0.7, color: ink),
+      child: Icon(taskIcon(fixed).line, size: size * 0.7, color: inkOn(ground)),
     );
   }
 }

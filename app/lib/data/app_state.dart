@@ -1238,6 +1238,16 @@ class AppState extends ChangeNotifier {
       TaskTurn.fromJson(t as Map<String, dynamic>),
   ];
 
+  /// The turns with a day from [fromDay] to [toDay], those done long ago too.
+  Future<PeriodTurns> turnsBetween(DateTime fromDay, DateTime toDay) async {
+    final data =
+        await _read(
+              '/api/tasks/turns?fromDay=${isoDate(fromDay)}&toDay=${isoDate(toDay)}',
+            )
+            as Map;
+    return (tasks: _tasks(data), turns: _turns(data));
+  }
+
   /// The unit's meetings held on a day from [fromDay] to [toDay], the first to start first.
   Future<List<Meeting>> meetings(DateTime fromDay, DateTime toDay) async {
     final data =

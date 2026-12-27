@@ -11,6 +11,7 @@ import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'planning_calendar.dart';
 import 'task_dialog.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
@@ -31,6 +32,9 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
 
   /// Only the turns of the sections the member leads; chosen for them until they choose.
   bool? _mine;
+
+  /// The planning as a calendar of each month, in place of its list.
+  var _calendar = false;
 
   /// Asks again while the calendar has yet to receive a turn: it does so seconds after a change.
   Timer? _again;
@@ -279,9 +283,9 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     );
   }
 
-  Widget _card(TaskTurn turn, TasksPage page) {
+  Widget _card(TaskTurn turn, Task task) {
     final theme = Theme.of(context);
-    final task = page.tasks.firstWhere((t) => t.id == turn.taskId);
+    final page = _page!;
     final done = turn.doneOn;
     final buttons = [
       if (turn.canDo && done == null && !turn.fromDay.isAfter(page.today))
@@ -397,7 +401,8 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     if (turns.isNotEmpty) ...[
       const SizedBox(height: 24),
       Text(title, style: Theme.of(context).textTheme.titleLarge),
-      for (final t in turns) _card(t, page),
+      for (final t in turns)
+        _card(t, page.tasks.firstWhere((task) => task.id == t.taskId)),
     ],
   ];
 
@@ -435,11 +440,9 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
       ];
     }
     final mine = _mine! && page.sections.isNotEmpty;
-    final shown = [
-      for (final t in page.turns)
-        if (!mine || page.sections.any((s) => s.id == t.sectionId)) t,
-    ];
-    bool over(TaskTurn t) => t.toDay.isBefore(page.today);
+    bool shows(TaskTurn turn) =>
+        !mine || page.sections.any((s) => s.id == turn.sectionId);
+    final shown = page.turns.where(shows).toList();
     return [
       if (page.plans)
         Align(
@@ -450,6 +453,16 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
             label: const Text('Planifier une tâche'),
           ),
         ),
+      const SizedBox(height: 12),
+      SegmentedButton<bool>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: false, label: Text('Liste')),
+          ButtonSegment(value: true, label: Text('Calendrier')),
+        ],
+        selected: {_calendar},
+        onSelectionChanged: (to) => setState(() => _calendar = to.single),
+      ),
       if (page.sections.isNotEmpty) ...[
         const SizedBox(height: 12),
         Wrap(
@@ -479,6 +492,18 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
           style: theme.textTheme.bodySmall,
         ),
       ],
+      if (_calendar) ...[
+        const SizedBox(height: 12),
+        PlanningCalendar(page: page, shows: shows, card: _card),
+      ] else
+        ..._list(page, shown),
+    ];
+  }
+
+  List<Widget> _list(TasksPage page, List<TaskTurn> shown) {
+    final theme = Theme.of(context);
+    bool over(TaskTurn t) => t.toDay.isBefore(page.today);
+    return [
       if (shown.isEmpty) ...[
         const SizedBox(height: 16),
         Text(

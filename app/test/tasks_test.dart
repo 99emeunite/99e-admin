@@ -221,6 +221,170 @@ void main() {
     },
   );
 
+  group('the calendar of the planning', () {
+    final fixed = {..._bins, 'name': 'Poubelles', 'fixed': _trash};
+
+    testWidgets(
+      'the unit staff reads, month by month, the meetings and the turns in the colour of their task, and those of a day under it',
+      (tester) async {
+        var down = false;
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': _baloo}),
+          'GET /api/tasks': (_) => (
+            200,
+            _page([_turn()], plans: true, meetings: true, tasks: [fixed]),
+          ),
+          'GET /api/tasks/turns': (_) => (
+            200,
+            {
+              'tasks': [fixed, _cleaning],
+              'turns': [
+                // To do on either Monday; done on the second of its days.
+                _turn(fromDay: '2099-01-05', toDay: '2099-01-12'),
+                _turn(
+                  id: 2,
+                  troupe: true,
+                  fromDay: '2099-01-19',
+                  toDay: '2099-01-26',
+                  doneOn: '2099-01-26',
+                ),
+                _turn(id: 3, taskId: 2, fromDay: '2099-01-12'),
+              ],
+            },
+          ),
+          'GET /api/tasks/meetings': (_) => down
+              ? (503, {'error': 'calendar_unavailable'})
+              : (
+                  200,
+                  {
+                    'meetings': [
+                      _meeting(
+                        'Conseil',
+                        '2099-01-12',
+                        from: '20:00',
+                        to: '22:00',
+                      ),
+                    ],
+                  },
+                ),
+        });
+        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await tester.binding.setSurfaceSize(const Size(400, 1800));
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder finder) async {
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text('Calendrier'));
+        expect(find.text('janvier 2099'), findsOneWidget);
+        expect(
+          server.requests
+              .where((r) => r.route == 'GET /api/tasks/turns')
+              .single
+              .query,
+          {'fromDay': '2099-01-01', 'toDay': '2099-01-31'},
+        );
+        Finder day(String label) =>
+            find.bySemanticsLabel(RegExp('^${RegExp.escape(label)}'));
+        expect(
+          day('Lundi 05/01/2099 ; Poubelles, Meute Fleur Rouge'),
+          findsOne,
+        );
+        expect(
+          day(
+            'Lundi 12/01/2099 ; Conseil, de 20:00 à 22:00 ; Poubelles, Meute Fleur Rouge ; Nettoyage des communs, Meute Fleur Rouge',
+          ),
+          findsOne,
+        );
+        expect(day('Lundi 26/01/2099 ; Poubelles, Troupe, faite'), findsOne);
+        expect(day('Lundi 19/01/2099'), findsOne);
+        final colours = tester
+            .widgetList<Container>(
+              find.descendant(
+                of: day('Lundi 05/01/2099'),
+                matching: find.byType(Container),
+              ),
+            )
+            .map((c) => (c.decoration! as BoxDecoration).color);
+        expect(colours, [const Color(0xff33b679)]);
+
+        // Today, until another day is touched.
+        expect(find.text('Mardi 06/01/2099'), findsOneWidget);
+        expect(find.text('Ni réunion ni tâche ce jour-là.'), findsOneWidget);
+        await tap(find.text('12'));
+        expect(find.text('Lundi 12/01/2099'), findsOneWidget);
+        expect(find.text('Conseil, de 20:00 à 22:00'), findsOneWidget);
+        expect(find.text('Meute Fleur Rouge'), findsNWidgets(2));
+
+        down = true;
+        await tap(find.byTooltip('Mois suivant'));
+        expect(find.text('février 2099'), findsOneWidget);
+        expect(
+          server.requests
+              .lastWhere((r) => r.route == 'GET /api/tasks/turns')
+              .query,
+          {'fromDay': '2099-02-01', 'toDay': '2099-02-28'},
+        );
+        expect(
+          find.textContaining('Les réunions ne s’affichent pas.'),
+          findsOneWidget,
+        );
+        expect(
+          find.text('Touchez un jour pour en lire le détail.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'an animateur reads their section’s turns there, then every section’s, asks for no meeting, and ticks a turn done from its day',
+      (tester) async {
+        String? doneOn;
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': _baloo}),
+          'GET /api/tasks': (_) =>
+              (200, _page([_turn()], meetings: true, tasks: [fixed])),
+          'GET /api/tasks/turns': (_) => (
+            200,
+            {
+              'tasks': [fixed],
+              'turns': [
+                _turn(doneOn: doneOn),
+                _turn(id: 2, troupe: true, fromDay: '2099-01-12'),
+              ],
+            },
+          ),
+          'POST /api/tasks/turns/1/done': (body) {
+            doneOn = body['doneOn'] as String?;
+            return (200, {'ok': true});
+          },
+        });
+        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await tester.binding.setSurfaceSize(const Size(400, 1800));
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder finder) async {
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text('Calendrier'));
+        final troupe = find.bySemanticsLabel(
+          'Lundi 12/01/2099 ; Poubelles, Troupe',
+        );
+        expect(troupe, findsNothing);
+        await tap(find.text('Toutes les sections'));
+        expect(troupe, findsOneWidget);
+        expect(server.bodiesOf('GET /api/tasks/meetings'), isEmpty);
+
+        await tap(find.text('5'));
+        await tap(find.text('Fait'));
+        expect(doneOn, '2099-01-05');
+        expect(find.text('Faite le 05/01/2099 par Baloo'), findsOneWidget);
+      },
+    );
+  });
+
   testWidgets(
     'a turn is ticked done on its day, or on the one picked among its days so far, and unticked',
     (tester) async {
@@ -251,6 +415,8 @@ void main() {
         'POST /api/tasks/turns/4/done': (body) => (200, tick(4, body)),
       });
       await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 1200));
+      await tester.pumpAndSettle();
       // Not the Monday to come.
       expect(find.text('Fait'), findsNWidgets(2));
 

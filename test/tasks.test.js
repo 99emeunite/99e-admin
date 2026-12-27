@@ -170,6 +170,24 @@ describe('The tasks of the premises', () => {
     assert.deepEqual(await turns(), [`MEUTE ${day(-35)} ${day(-1)} ✓ ${day(-1)}`, `MEUTE ${day(0)} ${day(0)} ✓ ${day(0)}`]);
   });
 
+  test('the turns of any period are read with their tasks by whoever reads the planning, one done long ago too', async () => {
+    const { call, tokens, plan, page, done } = await start();
+    await plan('Hathi', { fromDay: day(-70), toDay: day(0), turnWeeks: 5, branches: ['louveteaux'] });
+    await plan('Hathi', { ...MONDAYS, branches: ['eclaireurs'] });
+    const [old] = (await page('Baloo')).turns;
+    await done('Baloo', old.id, day(-40));
+    assert.equal((await page('Baloo')).turns.some((t) => t.id === old.id), false);
+
+    const read = (firstName, fromDay, toDay) => call(`/api/tasks/turns?fromDay=${fromDay}&toDay=${toDay}`, { token: tokens[firstName] });
+    const { data } = await read('Kaa', day(-50), day(-36));
+    assert.deepEqual([data.turns.map((t) => [t.id, t.doneOn]), data.tasks.length], [[[old.id, day(-40)]], 1]);
+    assert.equal((await read('Kaa', day(-36), day(-35))).data.turns.length, 2);
+    assert.deepEqual((await read('Hathi', '2099-01-26', '2099-02-28')).data.turns.map((t) => t.branch), ['eclaireurs']);
+    assert.deepEqual((await read('Hathi', '2099-01-27', '2099-02-28')).data, { tasks: [], turns: [] });
+    assert.equal((await read('Mowgli', day(-50), day(-36))).status, 403);
+    assert.equal((await read('Kaa', '2099-02-01', '2099-01-01')).data.field, 'toDay');
+  });
+
   test('the unit staff renames a task and gives it hours, gives a turn to another section, removes a turn, then the task', async () => {
     const { call, tokens, sections, plan, page, turns } = await start();
     const { id } = (await plan('Hathi', { ...MONDAYS, turnWeeks: 2, branches: ['louveteaux', 'eclaireurs'] })).data;

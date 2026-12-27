@@ -98,7 +98,7 @@ class _MeetingsPartState extends State<MeetingsPart> {
         Text('Réunions', style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
-          'Les réunions d’un calendrier Google de l’unité s’affichent, pour qui planifie une tâche des locaux, dans le calendrier de ses jours. $appName les lit sans rien y changer.',
+          'Les réunions d’un calendrier Google de l’unité s’affichent, pour qui planifie une tâche des locaux, dans le calendrier de ses jours et dans celui du planning. $appName les lit sans rien y changer.',
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 16),
