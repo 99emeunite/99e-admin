@@ -224,9 +224,8 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     const listed = turns('t.from_day <= ? AND t.to_day >= ?', toDay, fromDay);
     return { tasks: tasksOf(listed), turns: listed.map((t) => turnJson(t, rights)) };
   });
-  // For whoever plans a task to see which days the unit meets.
   r.add('GET', '/api/tasks/meetings', async (ctx) => {
-    planner(ctx);
+    if (!reads(rightsOf(ctx.user))) throw new HttpError(403, 'forbidden');
     const fromDay = ctx.query.get('fromDay');
     const toDay = ctx.query.get('toDay');
     readPeriod(fromDay, toDay);

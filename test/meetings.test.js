@@ -60,7 +60,7 @@ describe('The unit’s meetings, read from a Google Calendar', () => {
     assert.equal(await linkedToTasks(), true);
   });
 
-  test('the unit staff reads the meetings of a period on their days and hours in Belgium, one of whole days until its last; an animateur does not', async () => {
+  test('the unit staff and the animateurs read the meetings of a period on their days and hours in Belgium, one of whole days until its last; a cub does not', async () => {
     const { link, choose, meetings } = await start();
     await link('code-1');
     assert.equal((await meetings('Hathi')).data.error, 'calendar_not_linked');
@@ -72,7 +72,8 @@ describe('The unit’s meetings, read from a Google Calendar', () => {
       ['Hike', '2099-01-31', '2099-02-01', null, null],
     ]);
     assert.deepEqual((await read('2099-02-01', '2099-02-01')).map(([title]) => title), ['Hike', 'Veillée']);
-    assert.equal((await meetings('Baloo')).status, 403);
+    assert.deepEqual((await meetings('Baloo')).data, (await meetings('Hathi')).data);
+    assert.equal((await meetings('Mowgli')).status, 403);
     assert.equal((await meetings('Hathi', 'x')).data.field, 'fromDay');
     assert.equal((await meetings('Hathi', '2099-01-02', '2099-01-01')).data.field, 'toDay');
     assert.equal((await meetings('Hathi', '2099-01-01', '2101-01-02')).data.field, 'toDay');

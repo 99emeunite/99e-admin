@@ -9,9 +9,9 @@ import 'month_view.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
 
-/// The planning month by month: on each day, the unit's meetings, for whoever may read them, and the
-/// turns that [shows] keeps, in the colour of their task; under the month, those of the day touched,
-/// each turn drawn by [card]. It reads the turns again with each new [page].
+/// The planning month by month: on each day, the unit's meetings and the turns that [shows] keeps,
+/// in the colour of their task; under the month, those of the day touched, each turn drawn by
+/// [card]. It reads the turns again with each new [page].
 class PlanningCalendar extends StatefulWidget {
   const PlanningCalendar({
     super.key,
@@ -37,8 +37,6 @@ class _PlanningCalendarState extends State<PlanningCalendar> {
   String? _error;
   var _meetings = <Meeting>[];
   String? _meetingsError;
-
-  bool get _readsMeetings => widget.page.plans && widget.page.meetingsLinked;
 
   @override
   void initState() {
@@ -73,7 +71,7 @@ class _PlanningCalendarState extends State<PlanningCalendar> {
   }
 
   Future<void> _loadMeetings() async {
-    if (!_readsMeetings) return;
+    if (!widget.page.meetingsLinked) return;
     final month = _month;
     var meetings = <Meeting>[];
     String? error;
@@ -265,7 +263,7 @@ class _PlanningCalendarState extends State<PlanningCalendar> {
       Text(frDayDate(day), style: Theme.of(context).textTheme.titleLarge),
       if (meetings.isEmpty && turns.isEmpty)
         Text(
-          _readsMeetings
+          widget.page.meetingsLinked
               ? 'Ni réunion ni tâche ce jour-là.'
               : 'Aucune tâche ce jour-là.',
         ),

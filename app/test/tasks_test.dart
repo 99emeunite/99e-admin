@@ -338,7 +338,7 @@ void main() {
     );
 
     testWidgets(
-      'an animateur reads their section’s turns there, then every section’s, asks for no meeting, and ticks a turn done from its day',
+      'an animateur reads their section’s turns there, then every section’s, with the unit’s meetings, and ticks a turn done from its day',
       (tester) async {
         String? doneOn;
         final server = FakeServer({
@@ -353,6 +353,12 @@ void main() {
                 _turn(doneOn: doneOn),
                 _turn(id: 2, troupe: true, fromDay: '2099-01-12'),
               ],
+            },
+          ),
+          'GET /api/tasks/meetings': (_) => (
+            200,
+            {
+              'meetings': [_meeting('Réunion', '2099-01-05')],
             },
           ),
           'POST /api/tasks/turns/1/done': (body) {
@@ -375,9 +381,9 @@ void main() {
         expect(troupe, findsNothing);
         await tap(find.text('Toutes les sections'));
         expect(troupe, findsOneWidget);
-        expect(server.bodiesOf('GET /api/tasks/meetings'), isEmpty);
 
         await tap(find.text('5'));
+        expect(find.text('Réunion'), findsOneWidget);
         await tap(find.text('Fait'));
         expect(doneOn, '2099-01-05');
         expect(find.text('Faite le 05/01/2099 par Baloo'), findsOneWidget);
