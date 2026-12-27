@@ -22,18 +22,6 @@ String turnWhen(Task task, TaskTurn turn) {
   return '$once, du ${frDate(turn.fromDay)} au ${frDate(turn.toDay)}${_hours(task)}';
 }
 
-String meetingTitle(Meeting meeting) => meeting.title ?? 'Réunion sans titre';
-
-/// « Réunion, de 14:00 à 17:00 », « Hike, jusqu’au 01/02/2099 ».
-String meetingText(Meeting meeting) {
-  final title = meetingTitle(meeting);
-  return meeting.toDay.isAfter(meeting.fromDay)
-      ? '$title, jusqu’au ${frDate(meeting.toDay)}'
-      : meeting.startsAt == null
-      ? title
-      : '$title, de ${meeting.startsAt} à ${meeting.endsAt}';
-}
-
 final _hoursInTitle = RegExp(
   r'\s*\b\d{1,2}(?:h\d{0,2})?\s*-\s*(?:\d{1,2}(?:h\d{0,2})?)?$',
 );
@@ -47,10 +35,9 @@ String _hour(String time) {
 
 /// « 14-18 », « 9h30-17 »; null for a meeting of whole days, or of several.
 String? meetingHours(Meeting meeting) {
-  final (from, to) = (meeting.startsAt, meeting.endsAt);
-  if (from == null || to == null || meeting.toDay.isAfter(meeting.fromDay)) {
-    return null;
-  }
+  final from = meeting.startsAt;
+  if (from == null || meeting.toDay.isAfter(meeting.fromDay)) return null;
+  final to = meeting.endsAt!;
   // One until midnight ends at 24, not at 0.
   return '${_hour(from)}-${to == '00:00' ? '24' : _hour(to)}';
 }

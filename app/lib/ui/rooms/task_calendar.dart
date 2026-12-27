@@ -1,22 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
-import '../messages.dart';
-import 'month_view.dart';
-import 'task_texts.dart';
+import '../icons.dart';
+import 'event_colors.dart';
+import 'month_loader.dart';
+import 'planning_grid.dart';
+import 'task_icons.dart';
 
-/// The [days] a task may be done on, month by month from [from] to [to]: a tap takes one off, among
-/// the [skipped], or puts it back. A dot marks the days the unit's calendar has [meetings] on, listed
-/// under them. With [meetingDays], the days the unit meets as whoever plans the task chooses them,
-/// a tap may choose one instead, or leave it out ([onMeetingDay]): a ring marks them.
+/// The [days] a task may be done on, month by month from [from] to [to], on the grid of the
+/// planning, among the unit's meetings and the turns already planned: a tap takes a day off,
+/// among the [skipped], or puts it back. With [meetingDays], the days the unit meets as whoever
+/// plans the task chooses them, a tap may choose one instead, or leave it out ([onMeetingDay]).
 class TaskCalendar extends StatefulWidget {
   const TaskCalendar({
     super.key,
     required this.from,
     required this.to,
+    required this.today,
     required this.days,
     required this.skipped,
-    required this.meetings,
+    required this.meetingsLinked,
     required this.onToggle,
     this.meetingDays,
     required this.onMeetingDay,
@@ -24,9 +27,12 @@ class TaskCalendar extends StatefulWidget {
 
   final DateTime from;
   final DateTime to;
+  final DateTime today;
   final List<DateTime> days;
   final Set<DateTime> skipped;
-  final List<Meeting> meetings;
+
+  /// Whether an administrator chose the calendar of the unit's meetings.
+  final bool meetingsLinked;
   final ValueChanged<DateTime> onToggle;
   final Set<DateTime>? meetingDays;
   final ValueChanged<DateTime> onMeetingDay;
@@ -58,83 +64,56 @@ class _TaskCalendarState extends State<TaskCalendar> {
   void _turn(int months) =>
       setState(() => _month = DateTime(_month.year, _month.month + months));
 
-  Widget _day(DateTime day, {required bool possible}) {
-    final colors = Theme.of(context).colorScheme;
-    final met = widget.meetings.any((m) => m.isOn(day));
-    final chosen = widget.meetingDays?.contains(day) ?? false;
-    final kept = possible && !widget.skipped.contains(day);
-    final inPeriod = !day.isBefore(widget.from) && !day.isAfter(widget.to);
-    final onTap = _choosingMeetings
-        ? (inPeriod ? () => widget.onMeetingDay(day) : null)
-        : (possible ? () => widget.onToggle(day) : null);
-    final number = Stack(
-      alignment: Alignment.center,
-      children: [
-        Text(
-          '${day.day}',
-          style: TextStyle(
-            color: kept
-                ? colors.onPrimary
-                : possible || (_choosingMeetings && inPeriod)
-                ? colors.onSurfaceVariant
-                : colors.outlineVariant,
-            decoration: possible && !kept ? TextDecoration.lineThrough : null,
-          ),
+  bool _inPeriod(DateTime day) =>
+      !day.isBefore(widget.from) && !day.isAfter(widget.to);
+
+  /// What each colour of the month stands for.
+  Widget _legend(MonthData data) {
+    final theme = Theme.of(context);
+    final meetings = {
+      for (final m in data.meetings.reversed)
+        (m.souperOf != null
+            ? 'Souper'
+            : m.forLeaders
+            ? 'Pour les chefs'
+            : 'Réunion, activité'): meetingColors(
+          m,
+          theme.colorScheme,
         ),
-        if (met)
-          Positioned(
-            bottom: 3,
-            child: Container(
-              key: ValueKey('meeting-${isoDate(day)}'),
-              width: 5,
-              height: 5,
-              decoration: BoxDecoration(
-                color: kept ? colors.onPrimary : colors.secondary,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
+    };
+    // A task planned twice is read once.
+    final tasks = {
+      for (final t in data.turns?.tasks ?? const <Task>[]) t.name: t.fixed,
+    };
+    Widget item(Widget mark, String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        mark,
+        const SizedBox(width: 4),
+        Flexible(child: Text(text, style: theme.textTheme.bodySmall)),
       ],
     );
-    return Semantics(
-      label:
-          '${frDayDate(day)}${chosen ? ', réunion choisie' : ''}${met ? ', événement à l’agenda' : ''}',
-      checked: onTap == null ? null : (_choosingMeetings ? chosen : kept),
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(2),
-        child: Material(
-          color: kept ? colors.primary : colors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(8),
-            side: chosen
-                ? BorderSide(color: colors.secondary, width: 3)
-                : possible
-                ? BorderSide(color: kept ? colors.primary : colors.outline)
-                : BorderSide.none,
+    return Wrap(
+      spacing: 12,
+      runSpacing: 4,
+      children: [
+        for (final MapEntry(key: kind, value: colors) in meetings.entries)
+          item(
+            Container(
+              width: 18,
+              height: 12,
+              decoration: BoxDecoration(
+                color: colors.ground,
+                borderRadius: BorderRadius.circular(3),
+                border: colors.outlined ? Border.all(color: colors.ink) : null,
+              ),
+            ),
+            kind,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(onTap: onTap, child: number),
-        ),
-      ),
+        for (final MapEntry(key: name, value: fixed) in tasks.entries)
+          item(TaskBadge(fixed, size: 18), name),
+      ],
     );
-  }
-
-  /// The month's meetings, a line for each day one starts on, « Dimanche 4 : Réunion, de 14:00 à
-  /// 17:00 ; Conseil »; one begun before is on the first of the month.
-  List<String> get _meetingLines {
-    final last = DateTime(_month.year, _month.month + 1, 0);
-    final byDay = <DateTime, List<String>>{};
-    for (final m in widget.meetings) {
-      if (m.fromDay.isAfter(last) || m.toDay.isBefore(_month)) continue;
-      final day = m.fromDay.isBefore(_month) ? _month : m.fromDay;
-      (byDay[day] ??= []).add(meetingText(m));
-    }
-    return [
-      for (final MapEntry(key: day, value: texts) in byDay.entries)
-        '${frWeekday(day.weekday)[0].toUpperCase()}${frWeekday(day.weekday).substring(1)} ${day.day} : ${texts.join(' ; ')}',
-    ];
   }
 
   String get _count {
@@ -165,44 +144,94 @@ class _TaskCalendarState extends State<TaskCalendar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final days = widget.days.toSet();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.meetingDays != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: true, label: Text('Réunions')),
-                ButtonSegment(value: false, label: Text('Jours de la tâche')),
+    final chosen = widget.meetingDays ?? const <DateTime>{};
+    final error = TextStyle(color: theme.colorScheme.error);
+    return MonthLoader(
+      month: _month,
+      meetings: widget.meetingsLinked,
+      builder: (context, data) {
+        final tasks = {
+          for (final t in data.turns?.tasks ?? const <Task>[]) t.id: t,
+        };
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.meetingDays != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('Réunions')),
+                    ButtonSegment(
+                      value: false,
+                      label: Text('Jours de la tâche'),
+                    ),
+                  ],
+                  selected: {_choosingMeetings},
+                  onSelectionChanged: (to) =>
+                      setState(() => _choosingMeetings = to.single),
+                ),
+              ),
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Mois précédent',
+                  icon: const Icon(LineIcons.caretLeft),
+                  onPressed: _month.isAfter(_first) ? () => _turn(-1) : null,
+                ),
+                Expanded(
+                  child: Text(
+                    MaterialLocalizations.of(context).formatMonthYear(_month),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Mois suivant',
+                  icon: const Icon(LineIcons.caretRight),
+                  onPressed: _month.isBefore(_last) ? () => _turn(1) : null,
+                ),
               ],
-              selected: {_choosingMeetings},
-              onSelectionChanged: (to) =>
-                  setState(() => _choosingMeetings = to.single),
             ),
-          ),
-        MonthView(
-          month: _month,
-          rowHeight: 40,
-          onPrevious: _month.isAfter(_first) ? () => _turn(-1) : null,
-          onNext: _month.isBefore(_last) ? () => _turn(1) : null,
-          day: (day) => _day(day, possible: days.contains(day)),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          _choosingMeetings
-              ? '$_meetingCount. Touche les jours où l’unité se réunit : un tour finit à chacun.${widget.meetings.isEmpty ? '' : ' Un point marque un événement de l’agenda.'}'
-              : '$_count. Touche un jour pour le retirer ou le remettre.',
-          style: theme.textTheme.bodySmall,
-        ),
-        if (_meetingLines case final lines when lines.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text('Réunions du mois', style: theme.textTheme.titleSmall),
-          for (final line in lines)
-            Text(line, style: theme.textTheme.bodySmall),
-        ],
-      ],
+            if (data.error case final message?) Text(message, style: error),
+            if (data.meetingsError case final message?)
+              Text('Les réunions ne s’affichent pas. $message', style: error),
+            MonthGrid(
+              month: _month,
+              today: widget.today,
+              turns: [
+                for (final turn in data.turns?.turns ?? const <TaskTurn>[])
+                  (turn, tasks[turn.taskId]!),
+              ],
+              meetings: data.meetings,
+              onDay: (day) => _choosingMeetings
+                  ? (_inPeriod(day) ? () => widget.onMeetingDay(day) : null)
+                  : (days.contains(day) ? () => widget.onToggle(day) : null),
+              look: (day) {
+                final possible = days.contains(day);
+                final kept = possible && !widget.skipped.contains(day);
+                return DayLook(
+                  kept: kept,
+                  removed: possible && !kept,
+                  ringed: chosen.contains(day),
+                  faint: !possible && !(_choosingMeetings && _inPeriod(day)),
+                  checked: _choosingMeetings ? chosen.contains(day) : kept,
+                );
+              },
+            ),
+            const SizedBox(height: 4),
+            Text(
+              _choosingMeetings
+                  ? '$_meetingCount. Touche les jours où l’unité se réunit : un tour finit à chacun.'
+                  : '$_count. Touche un jour pour le retirer ou le remettre.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            _legend(data),
+          ],
+        );
+      },
     );
   }
 }

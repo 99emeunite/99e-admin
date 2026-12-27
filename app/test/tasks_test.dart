@@ -1050,7 +1050,7 @@ void main() {
       );
       expect(
         find.textContaining(
-          'Aucune réunion choisie. Touche les jours où l’unité se réunit : un tour finit à chacun. Un point marque',
+          'Aucune réunion choisie. Touche les jours où l’unité se réunit : un tour finit à chacun.',
         ),
         findsOneWidget,
       );
@@ -1115,7 +1115,6 @@ void main() {
       await tap(find.text('1 semaine'));
       await tap(find.text('D’une réunion à la suivante').last);
       expect(find.textContaining('un tour finit à chacun.'), findsOneWidget);
-      expect(find.textContaining('Un point marque'), findsNothing);
       await tap(_planning(find.text('11')));
       expect(find.textContaining('1 réunion choisie.'), findsOneWidget);
 
@@ -1129,12 +1128,19 @@ void main() {
   );
 
   testWidgets(
-    'whoever plans a task sees the days of the unit’s meetings on its calendar, and the month’s meetings under it',
+    'whoever plans a task sees, on the calendar of its days, the unit’s meetings and the turns already planned',
     (tester) async {
       var down = false;
       final server = _server({
         'GET /api/me': (_) => (200, {'user': _baloo}),
-        'GET /api/tasks': (_) => (200, _page([], plans: true, meetings: true)),
+        'GET /api/tasks': (_) => (
+          200,
+          _page(
+            [_turn(troupe: true, fromDay: '2099-01-12', canOffer: false)],
+            plans: true,
+            meetings: true,
+          ),
+        ),
         'GET /api/tasks/meetings': (_) => down
             ? (503, {'error': 'calendar_unavailable'})
             : (
@@ -1158,28 +1164,35 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Planifier une tâche'));
       await tester.pumpAndSettle();
-      Finder dot(String day) => find.byKey(ValueKey('meeting-$day'));
-      expect(dot('2099-01-11'), findsOneWidget);
-      expect(dot('2099-01-12'), findsNothing);
+      expect(_planning(find.text('Réunion 14-17')), findsOneWidget);
+      expect(_planning(find.text('Réunion sans titre')), findsOneWidget);
       expect(
-        find.text(
-          'Dimanche 11 : Réunion, de 14:00 à 17:00 ; Réunion sans titre',
+        _planning(
+          find.bySemanticsLabel(
+            'Dimanche 11/01/2099 ; Réunion 14-17 ; Réunion sans titre',
+          ),
         ),
         findsOneWidget,
       );
+      // On the last day of the month, then on the first of the next.
+      expect(_planning(find.text('Hike')), findsOneWidget);
       expect(
-        find.text('Samedi 31 : Hike, jusqu’au 01/02/2099'),
+        _planning(
+          find.bySemanticsLabel(
+            'Lundi 12/01/2099 ; Sortie des poubelles, Troupe',
+          ),
+        ),
         findsOneWidget,
       );
+      // What the colours stand for.
+      expect(_planning(find.text('Réunion, activité')), findsOneWidget);
+      expect(_planning(find.text('Sortie des poubelles')), findsOneWidget);
 
       await tester.ensureVisible(_planning(find.byTooltip('Mois suivant')));
       await tester.tap(_planning(find.byTooltip('Mois suivant')));
       await tester.pumpAndSettle();
-      expect(dot('2099-02-01'), findsOneWidget);
-      expect(
-        find.text('Dimanche 1 : Hike, jusqu’au 01/02/2099'),
-        findsOneWidget,
-      );
+      expect(_planning(find.text('Hike')), findsOneWidget);
+      expect(_planning(find.text('Réunion 14-17')), findsNothing);
 
       await tester.tap(find.byTooltip('Annuler'));
       await tester.pumpAndSettle();

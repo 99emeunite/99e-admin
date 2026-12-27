@@ -48,9 +48,6 @@ class _TaskDialogState extends State<TaskDialog> {
   /// Those taken off the calendar, kept while another period or weekday leaves them out.
   final _skipped = <DateTime>{};
 
-  var _meetings = <Meeting>[];
-  String? _meetingsError;
-
   /// The days the unit meets, as whoever plans the task chooses them: the calendar's events only
   /// hint at them.
   final _meetingDays = <DateTime>{};
@@ -86,30 +83,6 @@ class _TaskDialogState extends State<TaskDialog> {
 
   List<DateTime> get _days =>
       daysBetween(_fromDay, _toDay, _weekday == 0 ? null : _weekday);
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.task == null) _loadMeetings();
-  }
-
-  Future<void> _loadMeetings() async {
-    final (from, to) = (_fromDay, _toDay);
-    if (!widget.page.meetingsLinked || to.isBefore(from)) return;
-    var meetings = <Meeting>[];
-    String? error;
-    try {
-      meetings = await context.readApp.meetings(from, to);
-    } catch (e) {
-      error = errorText(e);
-    }
-    // The period may have changed meanwhile.
-    if (!mounted || from != _fromDay || to != _toDay) return;
-    setState(() {
-      _meetings = meetings;
-      _meetingsError = error;
-    });
-  }
 
   @override
   void dispose() {
@@ -178,7 +151,6 @@ class _TaskDialogState extends State<TaskDialog> {
     );
     if (day == null) return;
     setState(() => set(day));
-    await _loadMeetings();
   }
 
   Future<void> _pickHour(TimeOfDay at, void Function(TimeOfDay) set) async {
@@ -367,18 +339,14 @@ class _TaskDialogState extends State<TaskDialog> {
               ),
             ],
           ),
-          if (_meetingsError != null)
-            Text(
-              'Les réunions ne s’affichent pas. $_meetingsError',
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
           if (daysOrdered)
             TaskCalendar(
               from: _fromDay,
               to: _toDay,
+              today: widget.page.today,
               days: _days,
               skipped: _skipped,
-              meetings: _meetings,
+              meetingsLinked: widget.page.meetingsLinked,
               onToggle: (day) => setState(() {
                 if (!_skipped.remove(day)) _skipped.add(day);
               }),
