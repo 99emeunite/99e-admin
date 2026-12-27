@@ -39,7 +39,7 @@ export const isDate = (v) => {
 };
 export const isAmount = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_AMOUNT;
 
-const bankAccountJson = (a) => ({
+export const bankAccountJson = (a) => ({
   id: a.id,
   name: a.name,
   holder: a.holder,
@@ -706,6 +706,18 @@ export function addComptaRoutes(r, db, mailer) {
     const all = entries(`a.scout_year_id = ? AND ${OF_PARTY}`, yearId, JSON.stringify(party.map((c) => c.id)));
     return { entries: named(all.filter((e) => rights.reads(e.sectionId))) };
   });
+  // The line of a bank statement an operation is entered from: it is matched with it at once.
+  const readBankLineId = (body, sectionId) => {
+    const { bankLineId = null } = body;
+    const ofSection = db.prepare('SELECT 1 FROM bank_lines l JOIN bank_accounts a ON a.id = l.bank_account_id WHERE l.id = ? AND a.section_id = ?');
+    if (bankLineId !== null && !(Number.isInteger(bankLineId) && ofSection.get(bankLineId, sectionId))) {
+      throw new HttpError(400, 'invalid', { field: 'bankLineId' });
+    }
+    return bankLineId;
+  };
+  const matchLine = (lineId, { entryId = null, transferId = null }) =>
+    db.prepare('INSERT INTO bank_line_operations (line_id, entry_id, transfer_id) VALUES (?, ?, ?)').run(lineId, entryId, transferId);
+
   r.add('POST', '/api/compta/sections/:id/entries', (ctx) => {
     const sectionId = readId(ctx);
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
@@ -717,8 +729,10 @@ export function addComptaRoutes(r, db, mailer) {
       receiptId === undefined ||
       (kind === 'expense' && Number.isInteger(receiptId) && db.prepare('SELECT 1 FROM receipts WHERE id = ? AND section_id = ?').get(receiptId, sectionId));
     if (!proved) throw new HttpError(400, 'invalid', { field: 'receiptId' });
+    const bankLineId = readBankLineId(ctx.body, sectionId);
     const id = tx(db, () => {
       const id = insertEntry(db, sectionId, kind, e);
+      if (bankLineId !== null) matchLine(bankLineId, { entryId: id });
       if (receiptId !== undefined) db.prepare('INSERT INTO entry_receipts (entry_id, receipt_id) VALUES (?, ?)').run(id, receiptId);
       return id;
     });
@@ -903,12 +917,17 @@ export function addComptaRoutes(r, db, mailer) {
     const sectionId = readId(ctx);
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
     const t = readTransfer(ctx.body, sectionId);
-    const { id } = db
-      .prepare(
-        `INSERT INTO transfers (section_id, date, amount, from_account_id, to_account_id, description, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-      )
-      .get(sectionId, t.date, t.amount, t.fromAccountId, t.toAccountId, t.description, Date.now());
+    const bankLineId = readBankLineId(ctx.body, sectionId);
+    const id = tx(db, () => {
+      const { id } = db
+        .prepare(
+          `INSERT INTO transfers (section_id, date, amount, from_account_id, to_account_id, description, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        )
+        .get(sectionId, t.date, t.amount, t.fromAccountId, t.toAccountId, t.description, Date.now());
+      if (bankLineId !== null) matchLine(bankLineId, { transferId: id });
+      return id;
+    });
     return { status: 201, body: transfers('id = ?', id)[0] };
   });
   r.add('PATCH', '/api/compta/transfers/:id', (ctx) => {

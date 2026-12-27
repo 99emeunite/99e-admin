@@ -16,7 +16,8 @@ String accountName(BankAccount a) =>
 String accountChoice(BankAccount a) => '${accountName(a)} (${a.spacedIban})';
 
 /// A section's cash and bank accounts, each with what it holds on [balancesOn]; the unit staff's
-/// treasurers record the accounts, and what each and the cash held at first.
+/// treasurers record the accounts, and what each and the cash held at first. The section's own open
+/// the statements of each with [openStatements], null for anyone else.
 class SectionBankAccounts extends StatelessWidget {
   const SectionBankAccounts({
     super.key,
@@ -26,6 +27,7 @@ class SectionBankAccounts extends StatelessWidget {
     required this.balancesOn,
     required this.cashOpeningBalance,
     required this.unitTreasurer,
+    required this.openStatements,
     required this.onChanged,
   });
 
@@ -37,6 +39,7 @@ class SectionBankAccounts extends StatelessWidget {
   final DateTime balancesOn;
   final int cashOpeningBalance;
   final bool unitTreasurer;
+  final void Function(BankAccount account)? openStatements;
   final Future<void> Function() onChanged;
 
   Future<void> _edit(BuildContext context, [BankAccount? account]) async {
@@ -161,6 +164,13 @@ class SectionBankAccounts extends StatelessWidget {
               ),
               if (a.openingBalance != 0)
                 Text('Solde initial : ${euros(a.openingBalance)}'),
+              if (openStatements case final open?)
+                TextButton.icon(
+                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                  icon: const DuoIcon(DuoIcons.listBullets),
+                  label: const Text('Extraits de compte'),
+                  onPressed: () => open(a),
+                ),
             ],
           ),
           trailing: unitTreasurer

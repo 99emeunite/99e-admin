@@ -894,12 +894,147 @@ class Transfer {
   final int id;
   final TransferFields fields;
 
-  TransferKind get kind => switch ((fields.fromAccountId, fields.toAccountId)) {
-    (null, _) => TransferKind.deposit,
-    (_, null) => TransferKind.withdrawal,
-    _ => TransferKind.betweenAccounts,
-  };
+  TransferKind get kind =>
+      transferKindOf(fields.fromAccountId, fields.toAccountId);
 }
+
+TransferKind transferKindOf(int? fromAccountId, int? toAccountId) =>
+    switch ((fromAccountId, toAccountId)) {
+      (null, _) => TransferKind.deposit,
+      (_, null) => TransferKind.withdrawal,
+      _ => TransferKind.betweenAccounts,
+    };
+
+/// An expense, an income or a transfer of the books, as it moves the money of one bank account.
+class BankOperation {
+  const BankOperation({
+    required this.entryId,
+    required this.transferId,
+    required this.amount,
+    required this.date,
+    required this.outstanding,
+    required this.description,
+    required this.counterpartyName,
+    required this.activity,
+    required this.transferKind,
+  });
+
+  factory BankOperation.fromJson(Map<String, dynamic> j) => BankOperation(
+    entryId: j['entryId'] as int?,
+    transferId: j['transferId'] as int?,
+    amount: j['amount'] as int,
+    date: DateTime.parse(j['date'] as String),
+    outstanding: j['outstanding'] as bool,
+    description: j['description'] as String?,
+    counterpartyName: j['counterpartyName'] as String?,
+    activity: j['activity'] as String?,
+    transferKind: j['transferId'] == null
+        ? null
+        : transferKindOf(j['fromAccountId'] as int?, j['toAccountId'] as int?),
+  );
+
+  /// One of the two, the other null.
+  final int? entryId;
+  final int? transferId;
+
+  /// In cents, below zero when it leaves the account.
+  final int amount;
+  final DateTime date;
+
+  /// Still to pay: matched with a line, it is paid that day, through that account.
+  final bool outstanding;
+
+  /// Null for a transfer without one.
+  final String? description;
+  final String? counterpartyName;
+
+  /// An entry's.
+  final String? activity;
+  final TransferKind? transferKind;
+
+  bool same(BankOperation o) =>
+      entryId == o.entryId && transferId == o.transferId;
+}
+
+/// A line of the statements imported for a bank account.
+class BankLine {
+  const BankLine({
+    required this.id,
+    required this.date,
+    required this.amount,
+    required this.label,
+    required this.counterpartyName,
+    required this.counterpartyIban,
+    required this.communication,
+    required this.ignored,
+    required this.operations,
+    required this.suggested,
+  });
+
+  factory BankLine.fromJson(Map<String, dynamic> j) => BankLine(
+    id: j['id'] as int,
+    date: DateTime.parse(j['date'] as String),
+    amount: j['amount'] as int,
+    label: j['label'] as String,
+    counterpartyName: j['counterpartyName'] as String?,
+    counterpartyIban: j['counterpartyIban'] as String?,
+    communication: j['communication'] as String?,
+    ignored: j['ignored'] as bool,
+    operations: bankOperationsFromJson(j['operations']),
+    suggested: bankOperationsFromJson(j['suggested']),
+  );
+
+  final int id;
+  final DateTime date;
+
+  /// In cents, below zero when it leaves the account.
+  final int amount;
+
+  /// The bank's words for it: « Paiement Bancontact ».
+  final String label;
+  final String? counterpartyName;
+  final String? counterpartyIban;
+  final String? communication;
+
+  /// Left out of the books.
+  final bool ignored;
+
+  /// Those it is matched with.
+  final List<BankOperation> operations;
+
+  /// Those the server finds the most likely, none when it cannot tell.
+  final List<BankOperation> suggested;
+
+  /// What [operations] do not explain of it.
+  int get rest => restOf(operations);
+  int restOf(Iterable<BankOperation> chosen) =>
+      chosen.fold(amount, (rest, o) => rest - o.amount);
+
+  bool get matched => operations.isNotEmpty && rest == 0;
+}
+
+List<BankOperation> bankOperationsFromJson(Object? list) => [
+  for (final o in list as List)
+    BankOperation.fromJson(o as Map<String, dynamic>),
+];
+
+/// A bank account beside its statements of a scout year.
+typedef BankLines = ({
+  BankAccount account,
+
+  /// The latest first.
+  List<BankLine> lines,
+
+  /// Those of the books matched with no line of the account, and those still to pay.
+  List<BankOperation> operations,
+});
+
+/// What a line of a statement is: [operations], none for a line still to match, or out of the books.
+typedef BankMatch = ({
+  int lineId,
+  List<BankOperation> operations,
+  bool ignored,
+});
 
 /// 2026-09-14, as the server keeps a day.
 String isoDate(DateTime d) =>

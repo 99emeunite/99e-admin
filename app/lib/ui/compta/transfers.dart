@@ -8,21 +8,24 @@ import 'section_bank_accounts.dart';
 import 'transfer_dialog.dart';
 
 /// Lets a treasurer enter a deposit, a withdrawal or a transfer in [books], or change or delete
-/// [transfer]; true once done.
+/// [transfer]; true once done. A new one may start from [from], and is then saved by [add].
 Future<bool> editTransfer(
   BuildContext context,
   SectionBooks books, {
   Transfer? transfer,
+  TransferFields? from,
+  Future<void> Function(TransferFields fields)? add,
 }) async {
   final app = context.readApp;
   final saved = await showDialog<bool>(
     context: context,
     builder: (_) => TransferDialog(
       transfer: transfer,
+      from: from,
       year: books.year,
       bankAccounts: books.bankAccounts,
       save: (fields) => transfer == null
-          ? app.addTransfer(books.section.id, fields)
+          ? (add?.call(fields) ?? app.addTransfer(books.section.id, fields))
           : app.updateTransfer(transfer.id, fields),
       delete: transfer == null ? null : () => app.deleteTransfer(transfer.id),
     ),

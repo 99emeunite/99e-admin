@@ -36,6 +36,7 @@ class _Line {
 /// [members], one each.
 /// An [invoice] shows its pages, starts from what was read on them, and is saved with the name of its
 /// supplier by [saveInvoice].
+/// [paid]: when and through which account the money of a new one moved, a statement telling it.
 /// The entry of a [closed] activity shows all it says, and only its repayment date changes.
 class EntryDialog extends StatefulWidget {
   const EntryDialog({
@@ -52,6 +53,7 @@ class EntryDialog extends StatefulWidget {
     required this.totems,
     required this.members,
     this.from,
+    this.paid,
     this.invoice,
     required this.save,
     this.saveInvoice,
@@ -71,6 +73,7 @@ class EntryDialog extends StatefulWidget {
   final Map<int, List<String>> totems;
   final List<SectionMember> members;
   final ReceiptFields? from;
+  final ({DateTime on, int accountId})? paid;
   final ({Uint8List file, InvoiceReading? read})? invoice;
   final Future<void> Function(EntryFields fields) save;
   final Future<void> Function(EntryFields fields, String supplier)? saveInvoice;
@@ -113,7 +116,9 @@ class _EntryDialogState extends State<EntryDialog> {
   late var _dueOn = _fields?.dueOn ?? widget.invoice?.read?.dueOn;
   late var _repaidOn = _fields?.repaidOn;
   late var _accountId = _fields == null
-      ? widget.bankAccounts.where((a) => a.isDefault).firstOrNull?.id ?? _cash
+      ? widget.paid?.accountId ??
+            widget.bankAccounts.where((a) => a.isDefault).firstOrNull?.id ??
+            _cash
       : _fields.bankAccountId ?? _cash;
   late var _dueBy = _counterpartyId == null ? _DueBy.nobody : _DueBy.debtor;
   late final _chosen = {
@@ -258,7 +263,11 @@ class _EntryDialogState extends State<EntryDialog> {
         }),
       ),
     );
-    if (picked != null) setState(() => _counterpartyId = picked.id);
+    if (picked == null) return;
+    setState(() {
+      _counterpartyId = picked.id;
+      _repaidOn ??= widget.paid?.on;
+    });
   }
 
   /// Section by section for the unit staff, whose debtors are the whole unit; the Route's together

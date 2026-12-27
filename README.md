@@ -7,7 +7,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | Module | |
 | --- | --- |
 | **Membres** | Le registre importé de Desk, par année scoute, par section et par fonction, avec les contacts, les familles et une recherche. |
-| **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive ; factures de plusieurs pages, scannées ou importées en PDF, qui sont des dépenses dues à un fournisseur jusqu'à leur échéance. Plusieurs opérations d'une activité se sélectionnent pour être supprimées ou déplacées ensemble vers une autre. L'année d'une section s'exporte en PDF : récapitulatif et état de ses activités, totaux, catégories, puis le détail de chaque activité. |
+| **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive ; factures de plusieurs pages, scannées ou importées en PDF, qui sont des dépenses dues à un fournisseur jusqu'à leur échéance ; [extraits de compte](#extraits-de-compte) importés de la banque et rapprochés des opérations. Plusieurs opérations d'une activité se sélectionnent pour être supprimées ou déplacées ensemble vers une autre. L'année d'une section s'exporte en PDF : récapitulatif et état de ses activités, totaux, catégories, puis le détail de chaque activité. |
 | **Attestations** | Les attestations fiscales de frais de garde que les Scouts envoient à l’unité, toutes dans un PDF : importé, il est découpé par enfant, chaque attestation va au membre de son nom (et de sa date de naissance), puis part par e-mail à ses parents, en pièce jointe. Pour le staff d’unité. |
 | **Ventes** | Les articles qu'une section vend, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, ou celui que le comptable fixe pour un membre en particulier, même 0 €, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement et par des rappels ; qui a payé, qui n'a pas payé, et ce qui est reçu en solidarité. |
@@ -50,6 +50,18 @@ Chaque printemps, les Scouts envoient à l’unité un PDF de toutes les attesta
 ## Factures
 
 Une facture se photographie page par page, ou s'importe (un PDF, ou les photos de ses pages, réunies en un seul PDF). L'appareil y lit le fournisseur, la date, l'échéance et le montant ; le comptable vérifie, choisit l'activité et la catégorie, puis enregistre. Elle compte alors dans les dépenses de l'activité, « non payée » : elle ne sort de la caisse ou du compte bancaire que le jour noté comme celui de son paiement. Son fichier va dans le Google Drive, sous « Compta », avec les tickets.
+
+## Extraits de compte
+
+Dans l'onglet **Banque** de sa section, un comptable ouvre les extraits d'un compte, y importe ceux de la banque et dit ce qu'est chaque mouvement. Seuls les comptables de la section les voient, pas ses autres animateurs ni le staff d'unité : ils nomment qui paie la section, et depuis quel compte.
+
+- Le format connu est celui d'Argenta : le classeur Excel (`.xlsx`) que sa banque par internet exporte, aux colonnes en français ou en néerlandais. L'appareil le lit lui-même (`readArgenta`, dans `app/lib/core/bank_statement.dart`) ; une autre banque demande un autre lecteur, qui donne les mêmes lignes.
+- Un fichier s'importe autant de fois qu'on veut, même s'il recouvre le précédent : un mouvement déjà connu n'entre pas deux fois. L'extrait d'un autre compte est refusé.
+- Un mouvement est rapproché quand ses opérations (dépenses, recettes, dépôts, retraits, transferts) en font exactement le montant. Il peut en payer plusieurs ; une opération n'est que dans un seul mouvement de chaque compte. Si une opération change de montant, de compte ou disparaît ensuite, le mouvement redevient « à rapprocher » de lui-même.
+- L'application propose une opération du même montant, à dix jours près, ou une somme encore due dont le mouvement nomme le tiers ou porte l'IBAN (`suggest`, dans `server/bank-lines.js`) ; quand deux se valent, elle ne propose rien. Rien n'est rapproché sans l'accord du comptable.
+- Une somme encore due rapprochée d'un mouvement est notée payée ce jour-là, sur ce compte ; défaire le rapprochement la remet « non payée ».
+- Ce qui manque à la comptabilité s'y ajoute depuis le mouvement, déjà rempli. Ce qui n'a rien à y faire, comme les mouvements d'avant le solde initial, se laisse hors de la comptabilité.
+- La page liste aussi les opérations de la période qu'aucun mouvement ne montre.
 
 ## Locaux et Google Agenda
 

@@ -14,11 +14,13 @@ String transferLabel(TransferKind kind) => switch (kind) {
 };
 
 /// Enters a deposit, a withdrawal or a transfer between two accounts of a section, in [year], or
-/// edits [transfer]; pops true once saved or deleted. [bankAccounts]: the section's, one at least.
+/// edits [transfer]; pops true once saved or deleted. A new one starts from [from] if given.
+/// [bankAccounts]: the section's, one at least.
 class TransferDialog extends StatefulWidget {
   const TransferDialog({
     super.key,
     this.transfer,
+    this.from,
     required this.year,
     required this.bankAccounts,
     required this.save,
@@ -26,6 +28,7 @@ class TransferDialog extends StatefulWidget {
   });
 
   final Transfer? transfer;
+  final TransferFields? from;
   final ScoutYear year;
   final List<BankAccount> bankAccounts;
   final Future<void> Function(TransferFields fields) save;
@@ -36,8 +39,10 @@ class TransferDialog extends StatefulWidget {
 }
 
 class _TransferDialogState extends State<TransferDialog> {
-  late final _fields = widget.transfer?.fields;
-  late var _kind = widget.transfer?.kind ?? TransferKind.deposit;
+  late final _fields = widget.transfer?.fields ?? widget.from;
+  late var _kind = _fields == null
+      ? TransferKind.deposit
+      : transferKindOf(_fields.fromAccountId, _fields.toAccountId);
   // A transfer is in the scout year its date falls in: a date out of it would leave the page.
   late final _first = DateTime(widget.year.startYear, 9);
   late final _last = DateTime(widget.year.startYear + 1, 8, 31);

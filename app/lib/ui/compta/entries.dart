@@ -14,7 +14,8 @@ import 'section_bank_accounts.dart';
 /// Lets a treasurer enter an expense or an income in [books], [activity]'s if given, or change or
 /// delete [entry], only its repayment date if the section closed its activity; true once done. A new expense
 /// entered from [receipt] starts from what it says and is linked to it; one from [invoice], from what
-/// was read on its file, which is sent with it.
+/// was read on its file, which is sent with it; one from [bankLine], from what a statement says of
+/// it, and is saved by its [add].
 Future<bool> editEntry(
   BuildContext context,
   SectionBooks books,
@@ -23,6 +24,12 @@ Future<bool> editEntry(
   Activity? activity,
   ({int id, ReceiptFields fields})? receipt,
   ({Uint8List file, InvoiceReading? read})? invoice,
+  ({
+    ReceiptFields fields,
+    int accountId,
+    Future<void> Function(EntryFields fields) add,
+  })?
+  bankLine,
 }) async {
   final app = context.readApp;
   // Saved again after the server refused the expense, the file is not sent twice.
@@ -54,9 +61,14 @@ Future<bool> editEntry(
       counterparties: books.counterparties,
       totems: books.totems,
       members: books.members,
-      from: receipt?.fields ?? invoice?.read?.fields,
+      from: receipt?.fields ?? invoice?.read?.fields ?? bankLine?.fields,
+      paid: bankLine == null
+          ? null
+          : (on: bankLine.fields.date!, accountId: bankLine.accountId),
       invoice: invoice,
-      save: entry == null
+      save: bankLine != null
+          ? bankLine.add
+          : entry == null
           ? (fields) => app.addEntry(
               books.section.id,
               kind,
@@ -91,7 +103,8 @@ Future<bool> editEntry(
                 receiptId: file.id,
               );
             },
-      saveForMembers: entry == null && kind == CategoryKind.income
+      saveForMembers:
+          entry == null && bankLine == null && kind == CategoryKind.income
           ? (fields, personIds) =>
                 app.addMemberIncomes(books.section.id, fields, personIds)
           : null,

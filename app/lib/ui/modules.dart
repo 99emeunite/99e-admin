@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'attestations/attestations_screen.dart';
 import 'compta/activity_screen.dart';
+import 'compta/bank_lines_screen.dart';
 import 'compta/books_screen.dart';
 import 'compta/categories_screen.dart';
 import 'compta/common_activities_screen.dart';
@@ -79,6 +80,13 @@ final modules = <Module>[
               sectionId: int.parse(route.pathParameters['id']!),
               yearId: int.parse(route.pathParameters['yearId']!),
               activityId: int.parse(route.pathParameters['activityId']!),
+            ),
+          ),
+          'bank-accounts/:accountId': ModulePage(
+            (route) => BankLinesScreen(
+              sectionId: int.parse(route.pathParameters['id']!),
+              yearId: int.parse(route.pathParameters['yearId']!),
+              accountId: int.parse(route.pathParameters['accountId']!),
             ),
           ),
           'counterparties/:counterpartyId': ModulePage(

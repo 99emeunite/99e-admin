@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
@@ -289,6 +290,11 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
                       balancesOn: books.balancesOn,
                       cashOpeningBalance: books.cashOpeningBalance,
                       unitTreasurer: books.unitTreasurer,
+                      openStatements: books.canWrite
+                          ? (account) => context.push(
+                              '/compta/sections/${widget.sectionId}/years/${widget.yearId}/bank-accounts/${account.id}',
+                            )
+                          : null,
                       onChanged: _load,
                     ),
                   ]),

@@ -923,6 +923,39 @@ const MIGRATIONS = [
     weekday = (SELECT weekday FROM tasks WHERE id = task_id),
     skipped_days = (SELECT json_group_array(value) FROM tasks k, json_each(k.skipped_days) WHERE k.id = task_id AND value BETWEEN from_day AND to_day);
   `,
+  // v63. The lines of the statements a treasurer imports for one of their section's bank accounts,
+  // amount below zero for what leaves it. The bank numbers its lines: an import of a period already
+  // imported in part adds the others only. A line is matched with operations of the books, those
+  // that add up to it once it is wholly explained (bank-lines.js); settled: the match noted the
+  // entry paid, and undoing it takes that back. ignored: it stays out of the books.
+  `
+  CREATE TABLE bank_lines (
+    id INTEGER PRIMARY KEY,
+    bank_account_id INTEGER NOT NULL REFERENCES bank_accounts(id) ON DELETE CASCADE,
+    reference TEXT NOT NULL,
+    date TEXT NOT NULL,
+    amount INTEGER NOT NULL CHECK (amount <> 0),
+    label TEXT NOT NULL,
+    counterparty_name TEXT,
+    counterparty_iban TEXT,
+    communication TEXT,
+    ignored INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    UNIQUE (bank_account_id, reference, date, amount)
+  );
+  CREATE INDEX bank_lines_date ON bank_lines(bank_account_id, date);
+  CREATE TABLE bank_line_operations (
+    line_id INTEGER NOT NULL REFERENCES bank_lines(id) ON DELETE CASCADE,
+    entry_id INTEGER REFERENCES entries(id) ON DELETE CASCADE,
+    transfer_id INTEGER REFERENCES transfers(id) ON DELETE CASCADE,
+    settled INTEGER NOT NULL DEFAULT 0,
+    CHECK ((entry_id IS NULL) <> (transfer_id IS NULL)),
+    UNIQUE (line_id, entry_id),
+    UNIQUE (line_id, transfer_id)
+  );
+  CREATE INDEX bank_line_operations_entry ON bank_line_operations(entry_id);
+  CREATE INDEX bank_line_operations_transfer ON bank_line_operations(transfer_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

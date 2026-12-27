@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/attestations_pdf.dart';
+import '../core/bank_statement.dart';
 import '../core/epc.dart';
 import '../core/models.dart';
 import '../core/receipt_reading.dart';
@@ -832,14 +833,21 @@ class AppState extends ChangeNotifier {
     'waiting': true,
   }..remove('receiptId');
 
-  /// A new entry of the section; an expense entered from the receipt [receiptId] is linked to it.
+  /// A new entry of the section; an expense entered from the receipt [receiptId] is linked to it,
+  /// one entered from the line [bankLineId] of a statement is matched with it.
   Future<void> addEntry(
     int sectionId,
     CategoryKind kind,
     EntryFields f, {
     int? receiptId,
+    int? bankLineId,
   }) {
-    final body = {'kind': kind.name, ..._entryBody(f), 'receiptId': ?receiptId};
+    final body = {
+      'kind': kind.name,
+      ..._entryBody(f),
+      'receiptId': ?receiptId,
+      'bankLineId': ?bankLineId,
+    };
     return _enter(
       _write(
         WaitingKind.entry,
@@ -984,9 +992,16 @@ class AppState extends ChangeNotifier {
     'description': f.description,
   };
 
-  Future<void> addTransfer(int sectionId, TransferFields f) => _call(
-    () =>
-        api.post('/api/compta/sections/$sectionId/transfers', _transferBody(f)),
+  /// One entered from the line [bankLineId] of a statement is matched with it.
+  Future<void> addTransfer(
+    int sectionId,
+    TransferFields f, {
+    int? bankLineId,
+  }) => _call(
+    () => api.post('/api/compta/sections/$sectionId/transfers', {
+      ..._transferBody(f),
+      'bankLineId': ?bankLineId,
+    }),
   );
 
   Future<void> updateTransfer(int id, TransferFields f) =>
@@ -994,6 +1009,62 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteTransfer(int id) =>
       _call(() => api.delete('/api/compta/transfers/$id'));
+
+  Future<BankLines> bankLines(int accountId, int yearId) async {
+    final data =
+        await _read('/api/compta/bank-accounts/$accountId/years/$yearId/lines')
+            as Map;
+    return (
+      account: BankAccount.fromJson(data['account'] as Map<String, dynamic>),
+      lines: [
+        for (final l in data['lines'] as List)
+          BankLine.fromJson(l as Map<String, dynamic>),
+      ],
+      operations: bankOperationsFromJson(data['operations']),
+    );
+  }
+
+  /// How many lines of [statement] the account did not have yet, and how many it had.
+  Future<({int added, int known})> importStatement(
+    int accountId,
+    BankStatement statement,
+  ) async {
+    final data =
+        await _call(
+              () => api.post('/api/compta/bank-accounts/$accountId/lines', {
+                'iban': statement.iban,
+                'lines': [
+                  for (final l in statement.lines)
+                    {
+                      'reference': l.reference,
+                      'date': isoDate(l.date),
+                      'amount': l.amount,
+                      'label': l.label,
+                      'counterpartyName': l.counterpartyName,
+                      'counterpartyIban': l.counterpartyIban,
+                      'communication': l.communication,
+                    },
+                ],
+              }),
+            )
+            as Map;
+    return (added: data['added'] as int, known: data['known'] as int);
+  }
+
+  /// All of [matches], or none.
+  Future<void> matchBankLines(int accountId, List<BankMatch> matches) => _call(
+    () => api.post('/api/compta/bank-accounts/$accountId/matches', {
+      'matches': [
+        for (final m in matches)
+          {
+            'lineId': m.lineId,
+            'entryIds': [for (final o in m.operations) ?o.entryId],
+            'transferIds': [for (final o in m.operations) ?o.transferId],
+            'ignored': m.ignored,
+          },
+      ],
+    }),
+  );
 
   Future<Receipts> receipts(int sectionId, int yearId) async {
     final data =

@@ -7,6 +7,7 @@ import { hashPassword, setPassword, verifyPassword, dummyVerify, refuseImpersona
 import { tx } from './db.js';
 import { addAdminRoutes } from './admin.js';
 import { addDeskRoutes } from './desk.js';
+import { addBankLineRoutes } from './bank-lines.js';
 import { addComptaRoutes } from './compta.js';
 import { createDrive, addDriveRoutes } from './drive.js';
 import { createBackups } from './backup.js';
@@ -456,6 +457,7 @@ export function createApp({ db, config = {} }) {
   addAdminRoutes(r, db, { mailer, https: cfg.trustProxy });
   addDeskRoutes(r, db);
   addComptaRoutes(r, db, mailer);
+  addBankLineRoutes(r, db);
   const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive, folderName: cfg.driveFolder });
   addDriveRoutes(r, drive, { backsUp: !!cfg.backupKey });
   addReceiptRoutes(r, db, drive);

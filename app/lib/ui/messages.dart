@@ -72,6 +72,10 @@ String errorText(Object error) {
     'iban_taken' => 'Ce compte bancaire est déjà enregistré.',
     'bank_account_in_use' =>
       'Des opérations passent par ce compte : il ne peut pas être supprimé.',
+    'statement_other_account' =>
+      'Ce fichier est l’extrait d’un autre compte : ouvre ce compte-là pour l’importer.',
+    'operation_matched' =>
+      'Une de ces opérations est déjà rapprochée d’un autre mouvement du compte.',
     'counterparty_taken' => 'Ce membre est déjà dans cette liste.',
     'drive_not_granted' =>
       'Google n’a pas donné l’accès à Google Drive : coche-le dans sa fenêtre.',
@@ -298,6 +302,12 @@ String articlesText(int n) => '$n article${n > 1 ? 's' : ''}';
 
 /// « 1 opération », « 3 opérations ».
 String operationsText(int n) => '$n opération${n > 1 ? 's' : ''}';
+
+/// « 1 mouvement », « 3 mouvements ».
+String bankLinesText(int n) => '$n mouvement${n > 1 ? 's' : ''}';
+
+/// « +42,50 € », « −42,50 € »: what an account receives or gives.
+String signedEuros(int cents) => cents > 0 ? '+${euros(cents)}' : euros(cents);
 
 /// « 3 activités », « Aucune activité ».
 String activitiesText(int n) =>
