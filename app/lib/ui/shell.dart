@@ -231,18 +231,27 @@ class PageBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// A page's content, centred and no wider than reads well.
+/// What a page holds under its bar, centred and no wider than reads well.
+class PageWidth extends StatelessWidget {
+  const PageWidth({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(constraints: _pageWidth, child: child),
+  );
+}
+
+/// A page's content, as a list.
 class PageBody extends StatelessWidget {
   const PageBody({super.key, required this.children});
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: _pageWidth,
-      child: ListView(padding: const EdgeInsets.all(16), children: children),
-    ),
+  Widget build(BuildContext context) => PageWidth(
+    child: ListView(padding: const EdgeInsets.all(16), children: children),
   );
 }
