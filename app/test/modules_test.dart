@@ -58,6 +58,17 @@ void main() {
     expect(tester.getCenter(find.text('Cotisations')).dx, 312);
   });
 
+  testWidgets(
+    'on a wide screen, the wheel scrolls a page wherever the mouse is, at its sides too',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+      });
+      await pumpApp(tester, server, user: userJson());
+      await expectWheelScrollsAnywhere(tester, find.text('Bonjour Akela'));
+    },
+  );
+
   testWidgets('Mon compte opens from the bar, under its own title', (
     tester,
   ) async {

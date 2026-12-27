@@ -32,6 +32,21 @@ void main() {
     );
   });
 
+  testWidgets(
+    'on a wide screen, the wheel scrolls the new password wherever the mouse is, at its sides too',
+    (tester) async {
+      await pumpApp(
+        tester,
+        FakeServer({}),
+        location: '/reset-password?token=TOKEN-1',
+      );
+      await expectWheelScrollsAnywhere(
+        tester,
+        find.text('Enregistrer et me connecter'),
+      );
+    },
+  );
+
   testWidgets('a server that cannot send the link does not offer it', (
     tester,
   ) async {

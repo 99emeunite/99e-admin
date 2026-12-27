@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -244,14 +246,20 @@ class PageWidth extends StatelessWidget {
   );
 }
 
-/// A page's content, as a list.
+/// A page's content, as a list the whole window scrolls: its margins are the list's own padding.
 class PageBody extends StatelessWidget {
   const PageBody({super.key, required this.children});
 
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => PageWidth(
-    child: ListView(padding: const EdgeInsets.all(16), children: children),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) => ListView(
+      padding: EdgeInsets.symmetric(
+        vertical: 16,
+        horizontal: 16 + max(0, box.maxWidth - _pageWidth.maxWidth) / 2,
+      ),
+      children: children,
+    ),
   );
 }

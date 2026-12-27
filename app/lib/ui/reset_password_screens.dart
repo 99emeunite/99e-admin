@@ -166,28 +166,30 @@ class _PasswordPage extends StatelessWidget {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Center(child: UnitLogo(size: 104)),
-                  const SizedBox(height: 16),
-                  Text(
-                    title,
-                    style: theme.textTheme.headlineSmall,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  if (error case final error?) ...[
-                    Text(
-                      error,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Center(child: UnitLogo(size: 104)),
                     const SizedBox(height: 16),
+                    Text(
+                      title,
+                      style: theme.textTheme.headlineSmall,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 24),
+                    if (error case final error?) ...[
+                      Text(
+                        error,
+                        style: TextStyle(color: theme.colorScheme.error),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+                    ...children,
                   ],
-                  ...children,
-                ],
+                ),
               ),
             ),
           ),

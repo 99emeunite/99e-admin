@@ -66,6 +66,17 @@ void main() {
     },
   );
 
+  testWidgets(
+    'on a wide screen, the wheel scrolls the sign-in wherever the mouse is, at its sides too',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/auth/status': (_) => (200, status()),
+      });
+      await pumpApp(tester, server);
+      await expectWheelScrollsAnywhere(tester, find.text('Connexion'));
+    },
+  );
+
   testWidgets('a wrong password says so and stays on the sign-in', (
     tester,
   ) async {

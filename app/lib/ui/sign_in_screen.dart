@@ -136,11 +136,13 @@ class _SignInScreenState extends State<SignInScreen> {
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: status == null
-                  ? _loading()
-                  : AutofillGroup(child: _form(status)),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: status == null
+                    ? _loading()
+                    : AutofillGroup(child: _form(status)),
+              ),
             ),
           ),
         ),

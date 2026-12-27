@@ -13,6 +13,7 @@ import 'package:admin_scouts/data/receipt_device.dart';
 import 'package:admin_scouts/data/web_version.dart';
 import 'package:admin_scouts/main.dart';
 import 'package:fleather/fleather.dart' show EditorState, RawEditor;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart'
     show
         DeltaTextInputClient,
@@ -298,6 +299,23 @@ Future<void> eraseRichText(WidgetTester tester) => _editRichText(
     composing: TextRange.empty,
   ),
 );
+
+/// The wheel moves [content] up on a wide screen, the mouse at either side of the page or over it.
+Future<void> expectWheelScrollsAnywhere(
+  WidgetTester tester,
+  Finder content,
+) async {
+  await tester.binding.setSurfaceSize(const Size(1600, 250));
+  await tester.pumpAndSettle();
+  final mouse = TestPointer(1, PointerDeviceKind.mouse);
+  for (final x in [20.0, 800.0, 1580.0]) {
+    final before = tester.getTopLeft(content).dy;
+    await tester.sendEventToBinding(mouse.hover(Offset(x, 200)));
+    await tester.sendEventToBinding(mouse.scroll(const Offset(0, 10)));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(content).dy, before - 10, reason: 'at $x');
+  }
+}
 
 /// The app on [location], signed in as [user] when given, by the administrator [openedBy] if not by
 /// themselves.
