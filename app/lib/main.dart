@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fleather/fleather.dart' show FleatherLocalizations;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:go_router/go_router.dart';
@@ -113,7 +114,10 @@ class _AdminAppState extends State<AdminApp> {
       darkTheme: buildTheme(Brightness.dark),
       locale: const Locale('fr'),
       // Flutter's own texts (« Fermer », « Coller », the calendar) in French.
-      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      localizationsDelegates: const [
+        ...GlobalMaterialLocalizations.delegates,
+        FleatherLocalizations.delegate,
+      ],
       supportedLocales: const [Locale('fr')],
       routerConfig: _router,
       builder: (_, child) => OfflineBanner(

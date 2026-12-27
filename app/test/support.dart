@@ -12,6 +12,13 @@ import 'package:admin_scouts/data/push_device.dart';
 import 'package:admin_scouts/data/receipt_device.dart';
 import 'package:admin_scouts/data/web_version.dart';
 import 'package:admin_scouts/main.dart';
+import 'package:fleather/fleather.dart' show EditorState, RawEditor;
+import 'package:flutter/services.dart'
+    show
+        DeltaTextInputClient,
+        TextEditingDelta,
+        TextEditingDeltaDeletion,
+        TextEditingDeltaInsertion;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -253,6 +260,44 @@ class FakeFilePick implements FilePick {
     return receiptPicks[pdfsAsked.length - 1];
   }
 }
+
+Future<void> _editRichText(
+  WidgetTester tester,
+  TextEditingDelta Function(TextEditingValue now) edit,
+) async {
+  final editor = tester.state<EditorState>(find.byType(RawEditor));
+  editor.requestKeyboard();
+  await tester.pumpAndSettle();
+  (editor as DeltaTextInputClient).updateEditingValueWithDeltas([
+    edit(editor.textEditingValue),
+  ]);
+  await tester.pumpAndSettle();
+}
+
+/// Types [text] where the cursor is in the only rich text field, as a keyboard does.
+Future<void> typeRichText(WidgetTester tester, String text) => _editRichText(
+  tester,
+  (now) => TextEditingDeltaInsertion(
+    oldText: now.text,
+    textInserted: text,
+    insertionOffset: now.selection.baseOffset,
+    selection: TextSelection.collapsed(
+      offset: now.selection.baseOffset + text.length,
+    ),
+    composing: TextRange.empty,
+  ),
+);
+
+/// Selects all of the only rich text field, and deletes it.
+Future<void> eraseRichText(WidgetTester tester) => _editRichText(
+  tester,
+  (now) => TextEditingDeltaDeletion(
+    oldText: now.text,
+    deletedRange: TextRange(start: 0, end: now.text.length - 1),
+    selection: const TextSelection.collapsed(offset: 0),
+    composing: TextRange.empty,
+  ),
+);
 
 /// The app on [location], signed in as [user] when given, by the administrator [openedBy] if not by
 /// themselves.

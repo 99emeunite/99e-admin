@@ -908,6 +908,12 @@ const MIGRATIONS = [
   ALTER TABLE tasks ADD COLUMN fixed_task_id INTEGER REFERENCES fixed_tasks(id) ON DELETE SET NULL;
   CREATE INDEX tasks_fixed_task ON tasks(fixed_task_id);
   `,
+  // v61. How a task is done, a rich text (rich-text.js); null without one. A task planned from a
+  // fixed one has a copy of its description, for the same reason as its name.
+  `
+  ALTER TABLE fixed_tasks ADD COLUMN description TEXT;
+  ALTER TABLE tasks ADD COLUMN description TEXT;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

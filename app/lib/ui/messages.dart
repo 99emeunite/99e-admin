@@ -171,6 +171,8 @@ String errorText(Object error) {
     'invalid' when error.data['field'] == 'emails' =>
       'Encode dix adresses e-mail au plus.',
     'invalid' when error.data['field'] == 'name' => 'Indique un nom.',
+    'invalid' when error.data['field'] == 'description' =>
+      'La description est trop longue : 20 000 caractères au plus.',
     'invalid' when error.data['field'] == 'endsAt' =>
       'La fin doit venir après le début, et ne pas être passée.',
     'invalid' when error.data['field'] == 'toDay' =>

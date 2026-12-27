@@ -330,8 +330,14 @@ abstract final class LineIcons {
   static const caretUp = IconData(0xe13c, fontFamily: 'Phosphor');
   static const check = IconData(0xe182, fontFamily: 'Phosphor');
   static const dotsThreeVertical = IconData(0xe208, fontFamily: 'Phosphor');
+  static const listBullets = IconData(0xe2f2, fontFamily: 'Phosphor');
+  static const listNumbers = IconData(0xe2f6, fontFamily: 'Phosphor');
   static const minus = IconData(0xe32a, fontFamily: 'Phosphor');
   static const plus = IconData(0xe3d4, fontFamily: 'Phosphor');
+  static const textB = IconData(0xe5be, fontFamily: 'Phosphor');
+  static const textH = IconData(0xe6ba, fontFamily: 'Phosphor');
+  static const textItalic = IconData(0xe5c0, fontFamily: 'Phosphor');
+  static const textUnderline = IconData(0xe5c4, fontFamily: 'Phosphor');
   static const wifiSlash = IconData(0xe4f2, fontFamily: 'Phosphor');
   static const x = IconData(0xe4f6, fontFamily: 'Phosphor');
 }

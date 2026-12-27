@@ -1268,6 +1268,7 @@ class AppState extends ChangeNotifier {
   /// With [turnStarts], the days the unit meets, a turn goes from one of them to the next instead.
   Future<void> planTask({
     required String? name,
+    required List<dynamic>? description,
     required int? fixedTaskId,
     required int? weekday,
     required String? startsAt,
@@ -1281,6 +1282,7 @@ class AppState extends ChangeNotifier {
   }) => _call(
     () => api.post('/api/tasks', {
       'name': name,
+      'description': description,
       'fixedTaskId': fixedTaskId,
       'weekday': weekday,
       'startsAt': startsAt,
@@ -1297,12 +1299,14 @@ class AppState extends ChangeNotifier {
   Future<void> changeTask(
     int id, {
     required String? name,
+    required List<dynamic>? description,
     required int? fixedTaskId,
     required String? startsAt,
     required String? endsAt,
   }) => _call(
     () => api.patch('/api/tasks/$id', {
       'name': name,
+      'description': description,
       'fixedTaskId': fixedTaskId,
       'startsAt': startsAt,
       'endsAt': endsAt,
@@ -1478,8 +1482,14 @@ class AppState extends ChangeNotifier {
     required String name,
     required String icon,
     required int color,
+    required List<dynamic>? description,
   }) {
-    final body = {'name': name, 'icon': icon, 'color': color};
+    final body = {
+      'name': name,
+      'icon': icon,
+      'color': color,
+      'description': description,
+    };
     return _call(
       () => id == null
           ? api.post('/api/admin/fixed-tasks', body)

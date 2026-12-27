@@ -12,6 +12,7 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'task_description.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
 
@@ -235,10 +236,20 @@ class _OfferScreenState extends State<OfferScreen> {
       ),
       Card.outlined(
         margin: const EdgeInsets.symmetric(vertical: 8),
-        child: ListTile(
-          leading: TaskBadge(taskOf(offer.turn).fixed, size: 40),
-          title: Text(taskOf(offer.turn).name),
-          subtitle: Text(turnWhen(taskOf(offer.turn), offer.turn)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ListTile(
+              leading: TaskBadge(taskOf(offer.turn).fixed, size: 40),
+              title: Text(taskOf(offer.turn).name),
+              subtitle: Text(turnWhen(taskOf(offer.turn), offer.turn)),
+            ),
+            if (taskOf(offer.turn).description != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                child: TaskDescriptionButton(taskOf(offer.turn)),
+              ),
+          ],
         ),
       ),
       if (offer.own)

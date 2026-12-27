@@ -506,6 +506,7 @@ void main() {
       expect(server.bodiesOf('POST /api/tasks'), [
         {
           'name': 'Sortie des poubelles',
+          'description': null,
           'fixedTaskId': null,
           'weekday': 1,
           'startsAt': '18:00',
@@ -586,10 +587,190 @@ void main() {
       await tap(find.text('Poubelles').last);
       await tap(find.text('Enregistrer'));
       expect(server.bodiesOf('PATCH /api/tasks/1'), [
-        {'name': null, 'fixedTaskId': 4, 'startsAt': null, 'endsAt': null},
+        {
+          'name': null,
+          'description': null,
+          'fixedTaskId': 4,
+          'startsAt': null,
+          'endsAt': null,
+        },
       ]);
     },
   );
+
+  group('the description of a task', () {
+    // « Le tri » as a title, then a list whose « bac bleu » is in bold.
+    const description = [
+      {'insert': 'Le tri'},
+      {
+        'insert': '\n',
+        'attributes': {'heading': 2},
+      },
+      {'insert': 'Le '},
+      {
+        'insert': 'bac bleu',
+        'attributes': {'b': true},
+      },
+      {
+        'insert': '\n',
+        'attributes': {'block': 'ul'},
+      },
+    ];
+    Finder read(String text) => find.textContaining(text, findRichText: true);
+
+    testWidgets(
+      'whoever plans a task writes it with a title, a list and bold; a blank one is none',
+      (tester) async {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': _baloo}),
+          'GET /api/tasks': (_) => (
+            200,
+            _page(
+              [_turn(canOffer: false)],
+              plans: true,
+              tasks: [
+                {..._bins, 'description': description},
+              ],
+            ),
+          ),
+          'POST /api/tasks': (_) => (201, {'id': 2, 'turns': 12}),
+          'PATCH /api/tasks/1': (_) => (200, {'ok': true}),
+        });
+        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await tester.binding.setSurfaceSize(const Size(400, 1800));
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder finder) async {
+          await tester.ensureVisible(finder);
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text('Planifier une tâche'));
+        await tester.enterText(find.byType(TextField), 'Poubelles');
+        await tap(
+          find.descendant(
+            of: find.byType(FilterChip),
+            matching: find.text('Troupe'),
+          ),
+        );
+        await tap(find.byTooltip('Titre'));
+        await typeRichText(tester, 'Le tri');
+        await typeRichText(tester, '\n');
+        await tap(find.byTooltip('Liste à puces'));
+        await typeRichText(tester, 'Le ');
+        await tap(find.byTooltip('Gras'));
+        await typeRichText(tester, 'bac bleu');
+        await tap(find.text('Enregistrer'));
+        expect(
+          server.bodiesOf('POST /api/tasks').single['description'],
+          description,
+        );
+
+        await tap(find.byTooltip('Modifier la tâche'));
+        expect(read('bac bleu'), findsOneWidget);
+        await eraseRichText(tester);
+        await tap(find.text('Enregistrer'));
+        expect(server.bodiesOf('PATCH /api/tasks/1').single, {
+          'name': 'Sortie des poubelles',
+          'description': null,
+          'fixedTaskId': null,
+          'startsAt': null,
+          'endsAt': null,
+        });
+      },
+    );
+
+    testWidgets(
+      'whoever picks a fixed task reads its description, and does not send it',
+      (tester) async {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': _baloo}),
+          'GET /api/tasks': (_) => (
+            200,
+            _page(
+              [],
+              plans: true,
+              fixedTasks: [
+                _broom,
+                {..._trash, 'description': description},
+              ],
+            ),
+          ),
+          'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 12}),
+        });
+        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await tester.binding.setSurfaceSize(const Size(400, 1600));
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder finder) async {
+          await tester.ensureVisible(finder);
+          await tester.tap(finder);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text('Planifier une tâche'));
+        await tap(find.text('Tâche'));
+        await tap(find.text('Balayer').last);
+        expect(find.text('Description'), findsNothing);
+        await tap(find.text('Balayer'));
+        await tap(find.text('Poubelles').last);
+        expect(read('bac bleu'), findsOneWidget);
+        expect(find.byTooltip('Gras'), findsNothing);
+        await tap(find.text('Troupe'));
+        await tap(find.text('Enregistrer'));
+        final sent = server.bodiesOf('POST /api/tasks').single;
+        expect([sent['fixedTaskId'], sent['description']], [4, null]);
+      },
+    );
+
+    testWidgets(
+      'an animateur opens it from a turn, and from the link of an offer; a task without one has nothing to open',
+      (tester) async {
+        final tasks = [
+          _cleaning,
+          {..._bins, 'description': description},
+        ];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': _baloo}),
+          'GET /api/tasks': (_) => (
+            200,
+            _page([
+              _turn(),
+              _turn(id: 4, taskId: 2, toDay: '2099-02-01'),
+            ], tasks: tasks),
+          ),
+          'GET /api/tasks/offers/tok': (_) => (
+            200,
+            {
+              'turn': _turn(troupe: true),
+              'own': false,
+              'sections': [_meute],
+              'turns': [],
+              'tasks': tasks,
+            },
+          ),
+        });
+        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        expect(read('bac bleu'), findsNothing);
+        await tester.tap(find.text('Description'));
+        await tester.pumpAndSettle();
+        expect(read('Le tri'), findsOneWidget);
+        expect(read('bac bleu'), findsOneWidget);
+        await tester.tap(find.byTooltip('Fermer'));
+        await tester.pumpAndSettle();
+        expect(read('bac bleu'), findsNothing);
+
+        await pumpApp(
+          tester,
+          server,
+          user: _baloo,
+          location: '/rooms/tasks/offers/tok',
+        );
+        await tester.tap(find.text('Description'));
+        await tester.pumpAndSettle();
+        expect(read('bac bleu'), findsOneWidget);
+      },
+    );
+  });
 
   testWidgets(
     'the unit staff takes days off the calendar of a task month by month, and puts one back',
@@ -967,6 +1148,7 @@ void main() {
       expect(server.bodiesOf('PATCH /api/tasks/2'), [
         {
           'name': 'Grand nettoyage',
+          'description': null,
           'fixedTaskId': null,
           'startsAt': null,
           'endsAt': null,

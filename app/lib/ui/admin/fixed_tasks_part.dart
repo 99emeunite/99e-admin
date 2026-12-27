@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../rich_text.dart';
 import '../rooms/event_colors.dart';
 import '../rooms/task_icons.dart';
 import '../scope.dart';
@@ -106,6 +107,7 @@ class _FixedTaskDialog extends StatefulWidget {
 
 class _FixedTaskDialogState extends State<_FixedTaskDialog> {
   late final _name = TextEditingController(text: widget.fixed?.name);
+  late final _description = richTextController(widget.fixed?.description);
   late var _icon = widget.fixed?.icon ?? taskIcons.keys.first;
   late var _color = widget.fixed?.color ?? ColorPicker.free(_taskOf);
   var _busy = false;
@@ -120,6 +122,7 @@ class _FixedTaskDialogState extends State<_FixedTaskDialog> {
   @override
   void dispose() {
     _name.dispose();
+    _description.dispose();
     super.dispose();
   }
 
@@ -134,6 +137,7 @@ class _FixedTaskDialogState extends State<_FixedTaskDialog> {
         name: _name.text.trim(),
         icon: _icon,
         color: _color,
+        description: richTextOf(_description),
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -199,6 +203,9 @@ class _FixedTaskDialogState extends State<_FixedTaskDialog> {
         decoration: const InputDecoration(labelText: 'Nom'),
         onChanged: (_) => setState(() {}),
       ),
+      const SizedBox(height: 8),
+      RichTextField(controller: _description, label: 'Description'),
+      const SizedBox(height: 16),
       ColorPicker(
         color: _color,
         takenBy: _taskOf,

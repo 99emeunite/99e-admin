@@ -1860,6 +1860,7 @@ class FixedTask {
     required this.name,
     required this.icon,
     required this.color,
+    required this.description,
   });
 
   factory FixedTask.fromJson(Map<String, dynamic> j) => FixedTask(
@@ -1867,6 +1868,7 @@ class FixedTask {
     name: j['name'] as String,
     icon: j['icon'] as String,
     color: j['color'] as int,
+    description: j['description'] as List?,
   );
 
   final int id;
@@ -1877,6 +1879,9 @@ class FixedTask {
 
   /// Google Calendar's number for it, a key of `eventColors`.
   final int color;
+
+  /// How it is done, for a `RichTextView`.
+  final List<dynamic>? description;
 }
 
 /// A task of the premises, to do on [weekday] (1 for a Monday, 7 for a Sunday), or on any day when
@@ -1885,6 +1890,7 @@ class Task {
   const Task({
     required this.id,
     required this.name,
+    required this.description,
     required this.fixed,
     required this.weekday,
     required this.skippedDays,
@@ -1895,6 +1901,7 @@ class Task {
   factory Task.fromJson(Map<String, dynamic> j) => Task(
     id: j['id'] as int,
     name: j['name'] as String,
+    description: j['description'] as List?,
     fixed: switch (j['fixed']) {
       final Map<String, dynamic> fixed => FixedTask.fromJson(fixed),
       _ => null,
@@ -1909,6 +1916,9 @@ class Task {
 
   final int id;
   final String name;
+
+  /// How it is done, for a `RichTextView`; its fixed task's when it has one.
+  final List<dynamic>? description;
 
   /// The fixed task it was planned from; null for one whoever planned it named.
   final FixedTask? fixed;

@@ -24,7 +24,7 @@ async function start(config = {}) {
     call('/api/tasks', {
       method: 'POST',
       token: tokens[firstName],
-      body: { name: 'Sortie des poubelles', fixedTaskId: null, weekday: null, startsAt: null, endsAt: null, skippedDays: [], turnWeeks: null, turnStarts: null, ...task, sectionIds: branches.map((b) => sections[b]) },
+      body: { name: 'Sortie des poubelles', description: null, fixedTaskId: null, weekday: null, startsAt: null, endsAt: null, skippedDays: [], turnWeeks: null, turnStarts: null, ...task, sectionIds: branches.map((b) => sections[b]) },
     });
   const page = async (firstName) => (await call('/api/tasks', { token: tokens[firstName] })).data;
   /** Each turn as « MEUTE from to », with « ✓ day » once done. */
@@ -53,7 +53,7 @@ describe('The tasks of the premises', () => {
     assert.deepEqual([planned.status, planned.data.turns], [201, 4]);
 
     const seen = await page('Kaa');
-    assert.deepEqual(seen.tasks, [{ id: planned.data.id, name: 'Sortie des poubelles', fixed: null, weekday: 1, skippedDays: [], startsAt: null, endsAt: null }]);
+    assert.deepEqual(seen.tasks, [{ id: planned.data.id, name: 'Sortie des poubelles', description: null, fixed: null, weekday: 1, skippedDays: [], startsAt: null, endsAt: null }]);
     assert.deepEqual(await turns('Kaa'), ['MEUTE 2099-01-05 2099-01-05', 'TROUPE 2099-01-12 2099-01-12', 'MEUTE 2099-01-19 2099-01-19', 'TROUPE 2099-01-26 2099-01-26']);
     assert.deepEqual(
       seen.turns.map((t) => [t.canDo, t.canOffer]),
@@ -194,9 +194,9 @@ describe('The tasks of the premises', () => {
     const as = (firstName, method, path, body) => call(path, { method, token: tokens[firstName], body });
     const [first, second] = (await page('Hathi')).turns;
 
-    assert.equal((await as('Baloo', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', fixedTaskId: null, startsAt: null, endsAt: null })).status, 403);
-    assert.equal((await as('Hathi', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', fixedTaskId: null, startsAt: '18:00', endsAt: '20:00' })).status, 200);
-    assert.deepEqual((await page('Kaa')).tasks, [{ id, name: 'Poubelles', fixed: null, weekday: 1, skippedDays: [], startsAt: '18:00', endsAt: '20:00' }]);
+    assert.equal((await as('Baloo', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', description: null, fixedTaskId: null, startsAt: null, endsAt: null })).status, 403);
+    assert.equal((await as('Hathi', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', description: null, fixedTaskId: null, startsAt: '18:00', endsAt: '20:00' })).status, 200);
+    assert.deepEqual((await page('Kaa')).tasks, [{ id, name: 'Poubelles', description: null, fixed: null, weekday: 1, skippedDays: [], startsAt: '18:00', endsAt: '20:00' }]);
 
     assert.equal((await as('Kaa', 'PATCH', `/api/tasks/turns/${first.id}`, { sectionId: sections.eclaireurs })).status, 403);
     assert.equal((await as('Hathi', 'PATCH', `/api/tasks/turns/${first.id}`, { sectionId: 999 })).data.field, 'sectionId');
@@ -224,14 +224,88 @@ describe('The tasks of the premises', () => {
   });
 });
 
-const BINS = { name: 'Poubelles', icon: 'trash', color: 2 };
+const BINS = { name: 'Poubelles', icon: 'trash', color: 2, description: null };
+
+// As the app's editor writes it: a title, a text partly in bold, a list, a link.
+const HOW = [
+  { insert: 'Où' },
+  { insert: '\n', attributes: { heading: 2 } },
+  { insert: 'Le bac ' },
+  { insert: 'bleu', attributes: { b: true, i: true, u: true } },
+  { insert: ', à la rue\nLes sacs' },
+  { insert: '\n', attributes: { block: 'ol' } },
+  { insert: 'Le tri' },
+  { insert: '\n', attributes: { block: 'ul', indent: 1 } },
+  { insert: 'https://example.be/tri', attributes: { a: 'https://example.be/tri' } },
+  { insert: '\n' },
+];
+
+describe('The description of a task', () => {
+  test('a task planned under a name of its own has the description the unit staff writes, which every animateur reads as it was laid out, on the calendar and by the link of an offer too; it changes, then goes', async () => {
+    const { call, tokens, plan, page, offer, opened } = await start();
+    const { id } = (await plan('Hathi', { ...MONDAYS, description: HOW, branches: ['louveteaux'] })).data;
+    const seen = await page('Kaa');
+    assert.deepEqual(seen.tasks.map((t) => t.description), [HOW]);
+    assert.deepEqual((await call('/api/tasks/turns?fromDay=2099-01-01&toDay=2099-01-31', { token: tokens.Kaa })).data.tasks[0].description, HOW);
+    assert.deepEqual((await opened('Kaa', await offer('Baloo', seen.turns[0].id))).data.tasks[0].description, HOW);
+
+    const change = (description) => call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Poubelles', description, fixedTaskId: null, startsAt: null, endsAt: null } });
+    const shorter = [{ insert: 'Le bac bleu\n' }];
+    assert.equal((await change(shorter)).status, 200);
+    assert.deepEqual((await page('Kaa')).tasks[0].description, shorter);
+    await change(null);
+    assert.equal((await page('Kaa')).tasks[0].description, null);
+  });
+
+  test('a fixed task gives its own to the tasks planned from it, which follow it when it changes and keep it once it is deleted', async () => {
+    const { call, tokens, plan, page, fix, unfix } = await start();
+    const fixed = (await fix({ ...BINS, description: HOW })).data;
+    assert.deepEqual(fixed.description, HOW);
+    const { id } = (await plan('Hathi', { ...MONDAYS, name: null, fixedTaskId: fixed.id, branches: ['louveteaux'] })).data;
+    const read = async () => (await page('Baloo')).tasks[0].description;
+    assert.deepEqual([(await page('Hathi')).fixedTasks[0].description, await read()], [HOW, HOW]);
+
+    const shorter = [{ insert: 'Le bac bleu\n' }];
+    await fix({ ...BINS, description: shorter }, fixed.id);
+    assert.deepEqual(await read(), shorter);
+    await call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: null, description: null, fixedTaskId: fixed.id, startsAt: '18:00', endsAt: '20:00' } });
+    assert.deepEqual(await read(), shorter);
+    await unfix(fixed.id);
+    assert.deepEqual(await read(), shorter);
+  });
+
+  test('one the app could not show, a link that is not to a web page, and one too long are refused', async () => {
+    const { plan, fix } = await start();
+    const line = (attributes) => [{ insert: 'Sacs' }, { insert: '\n', attributes }];
+    const refused = [
+      'Le bac bleu',
+      [],
+      [{ insert: 'sans fin de ligne' }],
+      [{ insert: '' }, { insert: '\n' }],
+      [{ insert: { _type: 'image' } }, { insert: '\n' }],
+      [{ retain: 1 }, { insert: '\n' }],
+      [null, { insert: '\n' }],
+      line(null),
+      line({ constructor: true }),
+      line({ b: 'oui' }),
+      line({ heading: 9 }),
+      line({ block: 'table' }),
+      line({ a: 'javascript:alert(1)' }),
+      [{ insert: `${'a'.repeat(20_000)}\n` }],
+    ];
+    for (const description of refused) {
+      assert.equal((await plan('Hathi', { ...MONDAYS, description, branches: ['louveteaux'] })).data.field, 'description', JSON.stringify(description).slice(0, 80));
+    }
+    assert.equal((await fix({ ...BINS, description: line({ heading: 9 }) })).data.field, 'description');
+  });
+});
 
 describe('The fixed tasks', () => {
   test('an administrator defines them, each with an icon, a colour and a name of its own; whoever plans the tasks reads them, an animateur does not', async () => {
     const { call, admin, tokens, page, fix } = await start();
     const made = await fix(BINS);
     assert.deepEqual([made.status, made.data], [201, { id: made.data.id, ...BINS }]);
-    await fix({ name: 'Balayer', icon: 'broom', color: 5 });
+    await fix({ name: 'Balayer', icon: 'broom', color: 5, description: null });
     assert.equal((await fix({ ...BINS, name: 'poubelles' })).data.error, 'fixed_task_name_taken');
     assert.equal((await fix({ ...BINS, name: 'BALAYER' }, made.data.id)).data.error, 'fixed_task_name_taken');
     assert.equal((await fix({ ...BINS, name: ' ' })).data.field, 'name');
@@ -254,7 +328,7 @@ describe('The fixed tasks', () => {
     const read = async () => (await page('Baloo')).tasks.map((t) => [t.name, t.fixed]);
     assert.deepEqual(await read(), [['Poubelles', { id, ...BINS }]]);
 
-    const renamed = { name: 'Sortir les poubelles', icon: 'recycle', color: 8 };
+    const renamed = { name: 'Sortir les poubelles', icon: 'recycle', color: 8, description: null };
     assert.deepEqual((await fix(renamed, id)).data, { id, ...renamed });
     assert.deepEqual(await read(), [['Sortir les poubelles', { id, ...renamed }]]);
 
@@ -268,7 +342,7 @@ describe('The fixed tasks', () => {
     const { call, tokens, plan, page, fix } = await start();
     const fixed = (await fix(BINS)).data;
     const { id } = (await plan('Hathi', { ...MONDAYS, branches: ['louveteaux'] })).data;
-    const change = (body) => call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { startsAt: null, endsAt: null, ...body } });
+    const change = (body) => call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { description: null, startsAt: null, endsAt: null, ...body } });
     const read = async () => (await page('Baloo')).tasks.map((t) => [t.name, t.fixed?.id ?? null]);
     await change({ name: null, fixedTaskId: fixed.id });
     assert.deepEqual(await read(), [['Poubelles', fixed.id]]);
@@ -458,7 +532,7 @@ describe('The tasks in the Google Calendar of the rooms', () => {
     assert.equal(events(google).length, 6);
 
     await accept('Kaa', await offer('Baloo', first.id), 'eclaireurs', second.id);
-    await call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Poubelles', fixedTaskId: null, startsAt: null, endsAt: null } });
+    await call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Poubelles', description: null, fixedTaskId: null, startsAt: null, endsAt: null } });
     await call(`/api/tasks/turns/${third.id}`, { method: 'DELETE', token: tokens.Hathi });
     await sent();
     const shown = () => events(google).map((e) => `${short(e.summary)} ${e.start.date}`);

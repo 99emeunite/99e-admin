@@ -387,6 +387,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Poubelles');
       await tap(find.byTooltip('Banane'));
       await tap(find.byTooltip('Poubelle'));
+      await typeRichText(tester, 'Le bac bleu');
       expect(find.text('Logo : Poubelle'), findsOneWidget);
       await tap(find.text('Enregistrer'));
       expect(find.text('Une tâche fixe porte déjà ce nom.'), findsOneWidget);
@@ -395,6 +396,9 @@ void main() {
         'name': 'Poubelles',
         'icon': 'trash',
         'color': 5,
+        'description': [
+          {'insert': 'Le bac bleu\n'},
+        ],
       });
       expect(find.text('Poubelles'), findsOneWidget);
 
@@ -403,7 +407,12 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Balayer la cour');
       await tap(find.text('Enregistrer'));
       expect(server.bodiesOf('PATCH /api/admin/fixed-tasks/1'), [
-        {'name': 'Balayer la cour', 'icon': 'broom', 'color': 11},
+        {
+          'name': 'Balayer la cour',
+          'icon': 'broom',
+          'color': 11,
+          'description': null,
+        },
       ]);
 
       await tap(find.byTooltip('Supprimer Balayer la cour'));

@@ -12,6 +12,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'planning_calendar.dart';
+import 'task_description.dart';
 import 'task_dialog.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
@@ -306,6 +307,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
           label: Text(turn.offer == null ? 'Échanger' : 'Revoir le QR code'),
           onPressed: () => _offer(turn, task),
         ),
+      if (task.description != null) TaskDescriptionButton(task),
     ];
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
@@ -389,7 +391,12 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
             if (buttons.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 8, bottom: 4),
-                child: Wrap(spacing: 8, runSpacing: 4, children: buttons),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: buttons,
+                ),
               ),
           ],
         ),

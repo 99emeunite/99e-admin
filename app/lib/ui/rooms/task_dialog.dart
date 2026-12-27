@@ -3,12 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../messages.dart';
+import '../rich_text.dart';
 import '../scope.dart';
 import 'task_calendar.dart';
 import 'task_icons.dart';
 
-/// Plans a task among the sections of [page], one of its fixed tasks or another under a name given
-/// here, or, for [task], changes what it is and its hours: its day and its turns stay as planned. Pops true once saved.
+/// Plans a task among the sections of [page], one of its fixed tasks or another under a name and
+/// with a description given here, or, for [task], changes what it is and its hours: its day and its
+/// turns stay as planned. Pops true once saved.
 class TaskDialog extends StatefulWidget {
   const TaskDialog({super.key, required this.page, this.task});
 
@@ -30,6 +32,9 @@ class _TaskDialogState extends State<TaskDialog> {
   /// For a task that is not a fixed one.
   late final _name = TextEditingController(
     text: widget.task?.fixed == null ? widget.task?.name : null,
+  );
+  late final _description = richTextController(
+    widget.task?.fixed == null ? widget.task?.description : null,
   );
 
   /// 0 for any day.
@@ -109,6 +114,7 @@ class _TaskDialogState extends State<TaskDialog> {
   @override
   void dispose() {
     _name.dispose();
+    _description.dispose();
     super.dispose();
   }
 
@@ -120,6 +126,7 @@ class _TaskDialogState extends State<TaskDialog> {
     final app = context.readApp;
     final other = _fixedTaskId == _other;
     final name = other ? _name.text.trim() : null;
+    final description = other ? richTextOf(_description) : null;
     final fixedTaskId = other ? null : _fixedTaskId;
     final startsAt = _timed ? _text(_startsAt) : null;
     final endsAt = _timed ? _text(_endsAt) : null;
@@ -128,6 +135,7 @@ class _TaskDialogState extends State<TaskDialog> {
         await app.changeTask(
           task.id,
           name: name,
+          description: description,
           fixedTaskId: fixedTaskId,
           startsAt: startsAt,
           endsAt: endsAt,
@@ -135,6 +143,7 @@ class _TaskDialogState extends State<TaskDialog> {
       } else {
         await app.planTask(
           name: name,
+          description: description,
           fixedTaskId: fixedTaskId,
           weekday: _weekday == 0 ? null : _weekday,
           startsAt: startsAt,
@@ -206,6 +215,10 @@ class _TaskDialogState extends State<TaskDialog> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final planning = widget.task == null;
+    final fixedDescription = widget.page.fixedTasks
+        .where((f) => f.id == _fixedTaskId)
+        .firstOrNull
+        ?.description;
     final hoursOrdered =
         !_timed ||
         _endsAt.hour * 60 + _endsAt.minute >
@@ -259,7 +272,16 @@ class _TaskDialogState extends State<TaskDialog> {
           ),
           const SizedBox(height: 8),
         ],
-        if (_fixedTaskId == _other)
+        if (fixedDescription != null) ...[
+          Text('Description', style: theme.textTheme.titleSmall),
+          RichTextView(fixedDescription, key: ValueKey(_fixedTaskId)),
+          Text(
+            'C’est celle de la tâche fixe : un administrateur la change dans le mode admin, sous « Locaux ».',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (_fixedTaskId == _other) ...[
           TextField(
             controller: _name,
             maxLength: 60,
@@ -272,6 +294,10 @@ class _TaskDialogState extends State<TaskDialog> {
             ),
             onChanged: (_) => setState(() {}),
           ),
+          const SizedBox(height: 8),
+          RichTextField(controller: _description, label: 'Description'),
+          const SizedBox(height: 8),
+        ],
         if (planning) ...[
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(
