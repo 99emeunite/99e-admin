@@ -575,20 +575,30 @@ export function addDeskRoutes(r, db) {
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const contacts = db.prepare('SELECT kind, last_name, first_name, email, phone, mobile FROM contacts WHERE person_id = ? ORDER BY id');
   const family = db.prepare(
-    `SELECT p.id, p.first_name, p.last_name, json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections
+    `SELECT p.id, p.first_name, p.last_name, p.totem, json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections
      FROM registrations own JOIN registrations r ON r.scout_year_id = own.scout_year_id AND r.family = own.family AND r.person_id <> own.person_id
      JOIN people p ON p.id = r.person_id
      LEFT JOIN memberships m ON m.person_id = r.person_id AND m.scout_year_id = r.scout_year_id LEFT JOIN sections s ON s.id = m.section_id
      WHERE own.scout_year_id = ? AND own.person_id = ? GROUP BY p.id`,
   );
-  const cardsIn = (yearId) => (p) => ({
-    ...personJson(p),
-    contacts: contacts.all(p.id).map(contactJson),
-    family: family
-      .all(yearId, p.id)
-      .map((f) => ({ id: f.id, firstName: f.first_name, lastName: f.last_name, sections: JSON.parse(f.sections) }))
-      .sort(byPerson),
-  });
+  const cardsIn = (yearId) => {
+    const inMeute = cubTotems(db, yearId);
+    return (p) => ({
+      ...personJson(p),
+      contacts: contacts.all(p.id).map(contactJson),
+      family: family
+        .all(yearId, p.id)
+        .map((f) => ({
+          id: f.id,
+          firstName: f.first_name,
+          lastName: f.last_name,
+          totem: f.totem,
+          cubTotem: inMeute.get(f.id) ?? null,
+          sections: JSON.parse(f.sections),
+        }))
+        .sort(byPerson),
+    });
+  };
 
   /** What an account reads of the registry: every section for an administrator and for the unit staff, else those its member leads. */
   const rightsOf = (user) => {

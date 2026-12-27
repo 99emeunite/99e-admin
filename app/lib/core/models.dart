@@ -332,6 +332,8 @@ class Person {
           (
             id: f['id'] as int,
             name: '${f['firstName']} ${f['lastName']}',
+            totem: f['totem'] as String?,
+            cubTotem: f['cubTotem'] as String?,
             sections: [for (final s in f['sections'] as List) s as String],
           ),
       ],
@@ -364,7 +366,16 @@ class Person {
 
   /// The other members of their family: those who share an e-mail address, a phone number or an
   /// address with them, in Desk.
-  final List<({int id, String name, List<String> sections})> family;
+  final List<
+    ({
+      int id,
+      String name,
+      String? totem,
+      String? cubTotem,
+      List<String> sections,
+    })
+  >
+  family;
   final String? totem;
 
   /// In a meute's staff: Akela for the animateur responsable, fixed; the others' entered here,

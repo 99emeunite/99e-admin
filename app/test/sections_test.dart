@@ -403,7 +403,7 @@ void main() {
   }
 
   testWidgets(
-    'a member’s page lists the sections they are in, what they are there, and the other members of their family, each opening on its page, whose address the browser shows; back returns the way one came',
+    'a member’s page lists the sections they are in, what they are there, and the other members of their family, with their totems as the search shows them, each opening on its page, whose address the browser shows; back returns the way one came',
     (tester) async {
       final mowgli = person(
         1,
@@ -415,11 +415,20 @@ void main() {
             'id': 2,
             'firstName': 'Kaa',
             'lastName': 'Python',
+            'totem': 'Python royal',
+            'cubTotem': 'Kaa',
             'sections': ['Meute', 'Troupe'],
           },
         ],
       );
-      final kaa = person(2, 'Kaa', 'Python', ['Animateur']);
+      final kaa = person(
+        2,
+        'Kaa',
+        'Python',
+        ['Animateur'],
+        totem: 'Python royal',
+        cubTotem: {'name': 'Kaa', 'fixed': false},
+      );
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/members': (_) => (
@@ -457,7 +466,7 @@ void main() {
       expect(address(tester), '/members/people/1');
       expect(find.widgetWithText(ListTile, 'Animé'), findsOneWidget);
 
-      await tester.tap(find.text('Kaa Python'));
+      await tester.tap(find.text('Kaa Python · Python royal · Kaa'));
       await tester.pumpAndSettle();
       expect(address(tester), '/members/people/2');
       expect(find.widgetWithText(AppBar, 'Kaa Python'), findsOneWidget);
@@ -502,6 +511,8 @@ void main() {
                       'id': 2,
                       'firstName': 'Kaa',
                       'lastName': 'Python',
+                      'totem': null,
+                      'cubTotem': null,
                       'sections': ['Troupe'],
                     },
                   ],

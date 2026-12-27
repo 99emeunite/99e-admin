@@ -258,7 +258,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
         for (final f in p.family)
           link(
             leading: const DuoIcon(DuoIcons.usersFour),
-            title: Text(f.name),
+            title: NameWithTotem(f.name, bothTotems(f.totem, f.cubTotem)),
             subtitle: f.sections.join(', '),
             to: registry.people.any((r) => r.person.id == f.id)
                 ? membersPath('people/${f.id}', widget.yearId)

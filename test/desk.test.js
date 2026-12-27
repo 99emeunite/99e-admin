@@ -297,8 +297,8 @@ describe('Desk import', () => {
     ]);
   });
 
-  test('members who share an e-mail address, a phone number or an address, their own or a contact’s, are one family, with those who share one with them in turn: a member’s card lists the others, with their sections', async () => {
-    const { importDesk, sections, people } = await start();
+  test('members who share an e-mail address, a phone number or an address, their own or a contact’s, are one family, with those who share one with them in turn: a member’s card lists the others, with their totem, their louveteau totem in a meute’s staff, and their sections', async () => {
+    const { call, admin, importDesk, sections, people } = await start();
     await importDesk(
       csv(
         line(mowgli, 'meute'),
@@ -307,7 +307,7 @@ describe('Desk import', () => {
         line(kaa, 'troupe'),
         line(kaa, 'troupe', 'Scout', contact('Mère', 'Python', 'Nag', { 'Téléphone 1': '0470/12.34.56' })),
         // At Kaa's address, typed otherwise: of Mowgli's family through Kaa.
-        line(raksha, 'meute', 'Animateur', { Rue: 'RUE  DES LOUPS', Numéro: kaa['ID Membre'].slice(-1) }),
+        line(raksha, 'meute', 'Animateur', { Totem: 'Louve grise', Rue: 'RUE  DES LOUPS', Numéro: kaa['ID Membre'].slice(-1) }),
         line(baloo, 'meute', 'Animateur responsable', { EMail: 'Shere@Example.be' }),
         line(baloo, 'unit', "Equipier d'unité", { EMail: 'Shere@Example.be', 'Fonction principale': 'false' }),
         line(hathi, 'meute'),
@@ -318,17 +318,21 @@ describe('Desk import', () => {
     const inSection = async (section, firstName) => (await people(section.id)).find((p) => p.firstName === firstName);
     const family = async (section, firstName) => (await inSection(section, firstName)).family;
     const id = async (section, firstName) => (await inSection(section, firstName)).id;
-    assert.deepEqual(await family(meute, 'Mowgli'), [
-      { id: await id(meute, 'Raksha'), firstName: 'Raksha', lastName: 'Louve', sections: ['MEUTE FLEUR ROUGE'] },
-      { id: await id(meute, 'Baloo'), firstName: 'Baloo', lastName: 'Ours', sections: ['MEUTE FLEUR ROUGE', 'Staff d’unité'] },
-      { id: await id(troupe, 'Kaa'), firstName: 'Kaa', lastName: 'Python', sections: ['LA TROUPE RANGERS'] },
-    ]);
+    await call(`/api/admin/people/${await id(meute, 'Raksha')}`, { method: 'PATCH', token: admin, body: { cubTotem: 'Chil' } });
+    const others = [
+      { id: await id(meute, 'Raksha'), firstName: 'Raksha', lastName: 'Louve', totem: 'Louve grise', cubTotem: 'Chil', sections: ['MEUTE FLEUR ROUGE'] },
+      { id: await id(meute, 'Baloo'), firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', cubTotem: 'Akela', sections: ['MEUTE FLEUR ROUGE', 'Staff d’unité'] },
+      { id: await id(troupe, 'Kaa'), firstName: 'Kaa', lastName: 'Python', totem: null, cubTotem: null, sections: ['LA TROUPE RANGERS'] },
+    ];
+    assert.deepEqual(await family(meute, 'Mowgli'), others);
+    const registry = (await call('/api/members', { token: admin })).data.people;
+    assert.deepEqual(registry.find((p) => p.firstName === 'Mowgli').family, others);
     assert.deepEqual((await family(troupe, 'Kaa')).map((f) => f.firstName), ['Mowgli', 'Raksha', 'Baloo']);
     assert.deepEqual(await family(meute, 'Hathi'), []);
 
     // Each import works the families out again.
     await importDesk(csv(line(mowgli, 'meute'), line(raksha, 'meute', 'Animateur'), line(hathi, 'meute', 'Scout', { EMail: 'MOWGLI@example.be' })), true);
-    assert.deepEqual(await family(meute, 'Mowgli'), [{ id: await id(meute, 'Hathi'), firstName: 'Hathi', lastName: 'Éléphant', sections: ['MEUTE FLEUR ROUGE'] }]);
+    assert.deepEqual(await family(meute, 'Mowgli'), [{ id: await id(meute, 'Hathi'), firstName: 'Hathi', lastName: 'Éléphant', totem: null, cubTotem: null, sections: ['MEUTE FLEUR ROUGE'] }]);
     assert.deepEqual(await family(meute, 'Raksha'), []);
   });
 
