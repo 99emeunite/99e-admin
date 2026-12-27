@@ -14,10 +14,12 @@ const QR = { cid: 'qr@paiement', name: 'qr-paiement.png' };
  * for the other: only the balance is paid, or repaid. They pay it into [account] ({ holder, iban }),
  * undefined when the section has none a payer's bank would accept; with an account, its page shows
  * a payment QR code of the balance, whose text is [qr]. The section repays it into [iban], undefined
- * until the treasurer knows it. [treasurer] is the name of who sends it.
+ * until the treasurer knows it. [treasurer] is the name of who sends it. It says « tu » to someone
+ * [familiar]: an animateur, in the Route or of the unit staff.
  */
-export function reminderEmail({ name, section, year, due, owed, account, iban, treasurer }) {
+export function reminderEmail({ name, section, year, due, owed, account, iban, treasurer, familiar }) {
   const blocks = [];
+  const say = (vous, tu) => (familiar ? tu : vous);
   const p = (text) => blocks.push({ text, html: `<p>${escaped(text)}</p>` });
   const listed = (entries) => {
     const lines = entries.map((e) => {
@@ -65,21 +67,22 @@ export function reminderEmail({ name, section, year, due, owed, account, iban, t
     );
   }
   if (qr) {
-    p(`Vous pouvez verser ce montant sur le compte ${spaced(account.iban)}, au nom de « ${account.holder} », avec « ${name} » en communication.`);
-    blocks.push({ html: `<p>${escaped('Ou scannez ce QR code avec l’application de votre banque : le virement est prérempli.')}</p>` });
+    p(`${say('Vous pouvez', 'Tu peux')} verser ce montant sur le compte ${spaced(account.iban)}, au nom de « ${account.holder} », avec « ${name} » en communication.`);
+    blocks.push({ html: `<p>${escaped(`Ou ${say('scannez', 'scanne')} ce QR code avec l’application de ${say('votre', 'ta')} banque : le virement est prérempli.`)}</p>` });
     blocks.push({ html: `<p><img src="cid:${QR.cid}" width="240" height="240" alt="QR code de paiement"></p>` });
   }
   if (balance < 0) {
     p(
       iban
         ? `${invoices ? 'Le paiement' : 'Le remboursement'} sera versé sur le compte ${spaced(iban)}.`
-        : `Pour recevoir ce ${invoices ? 'paiement' : 'remboursement'}, répondez à cet e-mail avec le numéro du compte où le verser.`,
+        : `Pour recevoir ce ${invoices ? 'paiement' : 'remboursement'}, ${say('répondez', 'réponds')} à cet e-mail avec le numéro du compte où le verser.`,
     );
   }
   p(
-    `${balance > 0 ? 'Si vous avez payé entre-temps, ne tenez pas compte de ce message. ' : ''}Pour toute question, répondez à cet e-mail.`,
+    `${balance > 0 ? `${say('Si vous avez payé entre-temps, ne tenez', 'Si tu as payé entre-temps, ne tiens')} pas compte de ce message. ` : ''}Pour toute question, ${say('répondez', 'réponds')} à cet e-mail.`,
   );
-  blocks.push({ text: `Bien à vous,\n${treasurer}`, html: `<p>Bien à vous,<br>${escaped(treasurer)}</p>` });
+  const yours = say('Bien à vous', 'Bien à toi');
+  blocks.push({ text: `${yours},\n${treasurer}`, html: `<p>${yours},<br>${escaped(treasurer)}</p>` });
   return {
     subject: `${owes ? (isOwed ? 'Récapitulatif' : 'Rappel de paiement') : invoices ? 'Paiement' : 'Remboursement'} : ${name} (${section})`,
     text: `${blocks.flatMap((b) => b.text ?? []).join('\n\n')}\n`,

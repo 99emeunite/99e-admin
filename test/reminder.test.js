@@ -232,6 +232,32 @@ Baloo
     assert.deepEqual(images, []);
   });
 
+  test('an animateur, a member of the Route or of the unit staff reads « tu », whether they owe the section or are owed', async () => {
+    const { smtp, call, tokens, sections, camping, admin, path, importDesk } = await start();
+    const ikki = { 'ID Membre': '1000012', 'Membre : Nom': 'Milan', 'Membre : Prénom': 'Ikki', EMail: 'ikki@example.be' };
+    await importDesk(csv(...UNIT, line(ikki, 'clan')));
+    const { people } = (await call('/api/admin/people', { token: admin })).data;
+    const post = (what, body) => call(what, { method: 'POST', token: tokens.Baloo, body });
+    for (const name of ['Raksha', 'Ikki', 'Hathi']) {
+      const personId = people.find((p) => p.firstName === name).id;
+      const email = `${name.toLowerCase()}@example.be`;
+      const enter = async (kind, amount) => {
+        const { id } = (await post('/api/compta/counterparties', { kind, personId, name, email, iban: null })).data;
+        const entry = { kind, date: '2026-12-01', amount, activityId: camping.activityId, categories: [{ categoryId: null, amount }], description: 'Bois', counterpartyId: id, repaidOn: null, bankAccountId: null };
+        assert.equal((await post(`/api/compta/sections/${sections.louveteaux}/entries`, entry)).status, 201);
+        return id;
+      };
+      const creditor = await enter('expense', 2000);
+      const owed = (await call(path(creditor), { token: tokens.Baloo })).data.preview.text;
+      assert.match(owed, /\n\nPour recevoir ce remboursement, réponds à cet e-mail avec le numéro du compte où le verser\.\n\nPour toute question, réponds à cet e-mail\.\n\nBien à toi,\nBaloo\n$/, name);
+
+      await post(path(await enter('income', 5000)), { to: [email] });
+      const { text, html } = smtp.messages.at(-1);
+      assert.match(text, /\r\n\r\nTu peux verser ce montant sur le compte .*\r\n\r\nSi tu as payé entre-temps, ne tiens pas compte de ce message\. Pour toute question, réponds à cet e-mail\.\r\n\r\nBien à toi,\r\nBaloo\r\n$/, name);
+      assert.match(html, /<p>Ou scanne ce QR code avec l’application de ta banque : le virement est prérempli\.<\/p>/);
+    }
+  });
+
   // Mowgli, who owes the meute 1 235 €, advanced it [amount]; his account is [iban].
   async function advancing(amount, iban = null) {
     const s = await start();

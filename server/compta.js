@@ -1,7 +1,7 @@
 import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { LED, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
+import { IN_ROUTE, LED, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
 import { ADDRESS } from './smtp.js';
 import { reminderEmail } from './reminder.js';
 
@@ -775,6 +775,15 @@ export function addComptaRoutes(r, db, mailer) {
     return { ok: true };
   });
 
+  /** Whether [personId], null for someone from outside the unit, is an animateur, in the Route or of the unit staff that year. */
+  const isFamiliar = (personId, yearId) =>
+    !!db
+      .prepare(
+        `SELECT 1 FROM memberships m JOIN sections s ON s.id = m.section_id
+         WHERE m.person_id = ? AND m.scout_year_id = ? AND (m.function <> ? OR ${IN_ROUTE})`,
+      )
+      .get(personId, yearId, LED);
+
   // Where someone stands with the section for the year, as its treasurer writes it to them: the
   // income they still owe and the expenses still to repay them, as a debtor and as a creditor. Whom
   // it may be sent to: their own addresses and, for a member, those of the contacts Desk gives them.
@@ -822,6 +831,7 @@ export function addComptaRoutes(r, db, mailer) {
               account,
               iban: party.find((c) => c.kind === 'expense' && c.iban)?.iban,
               treasurer: ctx.user.name,
+              familiar: isFamiliar(personId, yearId),
             })
           : null,
       sent: db
