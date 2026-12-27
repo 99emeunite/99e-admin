@@ -11,6 +11,7 @@ import '../offline.dart';
 import '../person_picker.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'invite_many_dialog.dart';
 
 class InvitesScreen extends StatefulWidget {
   const InvitesScreen({super.key});
@@ -85,6 +86,29 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
     await showInvite(context, invite, name: person?.name, email: person?.email);
   });
 
+  void _createMany() => _run(() async {
+    final people = await context.readApp.people();
+    if (!mounted) return;
+    final waiting = [
+      for (final p in people)
+        if (p.leader && p.userId == null && !p.invited) p,
+    ];
+    if (waiting.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Tous les animateurs ont un compte ou une invitation en cours.',
+          ),
+        ),
+      );
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (_) => InviteManyDialog(people: waiting),
+    );
+  });
+
   void _editTemplate() {
     final app = context.readApp;
     editEmailTemplate(
@@ -133,6 +157,11 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
                 onPressed: _busy ? null : _create,
                 icon: const Icon(LineIcons.plus),
                 label: const Text('Nouvelle invitation'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _createMany,
+                icon: const DuoIcon(DuoIcons.usersThree),
+                label: const Text('Inviter plusieurs animateurs'),
               ),
               TextButton.icon(
                 onPressed: _editTemplate,

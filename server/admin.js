@@ -123,7 +123,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
           `SELECT i.code, i.created_at, i.expires_at, i.used_at, u.name AS used_by_name,
                   p.first_name || ' ' || p.last_name AS person_name
            FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN people p ON p.id = i.person_id
-           ORDER BY i.created_at DESC LIMIT 50`,
+           ORDER BY i.created_at DESC`,
         )
         .all()
         .map((i) => ({

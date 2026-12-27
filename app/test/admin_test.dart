@@ -133,27 +133,30 @@ void main() {
     expect(find.text('Valable jusqu’au ${dayAfter(14)}'), findsOneWidget);
   });
 
+  Map<String, dynamic> person(
+    int id,
+    String first,
+    String last, {
+    List<String> sections = const ['Meute'],
+    bool leader = true,
+    bool invited = false,
+    bool email = true,
+    Map<String, dynamic>? user,
+  }) => {
+    'id': id,
+    'firstName': first,
+    'lastName': last,
+    'email': email ? '${first.toLowerCase()}@example.be' : null,
+    'totem': null,
+    'sections': sections,
+    'leader': leader,
+    'invited': invited,
+    'user': user,
+  };
+
   testWidgets(
     'an animateur without an account is invited by name: the code is to send them, for their account to be linked to them',
     (tester) async {
-      Map<String, dynamic> person(
-        int id,
-        String first,
-        String last, {
-        bool leader = true,
-        bool invited = false,
-        Map<String, dynamic>? user,
-      }) => {
-        'id': id,
-        'firstName': first,
-        'lastName': last,
-        'email': '${first.toLowerCase()}@example.be',
-        'totem': null,
-        'sections': ['Meute'],
-        'leader': leader,
-        'invited': invited,
-        'user': user,
-      };
       var invites = <Map<String, dynamic>>[];
       final expiresAt = day + 10 * 86400000;
       final server = FakeServer({
@@ -217,6 +220,125 @@ void main() {
       );
     },
   );
+
+  group('the animateurs without an account or a valid invite', () {
+    /// [answers] what the server says of the e-mail to each, by their id.
+    FakeServer unit(Map<int, (int, Object)> answers) => FakeServer({
+      'GET /api/me': (_) => (200, {'user': userJson()}),
+      'GET /api/admin/invites': (_) => (200, {'invites': []}),
+      'GET /api/admin/people': (_) => (
+        200,
+        {
+          'people': [
+            person(7, 'Baloo', 'Ours', user: {'id': 2, 'name': 'Baloo'}),
+            person(8, 'Bagheera', 'Panthère', invited: true),
+            person(9, 'Mowgli', 'Jungle', leader: false),
+            person(10, 'Kaa', 'Python', sections: ['Troupe']),
+            person(11, 'Raksha', 'Louve'),
+            person(12, 'Chil', 'Vautour', email: false),
+          ],
+        },
+      ),
+      'POST /api/admin/invites': (body) => answers[body['personId']]!,
+    });
+    (int, Object) invited(Object? email) => (
+      201,
+      {'code': 'ABCDEFGHJK', 'expiresAt': day + 14 * 86400000, 'email': email},
+    );
+    (int, Object) emailed(String to) => invited({'to': to, 'error': null});
+
+    Future<void> open(WidgetTester tester, FakeServer server) async {
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/invites',
+      );
+      await tester.tap(find.text('Inviter plusieurs animateurs'));
+      await tester.pumpAndSettle();
+    }
+
+    List<int> asked(FakeServer server) => [
+      for (final b in server.bodiesOf('POST /api/admin/invites'))
+        b['personId'] as int,
+    ];
+
+    testWidgets(
+      'are invited all at once, each by e-mail; a code whose e-mail did not leave is shown, to pass on',
+      (tester) async {
+        final server = unit({
+          10: emailed('kaa@example.be'),
+          11: invited({
+            'to': 'raksha@example.be',
+            'error': {'error': 'mail_unavailable'},
+          }),
+          12: invited(null),
+        });
+        await open(tester, server);
+        for (final name in [
+          'Baloo Ours',
+          'Bagheera Panthère',
+          'Mowgli Jungle',
+        ]) {
+          expect(find.text(name), findsNothing);
+        }
+        await tester.tap(find.text('Inviter (3)'));
+        await tester.pumpAndSettle();
+        expect(asked(server), [10, 11, 12]);
+        expect(
+          find.text('Troupe\nInvitation envoyée à kaa@example.be'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Code à transmettre : ABCDE FGHJK'),
+          findsNWidgets(2),
+        );
+        expect(
+          find.textContaining('2 codes ne sont pas partis par e-mail'),
+          findsOneWidget,
+        );
+        expect(find.text('Inviter (0)'), findsOneWidget);
+      },
+    );
+
+    testWidgets('are invited one section at a time, without those unchecked', (
+      tester,
+    ) async {
+      final server = unit({11: emailed('raksha@example.be')});
+      await open(tester, server);
+      await tester.tap(find.text('Toutes les sections'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Meute').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Kaa Python'), findsNothing);
+      await tester.tap(find.text('Chil Vautour'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inviter (1)'));
+      await tester.pumpAndSettle();
+      expect(asked(server), [11]);
+      expect(find.text('1 invitation envoyée par e-mail.'), findsOneWidget);
+      expect(find.text('Inviter des animateurs'), findsNothing);
+    });
+
+    testWidgets(
+      'stay to be invited when the server refuses one, those before them being invited',
+      (tester) async {
+        final server = unit({
+          10: emailed('kaa@example.be'),
+          11: (409, {'error': 'person_has_account'}),
+        });
+        await open(tester, server);
+        await tester.tap(find.text('Inviter (3)'));
+        await tester.pumpAndSettle();
+        expect(asked(server), [10, 11]);
+        expect(
+          find.text('Raksha Louve : Ce membre a déjà un compte.'),
+          findsOneWidget,
+        );
+        expect(find.text('Inviter (2)'), findsOneWidget);
+      },
+    );
+  });
 
   testWidgets(
     'an administrator changes the text of the invitation’s e-mail, and reads which field it cannot hold',

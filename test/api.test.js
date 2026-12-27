@@ -86,6 +86,14 @@ describe('sign-up', () => {
   });
 });
 
+test('every invite is listed, however many an administrator makes at once', async () => {
+  const { call, admin, invite } = await start();
+  const codes = [];
+  for (let i = 0; i < 60; i++) codes.push(await invite());
+  const { invites } = (await call('/api/admin/invites', { token: admin })).data;
+  assert.deepEqual(invites.map((i) => i.code).sort(), codes.sort());
+});
+
 describe('sessions', () => {
   test('signing in gives a session; signing out ends that one only', async () => {
     const { call } = await start();
