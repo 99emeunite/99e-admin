@@ -22,7 +22,8 @@ const REQUIRED = [
 /** Desk's contact that is the member themself, under their own name. */
 const OWN = 'Contact principal';
 
-const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+/** Without accents nor capitals, for two spellings of a name to be the same. */
+export const plain = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 /** Desk's « Délégué » and « Suppléant délégué », however it spells them: a role some animateurs hold,
  * which Desk lists on a line of the unit staff without making them part of it. */

@@ -4,22 +4,24 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../../data/api.dart';
-import '../branch_logo.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'planning_calendar.dart';
+import 'month_loader.dart';
+import 'planning_grid.dart';
+import 'planning_list.dart';
 import 'task_description.dart';
 import 'task_dialog.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
 import 'turn_offer.dart';
 
-/// The planning of the premises' tasks: each section's turns, those late first, which the section
-/// ticks done or proposes to another section, and which the unit staff plans.
+/// The planning of the premises' tasks, a month at a time: the unit's meetings and each section's
+/// turns, on a grid then in a list, those late first; a section ticks its turns done or proposes
+/// them to another section, and the unit staff plans them.
 class TasksScreen extends StatefulWidget {
   const TasksScreen({super.key});
 
@@ -34,8 +36,17 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
   /// Only the turns of the sections the member leads; chosen for them until they choose.
   bool? _mine;
 
-  /// The planning as a calendar of each month, in place of its list.
-  var _calendar = false;
+  /// The month shown, by its first day: today's until the member turns to another.
+  DateTime? _month;
+
+  /// The month as a grid above its list.
+  var _grid = true;
+
+  /// The turn whose bar is open on what the member does with it.
+  int? _open;
+
+  /// The rows of the month's list, by their day, for a tap on the grid to bring one into view.
+  final _rows = <DateTime, GlobalKey>{};
 
   /// Asks again while the calendar has yet to receive a turn: it does so seconds after a change.
   Timer? _again;
@@ -67,6 +78,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
       setState(() {
         _page = page;
         _mine ??= !page.plans && page.sections.isNotEmpty;
+        _month ??= DateTime(page.today.year, page.today.month);
         _error = null;
       });
       if (page.turns.any((t) => t.inCalendar == false)) {
@@ -284,7 +296,8 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     );
   }
 
-  Widget _card(TaskTurn turn, Task task) {
+  /// What an open turn says and offers: when it is to do, and the member's buttons.
+  Widget _details(TaskTurn turn, Task task) {
     final theme = Theme.of(context);
     final page = _page!;
     final done = turn.doneOn;
@@ -309,109 +322,70 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         ),
       if (task.description != null) TaskDescriptionButton(task),
     ];
-    return Card.outlined(
-      margin: const EdgeInsets.only(top: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          BranchLogo(turn.branch, size: 40),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              turn.section,
-                              style: theme.textTheme.titleLarge,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          TaskBadge(task.fixed),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              task.name,
-                              style: theme.textTheme.titleSmall,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(turnWhen(task, turn)),
-                      if (done != null)
-                        _note(
-                          'Faite le ${frDate(done)}${turn.doneBy == null ? '' : ' par ${turn.doneBy}'}',
-                          icon: LineIcons.check,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      if (turn.offer != null)
-                        _note(
-                          'Proposée à une autre section',
-                          color: theme.colorScheme.secondary,
-                        ),
-                      if (turn.inCalendar == false)
-                        _note(
-                          'Pas encore synchronisée avec Google Agenda',
-                          icon: LineIcons.arrowsClockwise,
-                          color: theme.colorScheme.secondary,
-                        ),
-                    ],
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(turnWhen(task, turn)),
+              if (done != null)
+                _note(
+                  'Faite le ${frDate(done)}${turn.doneBy == null ? '' : ' par ${turn.doneBy}'}',
+                  icon: LineIcons.check,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              if (turn.offer != null)
+                _note(
+                  'Proposée à une autre section',
+                  color: theme.colorScheme.secondary,
+                ),
+              if (turn.inCalendar == false)
+                _note(
+                  'Pas encore synchronisée avec Google Agenda',
+                  icon: LineIcons.arrowsClockwise,
+                  color: theme.colorScheme.secondary,
+                ),
+              if (buttons.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: buttons,
                   ),
                 ),
-                if (page.plans)
-                  PopupMenuButton<VoidCallback>(
-                    icon: const Icon(LineIcons.dotsThreeVertical),
-                    tooltip: 'Changer ce tour',
-                    onSelected: (change) => change(),
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: () => _give(turn),
-                        child: const Text('Donner à une autre section'),
-                      ),
-                      PopupMenuItem(
-                        value: () => _removeTurn(turn, task),
-                        child: const Text('Retirer ce tour'),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-            if (buttons.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 4),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: buttons,
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
+        if (page.plans)
+          PopupMenuButton<VoidCallback>(
+            icon: const Icon(LineIcons.dotsThreeVertical),
+            tooltip: 'Changer ce tour',
+            onSelected: (change) => change(),
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: () => _give(turn),
+                child: const Text('Donner à une autre section'),
+              ),
+              PopupMenuItem(
+                value: () => _removeTurn(turn, task),
+                child: const Text('Retirer ce tour'),
+              ),
+            ],
+          ),
+      ],
     );
   }
 
-  List<Widget> _listed(String title, List<TaskTurn> turns, TasksPage page) => [
-    if (turns.isNotEmpty) ...[
-      const SizedBox(height: 24),
-      Text(title, style: Theme.of(context).textTheme.titleLarge),
-      for (final t in turns)
-        _card(t, page.tasks.firstWhere((task) => task.id == t.taskId)),
-    ],
-  ];
+  Widget _bar(TaskTurn turn, Task task) => TurnBar(
+    turn: turn,
+    task: task,
+    onTap: () => setState(() => _open = _open == turn.id ? null : turn.id),
+    details: _open == turn.id ? _details(turn, task) : null,
+  );
 
   Widget _task(Task task) => ListTile(
     contentPadding: EdgeInsets.zero,
@@ -435,123 +409,343 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     ),
   );
 
+  void _turnTo(int months) => setState(() {
+    _month = DateTime(_month!.year, _month!.month + months);
+    _rows.clear();
+  });
+
+  bool _late(TaskTurn turn) =>
+      turn.doneOn == null && turn.toDay.isBefore(_page!.today);
+
+  /// The grid of the month shown, if the member has it, then the turns late, whatever their
+  /// month, and what each day of the month holds: a meeting on its first day of the month, a turn
+  /// on the day it was done, or on the first it may be.
+  Widget _monthPart(
+    TasksPage page,
+    MonthData data,
+    bool Function(TaskTurn) shows,
+  ) {
+    final theme = Theme.of(context);
+    final month = _month!;
+    final error = TextStyle(color: theme.colorScheme.error);
+    final tasks = {
+      for (final task in data.turns?.tasks ?? const <Task>[]) task.id: task,
+    };
+    final turns = [
+      for (final turn in data.turns?.turns ?? const <TaskTurn>[])
+        if (shows(turn)) (turn, tasks[turn.taskId]!),
+    ];
+    final late = page.turns.where((t) => shows(t) && _late(t)).toList();
+
+    final days =
+        <
+          DateTime,
+          ({
+            List<Meeting> meetings,
+            List<(TaskTurn, Task)> turns,
+            DateTime until,
+          })
+        >{};
+    void add(
+      DateTime day,
+      DateTime last, {
+      Meeting? meeting,
+      (TaskTurn, Task)? turn,
+    }) {
+      final held = days[day];
+      days[day] = (
+        meetings: [...?held?.meetings, ?meeting],
+        turns: [...?held?.turns, ?turn],
+        until: held != null && held.until.isAfter(last) ? held.until : last,
+      );
+    }
+
+    for (final meeting in data.meetings) {
+      add(
+        meeting.fromDay.isBefore(month) ? month : meeting.fromDay,
+        meeting.toDay,
+        meeting: meeting,
+      );
+    }
+    for (final (turn, task) in turns) {
+      if (_late(turn)) continue;
+      final shown = turn
+          .shownOn(task)
+          .where((d) => DateUtils.isSameMonth(d, month));
+      if (shown.isEmpty) continue;
+      add(
+        shown.first,
+        turn.doneOn == null ? turn.toDay : shown.first,
+        turn: (turn, task),
+      );
+    }
+    final listed = days.keys.toList()..sort();
+
+    // The row of the day itself, or the one of what goes on until then.
+    VoidCallback? onDay(DateTime day) {
+      final row = listed
+          .where((d) => !d.isAfter(day) && !days[d]!.until.isBefore(day))
+          .lastOrNull;
+      return row == null
+          ? null
+          : () => Scrollable.ensureVisible(
+              _rows[row]!.currentContext!,
+              duration: const Duration(milliseconds: 300),
+            );
+    }
+
+    Widget padded(Widget child, {double side = 16}) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: child,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_grid)
+          // A phone's days are narrow for a section's name: the grid goes nearer the edges.
+          padded(
+            MonthGrid(
+              month: month,
+              today: page.today,
+              turns: turns,
+              meetings: data.meetings,
+              onDay: onDay,
+            ),
+            side: 8,
+          ),
+        const SizedBox(height: 8),
+        if (data.error case final message?) padded(Text(message, style: error)),
+        if (data.meetingsError case final message?)
+          padded(
+            Text('Les réunions ne s’affichent pas. $message', style: error),
+          ),
+        if (late.isNotEmpty) ...[
+          padded(
+            Text(
+              'En retard',
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          for (final turn in late)
+            padded(
+              DayRow(
+                day: turn.toDay,
+                inMonth: DateUtils.isSameMonth(turn.toDay, month),
+                color: theme.colorScheme.error,
+                children: [
+                  _bar(turn, page.tasks.firstWhere((t) => t.id == turn.taskId)),
+                ],
+              ),
+            ),
+          const Divider(height: 16, indent: 16, endIndent: 16),
+        ],
+        if (data.turns == null && data.error == null)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (listed.isEmpty && late.isEmpty)
+          padded(
+            Text(
+              page.turns.isEmpty
+                  ? 'Aucune tâche planifiée pour l’instant : le staff d’unité les planifie ici, à tour de rôle entre les sections.'
+                  : 'Rien de prévu ce mois-ci.',
+            ),
+          ),
+        for (final day in listed)
+          padded(
+            DayRow(
+              key: _rows.putIfAbsent(day, GlobalKey.new),
+              day: day,
+              until: days[day]!.until.isAfter(day) ? days[day]!.until : null,
+              children: [
+                for (final meeting in days[day]!.meetings) MeetingBar(meeting),
+                for (final (turn, task) in days[day]!.turns) _bar(turn, task),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   List<Widget> _body(TasksPage page) {
     final theme = Theme.of(context);
     if (!page.reads) {
       return [
-        Text(
-          page.linked
-              ? 'Les tâches des locaux sont celles des sections : leurs animateurs et le staff d’unité les lisent ici.'
-              : 'Ton compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            page.linked
+                ? 'Les tâches des locaux sont celles des sections : leurs animateurs et le staff d’unité les lisent ici.'
+                : 'Ton compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
+          ),
         ),
       ];
     }
+    final month = _month!;
     final mine = _mine! && page.sections.isNotEmpty;
     bool shows(TaskTurn turn) =>
         !mine || page.sections.any((s) => s.id == turn.sectionId);
-    final shown = page.turns.where(shows).toList();
     return [
-      if (page.plans)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: FilledButton.icon(
-            onPressed: _edit,
-            icon: const Icon(LineIcons.plus),
-            label: const Text('Planifier une tâche'),
-          ),
-        ),
-      const SizedBox(height: 12),
-      SegmentedButton<bool>(
-        showSelectedIcon: false,
-        segments: const [
-          ButtonSegment(value: false, label: Text('Liste')),
-          ButtonSegment(value: true, label: Text('Calendrier')),
-        ],
-        selected: {_calendar},
-        onSelectionChanged: (to) => setState(() => _calendar = to.single),
-      ),
-      if (page.sections.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
           children: [
-            ChoiceChip(
-              label: const Text('Toutes les sections'),
-              selected: !mine,
-              onSelected: (_) => setState(() => _mine = false),
-            ),
-            ChoiceChip(
-              label: Text(
-                page.sections.length > 1 ? 'Mes sections' : 'Ma section',
+            Expanded(
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Mois précédent',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(LineIcons.caretLeft),
+                    onPressed: () => _turnTo(-1),
+                  ),
+                  Flexible(
+                    child: Text(
+                      MaterialLocalizations.of(context).formatMonthYear(month),
+                      softWrap: false,
+                      overflow: TextOverflow.fade,
+                      style: theme.textTheme.titleMedium,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Mois suivant',
+                    visualDensity: VisualDensity.compact,
+                    icon: const Icon(LineIcons.caretRight),
+                    onPressed: () => _turnTo(1),
+                  ),
+                ],
               ),
-              selected: mine,
-              onSelected: (_) => setState(() => _mine = true),
             ),
+            if (page.sections.isNotEmpty)
+              InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() => _mine = !mine),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Checkbox(
+                      value: mine,
+                      onChanged: (on) => setState(() => _mine = on),
+                    ),
+                    Text(
+                      page.sections.length > 1 ? 'Mes sections' : 'Ma section',
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                ),
+              ),
           ],
         ),
-      ],
-      ..._notifications(page),
-      if (page.plans && !page.calendarLinked) ...[
-        const SizedBox(height: 12),
-        Text(
-          'Aucun Google Agenda n’est relié : les tâches ne sont pas synchronisées.',
-          style: theme.textTheme.bodySmall,
+      ),
+      MonthLoader(
+        month: month,
+        meetings: page.meetingsLinked,
+        stamp: page,
+        builder: (_, data) => _monthPart(page, data, shows),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ..._notifications(page),
+            if (page.plans && !page.calendarLinked) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Aucun Google Agenda n’est relié : les tâches ne sont pas synchronisées.',
+                style: theme.textTheme.bodySmall,
+              ),
+            ],
+            if (page.plans && page.tasks.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Text('Tâches planifiées', style: theme.textTheme.titleLarge),
+              for (final task in page.tasks) _task(task),
+            ],
+          ],
         ),
-      ],
-      if (_calendar) ...[
-        const SizedBox(height: 12),
-        PlanningCalendar(page: page, shows: shows, card: _card),
-      ] else
-        ..._list(page, shown),
-    ];
-  }
-
-  List<Widget> _list(TasksPage page, List<TaskTurn> shown) {
-    final theme = Theme.of(context);
-    bool over(TaskTurn t) => t.toDay.isBefore(page.today);
-    return [
-      if (shown.isEmpty) ...[
-        const SizedBox(height: 16),
-        Text(
-          page.turns.isEmpty
-              ? 'Aucune tâche planifiée pour l’instant : le staff d’unité les planifie ici, à tour de rôle entre les sections.'
-              : 'Aucune tâche pour ${page.sections.length > 1 ? 'tes sections' : 'ta section'}.',
-        ),
-      ],
-      ..._listed('En retard', [
-        for (final t in shown)
-          if (over(t) && t.doneOn == null) t,
-      ], page),
-      ..._listed('À faire', [
-        for (final t in shown)
-          if (!over(t)) t,
-      ], page),
-      ..._listed('Faites', [
-        for (final t in shown)
-          if (over(t) && t.doneOn != null) t,
-      ], page),
-      if (page.plans && page.tasks.isNotEmpty) ...[
-        const SizedBox(height: 24),
-        Text('Tâches planifiées', style: theme.textTheme.titleLarge),
-        for (final task in page.tasks) _task(task),
-      ],
+      ),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
     final page = _page;
-    return Scaffold(
-      appBar: PageBar(title: const Text('Tâches des locaux')),
-      body: page == null
-          ? _error == null
-                ? const Center(child: CircularProgressIndicator())
-                : PageBody(children: [Text(errorText(_error!))])
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: PageBody(children: _body(page)),
-            ),
+    final scheme = Theme.of(context).colorScheme;
+    return LayoutBuilder(
+      builder: (context, box) => Scaffold(
+        appBar: PageBar(
+          title: const Text('Tâches des locaux'),
+          actions: [
+            if (page != null && page.reads)
+              // Narrower than the buttons of a choice in words: a phone's bar holds the title too.
+              ToggleButtons(
+                isSelected: [_grid, !_grid],
+                onPressed: (i) => setState(() => _grid = i == 0),
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
+                borderRadius: BorderRadius.circular(18),
+                borderWidth: 1.5,
+                borderColor: scheme.outline,
+                selectedBorderColor: scheme.outline,
+                fillColor: scheme.primaryContainer,
+                children: const [
+                  Tooltip(
+                    message: 'Grille du mois',
+                    child: DuoIcon(DuoIcons.calendarDots),
+                  ),
+                  Tooltip(
+                    message: 'Liste du mois',
+                    child: DuoIcon(DuoIcons.listBullets),
+                  ),
+                ],
+              ),
+            if (page != null && page.plans) ...[
+              // A phone's bar has no room for the words beside the title.
+              if (box.maxWidth < 600)
+                IconButton.filled(
+                  tooltip: 'Planifier une tâche',
+                  // The bar gives its buttons its own ink, a filled one's too.
+                  style: IconButton.styleFrom(
+                    foregroundColor: scheme.onPrimary,
+                  ),
+                  icon: const Icon(LineIcons.plus),
+                  onPressed: _edit,
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: FilledButton.icon(
+                    onPressed: _edit,
+                    icon: const Icon(LineIcons.plus),
+                    label: const Text('Planifier une tâche'),
+                  ),
+                ),
+            ],
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: page == null
+            ? _error == null
+                  ? const Center(child: CircularProgressIndicator())
+                  : PageBody(children: [Text(errorText(_error!))])
+            : RefreshIndicator(
+                onRefresh: _load,
+                // Not a list: every row is built, for a tap on the grid to bring any into view.
+                child: PageWidth(
+                  child: SingleChildScrollView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.only(bottom: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _body(page),
+                    ),
+                  ),
+                ),
+              ),
+      ),
     );
   }
 }

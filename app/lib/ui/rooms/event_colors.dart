@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/models.dart';
+
 /// The colours of what the Google Calendar shows, by its number for them, under the names it gives
 /// them: a booking has the same here and there. In the order new rooms take them.
 const eventColors = <int, ({String name, Color color})>{
@@ -11,6 +13,21 @@ const eventColors = <int, ({String name, Color color})>{
   8: (name: 'Graphite', color: Color(0xff616161)),
   6: (name: 'Mandarine', color: Color(0xfff4511e)),
 };
+
+/// How a meeting is drawn: the animateurs' own stand apart from the animés', and a section's
+/// souper is outlined.
+({Color ground, Color ink, bool outlined}) meetingColors(
+  Meeting meeting,
+  ColorScheme scheme,
+) => meeting.souperOf != null
+    ? (ground: scheme.surface, ink: scheme.onSurface, outlined: true)
+    : meeting.forLeaders
+    ? (
+        ground: scheme.primaryContainer,
+        ink: scheme.onPrimaryContainer,
+        outlined: false,
+      )
+    : (ground: scheme.primary, ink: scheme.onPrimary, outlined: false);
 
 /// White or black, whichever reads better on [ground].
 Color inkOn(Color ground) =>

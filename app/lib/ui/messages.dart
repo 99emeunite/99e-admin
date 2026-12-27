@@ -216,6 +216,24 @@ const _weekdays = [
 /// « lundi » for 1, « dimanche » for 7.
 String frWeekday(int weekday) => _weekdays[weekday - 1];
 
+const _shortMonths = [
+  'janv.',
+  'févr.',
+  'mars',
+  'avr.',
+  'mai',
+  'juin',
+  'juil.',
+  'août',
+  'sept.',
+  'oct.',
+  'nov.',
+  'déc.',
+];
+
+/// « janv. » for 1, « déc. » for 12.
+String frShortMonth(int month) => _shortMonths[month - 1];
+
 /// « Lundi 13/12/2026 ».
 String frDayDate(DateTime d) {
   final day = frWeekday(d.weekday);

@@ -1,10 +1,15 @@
 import { HttpError, str } from './http.js';
 import { createGoogleAccount, revokeUnused } from './google-account.js';
 import { addDays, belgianTime, TIME_ZONE } from './calendar.js';
+import { plain } from './desk.js';
 
 // Read only, for an administrator to pick a calendar of the account's and the app to read its events.
 const SCOPES = ['https://www.googleapis.com/auth/calendar.calendarlist.readonly', 'https://www.googleapis.com/auth/calendar.events.readonly'];
 const API = 'https://www.googleapis.com/calendar/v3';
+
+// « Pour les chefs - TU », « Pour les staff, CU »: what the title of a meeting of the animateurs starts with.
+const FOR_LEADERS = /^pour\s+les\s+(?:chefs|staffs?|animateurs)\s*[-–—,:]\s*/i;
+const SOUPER = /^souper\b/i;
 
 /**
  * The unit's meetings, kept in a Google Calendar: an administrator links an account, which may be
@@ -63,17 +68,24 @@ export function createMeetings(db, { google, fetchCalendar }) {
   }
 
   // Google ends an event of whole days the day after its last, and one until midnight on the next day.
-  const meetingOf = ({ summary = null, start, end }) => {
-    if (start.date) return { title: summary, fromDay: start.date, toDay: addDays(end.date, -1), startsAt: null, endsAt: null };
+  const periodOf = ({ start, end }) => {
+    if (start.date) return { fromDay: start.date, toDay: addDays(end.date, -1), startsAt: null, endsAt: null };
     const from = belgianTime(new Date(start.dateTime));
     const last = belgianTime(new Date(Math.max(Date.parse(start.dateTime), Date.parse(end.dateTime) - 1)));
     return {
-      title: summary,
       fromDay: from.slice(0, 10),
       toDay: last.slice(0, 10),
       startsAt: from.slice(11),
       endsAt: belgianTime(new Date(end.dateTime)).slice(11),
     };
+  };
+  // Its title says whom a meeting is for, without the words that say it, and whose souper it is:
+  // the section's whose name it holds, the longest if several do.
+  const meetingOf = (event, sections) => {
+    const summary = event.summary ?? '';
+    const title = summary.replace(FOR_LEADERS, '').trim();
+    const [section = null] = SOUPER.test(title) ? sections.filter((s) => plain(title).includes(plain(s.name))).sort((a, b) => b.name.length - a.name.length) : [];
+    return { title: title || null, forLeaders: FOR_LEADERS.test(summary), section, ...periodOf(event) };
   };
 
   /** The meetings held on a day from [fromDay] to [toDay], in Belgium, the first to start first. */
@@ -89,7 +101,8 @@ export function createMeetings(db, { google, fetchCalendar }) {
       timeZone: TIME_ZONE,
       maxResults: 2500,
     });
-    return events.map(meetingOf).filter((m) => m.toDay >= fromDay && m.fromDay <= toDay);
+    const sections = db.prepare('SELECT name, branch FROM sections').all();
+    return events.map((event) => meetingOf(event, sections)).filter((m) => m.toDay >= fromDay && m.fromDay <= toDay);
   }
 
   return { linked, link, unlink, calendars, choose, between };

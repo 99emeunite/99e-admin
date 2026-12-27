@@ -79,6 +79,29 @@ describe('The unit’s meetings, read from a Google Calendar', () => {
     assert.equal((await meetings('Hathi', '2099-01-01', '2101-01-02')).data.field, 'toDay');
   });
 
+  test('a meeting says whom it is for, without the words of its title that say it, and whose souper it is, by the name the unit gives the section', async () => {
+    const { google, call, admin, sections, link, choose, meetings } = await start();
+    await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'PATCH', token: admin, body: { name: 'Fleur Rouge', branch: 'louveteaux' } });
+    await call(`/api/admin/sections/${sections.eclaireurs}`, { method: 'PATCH', token: admin, body: { name: 'TBL', branch: 'eclaireurs' } });
+    const day = (summary, date) => ({ summary, start: { date }, end: { date: date.replace(/\d\d$/, (d) => String(Number(d) + 1).padStart(2, '0')) } });
+    google.calendars.get('reunions').events = new Map(
+      [day('Pour les chefs - TU', '2099-03-05'), day('Pour les staff, CU', '2099-03-06'), day('Souper fleur rouge', '2099-03-07'), day('Souper TBL', '2099-03-08'), day('Souper des parents', '2099-03-09'), day('Pour les chefs -', '2099-03-10')].map((e, i) => [String(i), e]),
+    );
+    await link('code-1');
+    await choose('reunions');
+    assert.deepEqual(
+      (await meetings('Baloo', '2099-03-01', '2099-03-31')).data.meetings.map((m) => [m.title, m.forLeaders, m.section]),
+      [
+        ['TU', true, null],
+        ['CU', true, null],
+        ['Souper fleur rouge', false, { name: 'Fleur Rouge', branch: 'louveteaux' }],
+        ['Souper TBL', false, { name: 'TBL', branch: 'eclaireurs' }],
+        ['Souper des parents', false, null],
+        [null, true, null],
+      ],
+    );
+  });
+
   test('the same account linked again keeps the calendar chosen; another one has yet to choose, and the first loses its access', async () => {
     const { google, link, choose, linked } = await start();
     await link('code-1');

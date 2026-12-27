@@ -2093,6 +2093,8 @@ typedef CalendarChoice = ({String id, String name});
 class Meeting {
   const Meeting({
     required this.title,
+    required this.forLeaders,
+    required this.souperOf,
     required this.fromDay,
     required this.toDay,
     required this.startsAt,
@@ -2101,6 +2103,14 @@ class Meeting {
 
   factory Meeting.fromJson(Map<String, dynamic> j) => Meeting(
     title: j['title'] as String?,
+    forLeaders: j['forLeaders'] as bool,
+    souperOf: switch (j['section']) {
+      final Map<String, dynamic> s => (
+        name: s['name'] as String,
+        branch: Branch.values.byName(s['branch'] as String),
+      ),
+      _ => null,
+    },
     fromDay: DateTime.parse(j['fromDay'] as String),
     toDay: DateTime.parse(j['toDay'] as String),
     startsAt: j['startsAt'] as String?,
@@ -2109,6 +2119,12 @@ class Meeting {
 
   /// Null when Google Calendar has none.
   final String? title;
+
+  /// For the animateurs, not the animés.
+  final bool forLeaders;
+
+  /// The section whose souper it is, if it is one.
+  final ({String name, Branch branch})? souperOf;
   final DateTime fromDay;
   final DateTime toDay;
   final String? startsAt;

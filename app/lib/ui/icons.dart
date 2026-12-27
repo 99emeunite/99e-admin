@@ -147,6 +147,10 @@ abstract final class DuoIcons {
     IconData(0xe2e5, fontFamily: _font),
     IconData(0xe2e4, fontFamily: _font),
   );
+  static const listBullets = DuoIconData(
+    IconData(0xe2f3, fontFamily: _font),
+    IconData(0xe2f2, fontFamily: _font),
+  );
   static const lock = DuoIconData(
     IconData(0xe2fb, fontFamily: _font),
     IconData(0xe2fa, fontFamily: _font),
