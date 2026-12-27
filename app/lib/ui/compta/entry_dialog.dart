@@ -467,7 +467,7 @@ class _EntryDialogState extends State<EntryDialog> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                'Lu sur la facture : vérifiez le fournisseur, les dates et le montant, puis enregistrez.',
+                'Lu sur la facture : vérifie le fournisseur, les dates et le montant, puis enregistre.',
                 style: TextStyle(color: theme.colorScheme.secondary),
               ),
             ),
@@ -595,7 +595,7 @@ class _EntryDialogState extends State<EntryDialog> {
         if (forMembers) ...[
           const SizedBox(height: 8),
           const Text(
-            'Une recette par membre coché, à son nom, non payée : vous noterez ensuite le paiement de chacun.',
+            'Une recette par membre coché, à son nom, non payée : tu noteras ensuite le paiement de chacun.',
           ),
           for (final (name, people) in _memberGroups) _members(name, people),
           if (total != null && chosen > 0)

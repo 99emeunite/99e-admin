@@ -21,11 +21,11 @@ enum ReceiptSource {
 
 String _cameraText(CameraTrouble trouble) => switch (trouble) {
   CameraTrouble.denied =>
-    'Le navigateur n’a pas donné accès à la caméra : autorisez-la pour ce site, ou importez plutôt un fichier.',
+    'Le navigateur n’a pas donné accès à la caméra : autorise-la pour ce site, ou importe plutôt un fichier.',
   CameraTrouble.missing =>
-    'Aucune caméra n’a été trouvée : importez plutôt un fichier.',
+    'Aucune caméra n’a été trouvée : importe plutôt un fichier.',
   CameraTrouble.failed =>
-    'La caméra n’a pas pu s’ouvrir, peut-être utilisée par une autre application : importez plutôt un fichier.',
+    'La caméra n’a pas pu s’ouvrir, peut-être utilisée par une autre application : importe plutôt un fichier.',
 };
 
 /// The files a treasurer photographs or picks from [source]; none if they give up, or when the
@@ -140,7 +140,7 @@ Future<List<Receipt>> addReceipts(
           messenger.showSnackBar(
             const SnackBar(
               content: Text(
-                'La lecture automatique n’a pas fonctionné : complétez les tickets vous-même.',
+                'La lecture automatique n’a pas fonctionné : complète les tickets toi-même.',
               ),
             ),
           );

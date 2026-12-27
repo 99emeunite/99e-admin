@@ -139,7 +139,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Ce dossier n’est pas accessible : choisissez-le avec le compte Google du Drive relié.',
+          'Ce dossier n’est pas accessible : choisis-le avec le compte Google du Drive relié.',
         ),
         findsOneWidget,
       );
@@ -259,7 +259,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Google n’a pas donné l’accès à Google Drive : cochez-le dans sa fenêtre.',
+          'Google n’a pas donné l’accès à Google Drive : coche-le dans sa fenêtre.',
         ),
         findsOneWidget,
       );
@@ -292,7 +292,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'L’API Google Drive n’est pas activée dans le projet Google Cloud de ce serveur : activez-la (API et services › Bibliothèque › Google Drive API), puis réessayez.',
+          'L’API Google Drive n’est pas activée dans le projet Google Cloud de ce serveur : active-la (API et services › Bibliothèque › Google Drive API), puis réessaie.',
         ),
         findsOneWidget,
       );
@@ -354,7 +354,7 @@ void main() {
       backup = {'at': DateTime(2026, 1, 5, 0, 12).millisecondsSinceEpoch};
       await open();
       final late = find.text(
-        'La base de données n’est plus sauvegardée depuis le 05/01/2026 à 00:12 : reliez à nouveau ce compte Google.',
+        'La base de données n’est plus sauvegardée depuis le 05/01/2026 à 00:12 : relie à nouveau ce compte Google.',
       );
       expect(
         tester.widget<Text>(late).style!.color,

@@ -281,7 +281,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(
           find.text(
-            'Une saisie attend d’être envoyée : elle restera sur cet appareil, et partira quand vous vous y reconnecterez.',
+            'Une saisie attend d’être envoyée : elle restera sur cet appareil, et partira quand tu t’y reconnecteras.',
           ),
           findsOneWidget,
         );
@@ -461,7 +461,7 @@ void main() {
         expect(find.text('En attente d’envoi'), findsOneWidget);
         expect(find.text('Vente $reference · ${euros(350)}'), findsOneWidget);
         expect(
-          find.text('Refusée : Vous n’avez pas le droit de faire cela.'),
+          find.text('Refusée : Tu n’as pas le droit de faire cela.'),
           findsOneWidget,
         );
 
@@ -469,7 +469,7 @@ void main() {
         await tester.tap(find.text('Réessayer'));
         await tester.pumpAndSettle();
         expect(
-          find.text('Tout ce que vous avez saisi est sur le serveur.'),
+          find.text('Tout ce que tu as saisi est sur le serveur.'),
           findsOneWidget,
         );
         expect(find.text('1 saisie refusée'), findsNothing);

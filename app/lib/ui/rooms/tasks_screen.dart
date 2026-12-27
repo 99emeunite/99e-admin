@@ -91,7 +91,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         messenger.showSnackBar(
           const SnackBar(
             content: Text(
-              'Les notifications sont refusées sur cet appareil : autorisez-les pour 99e Admin dans les réglages du navigateur, puis réessayez.',
+              'Les notifications sont refusées sur cet appareil : autorise-les pour 99e Admin dans les réglages du navigateur, puis réessaie.',
             ),
           ),
         );
@@ -118,7 +118,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         SnackBar(
           content: Text(
             sent == 0
-                ? 'La notification d’essai n’est pas partie : désactivez puis réactivez les notifications.'
+                ? 'La notification d’essai n’est pas partie : désactive puis réactive les notifications.'
                 : 'Notification d’essai envoyée : elle arrive dans un instant.',
           ),
         ),
@@ -137,7 +137,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
       return [
         const SizedBox(height: 12),
         Text(
-          'Ce navigateur n’affiche pas de notifications. Sur un iPhone, ajoutez d’abord 99e Admin à l’écran d’accueil (Partager › Sur l’écran d’accueil), puis ouvrez-le de là.',
+          'Ce navigateur n’affiche pas de notifications. Sur un iPhone, ajoute d’abord 99e Admin à l’écran d’accueil (Partager › Sur l’écran d’accueil), puis ouvre-le de là.',
           style: theme.textTheme.bodySmall,
         ),
       ];
@@ -149,7 +149,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         contentPadding: EdgeInsets.zero,
         title: const Text('Notifications sur cet appareil'),
         subtitle: Text(
-          'La veille à 18 h et le jour même à 8 h, pour les tâches de ${page.sections.length > 1 ? 'vos sections' : 'votre section'}, tant qu’elles ne sont pas cochées.',
+          'La veille à 18 h et le jour même à 8 h, pour les tâches de ${page.sections.length > 1 ? 'tes sections' : 'ta section'}, tant qu’elles ne sont pas cochées.',
         ),
         value: notified,
         onChanged: _notify,
@@ -435,7 +435,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         Text(
           page.linked
               ? 'Les tâches des locaux sont celles des sections : leurs animateurs et le staff d’unité les lisent ici.'
-              : 'Votre compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+              : 'Ton compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
         ),
       ];
     }
@@ -509,7 +509,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         Text(
           page.turns.isEmpty
               ? 'Aucune tâche planifiée pour l’instant : le staff d’unité les planifie ici, à tour de rôle entre les sections.'
-              : 'Aucune tâche pour ${page.sections.length > 1 ? 'vos sections' : 'votre section'}.',
+              : 'Aucune tâche pour ${page.sections.length > 1 ? 'tes sections' : 'ta section'}.',
         ),
       ],
       ..._listed('En retard', [

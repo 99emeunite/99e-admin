@@ -143,7 +143,7 @@ class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
               minTileHeight: 48,
               minVerticalPadding: 4,
               title: Text(
-                m.user.id == me ? '${m.user.name} (vous)' : m.user.name,
+                m.user.id == me ? '${m.user.name} (toi)' : m.user.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodyLarge,

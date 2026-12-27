@@ -66,8 +66,8 @@
     const hint = make('p', {
       className: 'hint',
       textContent: pages
-        ? 'Une photo par page de la facture : cadrez la page entière, à plat et bien éclairée.'
-        : 'Cadrez le ticket entier, à plat et bien éclairé.',
+        ? 'Une photo par page de la facture : cadre la page entière, à plat et bien éclairée.'
+        : 'Cadre le ticket entier, à plat et bien éclairé.',
     });
     const flash = make('div', { className: 'flash' });
     const cancel = make('button', { type: 'button', className: 'cancel', textContent: 'Annuler' });

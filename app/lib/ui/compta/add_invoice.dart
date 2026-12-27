@@ -37,7 +37,7 @@ Future<bool> newInvoice(
   if (picked.isEmpty || !context.mounted) return false;
   if (picked.length > 1 && picked.any(isPdf)) {
     tell(
-      'Une facture à la fois : choisissez un seul PDF, ou les photos de ses pages.',
+      'Une facture à la fois : choisis un seul PDF, ou les photos de ses pages.',
     );
     return false;
   }
@@ -70,7 +70,7 @@ Future<bool> newInvoice(
         );
       } catch (_) {
         tell(
-          'La lecture automatique n’a pas fonctionné : complétez la facture vous-même.',
+          'La lecture automatique n’a pas fonctionné : complète la facture toi-même.',
         );
       }
     }

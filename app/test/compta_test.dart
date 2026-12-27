@@ -83,7 +83,7 @@ void main() {
     await pumpApp(tester, server, user: raksha, location: '/compta');
     expect(find.text('Meute Fleur Rouge'), findsOneWidget);
     expect(find.text('Louveteaux · Lecture seule'), findsOneWidget);
-    expect(find.text('Vos sections'), findsNothing);
+    expect(find.text('Tes sections'), findsNothing);
     expect(find.widgetWithText(FilledButton, 'Dépense'), findsNothing);
   });
 
@@ -126,7 +126,7 @@ void main() {
       await pumpApp(tester, server, user: raksha, location: '/compta');
       expect(
         find.text(
-          'Vous n’avez accès à la comptabilité d’aucune section. Elle est ouverte aux animateurs de leur section et au staff d’unité.',
+          'Tu n’as accès à la comptabilité d’aucune section. Elle est ouverte aux animateurs de leur section et au staff d’unité.',
         ),
         findsOneWidget,
       );
@@ -233,7 +233,7 @@ void main() {
   );
 
   testWidgets(
-    'the unit staff reads its own sections under « Vos sections », above the others',
+    'the unit staff reads its own sections under « Tes sections », above the others',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': hathi}),
@@ -255,7 +255,7 @@ void main() {
       await pumpApp(tester, server, user: hathi, location: '/compta');
       final tops = [
         for (final text in [
-          'Vos sections',
+          'Tes sections',
           'Staff',
           'Autres sections',
           'Meute',
@@ -371,7 +371,7 @@ void main() {
       await pumpApp(tester, server, user: raksha, location: '/compta');
       expect(
         find.text(
-          'Ajoutez d’abord une activité à Meute pour ${label(current)}, dans l’onglet « Activités » de la section : chaque dépense ou recette est celle d’une activité.',
+          'Ajoute d’abord une activité à Meute pour ${label(current)}, dans l’onglet « Activités » de la section : chaque dépense ou recette est celle d’une activité.',
         ),
         findsOneWidget,
       );
@@ -456,7 +456,7 @@ void main() {
       await pumpApp(tester, server, user: raksha, location: '/compta');
       expect(
         find.text(
-          'Votre compte n’est relié à aucun membre de l’unité, la Compta ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+          'Ton compte n’est relié à aucun membre de l’unité, la Compta ne sait donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
         ),
         findsOneWidget,
       );
@@ -481,7 +481,7 @@ void main() {
       await pumpApp(tester, server, user: admin, location: '/compta');
       await tester.tap(find.text('Relier mon compte à un membre'));
       await tester.pumpAndSettle();
-      expect(find.text('Akela (vous)'), findsOneWidget);
+      expect(find.text('Akela (toi)'), findsOneWidget);
     },
   );
 

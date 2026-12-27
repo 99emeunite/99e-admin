@@ -40,8 +40,8 @@ class _ReceiptPagesState extends State<ReceiptPages> {
           got.connectionState == ConnectionState.done) {
         return Text(
           widget.invoice
-              ? 'Cette facture est un PDF : ouvrez-la dans l’application web pour la voir.'
-              : 'Ce ticket est un PDF : ouvrez-le dans l’application web pour le voir.',
+              ? 'Cette facture est un PDF : ouvre-la dans l’application web pour la voir.'
+              : 'Ce ticket est un PDF : ouvre-le dans l’application web pour le voir.',
         );
       }
       final of = widget.invoice ? 'de la facture' : 'du ticket';

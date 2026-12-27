@@ -82,7 +82,7 @@ class _SellTabState extends State<SellTab> {
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text(
-                'Aucun article pour l’instant : ajoutez ceux que la section vend dans l’onglet « Articles ».',
+                'Aucun article pour l’instant : ajoute ceux que la section vend dans l’onglet « Articles ».',
               ),
             ),
           for (final a in shop.articles)
@@ -240,6 +240,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
                 ),
               ),
               const SizedBox(height: 8),
+              // « vous »: the buyer reads it, off the seller's phone.
               const Text(
                 'Scannez-le avec l’application de votre banque : le virement est prérempli.',
                 textAlign: TextAlign.center,

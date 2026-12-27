@@ -87,7 +87,7 @@ class _SignInScreenState extends State<SignInScreen> {
         if (e.code == 'invite_required') {
           _mode = _Mode.signUp;
           _error =
-              'Ce compte Google n’a pas encore de compte ici. Entrez le code d’invitation reçu, puis continuez avec Google.';
+              'Ce compte Google n’a pas encore de compte ici. Entre le code d’invitation reçu, puis continue avec Google.';
         } else {
           _error = errorText(e);
         }

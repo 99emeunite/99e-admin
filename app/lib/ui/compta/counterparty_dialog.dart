@@ -255,7 +255,7 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
         builder: (_) => PersonPicker(
           title: 'Choisir un membre',
           intro:
-              'Son nom et son adresse e-mail sont repris ; vous pouvez les changer.',
+              'Son nom et son adresse e-mail sont repris ; tu peux les changer.',
           people: [
             for (final p in people)
               if (!widget.takenPersonIds.contains(p.id)) p,

@@ -82,7 +82,7 @@ class _AccountScreenState extends State<AccountScreen> {
         const SizedBox(height: 32),
         if (app.impersonating)
           const Text(
-            'Vous avez ouvert ce compte en tant qu’administrateur : son mot de passe et son compte Google ne changent que quand cette personne se connecte elle-même.',
+            'Tu as ouvert ce compte en tant qu’administrateur : son mot de passe et son compte Google ne changent que quand cette personne se connecte elle-même.',
           )
         else ...[
           Text('Mot de passe', style: theme.textTheme.titleMedium),
@@ -101,7 +101,7 @@ class _AccountScreenState extends State<AccountScreen> {
             const Padding(
               padding: EdgeInsets.only(bottom: 12),
               child: Text(
-                'Vous vous connectez avec Google. Un mot de passe vous permet aussi de vous connecter sans lui.',
+                'Tu te connectes avec Google. Un mot de passe te permet aussi de te connecter sans lui.',
               ),
             ),
           TextField(
@@ -144,7 +144,7 @@ class _AccountScreenState extends State<AccountScreen> {
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text(
-                  'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
+                  'Définis d’abord un mot de passe : sans Google, tu ne pourrais plus te connecter.',
                 ),
               ),
           ] else if (_googleClientId != null)

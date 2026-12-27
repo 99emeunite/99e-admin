@@ -221,7 +221,7 @@ class _TransferDialogState extends State<TransferDialog> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: Text(
-              'Choisissez deux comptes différents.',
+              'Choisis deux comptes différents.',
               style: TextStyle(color: theme.colorScheme.error),
             ),
           ),

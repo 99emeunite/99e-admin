@@ -194,7 +194,7 @@ void main() {
       expect(read, hasLength(2));
       expect(
         find.text(
-          'La lecture automatique n’a pas fonctionné : complétez les tickets vous-même.',
+          'La lecture automatique n’a pas fonctionné : complète les tickets toi-même.',
         ),
         findsOneWidget,
       );
@@ -317,7 +317,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Ce ticket est un PDF : ouvrez-le dans l’application web pour le voir.',
+          'Ce ticket est un PDF : ouvre-le dans l’application web pour le voir.',
         ),
         findsOneWidget,
       );
@@ -817,7 +817,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Le navigateur n’a pas donné accès à la caméra : autorisez-la pour ce site, ou importez plutôt un fichier.',
+          'Le navigateur n’a pas donné accès à la caméra : autorise-la pour ce site, ou importe plutôt un fichier.',
         ),
         findsOneWidget,
       );

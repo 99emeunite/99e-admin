@@ -1395,7 +1395,7 @@ void main() {
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(
-        find.text('Cet IBAN n’est pas valable : vérifiez-le.'),
+        find.text('Cet IBAN n’est pas valable : vérifie-le.'),
         findsOneWidget,
       );
 
@@ -2824,10 +2824,7 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Compte camp (BE62 5100 0754 7061)').last);
         await tester.pumpAndSettle();
-        expect(
-          find.text('Choisissez deux comptes différents.'),
-          findsOneWidget,
-        );
+        expect(find.text('Choisis deux comptes différents.'), findsOneWidget);
         await tester.tap(find.text('Enregistrer'));
         await tester.pumpAndSettle();
         expect(

@@ -157,7 +157,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
                 children: found == null
                     ? const [
                         Text(
-                          'Ce membre n’est pas dans le registre de cette année, ou vous n’avez pas accès à sa fiche.',
+                          'Ce membre n’est pas dans le registre de cette année, ou tu n’as pas accès à sa fiche.',
                         ),
                       ]
                     : _card(registry, found),

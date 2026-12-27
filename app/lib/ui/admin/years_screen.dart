@@ -104,7 +104,7 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
           ),
           const SizedBox(height: 8),
           Text(
-            'La comptabilité et les membres vont par année scoute, de septembre à septembre. Les accès de chacun viennent de ses fonctions dans l’année en cours : importez les membres d’une année avant de la choisir.',
+            'La comptabilité et les membres vont par année scoute, de septembre à septembre. Les accès de chacun viennent de ses fonctions dans l’année en cours : importe les membres d’une année avant de la choisir.',
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 16),

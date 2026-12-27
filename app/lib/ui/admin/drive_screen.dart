@@ -120,7 +120,7 @@ class _DriveScreenState extends State<DriveScreen> with ReloadsWhenBack {
       child: PageBody(
         children: [
           Text(
-            'Les tickets et les factures de la Compta et les attestations fiscales vont dans le Google Drive du compte relié ici, dans le dossier de $appName ou celui que vous choisissez, sous « Compta » et « Attestations ». Qui a accès à ce dossier voit les deux.',
+            'Les tickets et les factures de la Compta et les attestations fiscales vont dans le Google Drive du compte relié ici, dans le dossier de $appName ou celui que tu choisis, sous « Compta » et « Attestations ». Qui a accès à ce dossier voit les deux.',
             style: small,
           ),
           const SizedBox(height: 16),
@@ -201,7 +201,7 @@ class _BackupState extends StatelessWidget {
     return DateTime.now().difference(at) < const Duration(days: 2)
         ? Text('Dernière sauvegarde de la base de données : $when')
         : Text(
-            'La base de données n’est plus sauvegardée depuis le $when : reliez à nouveau ce compte Google.',
+            'La base de données n’est plus sauvegardée depuis le $when : relie à nouveau ce compte Google.',
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           );
   }

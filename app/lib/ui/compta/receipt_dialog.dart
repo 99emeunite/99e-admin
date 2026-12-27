@@ -232,7 +232,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: Text(
-              'Lu sur la photo : vérifiez le nom, la date et le montant, puis enregistrez.',
+              'Lu sur la photo : vérifie le nom, la date et le montant, puis enregistre.',
               style: TextStyle(color: theme.colorScheme.secondary),
             ),
           ),

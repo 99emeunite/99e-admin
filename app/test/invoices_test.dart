@@ -255,7 +255,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Une facture à la fois : choisissez un seul PDF, ou les photos de ses pages.',
+          'Une facture à la fois : choisis un seul PDF, ou les photos de ses pages.',
         ),
         findsOneWidget,
       );

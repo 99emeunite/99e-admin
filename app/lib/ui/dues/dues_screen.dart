@@ -212,7 +212,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
         ('QR solidaire', 'le QR code du montant solidaire'),
         ('compte', 'l’IBAN du compte par défaut du staff d’unité'),
         ('titulaire', 'le titulaire de ce compte'),
-        ('comptable', 'votre nom'),
+        ('comptable', 'ton nom'),
       ],
     );
   }
@@ -554,7 +554,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
         if (dues.canEdit) ...[
           const SizedBox(height: 4),
           Text(
-            'Touchez un membre dont la cotisation est générée pour noter son paiement ou un montant solidaire : la Compta le note aussi.',
+            'Touche un membre dont la cotisation est générée pour noter son paiement ou un montant solidaire : la Compta le note aussi.',
             style: theme.textTheme.bodySmall,
           ),
           _emails(dues),
@@ -603,7 +603,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
         children: [
           if (!module.unitStaff && !module.linked) ...[
             const Text(
-              'Votre compte n’est relié à aucun membre de l’unité, les Cotisations ne savent donc pas encore si vous êtes du staff d’unité. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+              'Ton compte n’est relié à aucun membre de l’unité, les Cotisations ne savent donc pas encore si tu es du staff d’unité. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
             ),
             if (context.app.user!.isAdmin) ...[
               const SizedBox(height: 16),

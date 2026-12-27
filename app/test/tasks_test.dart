@@ -331,7 +331,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.text('Touchez un jour pour en lire le détail.'),
+          find.text('Touche un jour pour en lire le détail.'),
           findsOneWidget,
         );
       },
@@ -612,7 +612,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
       await tap(find.text('Meute Fleur Rouge'));
       expect(find.text('janvier 2099'), findsOneWidget);
-      expect(find.textContaining('12 jours. Touchez'), findsOneWidget);
+      expect(find.textContaining('12 jours. Touche'), findsOneWidget);
 
       await tap(find.text('12'));
       await tap(find.text('19'));
@@ -670,12 +670,12 @@ void main() {
       await tap(find.text('1 semaine'));
       await tap(find.text('D’une réunion à la suivante').last);
       expect(
-        find.textContaining('Choisissez les jours de réunion'),
+        find.textContaining('Choisis les jours de réunion'),
         findsOneWidget,
       );
       expect(
         find.textContaining(
-          'Aucune réunion choisie. Touchez les jours où l’unité se réunit : un tour finit à chacun. Un point marque',
+          'Aucune réunion choisie. Touche les jours où l’unité se réunit : un tour finit à chacun. Un point marque',
         ),
         findsOneWidget,
       );
@@ -698,7 +698,7 @@ void main() {
       );
 
       await tap(find.text('Jours de la tâche'));
-      expect(find.textContaining('12 jours. Touchez'), findsOneWidget);
+      expect(find.textContaining('12 jours. Touche'), findsOneWidget);
       await tap(find.text('26'));
       // A Sunday: no day of the task's.
       await tap(find.text('18'));
@@ -813,11 +813,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Les réunions ne s’affichent pas. Google Agenda ne répond pas : réessayez plus tard.',
+          'Les réunions ne s’affichent pas. Google Agenda ne répond pas : réessaie plus tard.',
         ),
         findsOneWidget,
       );
-      expect(find.textContaining('12 jours. Touchez'), findsOneWidget);
+      expect(find.textContaining('12 jours. Touche'), findsOneWidget);
     },
   );
 
@@ -844,7 +844,7 @@ void main() {
       await tap(find.text('12'));
       await tap(find.text('Le lundi'));
       await tap(find.text('Le dimanche').last);
-      expect(find.textContaining('12 jours. Touchez'), findsOneWidget);
+      expect(find.textContaining('12 jours. Touche'), findsOneWidget);
       await tap(find.text('Enregistrer'));
 
       final sent = server.bodiesOf('POST /api/tasks').single;
@@ -896,7 +896,7 @@ void main() {
       expect(sent['sectionIds'], [7]);
       expect(
         find.text(
-          'Cette période ne compte aucun jour où faire la tâche : changez-la, ou le jour de la semaine, ou remettez un jour retiré.',
+          'Cette période ne compte aucun jour où faire la tâche : change-la, ou le jour de la semaine, ou remets un jour retiré.',
         ),
         findsOneWidget,
       );
@@ -1111,7 +1111,7 @@ void main() {
         {'sectionId': 8, 'turnId': null},
       ]);
       expect(
-        find.text('Ce tour est maintenant celui de votre section.'),
+        find.text('Ce tour est maintenant celui de ta section.'),
         findsOneWidget,
       );
     });
@@ -1135,7 +1135,7 @@ void main() {
         }
 
         await open();
-        expect(find.textContaining('un tour de votre section'), findsOne);
+        expect(find.textContaining('un tour de ta section'), findsOne);
         expect(find.text('Reprendre ce tour'), findsNothing);
 
         answer = (200, offered(sections: []));

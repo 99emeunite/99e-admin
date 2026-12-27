@@ -29,7 +29,7 @@
         .setDeveloperKey(apiKey)
         .setAppId(appId)
         .setLocale('fr')
-        .setTitle('Choisissez le dossier des tickets')
+        .setTitle('Choisis le dossier des tickets')
         .setCallback((data) => {
           if (data.action === picker.Action.PICKED) resolve(data.docs[0].id);
           if (data.action === picker.Action.CANCEL) resolve(null);

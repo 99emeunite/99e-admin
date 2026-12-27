@@ -192,7 +192,7 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
                   const SizedBox(height: 12),
                   if (!active) ...[
                     Text(
-                      'Ajoutez d’abord une activité à ${c.section.name} pour ${year.label}, dans l’onglet « Activités » de la section : chaque dépense ou recette est celle d’une activité.',
+                      'Ajoute d’abord une activité à ${c.section.name} pour ${year.label}, dans l’onglet « Activités » de la section : chaque dépense ou recette est celle d’une activité.',
                       style: theme.textTheme.bodySmall,
                     ),
                     const SizedBox(height: 12),
@@ -263,7 +263,7 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
         children: [
           if (_sections.isEmpty && !_linked) ...[
             const Text(
-              'Votre compte n’est relié à aucun membre de l’unité, la Compta ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+              'Ton compte n’est relié à aucun membre de l’unité, la Compta ne sait donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
             ),
             if (context.app.user!.isAdmin) ...[
               const SizedBox(height: 16),
@@ -278,7 +278,7 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
             ],
           ] else if (_sections.isEmpty)
             const Text(
-              'Vous n’avez accès à la comptabilité d’aucune section. Elle est ouverte aux animateurs de leur section et au staff d’unité.',
+              'Tu n’as accès à la comptabilité d’aucune section. Elle est ouverte aux animateurs de leur section et au staff d’unité.',
             )
           else ...[
             Row(
@@ -328,7 +328,7 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
             if (others.isEmpty || mine.isEmpty)
               for (final c in _sections) _card(c, year)
             else ...[
-              _heading('Vos sections'),
+              _heading('Tes sections'),
               for (final c in mine) _card(c, year),
               _heading('Autres sections'),
               for (final c in others) _card(c, year),

@@ -61,9 +61,7 @@ void main() {
       await tester.tap(find.byTooltip('Quitter le mode admin'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining(
-          'Vous n’avez accès à la comptabilité d’aucune section',
-        ),
+        find.textContaining('Tu n’as accès à la comptabilité d’aucune section'),
         findsOneWidget,
       );
       expect(find.text('Invitations'), findsNothing);
@@ -209,7 +207,7 @@ void main() {
       expect(find.text('Invitation pour Bagheera Panthère'), findsOneWidget);
       expect(
         find.text(
-          'Envoyez ce code à Bagheera Panthère, à bagheera@example.be. Il sert une fois, jusqu’au ${dayAfter(10)} : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
+          'Envoie ce code à Bagheera Panthère, à bagheera@example.be. Il sert une fois, jusqu’au ${dayAfter(10)} : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
         ),
         findsOneWidget,
       );
@@ -433,7 +431,7 @@ void main() {
   testWidgets(
     'an administrator changes the text of the invitation’s e-mail, and reads which field it cannot hold',
     (tester) async {
-      const original = {'subject': 'Votre invitation', 'body': '{lien}'};
+      const original = {'subject': 'Ton invitation', 'body': '{lien}'};
       var refused = true;
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -471,7 +469,7 @@ void main() {
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('PATCH /api/admin/invites/template').last, {
-        'subject': 'Votre invitation',
+        'subject': 'Ton invitation',
         'body': 'Salut {prénom}, {lien}',
       });
       expect(find.text('Texte enregistré.'), findsOneWidget);
@@ -521,7 +519,7 @@ void main() {
       });
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       expect(listed(tester), [
-        'Akela (vous) | Administrateur · Relié à aucun membre',
+        'Akela (toi) | Administrateur · Relié à aucun membre',
         'Baloo | Meute',
         'Éléonore | Dans aucune section',
       ]);
@@ -530,7 +528,7 @@ void main() {
         ('ours bapt', 'Baloo'),
         ('koala', 'Baloo'),
         ('brun@gmail', 'Baloo'),
-        ('akela@', 'Akela (vous)'),
+        ('akela@', 'Akela (toi)'),
       ]) {
         await tester.enterText(find.byType(TextField), query);
         await tester.pump();
@@ -560,7 +558,7 @@ void main() {
       );
       await tester.pump();
       expect(listed(tester), [
-        'Akela (vous) | Administrateur · Relié à aucun membre',
+        'Akela (toi) | Administrateur · Relié à aucun membre',
         'Éléonore | Dans aucune section',
       ]);
       expect(
@@ -596,7 +594,7 @@ void main() {
         ),
       });
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
-      await tester.tap(find.text('Akela (vous)'));
+      await tester.tap(find.text('Akela (toi)'));
       await tester.pumpAndSettle();
       expect(find.text('Administrateur'), findsOneWidget);
       expect(find.text('Se connecte avec un mot de passe'), findsOneWidget);
@@ -728,7 +726,7 @@ void main() {
         'PATCH /api/admin/people/9': (_) => (200, {}),
       });
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
-      await tester.tap(find.text('Akela (vous)'));
+      await tester.tap(find.text('Akela (toi)'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Relier à un membre'));
       await tester.pumpAndSettle();

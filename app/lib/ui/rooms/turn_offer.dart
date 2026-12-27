@@ -120,7 +120,7 @@ class _OfferDialogState extends State<OfferDialog> {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Un animateur d’une autre section scanne ce code avec l’appareil photo de son téléphone, ou ouvre le lien : sa section reprend ce tour, et peut vous donner un des siens en retour. C’est fait dès qu’il accepte.',
+                'Un animateur d’une autre section scanne ce code avec l’appareil photo de son téléphone, ou ouvre le lien : sa section reprend ce tour, et peut te donner un des siens en retour. C’est fait dès qu’il accepte.',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
@@ -204,7 +204,7 @@ class _OfferScreenState extends State<OfferScreen> {
           content: Text(
             swapped
                 ? 'Les deux tours sont échangés.'
-                : 'Ce tour est maintenant celui de votre section.',
+                : 'Ce tour est maintenant celui de ta section.',
           ),
         ),
       );
@@ -243,7 +243,7 @@ class _OfferScreenState extends State<OfferScreen> {
       ),
       if (offer.own)
         const Text(
-          'C’est un tour de votre section : c’est à un animateur d’une autre section d’ouvrir ce lien.',
+          'C’est un tour de ta section : c’est à un animateur d’une autre section d’ouvrir ce lien.',
         )
       else if (offer.sections.isEmpty)
         const Text(

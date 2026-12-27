@@ -280,7 +280,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
             Text(
               page.linked
                   ? 'Les locaux se réservent par les animateurs, pour leur section, et par le staff d’unité.'
-                  : 'Votre compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+                  : 'Ton compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
             )
           else if (page.rooms.isEmpty) ...[
             Align(alignment: Alignment.centerLeft, child: tasks),

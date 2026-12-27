@@ -6,37 +6,37 @@ import '../data/api.dart';
 String errorText(Object error) {
   if (error is! ApiException) return 'Une erreur inattendue est survenue.';
   return switch (error.code) {
-    'network' => 'Le serveur ne répond pas. Vérifiez la connexion.',
+    'network' => 'Le serveur ne répond pas. Vérifie la connexion.',
     'page_not_kept' =>
       'Hors ligne : cette page n’a pas encore été ouverte sur cet appareil.',
     'bad_credentials' => 'Adresse e-mail ou mot de passe incorrect.',
-    'rate_limited' => 'Trop d’essais. Réessayez dans quelques minutes.',
+    'rate_limited' => 'Trop d’essais. Réessaie dans quelques minutes.',
     'invalid_invite' =>
       'Ce code d’invitation n’est pas valable : déjà utilisé, expiré ou mal recopié.',
     'invite_required' => 'Il faut un code d’invitation pour créer un compte.',
     'invalid_setup_code' => 'Code d’installation incorrect.',
     'email_taken' => 'Un compte existe déjà avec cette adresse.',
     'google_link_required' =>
-      'Un compte existe déjà avec l’adresse de ce compte Google. Connectez-vous avec votre mot de passe, puis liez Google depuis « Mon compte ».',
+      'Un compte existe déjà avec l’adresse de ce compte Google. Connecte-toi avec ton mot de passe, puis lie Google depuis « Mon compte ».',
     'google_taken' => 'Ce compte Google est déjà lié à un autre compte.',
-    'invalid_google_token' => 'La connexion avec Google a échoué. Réessayez.',
-    'google_unavailable' => 'Google ne répond pas. Réessayez plus tard.',
+    'invalid_google_token' => 'La connexion avec Google a échoué. Réessaie.',
+    'google_unavailable' => 'Google ne répond pas. Réessaie plus tard.',
     'password_too_short' =>
       'Le mot de passe doit compter au moins 8 caractères.',
     'common_password' =>
-      'Ce mot de passe est trop courant. Choisissez-en un autre.',
+      'Ce mot de passe est trop courant. Choisis-en un autre.',
     'bad_password' => 'Le mot de passe actuel est incorrect.',
     'invalid_reset' =>
-      'Ce lien n’est plus valable : déjà utilisé ou expiré. Demandez-en un nouveau.',
+      'Ce lien n’est plus valable : déjà utilisé ou expiré. Demandes-en un nouveau.',
     'last_login_method' =>
-      'Définissez d’abord un mot de passe : sans Google, vous ne pourriez plus vous connecter.',
+      'Définis d’abord un mot de passe : sans Google, tu ne pourrais plus te connecter.',
     'scout_year_taken' => 'Cette année scoute existe déjà.',
     'scout_year_current' =>
-      'C’est l’année en cours : choisissez-en d’abord une autre.',
+      'C’est l’année en cours : choisis-en d’abord une autre.',
     'scout_year_in_use' =>
       'Cette année scoute a des activités ou des membres : elle ne peut pas être supprimée.',
     'scout_year_without_members' =>
-      'Importez d’abord de Desk les membres de cette année, dans le module Membres : les accès de chacun viennent des membres de l’année en cours.',
+      'Importe d’abord de Desk les membres de cette année, dans le module Membres : les accès de chacun viennent des membres de l’année en cours.',
     'activity_name_taken' =>
       'Cette année, une activité de ce nom existe déjà dans la section.',
     'section_name_taken' => 'Une section porte déjà ce nom.',
@@ -48,7 +48,7 @@ String errorText(Object error) {
     'activity_closed' =>
       'Cette activité est clôturée : ses dépenses et recettes ne changent plus, sauf leur date de remboursement ou de paiement.',
     'activity_section_in_use' =>
-      'Une section que vous retirez a des dépenses ou des recettes pour cette activité.',
+      'Une section que tu retires a des dépenses ou des recettes pour cette activité.',
     'section_has_entries' =>
       'Cette section a des opérations : elle ne peut pas être supprimée.',
     'user_already_linked' => 'Ce compte est déjà relié à un autre membre.',
@@ -63,7 +63,7 @@ String errorText(Object error) {
     'not_a_leader' => 'Seul un animateur de la section peut en être comptable.',
     'invite_not_a_leader' => 'Seul un animateur peut être invité à son nom.',
     'invite_no_address' =>
-      'Desk ne donne aucune adresse e-mail pour ce membre : transmettez-lui le code vous-même.',
+      'Desk ne donne aucune adresse e-mail pour ce membre : transmets-lui le code toi-même.',
     'invite_template_fields' =>
       'Champs inconnus, ou lien ou code dans l’objet : ${(error.data['fields'] as List).map((f) => '{$f}').join(', ')}.',
     'invite_template_link' =>
@@ -74,12 +74,12 @@ String errorText(Object error) {
       'Des opérations passent par ce compte : il ne peut pas être supprimé.',
     'counterparty_taken' => 'Ce membre est déjà dans cette liste.',
     'drive_not_granted' =>
-      'Google n’a pas donné l’accès à Google Drive : cochez-le dans sa fenêtre.',
+      'Google n’a pas donné l’accès à Google Drive : coche-le dans sa fenêtre.',
     'drive_grant_missing' =>
-      'Google n’a pas redonné d’accès durable à ce compte. Retirez-y l’accès de 99e Admin (myaccount.google.com/connections), puis reliez-le à nouveau.',
-    'drive_unavailable' => 'Google Drive ne répond pas : réessayez plus tard.',
+      'Google n’a pas redonné d’accès durable à ce compte. Retires-y l’accès de 99e Admin (myaccount.google.com/connections), puis relie-le à nouveau.',
+    'drive_unavailable' => 'Google Drive ne répond pas : réessaie plus tard.',
     'drive_api_disabled' =>
-      'L’API Google Drive n’est pas activée dans le projet Google Cloud de ce serveur : activez-la (API et services › Bibliothèque › Google Drive API), puis réessayez.',
+      'L’API Google Drive n’est pas activée dans le projet Google Cloud de ce serveur : active-la (API et services › Bibliothèque › Google Drive API), puis réessaie.',
     'drive_not_linked' =>
       'Aucun Google Drive n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
     'drive_access_lost' =>
@@ -87,15 +87,15 @@ String errorText(Object error) {
     'drive_folder_gone' =>
       'Le dossier de 99e Admin n’est plus dans le Google Drive : un administrateur doit le relier à nouveau.',
     'drive_folder_unreachable' =>
-      'Ce dossier n’est pas accessible : choisissez-le avec le compte Google du Drive relié.',
+      'Ce dossier n’est pas accessible : choisis-le avec le compte Google du Drive relié.',
     'drive_folder_inside' =>
-      'Ce dossier est un de ceux que 99e Admin range dans le sien : choisissez un autre dossier.',
+      'Ce dossier est un de ceux que 99e Admin range dans le sien : choisis un autre dossier.',
     'drive_in_use' =>
-      'Des tickets ou des attestations sont dans le Drive relié : reliez ce même compte Google.',
+      'Des tickets ou des attestations sont dans le Drive relié : relie ce même compte Google.',
     'receipt_file_gone' =>
       'La photo de ce ticket n’est plus dans le Google Drive.',
     'attestation_file_gone' =>
-      'Le PDF de cette attestation n’est plus dans le Google Drive : importez-la à nouveau.',
+      'Le PDF de cette attestation n’est plus dans le Google Drive : importe-la à nouveau.',
     'section_has_receipts' =>
       'Cette section a des tickets : elle ne peut pas être supprimée.',
     'section_has_sales' =>
@@ -103,7 +103,7 @@ String errorText(Object error) {
     'article_name_taken' => 'La section a déjà un article de ce nom.',
     'sale_paid' => 'Cette vente est déjà payée.',
     'sale_validated' =>
-      'Cette vente est déjà dans la comptabilité de la section : supprimez-y la recette d’abord.',
+      'Cette vente est déjà dans la comptabilité de la section : supprimes-y la recette d’abord.',
     'nothing_due' =>
       'Tout est réglé avec ce tiers : aucun récapitulatif à envoyer.',
     'dues_nothing_due' =>
@@ -111,16 +111,16 @@ String errorText(Object error) {
     'dues_not_generated' =>
       'La cotisation de ce membre n’est pas encore générée.',
     'dues_paid' =>
-      'Cette cotisation est déjà payée : notez-la d’abord « Non payée » pour en changer le montant.',
+      'Cette cotisation est déjà payée : note-la d’abord « Non payée » pour en changer le montant.',
     'dues_split' =>
-      'Cette cotisation est répartie entre plusieurs catégories : changez son montant dans la Compta.',
+      'Cette cotisation est répartie entre plusieurs catégories : change son montant dans la Compta.',
     'dues_no_account' =>
-      'Le staff d’unité n’a pas de compte bancaire par défaut dont le titulaire est connu : ajoutez-le dans la Compta, pour les QR codes de paiement.',
+      'Le staff d’unité n’a pas de compte bancaire par défaut dont le titulaire est connu : ajoute-le dans la Compta, pour les QR codes de paiement.',
     'dues_no_address' => 'Desk ne donne aucune adresse e-mail pour ce membre.',
     'attestation_no_member' =>
-      'Aucun membre de l’unité ne porte le nom de cette attestation : choisissez-le, ou encodez les adresses e-mail à la main.',
+      'Aucun membre de l’unité ne porte le nom de cette attestation : choisis-le, ou encode les adresses e-mail à la main.',
     'attestation_no_address' =>
-      'Desk ne donne aucune adresse e-mail pour ce membre ni pour ses parents : encodez-les à la main.',
+      'Desk ne donne aucune adresse e-mail pour ce membre ni pour ses parents : encode-les à la main.',
     'dues_template_fields' =>
       'Champs inconnus, ou QR code dans l’objet : ${(error.data['fields'] as List).map((f) => '{$f}').join(', ')}.',
     'dues_template_qr' =>
@@ -129,25 +129,25 @@ String errorText(Object error) {
     'room_taken' =>
       'Ce local est déjà réservé par ${error.data['section']}, ${periodText(DateTime.parse(error.data['startsAt'] as String), DateTime.parse(error.data['endsAt'] as String))}.',
     'room_has_bookings' =>
-      'Ce local a des réservations à venir : annulez-les d’abord.',
+      'Ce local a des réservations à venir : annule-les d’abord.',
     'section_has_bookings' =>
-      'Cette section a des réservations de locaux à venir : annulez-les d’abord.',
+      'Cette section a des réservations de locaux à venir : annule-les d’abord.',
     'booking_decided' => 'Cette réservation a déjà reçu une réponse.',
     'section_has_tasks' =>
       'Cette section a des tâches à venir dans les Locaux : le staff d’unité les donne d’abord à une autre section, ou les retire.',
     'fixed_task_name_taken' => 'Une tâche fixe porte déjà ce nom.',
     'task_without_day' =>
-      'Cette période ne compte aucun jour où faire la tâche : changez-la, ou le jour de la semaine, ou remettez un jour retiré.',
+      'Cette période ne compte aucun jour où faire la tâche : change-la, ou le jour de la semaine, ou remets un jour retiré.',
     'offer_gone' =>
       'Cette proposition n’est plus valable : le tour a déjà été repris ou fait, ou sa section a retiré la proposition.',
     'calendar_not_granted' =>
-      'Google n’a pas donné l’accès à Google Agenda : cochez-le dans sa fenêtre.',
+      'Google n’a pas donné l’accès à Google Agenda : coche-le dans sa fenêtre.',
     'calendar_grant_missing' =>
-      'Google n’a pas redonné d’accès durable à ce compte. Retirez-y l’accès de 99e Admin (myaccount.google.com/connections), puis reliez-le à nouveau, ainsi que le Drive des tickets s’il est de ce compte.',
+      'Google n’a pas redonné d’accès durable à ce compte. Retires-y l’accès de 99e Admin (myaccount.google.com/connections), puis relie-le à nouveau, ainsi que le Drive des tickets s’il est de ce compte.',
     'calendar_unavailable' =>
-      'Google Agenda ne répond pas : réessayez plus tard.',
+      'Google Agenda ne répond pas : réessaie plus tard.',
     'calendar_api_disabled' =>
-      'L’API Google Calendar n’est pas activée dans le projet Google Cloud de ce serveur : activez-la (API et services › Bibliothèque › Google Calendar API), puis réessayez.',
+      'L’API Google Calendar n’est pas activée dans le projet Google Cloud de ce serveur : active-la (API et services › Bibliothèque › Google Calendar API), puis réessaie.',
     'calendar_not_linked' => 'Aucun Google Agenda n’est relié.',
     'calendar_access_lost' =>
       'L’accès au Google Agenda a été retiré : un administrateur doit le relier à nouveau.',
@@ -161,16 +161,16 @@ String errorText(Object error) {
     'mail_unavailable' =>
       'L’e-mail n’est pas parti : le serveur d’envoi l’a refusé ou ne répond pas.',
     'waiting_refused' =>
-      'Elle dépend d’une saisie que le serveur a refusée, ou que vous avez abandonnée.',
+      'Elle dépend d’une saisie que le serveur a refusée, ou que tu as abandonnée.',
     'sale_reference_taken' => 'Une vente porte déjà cette référence.',
-    'forbidden' => 'Vous n’avez pas le droit de faire cela.',
-    'cannot_change_self' => 'Un autre administrateur doit le faire pour vous.',
+    'forbidden' => 'Tu n’as pas le droit de faire cela.',
+    'cannot_change_self' => 'Un autre administrateur doit le faire pour toi.',
     'invalid' when error.data['field'] == 'email' => 'Adresse e-mail invalide.',
     'invalid' when error.data['email'] != null =>
       '« ${error.data['email']} » n’est pas une adresse e-mail valide.',
     'invalid' when error.data['field'] == 'emails' =>
-      'Encodez dix adresses e-mail au plus.',
-    'invalid' when error.data['field'] == 'name' => 'Indiquez un nom.',
+      'Encode dix adresses e-mail au plus.',
+    'invalid' when error.data['field'] == 'name' => 'Indique un nom.',
     'invalid' when error.data['field'] == 'endsAt' =>
       'La fin doit venir après le début, et ne pas être passée.',
     'invalid' when error.data['field'] == 'toDay' =>
@@ -178,15 +178,15 @@ String errorText(Object error) {
     'invalid' when error.data['field'] == 'doneOn' =>
       'Ce jour n’est pas un de ceux de ce tour, ou il n’est pas encore venu.',
     'invalid' when error.data['field'] == 'turnId' =>
-      'Le tour à donner en retour n’est plus à faire par votre section : choisissez-en un autre.',
+      'Le tour à donner en retour n’est plus à faire par ta section : choisis-en un autre.',
     'invalid' when error.data['field'] == 'sectionIds' =>
-      'Choisissez au moins une section.',
+      'Choisis au moins une section.',
     'invalid' when error.data['field'] == 'categories' =>
       'Les montants des catégories doivent faire, ensemble, celui de l’opération.',
     'invalid' when error.data['field'] == 'file' =>
       'Ce fichier n’est pas une photo lisible.',
     'invalid' when error.data['field'] == 'iban' =>
-      'Cet IBAN n’est pas valable : vérifiez-le.',
+      'Cet IBAN n’est pas valable : vérifie-le.',
     _ => 'Une erreur est survenue (${error.code}).',
   };
 }

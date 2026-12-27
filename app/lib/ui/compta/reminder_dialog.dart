@@ -106,7 +106,7 @@ class _ReminderDialogState extends State<ReminderDialog> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'Aucune adresse e-mail n’est connue pour ${widget.name} : ajoutez-la depuis une de ses opérations, en modifiant le débiteur ou le créditeur.',
+                  'Aucune adresse e-mail n’est connue pour ${widget.name} : ajoute-la depuis une de ses opérations, en modifiant le débiteur ou le créditeur.',
                 ),
               ),
             for (final r in recipients)

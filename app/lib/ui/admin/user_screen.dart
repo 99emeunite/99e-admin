@@ -63,7 +63,7 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
       context,
       title: 'Ouvrir le compte de ${user.name} ?',
       message:
-          'Vous verrez 99e Admin comme cette personne, avec ses droits. Ce que vous y ferez sera enregistré à son nom.',
+          'Tu verras 99e Admin comme cette personne, avec ses droits. Ce que tu y feras sera enregistré à son nom.',
       action: 'Ouvrir son compte',
     )) {
       return;
@@ -96,7 +96,7 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
         context,
         title: 'Mot de passe temporaire',
         message:
-            'Transmettez-le à ${user.name}, qui le changera dans « Mon compte ».',
+            'Transmets-le à ${user.name}, qui le changera dans « Mon compte ».',
         secret: password,
       );
       await _load();

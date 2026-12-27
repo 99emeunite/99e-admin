@@ -32,9 +32,7 @@ void main() {
       await tester.tap(find.text('Compta'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining(
-          'Vous n’avez accès à la comptabilité d’aucune section',
-        ),
+        find.textContaining('Tu n’as accès à la comptabilité d’aucune section'),
         findsOneWidget,
       );
       expect(find.text('Compta'), findsOneWidget);

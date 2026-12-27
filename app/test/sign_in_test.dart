@@ -125,7 +125,7 @@ void main() {
       await tester.tap(find.text('Se connecter avec Google'));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Entrez le code d’invitation reçu'),
+        find.textContaining('Entre le code d’invitation reçu'),
         findsOneWidget,
       );
 

@@ -166,7 +166,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Aucune adresse e-mail n’est connue pour Mowgli : ajoutez-la depuis une de ses opérations, en modifiant le débiteur ou le créditeur.',
+          'Aucune adresse e-mail n’est connue pour Mowgli : ajoute-la depuis une de ses opérations, en modifiant le débiteur ou le créditeur.',
         ),
         findsOneWidget,
       );

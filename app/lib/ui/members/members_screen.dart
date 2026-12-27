@@ -173,8 +173,8 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
           if (none)
             Text(
               registry.linked
-                  ? 'Vous n’avez accès aux membres d’aucune section. Les animateurs voient ceux de leur section, et le staff d’unité ceux de toutes.'
-                  : 'Votre compte n’est relié à aucun membre de l’unité, l’application ne sait donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+                  ? 'Tu n’as accès aux membres d’aucune section. Les animateurs voient ceux de leur section, et le staff d’unité ceux de toutes.'
+                  : 'Ton compte n’est relié à aucun membre de l’unité, l’application ne sait donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
             )
           else ...[
             if (year == null)
@@ -246,7 +246,7 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
               Text(
                 last == null
                     ? registry.canImport
-                          ? 'Les membres de ${year.label} ne sont pas encore importés : exportez de Desk les membres avec contacts (CSV), puis importez-les ici.'
+                          ? 'Les membres de ${year.label} ne sont pas encore importés : exporte de Desk les membres avec contacts (CSV), puis importe-les ici.'
                           : 'Les membres de ${year.label} ne sont pas encore importés de Desk.'
                     : 'Dernier import Desk de ${year.label} le ${frDate(last.at)}${last.by == null ? '' : ' par ${last.by}'} : ${membersText(last.people)}.',
                 style: theme.textTheme.bodySmall,

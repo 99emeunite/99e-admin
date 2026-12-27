@@ -52,11 +52,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     children: [
       if (_sentTo case final email?)
         Text(
-          'Si un compte existe à l’adresse $email, un e-mail y arrive dans quelques minutes. Ouvrez son lien dans l’heure pour choisir un nouveau mot de passe.\n\nRien reçu ? Regardez dans les courriers indésirables, ou adressez-vous à un administrateur.',
+          'Si un compte existe à l’adresse $email, un e-mail y arrive dans quelques minutes. Ouvre son lien dans l’heure pour choisir un nouveau mot de passe.\n\nRien reçu ? Regarde dans les courriers indésirables, ou adresse-toi à un administrateur.',
         )
       else ...[
         const Text(
-          'Indiquez l’adresse e-mail de votre compte : vous y recevrez un lien pour choisir un nouveau mot de passe.',
+          'Indique l’adresse e-mail de ton compte : tu y recevras un lien pour choisir un nouveau mot de passe.',
         ),
         const SizedBox(height: 24),
         TextField(

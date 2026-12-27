@@ -193,13 +193,13 @@ class _TaskDialogState extends State<TaskDialog> {
     }
     if (_turnWeeks == _untilNextMeeting) {
       return _turnStarts.isEmpty
-          ? 'Choisissez les jours de réunion sur le calendrier, sous « Réunions » : un tour finit à chacune.'
-          : 'Les sections se relaient à chaque réunion choisie sur le calendrier, dans l’ordre où vous les choisissez : chacune fait la tâche une seule fois avant la réunion suivante, $day. Le premier tour va du début de la période à la première réunion.';
+          ? 'Choisis les jours de réunion sur le calendrier, sous « Réunions » : un tour finit à chacune.'
+          : 'Les sections se relaient à chaque réunion choisie sur le calendrier, dans l’ordre où tu les choisis : chacune fait la tâche une seule fois avant la réunion suivante, $day. Le premier tour va du début de la période à la première réunion.';
     }
     if (_turnWeeks == 1 && _weekday != 0) {
-      return 'Chaque ${frWeekday(_weekday)}, une section à tour de rôle, dans l’ordre où vous les choisissez.';
+      return 'Chaque ${frWeekday(_weekday)}, une section à tour de rôle, dans l’ordre où tu les choisis.';
     }
-    return 'Les sections se relaient dans l’ordre où vous les choisissez : chacune fait la tâche une seule fois pendant son tour, $day.';
+    return 'Les sections se relaient dans l’ordre où tu les choisis : chacune fait la tâche une seule fois pendant son tour, $day.';
   }
 
   @override
@@ -420,7 +420,7 @@ class _TaskDialogState extends State<TaskDialog> {
         ] else ...[
           const SizedBox(height: 8),
           Text(
-            'Le jour et les tours restent ceux du planning : pour les changer, planifiez une nouvelle tâche.',
+            'Le jour et les tours restent ceux du planning : pour les changer, planifie une nouvelle tâche.',
             style: theme.textTheme.bodySmall,
           ),
         ],

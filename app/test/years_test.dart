@@ -85,7 +85,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Importez d’abord de Desk les membres'),
+        find.textContaining('Importe d’abord de Desk les membres'),
         findsOneWidget,
       );
       expect(find.text('Année scoute 2026-2027 (en cours)'), findsOneWidget);

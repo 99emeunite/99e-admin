@@ -192,8 +192,8 @@ class _TaskCalendarState extends State<TaskCalendar> {
         const SizedBox(height: 4),
         Text(
           _choosingMeetings
-              ? '$_meetingCount. Touchez les jours où l’unité se réunit : un tour finit à chacun.${widget.meetings.isEmpty ? '' : ' Un point marque un événement de l’agenda.'}'
-              : '$_count. Touchez un jour pour le retirer ou le remettre.',
+              ? '$_meetingCount. Touche les jours où l’unité se réunit : un tour finit à chacun.${widget.meetings.isEmpty ? '' : ' Un point marque un événement de l’agenda.'}'
+              : '$_count. Touche un jour pour le retirer ou le remettre.',
           style: theme.textTheme.bodySmall,
         ),
         if (_meetingLines case final lines when lines.isNotEmpty) ...[

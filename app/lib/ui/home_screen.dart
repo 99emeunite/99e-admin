@@ -21,7 +21,7 @@ class HomeScreen extends StatelessWidget {
         if (user.isAdmin) ...[
           const SizedBox(height: 8),
           const Text(
-            'Invitez les autres utilisateurs depuis le mode admin, par le bouton en haut à droite.',
+            'Invite les autres utilisateurs depuis le mode admin, par le bouton en haut à droite.',
           ),
         ],
         const SizedBox(height: 24),

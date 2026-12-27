@@ -111,7 +111,7 @@ class _SalesScreenState extends State<SalesScreen> with ReloadsWhenBack {
         children: [
           if (got.sections.isEmpty && !got.linked) ...[
             const Text(
-              'Votre compte n’est relié à aucun membre de l’unité, les Ventes ne savent donc pas encore quelle section est la vôtre. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+              'Ton compte n’est relié à aucun membre de l’unité, les Ventes ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
             ),
             if (context.app.user!.isAdmin) ...[
               const SizedBox(height: 16),
@@ -126,7 +126,7 @@ class _SalesScreenState extends State<SalesScreen> with ReloadsWhenBack {
             ],
           ] else if (got.sections.isEmpty)
             const Text(
-              'Vous n’avez accès aux ventes d’aucune section. Elles sont ouvertes aux animateurs de leur section et au staff d’unité.',
+              'Tu n’as accès aux ventes d’aucune section. Elles sont ouvertes aux animateurs de leur section et au staff d’unité.',
             )
           else
             for (final s in got.sections) _card(s),

@@ -587,7 +587,7 @@ void main() {
       );
       expect(
         find.text(
-          'Ce membre n’est pas dans le registre de cette année, ou vous n’avez pas accès à sa fiche.',
+          'Ce membre n’est pas dans le registre de cette année, ou tu n’as pas accès à sa fiche.',
         ),
         findsOneWidget,
       );
@@ -922,7 +922,7 @@ void main() {
       expect(find.text('Invitation pour Kaa Python'), findsOneWidget);
       expect(find.text('ABCDE FGHJK'), findsOneWidget);
       expect(
-        find.textContaining('Envoyez ce code à Kaa Python, à kaa@example.be.'),
+        find.textContaining('Envoie ce code à Kaa Python, à kaa@example.be.'),
         findsOneWidget,
       );
     },
@@ -980,7 +980,7 @@ void main() {
       await invite();
       expect(
         find.textContaining(
-          'Ce serveur n’écrit qu’à ses adresses de test : kaa@example.be n’en est pas. Envoyez ce code à Kaa Python, à kaa@example.be.',
+          'Ce serveur n’écrit qu’à ses adresses de test : kaa@example.be n’en est pas. Envoie ce code à Kaa Python, à kaa@example.be.',
         ),
         findsOneWidget,
       );
@@ -1532,7 +1532,7 @@ void main() {
       });
       await pumpApp(tester, server, user: mowgli, location: '/members');
       expect(
-        find.textContaining('Votre compte n’est relié à aucun membre'),
+        find.textContaining('Ton compte n’est relié à aucun membre'),
         findsOneWidget,
       );
       expect(find.text('Sections'), findsNothing);
@@ -1541,7 +1541,7 @@ void main() {
       await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Vous n’avez accès aux membres d’aucune section'),
+        find.textContaining('Tu n’as accès aux membres d’aucune section'),
         findsOneWidget,
       );
     },

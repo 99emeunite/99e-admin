@@ -119,7 +119,7 @@ class _MailScreenState extends State<MailScreen> with ReloadsWhenBack {
             ),
             const SizedBox(height: 4),
             Text(
-              'Il part à votre adresse, ${context.app.user!.email}.',
+              'Il part à ton adresse, ${context.app.user!.email}.',
               style: small,
             ),
           ],

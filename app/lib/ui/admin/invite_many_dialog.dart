@@ -133,7 +133,7 @@ class _InviteManyDialogState extends State<InviteManyDialog> {
               children: [
                 Text(
                   !_busy && toPassOn > 0
-                      ? '${toPassOn == 1 ? 'Un code n’est pas parti' : '$toPassOn codes ne sont pas partis'} par e-mail : transmettez-${toPassOn == 1 ? 'le' : 'les'} vous-même. La page « Invitations » ${toPassOn == 1 ? 'le' : 'les'} montre aussi.'
+                      ? '${toPassOn == 1 ? 'Un code n’est pas parti' : '$toPassOn codes ne sont pas partis'} par e-mail : transmets-${toPassOn == 1 ? 'le' : 'les'} toi-même. La page « Invitations » ${toPassOn == 1 ? 'le' : 'les'} montre aussi.'
                       : 'Les animateurs sans compte ni invitation en cours. Chacun reçoit son code par e-mail, si Desk donne son adresse et si ce serveur envoie des e-mails.',
                   style: theme.textTheme.bodySmall,
                 ),

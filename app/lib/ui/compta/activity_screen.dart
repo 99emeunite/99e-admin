@@ -108,7 +108,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
           context,
           title: 'Clôturer l’activité ${activity.name} ?',
           message: [
-            'Plus aucune dépense ni recette de ${books.section.name} n’y sera ajoutée, modifiée ou supprimée : seules les dates de paiement de ses recettes et de ses factures, et de remboursement de ses créditeurs, pourront encore être notées. Vous pourrez la rouvrir.',
+            'Plus aucune dépense ni recette de ${books.section.name} n’y sera ajoutée, modifiée ou supprimée : seules les dates de paiement de ses recettes et de ses factures, et de remboursement de ses créditeurs, pourront encore être notées. Tu pourras la rouvrir.',
             if (activity.common)
               'Les autres sections de cette activité commune ne sont pas concernées.',
           ].join(' '),

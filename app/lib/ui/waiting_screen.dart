@@ -71,7 +71,7 @@ class WaitingScreen extends StatelessWidget {
         children: [
           Text(
             waiting.isEmpty
-                ? 'Tout ce que vous avez saisi est sur le serveur.'
+                ? 'Tout ce que tu as saisi est sur le serveur.'
                 : 'Ces saisies sont gardées sur cet appareil. Elles partent d’elles-mêmes, dans l’ordre, dès que le serveur répond.',
           ),
           if (waiting.any((w) => w.refused == null)) ...[

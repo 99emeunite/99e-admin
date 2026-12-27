@@ -318,7 +318,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
       ),
       if (stuck > 0)
         Text(
-          'Pour une attestation sans membre, choisissez le membre dans son menu ; sans adresse, ajoutez-la dans Desk puis importez à nouveau le fichier de Desk, dans le module Membres. Dans les deux cas, vous pouvez aussi encoder une ou plusieurs adresses e-mail à la main, dans son menu.',
+          'Pour une attestation sans membre, choisis le membre dans son menu ; sans adresse, ajoute-la dans Desk puis importe à nouveau le fichier de Desk, dans le module Membres. Dans les deux cas, tu peux aussi encoder une ou plusieurs adresses e-mail à la main, dans son menu.',
           style: theme.textTheme.bodySmall,
         ),
       const SizedBox(height: 8),
@@ -389,7 +389,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
         children: [
           if (!module.unitStaff && !module.linked) ...[
             const Text(
-              'Votre compte n’est relié à aucun membre de l’unité, les Attestations ne savent donc pas encore si vous êtes du staff d’unité. Un administrateur le relie à votre fiche dans le mode admin, onglet « Utilisateurs ».',
+              'Ton compte n’est relié à aucun membre de l’unité, les Attestations ne savent donc pas encore si tu es du staff d’unité. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
             ),
             if (context.app.user!.isAdmin) ...[
               const SizedBox(height: 16),

@@ -16,7 +16,7 @@ Future<void> signOut(BuildContext context) async {
   final member = app.impersonating ? app.user! : null;
   final waiting = app.waiting.length;
   final then = member == null
-      ? 'quand vous vous y reconnecterez'
+      ? 'quand tu t’y reconnecteras'
       : 'quand le compte de ${member.name} y sera rouvert';
   if (waiting > 0 &&
       !await confirm(

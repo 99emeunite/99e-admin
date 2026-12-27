@@ -185,7 +185,7 @@ void main() {
         });
         await pumpApp(tester, server, user: raksha, location: '/sales');
         expect(
-          find.textContaining('Votre compte n’est relié à aucun membre'),
+          find.textContaining('Ton compte n’est relié à aucun membre'),
           findsOneWidget,
         );
       },
@@ -381,7 +381,7 @@ void main() {
         });
         await openShop(tester, server);
         expect(
-          find.textContaining('Aucun article pour l’instant : ajoutez'),
+          find.textContaining('Aucun article pour l’instant : ajoute'),
           findsOneWidget,
         );
         await tester.tap(find.widgetWithText(Tab, 'Articles'));

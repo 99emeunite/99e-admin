@@ -68,7 +68,7 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
       builder: (_) => PersonPicker(
         title: 'Nouvelle invitation',
         intro:
-            'Choisissez l’animateur à inviter : le compte ouvert avec ce code sera relié à sa fiche de membre. Il reçoit le code par e-mail, si Desk donne son adresse et si ce serveur envoie des e-mails.',
+            'Choisis l’animateur à inviter : le compte ouvert avec ce code sera relié à sa fiche de membre. Il reçoit le code par e-mail, si Desk donne son adresse et si ce serveur envoie des e-mails.',
         people: [
           for (final p in people)
             if (p.leader && p.userId == null) p,
@@ -244,7 +244,7 @@ Future<void> showInvite(
   String? name,
   String? email,
 }) {
-  final passOn = 'Envoyez ce code à $name${email == null ? '' : ', à $email'}.';
+  final passOn = 'Envoie ce code à $name${email == null ? '' : ', à $email'}.';
   final sent = invite.emailTo == null
       ? passOn
       : invite.emailError == null
@@ -254,7 +254,7 @@ Future<void> showInvite(
     context,
     title: name == null ? 'Nouvelle invitation' : 'Invitation pour $name',
     message: name == null
-        ? 'Envoyez ce code à la personne à inviter. Il sert une fois, pendant 14 jours : elle choisit « J’ai reçu un code d’invitation » à la connexion.'
+        ? 'Envoie ce code à la personne à inviter. Il sert une fois, pendant 14 jours : elle choisit « J’ai reçu un code d’invitation » à la connexion.'
         : '$sent Il sert une fois, jusqu’au ${frDate(invite.expiresAt)} : à la connexion, sous « J’ai reçu un code d’invitation », il ouvre un compte relié à sa fiche de membre.',
     secret: spacedCode(invite.code),
   );

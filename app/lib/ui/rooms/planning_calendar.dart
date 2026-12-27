@@ -310,7 +310,7 @@ class _PlanningCalendarState extends State<PlanningCalendar> {
         else ...[
           const SizedBox(height: 8),
           Text(
-            'Touchez un jour pour en lire le détail.',
+            'Touche un jour pour en lire le détail.',
             style: theme.textTheme.bodySmall,
           ),
         ],

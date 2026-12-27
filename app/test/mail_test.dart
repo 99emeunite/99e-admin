@@ -44,7 +44,7 @@ void main() {
       );
       expect(find.textContaining('Seules ces adresses'), findsNothing);
       expect(
-        find.text('Il part à votre adresse, akela@example.be.'),
+        find.text('Il part à ton adresse, akela@example.be.'),
         findsOneWidget,
       );
       expect(find.text('Aucun e-mail pour l’instant.'), findsOneWidget);
