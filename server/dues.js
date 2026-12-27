@@ -2,7 +2,7 @@ import { HttpError, int } from './http.js';
 import { tx } from './db.js';
 import { scoutYearJson, sectionJson } from './admin.js';
 import { comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
-import { DUES_EMAILS, duesEmail } from './dues-email.js';
+import { DUES_EMAILS, DUES_TEMPLATES, duesEmail, duesTemplate } from './dues-email.js';
 import { emailTemplates } from './email-template.js';
 import { IN_ROUTE, LED, byPerson, cubTotems, parentsByPerson, recipientsOf, sectionsLed } from './desk.js';
 
@@ -87,7 +87,7 @@ export function addDuesRoutes(r, db, mailer) {
     const inMeute = cubTotems(db, year.id);
     const parents = parentsByPerson(db);
     const emailed = Object.fromEntries(
-      Object.keys(DUES_EMAILS).map((kind) => [
+      DUES_EMAILS.map((kind) => [
         kind,
         new Map(
           db
@@ -322,27 +322,28 @@ export function addDuesRoutes(r, db, mailer) {
     return { status: 201, body: dues(ctx, year) };
   });
 
-  const readKind = (ctx) => {
-    if (!Object.hasOwn(DUES_EMAILS, ctx.params.kind)) throw new HttpError(404, 'not_found');
+  const readKind = (ctx, kinds) => {
+    if (!kinds.includes(ctx.params.kind)) throw new HttpError(404, 'not_found');
     return ctx.params.kind;
   };
-  const templates = emailTemplates(db, DUES_EMAILS);
+  const templates = emailTemplates(db, DUES_TEMPLATES);
+  const readTemplate = (ctx) => readKind(ctx, Object.keys(DUES_TEMPLATES));
 
   r.add('GET', '/api/dues/templates/:kind', (ctx) => {
     unitTreasurer(ctx);
-    return templates.json(readKind(ctx));
+    return templates.json(readTemplate(ctx));
   });
 
   r.add('PATCH', '/api/dues/templates/:kind', (ctx) => {
     unitTreasurer(ctx);
-    return templates.write(readKind(ctx), ctx.body);
+    return templates.write(readTemplate(ctx), ctx.body);
   });
 
   // The e-mail for a member's dues: those generated and not paid yet, so that what they pay settles
   // incomes of the books.
   const emailOf = (ctx) => {
     unitTreasurer(ctx);
-    const kind = readKind(ctx);
+    const kind = readKind(ctx, DUES_EMAILS);
     const year = yearOf(ctx);
     const { rates } = ratesOf(year);
     const member = memberOf(ctx, year, rates);
@@ -354,7 +355,7 @@ export function addDuesRoutes(r, db, mailer) {
       kind,
       year,
       member,
-      email: duesEmail(templates.read(kind), { member, year: yearLabel(year), amount, solidarity: rates.solidarity, account, treasurer: ctx.user.name }),
+      email: duesEmail(templates.read(duesTemplate(kind, member)), { member, year: yearLabel(year), amount, solidarity: rates.solidarity, account, treasurer: ctx.user.name }),
     };
   };
   const EMAIL = '/api/dues/years/:yearId/members/:personId/emails/:kind';

@@ -161,21 +161,44 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
     if (mounted) await _load();
   }
 
-  Future<void> _editTemplate(DuesEmailKind kind) {
+  Future<void> _editTemplate(DuesEmailKind kind) async {
     final app = context.readApp;
-    return editEmailTemplate(
+    final reader = await showDialog<DuesReader>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Texte à modifier'),
+        children: [
+          for (final (reader, label) in const [
+            (DuesReader.parents, 'Aux parents d’un animé'),
+            (
+              DuesReader.themself,
+              'Aux animateurs, à la Route et au staff d’unité',
+            ),
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, reader),
+              child: Text(label),
+            ),
+        ],
+      ),
+    );
+    if (reader == null || !mounted) return;
+    await editEmailTemplate(
       context,
       title: switch (kind) {
         DuesEmailKind.first => 'Texte de l’e-mail',
         DuesEmailKind.reminder => 'Texte du rappel',
       },
-      load: () => app.duesTemplate(kind),
-      save: (text) => app.setDuesTemplate(kind, text),
+      load: () => app.duesTemplate(kind, reader),
+      save: (text) => app.setDuesTemplate(kind, reader, text),
       note: '{QR cotisation} doit rester dans le message.',
-      fields: const [
+      fields: [
         (
           'salutation',
-          '« Chers parents » pour un animé, « Bonjour » et le prénom pour un autre membre',
+          switch (reader) {
+            DuesReader.parents => '« Chers parents »',
+            DuesReader.themself => '« Bonjour » et le prénom du membre',
+          },
         ),
         ('prénom', 'le prénom du membre'),
         ('nom', 'son nom'),

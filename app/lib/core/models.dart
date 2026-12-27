@@ -1582,6 +1582,17 @@ enum DuesEmailKind {
   final String id;
 }
 
+/// Whom a dues e-mail is written to, each with a text of its own; [suffix] tells them apart in the
+/// server's word for it.
+enum DuesReader {
+  parents(''),
+  themself('_themself');
+
+  const DuesReader(this.suffix);
+
+  final String suffix;
+}
+
 /// The subject and the body of a kind of e-mails, with fields such as « {prénom} » that each fills.
 typedef EmailText = ({String subject, String body});
 

@@ -1190,6 +1190,7 @@ void main() {
       expect(posts(), hasLength(4));
 
       await tap(find.text('Modifier le rappel'));
+      await tap(find.text('Aux parents d’un animé'));
       await tester.enterText(find.widgetWithText(TextField, 'Objet'), 'Encore');
       await tester.pump();
       await tap(find.text('Enregistrer'));
@@ -1200,7 +1201,7 @@ void main() {
   );
 
   testWidgets(
-    'the unit treasurer changes the text of the e-mails, reads which field is unknown, and takes back the first text',
+    'the unit treasurer changes the text of the e-mails to the animateurs, the Route and the unit staff, reads which field is unknown, and takes back the first text',
     (tester) async {
       const original = {
         'subject': 'Cotisation {année}',
@@ -1211,7 +1212,7 @@ void main() {
         'GET /api/me': (_) => (200, {'user': hathi}),
         'GET /api/dues': (_) => (200, module()),
         'GET /api/dues/years/1': (_) => (200, yearDues()),
-        'GET /api/dues/templates/dues': (_) => (
+        'GET /api/dues/templates/dues_themself': (_) => (
           200,
           {
             'subject': 'Objet changé',
@@ -1219,7 +1220,7 @@ void main() {
             'default': original,
           },
         ),
-        'PATCH /api/dues/templates/dues': (body) => refused
+        'PATCH /api/dues/templates/dues_themself': (body) => refused
             ? (
                 400,
                 {
@@ -1234,6 +1235,10 @@ void main() {
       await tester.ensureVisible(find.text('Modifier le texte'));
       await tester.pump();
       await tester.tap(find.text('Modifier le texte'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('Aux animateurs, à la Route et au staff d’unité'),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(TextField, 'Message'),
@@ -1251,7 +1256,7 @@ void main() {
       refused = false;
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
-      expect(server.bodiesOf('PATCH /api/dues/templates/dues'), [
+      expect(server.bodiesOf('PATCH /api/dues/templates/dues_themself'), [
         {'subject': 'Objet changé', 'body': '{QR cotisation} {montant du}'},
         original,
       ]);

@@ -330,6 +330,10 @@ async function withEmails({ account = true, smtp = true } = {}) {
 
 const epcOf = (amount, communication) => ['BCD', '002', '1', 'SCT', '', 'Unité scoute 99e', 'BE68539007547034', amount, '', '', communication].join('\n');
 
+// Not \b, for which an accented letter ends a word: « hâte » would hold « te ».
+const TU = /(?<!\p{L})(tu|te|toi|ta|ton|tes)(?!\p{L})/iu;
+const VOUS = /(?<!\p{L})(vous|votre|vos|\p{L}+ez)(?!\p{L})/iu;
+
 describe('Cotisations: the e-mails', () => {
   test('one e-mail per member: an animé’s goes to both parents, an animateur’s, a member of the Route’s and the unit staff’s to the member', async () => {
     const { smtp, charge, send, member } = await withEmails();
@@ -383,8 +387,38 @@ describe('Cotisations: the e-mails', () => {
     assert.doesNotMatch(html, /[{}*]/);
   });
 
-  test('the unit treasurer changes the text of the e-mails, which keeps the payment QR code and only fields that exist', async () => {
+  test('an animé’s parents read « vous », and an animateur, a member of the Route or of the unit staff « tu », each in a text the unit treasurer changes apart', async () => {
     const { smtp, charge, send, template, write } = await withEmails();
+    const themselves = ['Raksha', 'Ikki', 'Hathi'];
+    await charge('Mowgli', ...themselves);
+    for (const kind of ['dues', 'dues_reminder']) {
+      smtp.messages.length = 0;
+      for (const name of ['Mowgli', ...themselves]) await send(name, 'Hathi', kind);
+      const [toParents, ...toThemselves] = smtp.messages.map((m) => m.text);
+      assert.match(toParents, VOUS);
+      assert.doesNotMatch(toParents, TU);
+      assert.equal(toThemselves.length, 3);
+      for (const text of toThemselves) {
+        assert.match(text, /ta cotisation 2026-2027/i);
+        assert.doesNotMatch(text, VOUS);
+        assert.doesNotMatch(text, /[{}*]/);
+      }
+
+      const parents = (await template('Hathi', kind)).data;
+      await write({ subject: 'Salut {prénom}', body: '{QR cotisation}' }, 'Hathi', `${kind}_themself`);
+      assert.deepEqual((await template('Hathi', kind)).data, parents);
+      const before = smtp.messages[0].subject;
+      await send('Mowgli', 'Hathi', kind);
+      await send('Raksha', 'Hathi', kind);
+      assert.deepEqual(smtp.messages.slice(-2).map((m) => m.subject), [before, 'Salut Raksha']);
+    }
+    assert.equal((await send('Raksha', 'Hathi', 'dues_themself')).status, 404);
+  });
+
+  test('the unit treasurer changes the text of the e-mails, which keeps the payment QR code and only fields that exist', async () => {
+    const { smtp, charge, send, ...emails } = await withEmails();
+    const template = () => emails.template('Hathi', 'dues_themself');
+    const write = (body) => emails.write(body, 'Hathi', 'dues_themself');
     await charge('Raksha');
     const original = (await template()).data;
     assert.deepEqual({ subject: original.subject, body: original.body }, original.default);

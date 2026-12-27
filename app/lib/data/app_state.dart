@@ -1866,11 +1866,17 @@ class AppState extends ChangeNotifier {
     () => api.patch(path, {'subject': text.subject, 'body': text.body}),
   );
 
-  Future<EmailTemplate> duesTemplate(DuesEmailKind kind) =>
-      _template('/api/dues/templates/${kind.id}');
+  String _duesTemplatePath(DuesEmailKind kind, DuesReader reader) =>
+      '/api/dues/templates/${kind.id}${reader.suffix}';
 
-  Future<void> setDuesTemplate(DuesEmailKind kind, EmailText text) =>
-      _setTemplate('/api/dues/templates/${kind.id}', text);
+  Future<EmailTemplate> duesTemplate(DuesEmailKind kind, DuesReader reader) =>
+      _template(_duesTemplatePath(kind, reader));
+
+  Future<void> setDuesTemplate(
+    DuesEmailKind kind,
+    DuesReader reader,
+    EmailText text,
+  ) => _setTemplate(_duesTemplatePath(kind, reader), text);
 
   String _duesEmailPath(int yearId, int personId, DuesEmailKind kind) =>
       '/api/dues/years/$yearId/members/$personId/emails/${kind.id}';
