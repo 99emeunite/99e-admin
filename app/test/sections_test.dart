@@ -155,6 +155,35 @@ String address(WidgetTester tester) {
 
 void main() {
   testWidgets(
+    'on a wide screen, what the bar of a section’s page holds stands over the page, not at the edges of the window; on a phone, it takes the whole width',
+    (tester) async {
+      final server = FakeServer(meuteRoutes(() => []));
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/members/sections/3',
+      );
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final (window, left, right) in [
+        (1920.0, 600.0, 1320.0),
+        (400.0, 0.0, 400.0),
+      ]) {
+        await tester.binding.setSurfaceSize(Size(window, 900));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.byTooltip('Retour')).dx,
+          inInclusiveRange(left, left + 16),
+        );
+        expect(
+          tester.getTopRight(find.byTooltip('Supprimer')).dx,
+          inInclusiveRange(right - 16, right),
+        );
+      }
+    },
+  );
+
+  testWidgets(
     'a new section is sent with its name and branch, and listed with its branch’s logo',
     (tester) async {
       var sections = <Map<String, dynamic>>[];

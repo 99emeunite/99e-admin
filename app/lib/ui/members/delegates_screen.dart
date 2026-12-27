@@ -61,7 +61,7 @@ class _DelegatesScreenState extends State<DelegatesScreen>
     final delegates = _delegates;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Délégués')),
+      appBar: PageBar(title: const Text('Délégués')),
       body: delegates == null
           ? _error == null
                 ? const Center(child: CircularProgressIndicator())

@@ -105,7 +105,7 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
     final section = _section;
     final people = _people;
     return Scaffold(
-      appBar: AppBar(
+      appBar: PageBar(
         title: Text(section?.name ?? ''),
         actions: [
           if (section != null && (context.app.user?.isAdmin ?? false)) ...[

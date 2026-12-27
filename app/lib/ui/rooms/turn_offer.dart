@@ -298,7 +298,7 @@ class _OfferScreenState extends State<OfferScreen> {
   Widget build(BuildContext context) {
     final offer = _offer;
     return Scaffold(
-      appBar: AppBar(title: const Text('Échange de tour')),
+      appBar: PageBar(title: const Text('Échange de tour')),
       body: _error != null
           ? PageBody(children: [Text(errorText(_error!))])
           : offer == null

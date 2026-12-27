@@ -51,7 +51,7 @@ class _ShopScreenState extends State<ShopScreen> with ReloadsWhenBack {
     final shop = _shop;
     if (shop == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Ventes')),
+        appBar: PageBar(title: const Text('Ventes')),
         body: _error == null
             ? const Center(child: CircularProgressIndicator())
             : PageBody(children: [Text(errorText(_error!))]),
@@ -66,7 +66,7 @@ class _ShopScreenState extends State<ShopScreen> with ReloadsWhenBack {
     return DefaultTabController(
       length: tabs.length,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: PageBar(
           title: Text(shop.section.name),
           bottom: TabBar(tabs: [for (final t in tabs) Tab(text: t.name)]),
         ),

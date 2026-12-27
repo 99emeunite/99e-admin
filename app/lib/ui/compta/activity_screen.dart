@@ -250,7 +250,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
   }
 
   /// In place of the activity's bar while its treasurer selects entries.
-  AppBar _selectionBar(
+  PageBar _selectionBar(
     SectionBooks books,
     Activity activity,
     List<Entry> ticked,
@@ -260,7 +260,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
         if (a.id != activity.id) a,
     ];
     final ready = ticked.isNotEmpty && !_busy;
-    return AppBar(
+    return PageBar(
       leading: IconButton(
         tooltip: 'Terminer la sélection',
         icon: const Icon(LineIcons.x),
@@ -297,7 +297,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
         .firstOrNull;
     if (books == null || activity == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Activité')),
+        appBar: PageBar(title: const Text('Activité')),
         body: books != null
             ? const PageBody(children: [Text('Cette activité n’existe plus.')])
             : _error == null
@@ -320,7 +320,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
     final page = Scaffold(
       appBar: selecting
           ? _selectionBar(books, activity, ticked)
-          : AppBar(
+          : PageBar(
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [

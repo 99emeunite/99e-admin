@@ -35,7 +35,7 @@ class Shell extends StatelessWidget {
         .where((m) => location == m.path || location.startsWith('${m.path}/'))
         .firstOrNull;
     return Scaffold(
-      appBar: AppBar(
+      appBar: PageBar(
         leading: location == '/'
             ? const Center(child: UnitLogo(size: 36))
             : IconButton(
@@ -77,6 +77,10 @@ class AdminShell extends StatelessWidget {
   final ModeMemory memory;
   final Widget child;
 
+  /// Wider than its longest label, which would otherwise set its width.
+  static const _railWidth = 88.0;
+  static const _railLine = 1.0;
+
   static const List<_Destination> _destinations = [
     (path: '/admin/users', icon: DuoIcons.users, label: 'Utilisateurs'),
     (
@@ -100,9 +104,10 @@ class AdminShell extends StatelessWidget {
     void go(int i) => context.go(_destinations[i].path);
     final wide = MediaQuery.sizeOf(context).width >= 720;
     return Scaffold(
-      appBar: AppBar(
+      appBar: PageBar(
         backgroundColor: scheme.primaryContainer,
         foregroundColor: scheme.onPrimaryContainer,
+        beside: wide ? _railWidth + _railLine : 0,
         title: const Text('Administration'),
         actions: [_AdminModeButton(memory: memory, on: true)],
       ),
@@ -110,6 +115,7 @@ class AdminShell extends StatelessWidget {
           ? Row(
               children: [
                 NavigationRail(
+                  minWidth: _railWidth,
                   selectedIndex: selected < 0 ? null : selected,
                   onDestinationSelected: go,
                   labelType: NavigationRailLabelType.all,
@@ -121,7 +127,7 @@ class AdminShell extends StatelessWidget {
                       ),
                   ],
                 ),
-                const VerticalDivider(width: 1),
+                const VerticalDivider(width: _railLine),
                 Expanded(child: child),
               ],
             )
@@ -166,6 +172,65 @@ class _AdminModeButton extends StatelessWidget {
   );
 }
 
+/// As wide as reads well.
+const _pageWidth = BoxConstraints(maxWidth: 720);
+
+/// A page's bar: its ground and its line cross the whole window, what it holds stands over the
+/// [PageBody].
+class PageBar extends StatelessWidget implements PreferredSizeWidget {
+  const PageBar({
+    super.key,
+    this.leading,
+    required this.title,
+    this.actions,
+    this.bottom,
+    this.backgroundColor,
+    this.foregroundColor,
+    this.beside = 0,
+  });
+
+  final Widget? leading;
+  final Widget title;
+  final List<Widget>? actions;
+  final PreferredSizeWidget? bottom;
+  final Color? backgroundColor;
+  final Color? foregroundColor;
+
+  /// The width of what stands at the left of the [PageBody], under the bar.
+  final double beside;
+
+  @override
+  Size get preferredSize =>
+      Size.fromHeight(kToolbarHeight + (bottom?.preferredSize.height ?? 0));
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = AppBarTheme.of(context);
+    return Material(
+      color: backgroundColor ?? theme.backgroundColor,
+      shape: theme.shape,
+      child: Padding(
+        padding: EdgeInsets.only(left: beside),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: _pageWidth,
+            child: AppBar(
+              leading: leading,
+              title: title,
+              actions: actions,
+              bottom: bottom,
+              backgroundColor: backgroundColor,
+              foregroundColor: foregroundColor,
+              shape: const Border(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A page's content, centred and no wider than reads well.
 class PageBody extends StatelessWidget {
   const PageBody({super.key, required this.children});
@@ -176,7 +241,7 @@ class PageBody extends StatelessWidget {
   Widget build(BuildContext context) => Align(
     alignment: Alignment.topCenter,
     child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 720),
+      constraints: _pageWidth,
       child: ListView(padding: const EdgeInsets.all(16), children: children),
     ),
   );

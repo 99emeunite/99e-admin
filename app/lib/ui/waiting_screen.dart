@@ -66,7 +66,7 @@ class WaitingScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final waiting = app.waiting;
     return Scaffold(
-      appBar: AppBar(title: const Text('En attente d’envoi')),
+      appBar: PageBar(title: const Text('En attente d’envoi')),
       body: PageBody(
         children: [
           Text(

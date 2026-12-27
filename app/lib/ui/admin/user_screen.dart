@@ -170,7 +170,7 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
     final members = _members;
     final found = members?.where((m) => m.user.id == widget.userId).firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: Text(found?.user.name ?? '')),
+      appBar: PageBar(title: Text(found?.user.name ?? '')),
       body: members == null
           ? _error == null
                 ? const Center(child: CircularProgressIndicator())

@@ -2,6 +2,7 @@ import 'package:admin_scouts/ui/messages.dart';
 import 'package:admin_scouts/ui/members/person_screen.dart';
 import 'package:admin_scouts/ui/members/section_screen.dart';
 import 'package:admin_scouts/ui/person_picker.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -69,6 +70,30 @@ void main() {
       await tester.tap(find.byTooltip('Passer en mode admin'));
       await tester.pumpAndSettle();
       expect(find.text('Aucune invitation pour l’instant.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'on a wide screen, the title of the administration stands over its page, beside the menu',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/users': (_) => (200, {'users': []}),
+      });
+      // The menu is as wide as its labels ask, far more in the test font.
+      await (FontLoader(
+        'Barlow',
+      )..addFont(rootBundle.load('assets/fonts/Barlow-Medium.ttf'))).load();
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      for (final window in [1920.0, 800.0]) {
+        await tester.binding.setSurfaceSize(Size(window, 900));
+        await tester.pumpAndSettle();
+        expect(
+          tester.getTopLeft(find.text('Administration')).dx,
+          tester.getTopLeft(find.byType(TextField)).dx,
+        );
+      }
     },
   );
 

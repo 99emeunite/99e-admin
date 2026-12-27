@@ -128,7 +128,7 @@ class _CategoriesScreenState extends State<CategoriesScreen>
   Widget build(BuildContext context) {
     final categories = _categories;
     return Scaffold(
-      appBar: AppBar(title: const Text('Catégories')),
+      appBar: PageBar(title: const Text('Catégories')),
       body: categories == null
           ? _error == null
                 ? const Center(child: CircularProgressIndicator())

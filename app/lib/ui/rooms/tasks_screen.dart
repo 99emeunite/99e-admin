@@ -484,7 +484,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
   Widget build(BuildContext context) {
     final page = _page;
     return Scaffold(
-      appBar: AppBar(title: const Text('Tâches des locaux')),
+      appBar: PageBar(title: const Text('Tâches des locaux')),
       body: page == null
           ? _error == null
                 ? const Center(child: CircularProgressIndicator())

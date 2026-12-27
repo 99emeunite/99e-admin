@@ -198,7 +198,7 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
       length: 5,
       initialIndex: widget.receipts ? BooksScreen.receiptsTab : 0,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: PageBar(
           // Smaller on a phone rather than cut before the year.
           title: FittedBox(
             fit: BoxFit.scaleDown,

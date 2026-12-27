@@ -106,7 +106,7 @@ class _FamiliesScreenState extends State<FamiliesScreen> with ReloadsWhenBack {
             : a.name.toLowerCase().compareTo(b.name.toLowerCase());
       });
     return Scaffold(
-      appBar: AppBar(title: _title(context, 'Familles', _year)),
+      appBar: PageBar(title: _title(context, 'Familles', _year)),
       body: _families == null
           ? _waiting(_error)
           : RefreshIndicator(
@@ -215,7 +215,7 @@ class _FamilyScreenState extends State<FamilyScreen> with ReloadsWhenBack {
         ?.where((f) => f.key == widget.familyKey)
         .firstOrNull;
     return Scaffold(
-      appBar: AppBar(
+      appBar: PageBar(
         title: _title(
           context,
           family == null ? 'Famille' : 'Famille ${family.name}',

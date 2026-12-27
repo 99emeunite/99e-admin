@@ -146,7 +146,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
         .where((r) => r.person.id == widget.personId)
         .firstOrNull;
     return Scaffold(
-      appBar: AppBar(title: Text(found?.person.name ?? '')),
+      appBar: PageBar(title: Text(found?.person.name ?? '')),
       body: registry == null
           ? _error == null
                 ? const Center(child: CircularProgressIndicator())

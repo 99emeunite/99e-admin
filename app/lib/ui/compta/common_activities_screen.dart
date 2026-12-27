@@ -144,7 +144,7 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
     final year = _year;
     final previous = _previous;
     return Scaffold(
-      appBar: AppBar(
+      appBar: PageBar(
         title: Text(
           year == null
               ? 'Activités communes'

@@ -110,7 +110,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen>
     final balance = partyBalancesOf(entries).firstOrNull;
     if (books == null || balance == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Créditeur ou débiteur')),
+        appBar: PageBar(title: const Text('Créditeur ou débiteur')),
         body: books != null
             ? PageBody(
                 children: [
@@ -129,7 +129,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen>
     final invoiced = entries.any((e) => e.invoice);
     final elsewhere = outstandingOf(_elsewhere.map((e) => e.entry));
     return Scaffold(
-      appBar: AppBar(
+      appBar: PageBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
