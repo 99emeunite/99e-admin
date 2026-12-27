@@ -1,5 +1,6 @@
 import { epc, sepa } from './epc.js';
-import { escaped, euros, page, SIGNATURE, spaced, UNIT_STAFF } from './letter.js';
+import { fieldsOf, filled } from './email-template.js';
+import { escaped, euros, SIGNATURE, spaced, UNIT_STAFF } from './letter.js';
 import { qrPng } from './qr.js';
 
 const DUES = {
@@ -60,48 +61,42 @@ Merci d’avance,
 ${SIGNATURE}`,
 };
 
-/** The unit's e-mails for a member's dues by kind, the first one and its reminder, until its treasurer writes others. */
-export const DEFAULT_TEMPLATES = { dues: DUES, dues_reminder: REMINDER };
-
 const QR_DUES = 'QR cotisation';
 const QR_SOLIDARITY = 'QR solidaire';
-const FIELDS = [
-  'salutation',
-  'prénom',
-  'nom',
-  'section',
-  'année',
-  'montant',
-  'communication',
-  QR_DUES,
-  'montant solidaire',
-  'communication solidaire',
-  QR_SOLIDARITY,
-  'compte',
-  'titulaire',
-  'comptable',
-];
 const QR_FIELDS = [QR_DUES, QR_SOLIDARITY];
-const BOLD = /\*\*(.+?)\*\*/g;
-const FIELD = /\{([^{}\n]*)\}/g;
-const fieldsOf = (text) => [...text.matchAll(FIELD)].map((m) => m[1]);
+const RULES = {
+  fields: ['salutation', 'prénom', 'nom', 'section', 'année', 'montant', 'communication', 'montant solidaire', 'communication solidaire', 'compte', 'titulaire', 'comptable'],
+  bodyFields: QR_FIELDS,
+  required: QR_DUES,
+  errors: { fields: 'dues_template_fields', required: 'dues_template_qr' },
+};
 
-/** What [template] asks for that no e-mail can fill: a field unknown, or an image in its subject. */
-export const unknownFields = ({ subject, body }) => [
-  ...new Set([...fieldsOf(subject).filter((f) => !FIELDS.includes(f) || QR_FIELDS.includes(f)), ...fieldsOf(body).filter((f) => !FIELDS.includes(f))]),
-];
-export const showsDuesQr = ({ body }) => fieldsOf(body).includes(QR_DUES);
+/** The unit's e-mails for a member's dues by kind (email-template.js): the first one and its reminder. */
+export const DUES_EMAILS = { dues: { ...DUES, ...RULES }, dues_reminder: { ...REMINDER, ...RULES } };
 
 /**
  * The e-mail for the dues of [member] ({ firstName, lastName, sections, leader, route }) for [year]
  * (« 2026-2027 »): [amount] still to pay into [account] ({ holder, iban }), and beside it
- * [solidarity], what a family may add, each with a payment QR code of its own. In [template], what stands between « ** » is bold. [qrs] are the texts of
- * those the template shows.
+ * [solidarity], what a family may add, each with a payment QR code of its own. [qrs] are the
+ * texts of those [template] shows.
  */
 export function duesEmail(template, { member, year, amount, solidarity, account, treasurer }) {
   const name = `${member.lastName} ${member.firstName}`;
   const communication = sepa(`Cotisation ${year} - ${name}`);
   const solidarityCommunication = sepa(`Solidarite ${year} - ${name}`);
+  const codes = {
+    [QR_DUES]: { cid: 'qr-cotisation@paiement', name: 'qr-cotisation.png', label: `QR code de paiement : ${euros(amount)}`, qr: epc(account, amount, communication) },
+    [QR_SOLIDARITY]: {
+      cid: 'qr-solidaire@paiement',
+      name: 'qr-solidaire.png',
+      label: `QR code du montant solidaire : ${euros(solidarity)}`,
+      qr: epc(account, solidarity, solidarityCommunication),
+    },
+  };
+  const image = ({ cid, label }) => ({
+    text: `[${label}]`,
+    html: `<img src="cid:${cid}" width="240" height="240" alt="${escaped(label)}">`,
+  });
   const values = {
     salutation: member.leader || member.route ? `Bonjour ${member.firstName}` : 'Chers parents',
     prénom: member.firstName,
@@ -115,27 +110,12 @@ export function duesEmail(template, { member, year, amount, solidarity, account,
     compte: spaced(account.iban),
     titulaire: account.holder,
     comptable: treasurer,
+    [QR_DUES]: image(codes[QR_DUES]),
+    [QR_SOLIDARITY]: image(codes[QR_SOLIDARITY]),
   };
-  const codes = {
-    [QR_DUES]: { cid: 'qr-cotisation@paiement', name: 'qr-cotisation.png', label: `QR code de paiement : ${euros(amount)}`, qr: epc(account, amount, communication) },
-    [QR_SOLIDARITY]: {
-      cid: 'qr-solidaire@paiement',
-      name: 'qr-solidaire.png',
-      label: `QR code du montant solidaire : ${euros(solidarity)}`,
-      qr: epc(account, solidarity, solidarityCommunication),
-    },
-  };
-  const text = (source) => source.replace(BOLD, '$1').replace(FIELD, (_, f) => (codes[f] ? `[${codes[f].label}]` : values[f]));
-  const html = (source) =>
-    escaped(source)
-      .replace(BOLD, '<strong>$1</strong>')
-      .replace(FIELD, (_, f) => (codes[f] ? `<img src="cid:${codes[f].cid}" width="240" height="240" alt="${escaped(codes[f].label)}">` : escaped(values[f])))
-      .replaceAll('\n', '<br>');
   const shown = QR_FIELDS.filter((f) => fieldsOf(template.body).includes(f)).map((f) => codes[f]);
   return {
-    subject: text(template.subject),
-    text: `${text(template.body)}\n`,
-    html: page(template.body.split(/\n{2,}/).map((p) => `<p>${html(p)}</p>`)),
+    ...filled(template, values),
     images: shown.map(({ cid, name, qr }) => ({ cid, name, png: qrPng(qr) })),
     qrs: shown.map(({ label, qr }) => ({ label, qr })),
   };

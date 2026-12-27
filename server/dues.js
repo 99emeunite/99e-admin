@@ -1,8 +1,9 @@
-import { HttpError, int, str } from './http.js';
+import { HttpError, int } from './http.js';
 import { tx } from './db.js';
 import { scoutYearJson, sectionJson } from './admin.js';
 import { comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
-import { DEFAULT_TEMPLATES, duesEmail, showsDuesQr, unknownFields } from './dues-email.js';
+import { DUES_EMAILS, duesEmail } from './dues-email.js';
+import { emailTemplates } from './email-template.js';
 import { IN_ROUTE, LED, byPerson, cubTotems, parentsByPerson, recipientsOf, sectionsLed } from './desk.js';
 
 // The unit's amounts, in cents, for a year before any was entered.
@@ -86,7 +87,7 @@ export function addDuesRoutes(r, db, mailer) {
     const inMeute = cubTotems(db, year.id);
     const parents = parentsByPerson(db);
     const emailed = Object.fromEntries(
-      Object.keys(DEFAULT_TEMPLATES).map((kind) => [
+      Object.keys(DUES_EMAILS).map((kind) => [
         kind,
         new Map(
           db
@@ -322,31 +323,19 @@ export function addDuesRoutes(r, db, mailer) {
   });
 
   const readKind = (ctx) => {
-    if (!Object.hasOwn(DEFAULT_TEMPLATES, ctx.params.kind)) throw new HttpError(404, 'not_found');
+    if (!Object.hasOwn(DUES_EMAILS, ctx.params.kind)) throw new HttpError(404, 'not_found');
     return ctx.params.kind;
   };
-  const template = (kind) => db.prepare('SELECT subject, body FROM dues_templates WHERE kind = ?').get(kind) ?? DEFAULT_TEMPLATES[kind];
-  const templateJson = (kind) => ({ ...template(kind), default: DEFAULT_TEMPLATES[kind] });
+  const templates = emailTemplates(db, DUES_EMAILS);
 
   r.add('GET', '/api/dues/templates/:kind', (ctx) => {
     unitTreasurer(ctx);
-    return templateJson(readKind(ctx));
+    return templates.json(readKind(ctx));
   });
 
   r.add('PATCH', '/api/dues/templates/:kind', (ctx) => {
     unitTreasurer(ctx);
-    const kind = readKind(ctx);
-    // An accent typed on some keyboards is a character of its own, which no field's name has.
-    const read = (field, max) => str(ctx.body?.[field], { min: 1, max, field }).normalize('NFC').replace(/\r\n?/g, '\n');
-    const written = { subject: read('subject', 200), body: read('body', 20_000) };
-    const fields = unknownFields(written);
-    if (fields.length) throw new HttpError(400, 'dues_template_fields', { fields });
-    if (!showsDuesQr(written)) throw new HttpError(400, 'dues_template_qr');
-    db.prepare(
-      `INSERT INTO dues_templates (kind, subject, body, updated_at) VALUES (?, ?, ?, ?)
-       ON CONFLICT (kind) DO UPDATE SET subject = excluded.subject, body = excluded.body, updated_at = excluded.updated_at`,
-    ).run(kind, written.subject, written.body, Date.now());
-    return templateJson(kind);
+    return templates.write(readKind(ctx), ctx.body);
   });
 
   // The e-mail for a member's dues: those generated and not paid yet, so that what they pay settles
@@ -365,7 +354,7 @@ export function addDuesRoutes(r, db, mailer) {
       kind,
       year,
       member,
-      email: duesEmail(template(kind), { member, year: yearLabel(year), amount, solidarity: rates.solidarity, account, treasurer: ctx.user.name }),
+      email: duesEmail(templates.read(kind), { member, year: yearLabel(year), amount, solidarity: rates.solidarity, account, treasurer: ctx.user.name }),
     };
   };
   const EMAIL = '/api/dues/years/:yearId/members/:personId/emails/:kind';

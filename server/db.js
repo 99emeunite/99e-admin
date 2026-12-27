@@ -879,6 +879,17 @@ const MIGRATIONS = [
   ALTER TABLE sessions ADD COLUMN opened_from TEXT REFERENCES sessions(token_hash) ON DELETE CASCADE;
   CREATE INDEX sessions_opened_from ON sessions(opened_from);
   `,
+  // v58. The texts written in place of the default ones, for any kind of e-mail (email-template.js).
+  `
+  CREATE TABLE email_templates (
+    kind TEXT PRIMARY KEY,
+    subject TEXT NOT NULL,
+    body TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  INSERT INTO email_templates (kind, subject, body, updated_at) SELECT kind, subject, body, updated_at FROM dues_templates;
+  DROP TABLE dues_templates;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

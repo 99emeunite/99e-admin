@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 import '../../core/search.dart';
 import '../compta/balance_figures.dart';
+import '../email_template.dart';
 import '../icons.dart';
 import '../members/section_screen.dart';
 import '../messages.dart';
@@ -160,22 +161,37 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
     if (mounted) await _load();
   }
 
-  Future<void> _editTemplate(DuesEmailKind kind) async {
-    try {
-      final template = await context.readApp.duesTemplate(kind);
-      if (!mounted) return;
-      final saved = await showDialog<bool>(
-        context: context,
-        builder: (_) => DuesTemplateDialog(kind: kind, template: template),
-      );
-      if (saved == true && mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Texte enregistré.')));
-      }
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
+  Future<void> _editTemplate(DuesEmailKind kind) {
+    final app = context.readApp;
+    return editEmailTemplate(
+      context,
+      title: switch (kind) {
+        DuesEmailKind.first => 'Texte de l’e-mail',
+        DuesEmailKind.reminder => 'Texte du rappel',
+      },
+      load: () => app.duesTemplate(kind),
+      save: (text) => app.setDuesTemplate(kind, text),
+      note: '{QR cotisation} doit rester dans le message.',
+      fields: const [
+        (
+          'salutation',
+          '« Chers parents » pour un animé, « Bonjour » et le prénom pour un autre membre',
+        ),
+        ('prénom', 'le prénom du membre'),
+        ('nom', 'son nom'),
+        ('section', 'sa section'),
+        ('année', 'l’année scoute'),
+        ('montant', 'le montant non payé de sa cotisation'),
+        ('communication', 'la communication du virement'),
+        ('QR cotisation', 'le QR code de paiement de la cotisation'),
+        ('montant solidaire', 'le montant solidaire de l’année'),
+        ('communication solidaire', 'la communication de son virement'),
+        ('QR solidaire', 'le QR code du montant solidaire'),
+        ('compte', 'l’IBAN du compte par défaut du staff d’unité'),
+        ('titulaire', 'le titulaire de ce compte'),
+        ('comptable', 'votre nom'),
+      ],
+    );
   }
 
   Widget _emails(YearDues dues) {

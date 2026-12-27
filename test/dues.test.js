@@ -617,5 +617,5 @@ test('the text the unit treasurer wrote for the e-mail before there was a remind
   migrate(db, 38);
   db.exec("INSERT INTO dues_template (id, subject, body, updated_at) VALUES (1, 'À payer', '{QR cotisation}', 5)");
   migrate(db);
-  assert.deepEqual(db.prepare('SELECT kind, subject, body, updated_at FROM dues_templates').all().map((t) => Object.values(t)), [['dues', 'À payer', '{QR cotisation}', 5]]);
+  assert.deepEqual(db.prepare('SELECT kind, subject, body, updated_at FROM email_templates').all().map((t) => Object.values(t)), [['dues', 'À payer', '{QR cotisation}', 5]]);
 });

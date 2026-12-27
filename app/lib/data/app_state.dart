@@ -1796,19 +1796,22 @@ class AppState extends ChangeNotifier {
     }),
   );
 
-  Future<DuesTemplate> duesTemplate(DuesEmailKind kind) async {
-    final data = await _read('/api/dues/templates/${kind.id}') as Map;
-    DuesText read(Map j) =>
+  Future<EmailTemplate> _template(String path) async {
+    final data = await _read(path) as Map;
+    EmailText read(Map j) =>
         (subject: j['subject'] as String, body: j['body'] as String);
     return (current: read(data), original: read(data['default'] as Map));
   }
 
-  Future<void> setDuesTemplate(DuesEmailKind kind, DuesText text) => _call(
-    () => api.patch('/api/dues/templates/${kind.id}', {
-      'subject': text.subject,
-      'body': text.body,
-    }),
+  Future<void> _setTemplate(String path, EmailText text) => _call(
+    () => api.patch(path, {'subject': text.subject, 'body': text.body}),
   );
+
+  Future<EmailTemplate> duesTemplate(DuesEmailKind kind) =>
+      _template('/api/dues/templates/${kind.id}');
+
+  Future<void> setDuesTemplate(DuesEmailKind kind, EmailText text) =>
+      _setTemplate('/api/dues/templates/${kind.id}', text);
 
   String _duesEmailPath(int yearId, int personId, DuesEmailKind kind) =>
       '/api/dues/years/$yearId/members/$personId/emails/${kind.id}';

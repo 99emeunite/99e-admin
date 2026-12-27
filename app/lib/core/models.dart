@@ -1570,11 +1570,11 @@ enum DuesEmailKind {
   final String id;
 }
 
-/// The subject and the body of the dues e-mails, with fields such as « {prénom} » that each fills.
-typedef DuesText = ({String subject, String body});
+/// The subject and the body of a kind of e-mails, with fields such as « {prénom} » that each fills.
+typedef EmailText = ({String subject, String body});
 
-/// The unit's text of one kind of dues e-mails, and the one it had at first.
-typedef DuesTemplate = ({DuesText current, DuesText original});
+/// The unit's text of a kind of e-mails, and the one it had at first.
+typedef EmailTemplate = ({EmailText current, EmailText original});
 
 /// The e-mail for a member's dues as it would leave now; [qrs] say what each of its payment QR codes
 /// says, under its label.
