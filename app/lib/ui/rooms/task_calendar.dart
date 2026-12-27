@@ -75,7 +75,7 @@ class _TaskCalendarState extends State<TaskCalendar> {
         (m.souperOf != null
             ? 'Souper'
             : m.forLeaders
-            ? 'Pour les chefs'
+            ? 'Pour les animateurs'
             : 'Réunion, activité'): meetingColors(
           m,
           theme.colorScheme,

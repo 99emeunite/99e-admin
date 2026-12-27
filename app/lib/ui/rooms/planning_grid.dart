@@ -244,7 +244,7 @@ class MonthGrid extends StatelessWidget {
           for (final m in meetings)
             if (m.isOn(day))
               [meetingLabel(m), ?meetingHours(m)].join(' ') +
-                  (m.forLeaders ? ', pour les chefs' : ''),
+                  (m.forLeaders ? ', pour les animateurs' : ''),
           for (final (turn, task) in byDay[day] ?? const <(TaskTurn, Task)>[])
             '${task.name}, ${turn.section}${turn.doneOn == null ? '' : ', faite'}',
         ].join(' ; ');

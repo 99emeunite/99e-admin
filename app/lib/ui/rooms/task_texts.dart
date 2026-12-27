@@ -60,5 +60,5 @@ String meetingDetail(Meeting meeting) => [
   ?meetingHours(meeting),
   if (meeting.toDay.isAfter(meeting.fromDay))
     'du ${frDate(meeting.fromDay)} au ${frDate(meeting.toDay)}',
-  if (meeting.forLeaders) 'pour les chefs',
+  if (meeting.forLeaders) 'pour les animateurs',
 ].join(' · ');

@@ -427,8 +427,8 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     ),
   );
 
-  void _turnTo(int months) => setState(() {
-    _month = DateTime(_month!.year, _month!.month + months);
+  void _show(DateTime month) => setState(() {
+    _month = DateTime(month.year, month.month);
     _rows.clear();
   });
 
@@ -587,6 +587,38 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     );
   }
 
+  /// Back to the month of [today]. A phone's line has no room for the [words]: the day's number on a
+  /// calendar stands for them.
+  Widget _todayButton(DateTime today, {required bool words}) => words
+      ? TextButton(
+          onPressed: () => _show(today),
+          child: const Text('Aujourd’hui'),
+        )
+      : IconButton(
+          tooltip: 'Aujourd’hui',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _show(today),
+          icon: Stack(
+            alignment: Alignment.center,
+            children: [
+              const Icon(LineIcons.calendarBlank),
+              Padding(
+                padding: const EdgeInsets.only(top: 5),
+                child: Text(
+                  '${today.day}',
+                  textScaler: TextScaler.noScaling,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    height: 1,
+                    letterSpacing: 0,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+
   List<Widget> _body(TasksPage page) {
     final theme = Theme.of(context);
     if (!page.reads) {
@@ -608,53 +640,64 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     return [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Row(
-                children: [
-                  IconButton(
-                    tooltip: 'Mois précédent',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(LineIcons.caretLeft),
-                    onPressed: () => _turnTo(-1),
-                  ),
-                  Flexible(
-                    child: Text(
-                      MaterialLocalizations.of(context).formatMonthYear(month),
-                      softWrap: false,
-                      overflow: TextOverflow.fade,
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Mois suivant',
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(LineIcons.caretRight),
-                    onPressed: () => _turnTo(1),
-                  ),
-                ],
-              ),
-            ),
-            if (page.sections.isNotEmpty)
-              InkWell(
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() => _mine = !mine),
+        child: LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              Expanded(
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Checkbox(
-                      value: mine,
-                      onChanged: (on) => setState(() => _mine = on),
+                    IconButton(
+                      tooltip: 'Mois précédent',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(LineIcons.caretLeft),
+                      onPressed: () =>
+                          _show(DateTime(month.year, month.month - 1)),
                     ),
-                    Text(
-                      page.sections.length > 1 ? 'Mes sections' : 'Ma section',
+                    Flexible(
+                      child: Text(
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatMonthYear(month),
+                        softWrap: false,
+                        overflow: TextOverflow.fade,
+                        style: theme.textTheme.titleMedium,
+                      ),
                     ),
-                    const SizedBox(width: 12),
+                    IconButton(
+                      tooltip: 'Mois suivant',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(LineIcons.caretRight),
+                      onPressed: () =>
+                          _show(DateTime(month.year, month.month + 1)),
+                    ),
+                    if (!DateUtils.isSameMonth(month, page.today))
+                      _todayButton(page.today, words: box.maxWidth >= 500),
                   ],
                 ),
               ),
-          ],
+              if (page.sections.isNotEmpty)
+                InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => setState(() => _mine = !mine),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Checkbox(
+                        visualDensity: VisualDensity.compact,
+                        value: mine,
+                        onChanged: (on) => setState(() => _mine = on),
+                      ),
+                      Text(
+                        page.sections.length > 1
+                            ? 'Mes sections'
+                            : 'Ma section',
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
       MonthLoader(

@@ -328,6 +328,7 @@ abstract final class DuoIcons {
 /// Phosphor's regular icons, for the signs a wash would blur: an [Icon] draws them.
 abstract final class LineIcons {
   static const arrowsClockwise = IconData(0xe094, fontFamily: 'Phosphor');
+  static const calendarBlank = IconData(0xe10a, fontFamily: 'Phosphor');
   static const caretDown = IconData(0xe136, fontFamily: 'Phosphor');
   static const caretLeft = IconData(0xe138, fontFamily: 'Phosphor');
   static const caretRight = IconData(0xe13a, fontFamily: 'Phosphor');

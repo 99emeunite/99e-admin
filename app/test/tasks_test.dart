@@ -409,6 +409,12 @@ void main() {
         // The turn late stays, under its month.
         expect(find.text('janv.'), findsOneWidget);
         expect(find.text('Conseil 20-22'), findsNothing);
+
+        // Back to the month of today, which has no such button.
+        await tap(find.byTooltip('Mois suivant'));
+        await tap(find.byTooltip('Aujourd’hui'));
+        expect(find.text('janvier 2099'), findsOneWidget);
+        expect(find.byTooltip('Aujourd’hui'), findsNothing);
       },
     );
 
@@ -476,7 +482,7 @@ void main() {
         expect(find.text('Réunion 20-24'), findsOneWidget);
         expect(
           find.bySemanticsLabel(
-            'Dimanche 11/01/2099 ; CU 11-13, pour les chefs ; Réunion 14-18',
+            'Dimanche 11/01/2099 ; CU 11-13, pour les animateurs ; Réunion 14-18',
           ),
           findsOneWidget,
         );
@@ -499,7 +505,7 @@ void main() {
         );
 
         // In the list.
-        expect(_bar('CU  11-13 · pour les chefs'), findsOneWidget);
+        expect(_bar('CU  11-13 · pour les animateurs'), findsOneWidget);
         expect(_bar('Réunion  14-18'), findsOneWidget);
         expect(
           _bar('WE de neige  du 23/01/2099 au 26/01/2099'),
@@ -510,7 +516,7 @@ void main() {
         await tester.tap(find.byTooltip('Liste du mois'));
         await tester.pumpAndSettle();
         expect(find.text('CU 11-13'), findsNothing);
-        expect(_bar('CU  11-13 · pour les chefs'), findsOneWidget);
+        expect(_bar('CU  11-13 · pour les animateurs'), findsOneWidget);
         await tester.tap(find.byTooltip('Grille du mois'));
         await tester.pumpAndSettle();
         expect(find.text('CU 11-13'), findsOneWidget);
