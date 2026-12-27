@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../../data/api.dart';
+import '../branch_logo.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
@@ -318,18 +319,31 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
                     children: [
                       Row(
                         children: [
+                          BranchLogo(turn.branch, size: 40),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              turn.section,
+                              style: theme.textTheme.titleLarge,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
                           TaskBadge(task.fixed),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
                               task.name,
-                              style: theme.textTheme.titleMedium,
+                              style: theme.textTheme.titleSmall,
                             ),
                           ),
                         ],
                       ),
+                      const SizedBox(height: 4),
                       Text(turnWhen(task, turn)),
-                      Text(turn.section, style: theme.textTheme.bodySmall),
                       if (done != null)
                         _note(
                           'Faite le ${frDate(done)}${turn.doneBy == null ? '' : ' par ${turn.doneBy}'}',

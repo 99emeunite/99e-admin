@@ -29,7 +29,7 @@ const daysOf = (t) => {
 };
 
 const TURN = `t.id, t.task_id, t.section_id, t.from_day, t.to_day, t.done_on, t.offer, t.calendar_due,
-              k.name, k.weekday, k.skipped_days, k.starts_at, k.ends_at, s.name AS section, u.name AS done_by`;
+              k.name, k.weekday, k.skipped_days, k.starts_at, k.ends_at, s.name AS section, s.branch, u.name AS done_by`;
 const TURNS = `FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id LEFT JOIN users u ON u.id = t.done_by
                WHERE t.removed = 0`;
 
@@ -153,6 +153,7 @@ export function addTaskRoutes(r, db, calendar, meetings) {
       taskId: t.task_id,
       sectionId: t.section_id,
       section: t.section,
+      branch: t.branch,
       fromDay: t.from_day,
       toDay: t.to_day,
       doneOn: t.done_on,

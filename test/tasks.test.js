@@ -59,6 +59,7 @@ describe('The tasks of the premises', () => {
       seen.turns.map((t) => [t.canDo, t.canOffer]),
       [[false, false], [true, true], [false, false], [true, true]],
     );
+    assert.deepEqual(seen.turns.map((t) => t.branch), ['louveteaux', 'eclaireurs', 'louveteaux', 'eclaireurs']);
     assert.deepEqual([seen.reads, seen.plans, seen.sections.map((s) => s.id), seen.everySection], [true, false, [sections.eclaireurs], []]);
     const staff = await page('Hathi');
     assert.deepEqual([staff.plans, staff.everySection.length, staff.turns.every((t) => t.canDo), staff.turns.some((t) => t.canOffer)], [true, 3, true, false]);

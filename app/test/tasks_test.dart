@@ -1,3 +1,5 @@
+import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/branch_logo.dart';
 import 'package:admin_scouts/ui/icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -55,6 +57,7 @@ Map<String, dynamic> _turn({
   'taskId': taskId,
   'sectionId': troupe ? 8 : 7,
   'section': troupe ? 'Troupe' : 'Meute Fleur Rouge',
+  'branch': troupe ? 'eclaireurs' : 'louveteaux',
   'fromDay': fromDay,
   'toDay': toDay ?? fromDay,
   'doneOn': doneOn,
@@ -171,6 +174,10 @@ void main() {
       await tester.tap(find.text('Toutes les sections'));
       await tester.pumpAndSettle();
       expect(find.text('Troupe'), findsOneWidget);
+      Finder logo(Branch branch) =>
+          find.byWidgetPredicate((w) => w is BranchLogo && w.branch == branch);
+      expect(logo(Branch.eclaireurs), findsOneWidget);
+      expect(logo(Branch.louveteaux), findsNWidgets(4));
       expect(find.text('Lundi 12/01/2099'), findsOneWidget);
       expect(find.text('Fait'), findsNWidgets(4));
       expect(find.text('Échanger'), findsNWidgets(4));

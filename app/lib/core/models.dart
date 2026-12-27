@@ -1915,6 +1915,7 @@ class TaskTurn {
     required this.taskId,
     required this.sectionId,
     required this.section,
+    required this.branch,
     required this.fromDay,
     required this.toDay,
     required this.doneOn,
@@ -1930,6 +1931,7 @@ class TaskTurn {
     taskId: j['taskId'] as int,
     sectionId: j['sectionId'] as int,
     section: j['section'] as String,
+    branch: Branch.values.byName(j['branch'] as String),
     fromDay: DateTime.parse(j['fromDay'] as String),
     toDay: DateTime.parse(j['toDay'] as String),
     doneOn: switch (j['doneOn']) {
@@ -1947,6 +1949,7 @@ class TaskTurn {
   final int taskId;
   final int sectionId;
   final String section;
+  final Branch branch;
   final DateTime fromDay;
   final DateTime toDay;
   final DateTime? doneOn;

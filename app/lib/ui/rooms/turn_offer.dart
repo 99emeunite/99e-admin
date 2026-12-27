@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/models.dart';
+import '../branch_logo.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
@@ -225,7 +226,13 @@ class _OfferScreenState extends State<OfferScreen> {
         if (t.sectionId == _sectionId) t,
     ];
     return [
-      Text('${offer.turn.section} propose ce tour :'),
+      Row(
+        children: [
+          BranchLogo(offer.turn.branch, size: 40),
+          const SizedBox(width: 12),
+          Expanded(child: Text('${offer.turn.section} propose ce tour :')),
+        ],
+      ),
       Card.outlined(
         margin: const EdgeInsets.symmetric(vertical: 8),
         child: ListTile(
