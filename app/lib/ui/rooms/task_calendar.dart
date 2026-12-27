@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
-import '../icons.dart';
 import '../messages.dart';
+import 'month_view.dart';
+import 'task_texts.dart';
 
 /// The [days] a task may be done on, month by month from [from] to [to]: a tap takes one off, among
 /// the [skipped], or puts it back. A dot marks the days the unit's calendar has [meetings] on, listed
@@ -128,14 +129,7 @@ class _TaskCalendarState extends State<TaskCalendar> {
     for (final m in widget.meetings) {
       if (m.fromDay.isAfter(last) || m.toDay.isBefore(_month)) continue;
       final day = m.fromDay.isBefore(_month) ? _month : m.fromDay;
-      final title = m.title ?? 'Réunion sans titre';
-      (byDay[day] ??= []).add(
-        m.toDay.isAfter(m.fromDay)
-            ? '$title, jusqu’au ${frDate(m.toDay)}'
-            : m.startsAt == null
-            ? title
-            : '$title, de ${m.startsAt} à ${m.endsAt}',
-      );
+      (byDay[day] ??= []).add(meetingText(m));
     }
     return [
       for (final MapEntry(key: day, value: texts) in byDay.entries)
@@ -171,8 +165,6 @@ class _TaskCalendarState extends State<TaskCalendar> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final days = widget.days.toSet();
-    final blanks = _month.weekday - 1;
-    final length = DateUtils.getDaysInMonth(_month.year, _month.month);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -190,60 +182,13 @@ class _TaskCalendarState extends State<TaskCalendar> {
                   setState(() => _choosingMeetings = to.single),
             ),
           ),
-        Row(
-          children: [
-            IconButton(
-              tooltip: 'Mois précédent',
-              icon: const Icon(LineIcons.caretLeft),
-              onPressed: _month.isAfter(_first) ? () => _turn(-1) : null,
-            ),
-            Expanded(
-              child: Text(
-                MaterialLocalizations.of(context).formatMonthYear(_month),
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall,
-              ),
-            ),
-            IconButton(
-              tooltip: 'Mois suivant',
-              icon: const Icon(LineIcons.caretRight),
-              onPressed: _month.isBefore(_last) ? () => _turn(1) : null,
-            ),
-          ],
+        MonthView(
+          month: _month,
+          rowHeight: 40,
+          onPrevious: _month.isAfter(_first) ? () => _turn(-1) : null,
+          onNext: _month.isBefore(_last) ? () => _turn(1) : null,
+          day: (day) => _day(day, possible: days.contains(day)),
         ),
-        Row(
-          children: [
-            for (var d = 1; d <= 7; d++)
-              Expanded(
-                child: Text(
-                  frWeekday(d)[0].toUpperCase(),
-                  textAlign: TextAlign.center,
-                  semanticsLabel: frWeekday(d),
-                  style: theme.textTheme.bodySmall,
-                ),
-              ),
-          ],
-        ),
-        for (var monday = 1 - blanks; monday <= length; monday += 7)
-          SizedBox(
-            height: 40,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var d = monday; d < monday + 7; d++)
-                  Expanded(
-                    child: d < 1 || d > length
-                        ? const SizedBox()
-                        : _day(
-                            DateTime(_month.year, _month.month, d),
-                            possible: days.contains(
-                              DateTime(_month.year, _month.month, d),
-                            ),
-                          ),
-                  ),
-              ],
-            ),
-          ),
         const SizedBox(height: 4),
         Text(
           _choosingMeetings

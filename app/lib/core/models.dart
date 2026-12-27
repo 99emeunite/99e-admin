@@ -1773,7 +1773,7 @@ class Room {
   final String name;
   final bool needsApproval;
 
-  /// Google Calendar's number for it, a key of `roomColors`.
+  /// Google Calendar's number for it, a key of `eventColors`.
   final int color;
 }
 

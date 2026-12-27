@@ -11,7 +11,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'booking_dialog.dart';
-import 'room_colors.dart';
+import 'event_colors.dart';
 
 /// The bookings to come of the unit's rooms, by day, those that wait for the member's approval first.
 class RoomsScreen extends StatefulWidget {
@@ -134,7 +134,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                     children: [
                       Row(
                         children: [
-                          RoomDot(room.color),
+                          ColorDot(room.color),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
@@ -326,7 +326,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                   ),
                   for (final r in page.rooms)
                     ChoiceChip(
-                      avatar: RoomDot(r.color),
+                      avatar: ColorDot(r.color),
                       showCheckmark: false,
                       label: Text(r.name),
                       selected: _roomId == r.id,

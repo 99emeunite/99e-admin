@@ -2,12 +2,8 @@ import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
-import { belgianNow, TIME_ZONE } from './calendar.js';
+import { belgianNow, EVENT_COLORS, TIME_ZONE } from './calendar.js';
 import { meetingsLinkJson } from './meetings.js';
-
-// The colours of Google Calendar's events that no one takes for another, colour-blind or not; the app
-// draws them (app/lib/ui/rooms/room_colors.dart).
-const COLORS = [11, 2, 5, 3, 1, 8, 6];
 
 const isTime = (v) => typeof v === 'string' && /T([01]\d|2[0-3]):[0-5]\d$/.test(v) && isDate(v.slice(0, -6));
 
@@ -177,7 +173,7 @@ export function addRoomRoutes(r, db, calendar, meetings) {
     const { name: given, needsApproval, color } = body ?? {};
     const name = str(given, { min: 1, max: 60, field: 'name' });
     if (typeof needsApproval !== 'boolean') throw new HttpError(400, 'invalid', { field: 'needsApproval' });
-    if (!COLORS.includes(color)) throw new HttpError(400, 'invalid', { field: 'color' });
+    if (!EVENT_COLORS.includes(color)) throw new HttpError(400, 'invalid', { field: 'color' });
     if (db.prepare('SELECT 1 FROM rooms WHERE name = ? AND id <> ?').get(name, id)) throw new HttpError(409, 'room_name_taken');
     return { name, needsApproval: needsApproval ? 1 : 0, color };
   };

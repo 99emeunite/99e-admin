@@ -5,7 +5,7 @@ import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
-import 'room_colors.dart';
+import 'event_colors.dart';
 
 /// Books a room of [page], [roomId] first, for a section the member leads; pops true once booked.
 class BookingDialog extends StatefulWidget {
@@ -149,7 +149,7 @@ class _BookingDialogState extends State<BookingDialog> {
                 value: r,
                 child: Row(
                   children: [
-                    RoomDot(r.color),
+                    ColorDot(r.color),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(r.name, overflow: TextOverflow.ellipsis),

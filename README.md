@@ -58,7 +58,7 @@ Un administrateur définit les locaux dans mode admin › **Locaux** et y relie 
 - Les réservations vont de l'application vers l'agenda, jamais l'inverse : un événement ajouté ou changé à la main dans Google ne réserve ni ne libère un local.
 - Une réservation est faite même si Google ne répond pas : l'agenda la reçoit au changement suivant, au redémarrage du serveur ou dans les 10 minutes. La page **Locaux** du mode admin dit combien de changements attendent.
 - Une réservation à approuver retient sa plage en attendant la réponse, et n'entre dans l'agenda qu'une fois acceptée.
-- Chaque local a une couleur, la même dans l'application et dans l'agenda : sept, choisies parmi celles des événements de Google Agenda pour rester distinctes, même pour un daltonien (`app/lib/ui/rooms/room_colors.dart`).
+- Chaque local a une couleur, la même dans l'application et dans l'agenda : sept, choisies parmi celles des événements de Google Agenda pour rester distinctes, même pour un daltonien (`app/lib/ui/rooms/event_colors.dart`).
 - Dans le module, chaque réservation confirmée dit si l'agenda l'a reçue.
 - Les heures sont celles de Belgique, où que soit le serveur.
 

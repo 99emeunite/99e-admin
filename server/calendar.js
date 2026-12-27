@@ -5,6 +5,9 @@ import { createGoogleAccount, json, revokeUnused } from './google-account.js';
 const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
 const CALENDARS = 'https://www.googleapis.com/calendar/v3/calendars';
 export const TIME_ZONE = 'Europe/Brussels';
+// The colours of Google Calendar's events that no one takes for another, colour-blind or not; the app
+// draws them (app/lib/ui/rooms/event_colors.dart).
+export const EVENT_COLORS = [11, 2, 5, 3, 1, 8, 6];
 
 /**
  * The Google Calendar an administrator linked, named [calendarName]. [shows] is what it shows, kind by
