@@ -24,7 +24,7 @@ async function start(config = {}) {
     call('/api/tasks', {
       method: 'POST',
       token: tokens[firstName],
-      body: { name: 'Sortie des poubelles', weekday: null, startsAt: null, endsAt: null, skippedDays: [], turnWeeks: null, turnStarts: null, ...task, sectionIds: branches.map((b) => sections[b]) },
+      body: { name: 'Sortie des poubelles', fixedTaskId: null, weekday: null, startsAt: null, endsAt: null, skippedDays: [], turnWeeks: null, turnStarts: null, ...task, sectionIds: branches.map((b) => sections[b]) },
     });
   const page = async (firstName) => (await call('/api/tasks', { token: tokens[firstName] })).data;
   /** Each turn as « MEUTE from to », with « ✓ day » once done. */
@@ -38,7 +38,9 @@ async function start(config = {}) {
   const link = (code) => call('/api/admin/calendar', { method: 'POST', token: admin, body: { code } });
   // Google is written to after the answer.
   const sent = () => call('/api/admin/calendar/send', { method: 'POST', token: admin });
-  return { ...unit, plan, page, turns, done, offer, opened, accept, link, sent };
+  const fix = (body, id) => call(`/api/admin/fixed-tasks${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', token: admin, body });
+  const unfix = (id) => call(`/api/admin/fixed-tasks/${id}`, { method: 'DELETE', token: admin });
+  return { ...unit, plan, page, turns, done, offer, opened, accept, link, sent, fix, unfix };
 }
 
 // January 2099 starts on a Thursday: its Mondays are the 5th, 12th, 19th and 26th.
@@ -51,7 +53,7 @@ describe('The tasks of the premises', () => {
     assert.deepEqual([planned.status, planned.data.turns], [201, 4]);
 
     const seen = await page('Kaa');
-    assert.deepEqual(seen.tasks, [{ id: planned.data.id, name: 'Sortie des poubelles', weekday: 1, skippedDays: [], startsAt: null, endsAt: null }]);
+    assert.deepEqual(seen.tasks, [{ id: planned.data.id, name: 'Sortie des poubelles', fixed: null, weekday: 1, skippedDays: [], startsAt: null, endsAt: null }]);
     assert.deepEqual(await turns('Kaa'), ['MEUTE 2099-01-05 2099-01-05', 'TROUPE 2099-01-12 2099-01-12', 'MEUTE 2099-01-19 2099-01-19', 'TROUPE 2099-01-26 2099-01-26']);
     assert.deepEqual(
       seen.turns.map((t) => [t.canDo, t.canOffer]),
@@ -173,9 +175,9 @@ describe('The tasks of the premises', () => {
     const as = (firstName, method, path, body) => call(path, { method, token: tokens[firstName], body });
     const [first, second] = (await page('Hathi')).turns;
 
-    assert.equal((await as('Baloo', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', startsAt: null, endsAt: null })).status, 403);
-    assert.equal((await as('Hathi', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', startsAt: '18:00', endsAt: '20:00' })).status, 200);
-    assert.deepEqual((await page('Kaa')).tasks, [{ id, name: 'Poubelles', weekday: 1, skippedDays: [], startsAt: '18:00', endsAt: '20:00' }]);
+    assert.equal((await as('Baloo', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', fixedTaskId: null, startsAt: null, endsAt: null })).status, 403);
+    assert.equal((await as('Hathi', 'PATCH', `/api/tasks/${id}`, { name: 'Poubelles', fixedTaskId: null, startsAt: '18:00', endsAt: '20:00' })).status, 200);
+    assert.deepEqual((await page('Kaa')).tasks, [{ id, name: 'Poubelles', fixed: null, weekday: 1, skippedDays: [], startsAt: '18:00', endsAt: '20:00' }]);
 
     assert.equal((await as('Kaa', 'PATCH', `/api/tasks/turns/${first.id}`, { sectionId: sections.eclaireurs })).status, 403);
     assert.equal((await as('Hathi', 'PATCH', `/api/tasks/turns/${first.id}`, { sectionId: 999 })).data.field, 'sectionId');
@@ -200,6 +202,59 @@ describe('The tasks of the premises', () => {
     assert.equal((await remove()).data.error, 'section_has_tasks');
     await done('Hathi', (await page('Hathi')).turns[0].id, day(-1));
     assert.notEqual((await remove()).data.error, 'section_has_tasks');
+  });
+});
+
+const BINS = { name: 'Poubelles', icon: 'trash', color: 2 };
+
+describe('The fixed tasks', () => {
+  test('an administrator defines them, each with an icon, a colour and a name of its own; whoever plans the tasks reads them, an animateur does not', async () => {
+    const { call, admin, tokens, page, fix } = await start();
+    const made = await fix(BINS);
+    assert.deepEqual([made.status, made.data], [201, { id: made.data.id, ...BINS }]);
+    await fix({ name: 'Balayer', icon: 'broom', color: 5 });
+    assert.equal((await fix({ ...BINS, name: 'poubelles' })).data.error, 'fixed_task_name_taken');
+    assert.equal((await fix({ ...BINS, name: 'BALAYER' }, made.data.id)).data.error, 'fixed_task_name_taken');
+    assert.equal((await fix({ ...BINS, name: ' ' })).data.field, 'name');
+    assert.equal((await fix({ ...BINS, name: 'Autre', icon: 'rocket' })).data.field, 'icon');
+    assert.equal((await fix({ ...BINS, name: 'Autre', color: 9 })).data.field, 'color');
+    assert.equal((await fix(BINS, 999)).data.error, 'fixed_task_name_taken');
+    assert.equal((await fix({ ...BINS, name: 'Autre' }, 999)).status, 404);
+
+    assert.deepEqual((await page('Hathi')).fixedTasks.map((f) => f.name), ['Balayer', 'Poubelles']);
+    assert.deepEqual((await call('/api/admin/rooms', { token: admin })).data.fixedTasks.map((f) => f.name), ['Balayer', 'Poubelles']);
+    assert.deepEqual((await page('Baloo')).fixedTasks, []);
+    assert.equal((await call('/api/admin/fixed-tasks', { method: 'POST', token: tokens.Hathi, body: BINS })).status, 403);
+  });
+
+  test('a task planned from a fixed one has its name, its icon and its colour, and follows it when it changes; once it is deleted, the task keeps its name alone', async () => {
+    const { plan, page, turns, fix, unfix } = await start();
+    const { id } = (await fix(BINS)).data;
+    assert.equal((await plan('Hathi', { ...MONDAYS, name: null, fixedTaskId: 999, branches: ['louveteaux'] })).data.field, 'fixedTaskId');
+    await plan('Hathi', { ...MONDAYS, name: null, fixedTaskId: id, branches: ['louveteaux'] });
+    const read = async () => (await page('Baloo')).tasks.map((t) => [t.name, t.fixed]);
+    assert.deepEqual(await read(), [['Poubelles', { id, ...BINS }]]);
+
+    const renamed = { name: 'Sortir les poubelles', icon: 'recycle', color: 8 };
+    assert.deepEqual((await fix(renamed, id)).data, { id, ...renamed });
+    assert.deepEqual(await read(), [['Sortir les poubelles', { id, ...renamed }]]);
+
+    assert.equal((await unfix(id)).status, 200);
+    assert.equal((await unfix(id)).status, 404);
+    assert.deepEqual(await read(), [['Sortir les poubelles', null]]);
+    assert.equal((await turns()).length, 1);
+  });
+
+  test('a task already planned under a name of its own becomes a fixed one, and the reverse', async () => {
+    const { call, tokens, plan, page, fix } = await start();
+    const fixed = (await fix(BINS)).data;
+    const { id } = (await plan('Hathi', { ...MONDAYS, branches: ['louveteaux'] })).data;
+    const change = (body) => call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { startsAt: null, endsAt: null, ...body } });
+    const read = async () => (await page('Baloo')).tasks.map((t) => [t.name, t.fixed?.id ?? null]);
+    await change({ name: null, fixedTaskId: fixed.id });
+    assert.deepEqual(await read(), [['Poubelles', fixed.id]]);
+    await change({ name: 'Grand rangement', fixedTaskId: null });
+    assert.deepEqual(await read(), [['Grand rangement', null]]);
   });
 });
 
@@ -354,6 +409,24 @@ describe('The tasks in the Google Calendar of the rooms', () => {
     ]);
   });
 
+  test('a fixed task has its colour there; one renamed, of another colour or deleted is so for the turns to come', async () => {
+    const google = linkedGoogle();
+    const { plan, link, sent, fix, unfix } = await start(googleConfig(google));
+    await link('code-1');
+    const { id } = (await fix(BINS)).data;
+    await plan('Hathi', { ...MONDAYS, name: null, fixedTaskId: id, branches: ['louveteaux'] });
+    await plan('Hathi', { ...MONDAYS, name: 'Tonte', branches: ['louveteaux'] });
+    const shown = async () => {
+      await sent();
+      return events(google).map((e) => [e.summary.split(' · ')[0], e.colorId]);
+    };
+    assert.deepEqual(await shown(), [['Poubelles', '2'], ['Tonte', undefined]]);
+    await fix({ ...BINS, name: 'Bacs', color: 5 }, id);
+    assert.deepEqual(await shown(), [['Bacs', '5'], ['Tonte', undefined]]);
+    await unfix(id);
+    assert.deepEqual(await shown(), [['Bacs', undefined], ['Tonte', undefined]]);
+  });
+
   test('a turn that changes hands, a task renamed and a turn removed are so in the calendar; a new calendar receives the turns not over', async () => {
     const google = linkedGoogle();
     const { call, tokens, plan, page, offer, accept, link, sent } = await start(googleConfig(google));
@@ -366,7 +439,7 @@ describe('The tasks in the Google Calendar of the rooms', () => {
     assert.equal(events(google).length, 6);
 
     await accept('Kaa', await offer('Baloo', first.id), 'eclaireurs', second.id);
-    await call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Poubelles', startsAt: null, endsAt: null } });
+    await call(`/api/tasks/${id}`, { method: 'PATCH', token: tokens.Hathi, body: { name: 'Poubelles', fixedTaskId: null, startsAt: null, endsAt: null } });
     await call(`/api/tasks/turns/${third.id}`, { method: 'DELETE', token: tokens.Hathi });
     await sent();
     const shown = () => events(google).map((e) => `${short(e.summary)} ${e.start.date}`);

@@ -1,3 +1,4 @@
+import 'package:admin_scouts/ui/icons.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -15,9 +16,13 @@ final _meute = _section(7, 'Meute Fleur Rouge', 'louveteaux');
 final _troupe = _section(8, 'Troupe', 'eclaireurs');
 final _staff = _section(9, 'Staff d’unité', 'staff');
 
+const _broom = {'id': 3, 'name': 'Balayer', 'icon': 'broom', 'color': 5};
+const _trash = {'id': 4, 'name': 'Poubelles', 'icon': 'trash', 'color': 2};
+
 const _bins = {
   'id': 1,
   'name': 'Sortie des poubelles',
+  'fixed': null,
   'weekday': 1,
   'skippedDays': [],
   'startsAt': null,
@@ -26,6 +31,7 @@ const _bins = {
 const _cleaning = {
   'id': 2,
   'name': 'Nettoyage des communs',
+  'fixed': null,
   'weekday': null,
   'skippedDays': ['2099-01-05'],
   'startsAt': '18:00',
@@ -65,6 +71,8 @@ Map<String, dynamic> _page(
   bool plans = false,
   bool reads = true,
   bool meetings = false,
+  List<Map<String, dynamic>> fixedTasks = const [],
+  List<Map<String, dynamic>> tasks = const [_cleaning, _bins],
 }) => {
   'reads': reads,
   'plans': plans,
@@ -74,7 +82,8 @@ Map<String, dynamic> _page(
   'today': '2099-01-06',
   'sections': reads ? [plans ? _staff : _meute] : [],
   'everySection': plans ? [_meute, _troupe, _staff] : [],
-  'tasks': turns.isEmpty ? [] : [_cleaning, _bins],
+  'fixedTasks': fixedTasks,
+  'tasks': turns.isEmpty ? [] : tasks,
   'turns': turns,
 };
 
@@ -167,6 +176,41 @@ void main() {
       expect(find.text('Échanger'), findsNWidgets(4));
       // The page asks again until the calendar has the turn.
       await tester.pump(const Duration(seconds: 5));
+    },
+  );
+
+  testWidgets(
+    'a turn of a fixed task has its icon on its colour, on the planning and by the link of its offer',
+    (tester) async {
+      final fixed = {..._bins, 'name': 'Poubelles', 'fixed': _trash};
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (200, _page([_turn()], tasks: [fixed])),
+        'GET /api/tasks/offers/tok': (_) => (
+          200,
+          {
+            'turn': _turn(),
+            'own': true,
+            'sections': [],
+            'turns': [],
+            'tasks': [fixed],
+          },
+        ),
+      });
+      for (final location in ['/rooms/tasks', '/rooms/tasks/offers/tok']) {
+        await pumpApp(tester, server, user: _baloo, location: location);
+        await tester.pumpAndSettle();
+        expect(find.text('Poubelles'), findsOneWidget);
+        final icon = find.byIcon(DuoIcons.trash.line);
+        expect(icon, findsOneWidget);
+        final ground = tester.widget<Container>(
+          find.ancestor(of: icon, matching: find.byType(Container)).first,
+        );
+        expect(
+          (ground.decoration! as BoxDecoration).color,
+          const Color(0xff33b679),
+        );
+      }
     },
   );
 
@@ -283,6 +327,7 @@ void main() {
       expect(server.bodiesOf('POST /api/tasks'), [
         {
           'name': 'Sortie des poubelles',
+          'fixedTaskId': null,
           'weekday': 1,
           'startsAt': '18:00',
           'endsAt': '20:00',
@@ -295,6 +340,75 @@ void main() {
         },
       ]);
       expect(find.text('Enregistrer'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the unit staff picks a task among the fixed ones, or « Autre » to name one; a task planned before under a name becomes a fixed one',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (
+          200,
+          _page(
+            [_turn(canOffer: false)],
+            plans: true,
+            fixedTasks: [_broom, _trash],
+            tasks: [_bins],
+          ),
+        ),
+        'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 12}),
+        'PATCH /api/tasks/1': (_) => (200, {'ok': true}),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      FilledButton save() =>
+          tester.widget(find.widgetWithText(FilledButton, 'Enregistrer'));
+      final sections = find.descendant(
+        of: find.byType(FilterChip),
+        matching: find.text('Meute Fleur Rouge'),
+      );
+
+      await tap(find.text('Planifier une tâche'));
+      await tap(sections);
+      expect(find.byType(TextField), findsNothing);
+      expect(save().onPressed, isNull);
+      await tap(find.text('Tâche'));
+      await tap(find.text('Poubelles').last);
+      expect(find.byType(TextField), findsNothing);
+      await tap(find.text('Enregistrer'));
+      final picked = server.bodiesOf('POST /api/tasks').single;
+      expect([picked['name'], picked['fixedTaskId']], [null, 4]);
+
+      await tap(find.text('Planifier une tâche'));
+      await tap(sections);
+      await tap(find.text('Tâche'));
+      await tap(find.text('Autre').last);
+      expect(save().onPressed, isNull);
+      await tester.enterText(find.byType(TextField), 'Tonte');
+      await tester.pumpAndSettle();
+      await tap(find.text('Enregistrer'));
+      final named = server.bodiesOf('POST /api/tasks').last;
+      expect([named['name'], named['fixedTaskId']], ['Tonte', null]);
+
+      await tap(find.byTooltip('Modifier la tâche'));
+      expect(
+        find.widgetWithText(TextField, 'Sortie des poubelles'),
+        findsOneWidget,
+      );
+      await tap(find.text('Autre'));
+      await tap(find.text('Poubelles').last);
+      await tap(find.text('Enregistrer'));
+      expect(server.bodiesOf('PATCH /api/tasks/1'), [
+        {'name': null, 'fixedTaskId': 4, 'startsAt': null, 'endsAt': null},
+      ]);
     },
   );
 
@@ -662,7 +776,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(server.bodiesOf('DELETE /api/tasks/turns/1').length, 1);
 
-      await tester.tap(find.byTooltip('Renommer, changer l’heure').first);
+      await tester.tap(find.byTooltip('Modifier la tâche').first);
       await tester.pumpAndSettle();
       expect(find.text('Modifier la tâche'), findsOneWidget);
       expect(find.text('Sections, à tour de rôle'), findsNothing);
@@ -672,7 +786,12 @@ void main() {
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('PATCH /api/tasks/2'), [
-        {'name': 'Grand nettoyage', 'startsAt': null, 'endsAt': null},
+        {
+          'name': 'Grand nettoyage',
+          'fixedTaskId': null,
+          'startsAt': null,
+          'endsAt': null,
+        },
       ]);
 
       await tester.tap(find.byTooltip('Retirer la tâche').last);

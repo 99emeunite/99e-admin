@@ -894,6 +894,20 @@ const MIGRATIONS = [
   `
   ALTER TABLE invites ADD COLUMN emailed_at INTEGER;
   `,
+  // v60. The tasks an administrator defines once, for whoever plans one to pick it: icon is a name
+  // the app draws (fixed-tasks.js), color Google Calendar's number, as for a room. A task planned
+  // from one keeps its name in tasks.name, for the name to stay once the fixed one is deleted.
+  `
+  CREATE TABLE fixed_tasks (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    icon TEXT NOT NULL,
+    color INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
+  ALTER TABLE tasks ADD COLUMN fixed_task_id INTEGER REFERENCES fixed_tasks(id) ON DELETE SET NULL;
+  CREATE INDEX tasks_fixed_task ON tasks(fixed_task_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -11,6 +11,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'task_dialog.dart';
+import 'task_icons.dart';
 import 'task_texts.dart';
 import 'turn_offer.dart';
 
@@ -315,7 +316,18 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(task.name, style: theme.textTheme.titleMedium),
+                      Row(
+                        children: [
+                          TaskBadge(task.fixed),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              task.name,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
+                        ],
+                      ),
                       Text(turnWhen(task, turn)),
                       Text(turn.section, style: theme.textTheme.bodySmall),
                       if (done != null)
@@ -377,13 +389,14 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
 
   Widget _task(Task task) => ListTile(
     contentPadding: EdgeInsets.zero,
+    leading: TaskBadge(task.fixed, size: 40),
     title: Text(task.name),
     subtitle: Text(taskWhen(task)),
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: 'Renommer, changer l’heure',
+          tooltip: 'Modifier la tâche',
           icon: const DuoIcon(DuoIcons.pencilSimple),
           onPressed: () => _edit(task),
         ),

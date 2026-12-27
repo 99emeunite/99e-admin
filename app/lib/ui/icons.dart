@@ -23,9 +23,21 @@ abstract final class DuoIcons {
     IconData(0xe0a1, fontFamily: _font),
     IconData(0xe0a0, fontFamily: _font),
   );
+  static const axe = DuoIconData(
+    IconData(0xe9fd, fontFamily: _font),
+    IconData(0xe9fc, fontFamily: _font),
+  );
   static const bank = DuoIconData(
     IconData(0xe0b5, fontFamily: _font),
     IconData(0xe0b4, fontFamily: _font),
+  );
+  static const beerBottle = DuoIconData(
+    IconData(0xe7b1, fontFamily: _font),
+    IconData(0xe7b0, fontFamily: _font),
+  );
+  static const broom = DuoIconData(
+    IconData(0xec55, fontFamily: _font),
+    IconData(0xec54, fontFamily: _font),
   );
   static const cake = DuoIconData(
     IconData(0xe781, fontFamily: _font),
@@ -47,6 +59,10 @@ abstract final class DuoIcons {
     IconData(0xe10f, fontFamily: _font),
     IconData(0xe10e, fontFamily: _font),
   );
+  static const campfire = DuoIconData(
+    IconData(0xe9d9, fontFamily: _font),
+    IconData(0xe9d8, fontFamily: _font),
+  );
   static const certificate = DuoIconData(
     IconData(0xe767, fontFamily: _font),
     IconData(0xe766, fontFamily: _font),
@@ -59,6 +75,10 @@ abstract final class DuoIcons {
     IconData(0xe19f, fontFamily: _font),
     IconData(0xe19e, fontFamily: _font),
   );
+  static const cookingPot = DuoIconData(
+    IconData(0xe765, fontFamily: _font),
+    IconData(0xe764, fontFamily: _font),
+  );
   static const copy = DuoIconData(
     IconData(0xe1cb, fontFamily: _font),
     IconData(0xe1ca, fontFamily: _font),
@@ -66,6 +86,14 @@ abstract final class DuoIcons {
   static const deviceMobile = DuoIconData(
     IconData(0xe1e1, fontFamily: _font),
     IconData(0xe1e0, fontFamily: _font),
+  );
+  static const door = DuoIconData(
+    IconData(0xe61d, fontFamily: _font),
+    IconData(0xe61c, fontFamily: _font),
+  );
+  static const drop = DuoIconData(
+    IconData(0xe211, fontFamily: _font),
+    IconData(0xe210, fontFamily: _font),
   );
   static const envelopeSimple = DuoIconData(
     IconData(0xe219, fontFamily: _font),
@@ -83,9 +111,17 @@ abstract final class DuoIcons {
     IconData(0xe257, fontFamily: _font),
     IconData(0xe256, fontFamily: _font),
   );
+  static const forkKnife = DuoIconData(
+    IconData(0xe263, fontFamily: _font),
+    IconData(0xe262, fontFamily: _font),
+  );
   static const googleDriveLogo = DuoIconData(
     IconData(0xe8f7, fontFamily: _font),
     IconData(0xe8f6, fontFamily: _font),
+  );
+  static const hammer = DuoIconData(
+    IconData(0xe80f, fontFamily: _font),
+    IconData(0xe80e, fontFamily: _font),
   );
   static const handCoins = DuoIconData(
     IconData(0xea8d, fontFamily: _font),
@@ -94,6 +130,14 @@ abstract final class DuoIcons {
   static const house = DuoIconData(
     IconData(0xe2c3, fontFamily: _font),
     IconData(0xe2c2, fontFamily: _font),
+  );
+  static const key = DuoIconData(
+    IconData(0xe2d7, fontFamily: _font),
+    IconData(0xe2d6, fontFamily: _font),
+  );
+  static const lightbulb = DuoIconData(
+    IconData(0xe2dd, fontFamily: _font),
+    IconData(0xe2dc, fontFamily: _font),
   );
   static const link = DuoIconData(
     IconData(0xe2e3, fontFamily: _font),
@@ -123,13 +167,21 @@ abstract final class DuoIcons {
     IconData(0xe589, fontFamily: _font),
     IconData(0xe588, fontFamily: _font),
   );
-  static const paperPlaneTilt = DuoIconData(
-    IconData(0xe399, fontFamily: _font),
-    IconData(0xe398, fontFamily: _font),
+  static const package = DuoIconData(
+    IconData(0xe391, fontFamily: _font),
+    IconData(0xe390, fontFamily: _font),
+  );
+  static const paintBrush = DuoIconData(
+    IconData(0xe6f1, fontFamily: _font),
+    IconData(0xe6f0, fontFamily: _font),
   );
   static const paperclip = DuoIconData(
     IconData(0xe39b, fontFamily: _font),
     IconData(0xe39a, fontFamily: _font),
+  );
+  static const paperPlaneTilt = DuoIconData(
+    IconData(0xe399, fontFamily: _font),
+    IconData(0xe398, fontFamily: _font),
   );
   static const pawPrint = DuoIconData(
     IconData(0xe649, fontFamily: _font),
@@ -143,6 +195,10 @@ abstract final class DuoIcons {
     IconData(0xe3b9, fontFamily: _font),
     IconData(0xe3b8, fontFamily: _font),
   );
+  static const plant = DuoIconData(
+    IconData(0xebaf, fontFamily: _font),
+    IconData(0xebae, fontFamily: _font),
+  );
   static const plusCircle = DuoIconData(
     IconData(0xe3d7, fontFamily: _font),
     IconData(0xe3d6, fontFamily: _font),
@@ -155,13 +211,33 @@ abstract final class DuoIcons {
     IconData(0xe3f1, fontFamily: _font),
     IconData(0xe3ec, fontFamily: _font),
   );
+  static const recycle = DuoIconData(
+    IconData(0xe75b, fontFamily: _font),
+    IconData(0xe75a, fontFamily: _font),
+  );
   static const shieldCheck = DuoIconData(
     IconData(0xe40f, fontFamily: _font),
     IconData(0xe40c, fontFamily: _font),
   );
+  static const shoppingCart = DuoIconData(
+    IconData(0xe41f, fontFamily: _font),
+    IconData(0xe41e, fontFamily: _font),
+  );
+  static const shovel = DuoIconData(
+    IconData(0xe9e7, fontFamily: _font),
+    IconData(0xe9e6, fontFamily: _font),
+  );
+  static const shower = DuoIconData(
+    IconData(0xe777, fontFamily: _font),
+    IconData(0xe776, fontFamily: _font),
+  );
   static const signOut = DuoIconData(
     IconData(0xe42b, fontFamily: _font),
     IconData(0xe42a, fontFamily: _font),
+  );
+  static const sprayBottle = DuoIconData(
+    IconData(0xe7e8, fontFamily: _font),
+    IconData(0xe7e4, fontFamily: _font),
   );
   static const squaresFour = DuoIconData(
     IconData(0xe465, fontFamily: _font),
@@ -178,6 +254,22 @@ abstract final class DuoIcons {
   static const tag = DuoIconData(
     IconData(0xe479, fontFamily: _font),
     IconData(0xe478, fontFamily: _font),
+  );
+  static const tent = DuoIconData(
+    IconData(0xe8bb, fontFamily: _font),
+    IconData(0xe8ba, fontFamily: _font),
+  );
+  static const thermometer = DuoIconData(
+    IconData(0xe5c7, fontFamily: _font),
+    IconData(0xe5c6, fontFamily: _font),
+  );
+  static const toilet = DuoIconData(
+    IconData(0xe79b, fontFamily: _font),
+    IconData(0xe79a, fontFamily: _font),
+  );
+  static const toiletPaper = DuoIconData(
+    IconData(0xe79d, fontFamily: _font),
+    IconData(0xe79c, fontFamily: _font),
   );
   static const trash = DuoIconData(
     IconData(0xe4a7, fontFamily: _font),
@@ -218,6 +310,14 @@ abstract final class DuoIcons {
   static const wallet = DuoIconData(
     IconData(0xe68b, fontFamily: _font),
     IconData(0xe68a, fontFamily: _font),
+  );
+  static const washingMachine = DuoIconData(
+    IconData(0xede9, fontFamily: _font),
+    IconData(0xede8, fontFamily: _font),
+  );
+  static const wrench = DuoIconData(
+    IconData(0xe5d5, fontFamily: _font),
+    IconData(0xe5d4, fontFamily: _font),
   );
 }
 

@@ -1842,12 +1842,39 @@ List<DateTime> daysBetween(DateTime from, DateTime to, int? weekday) => [
     if (weekday == null || d.weekday == weekday) d,
 ];
 
+/// A task an administrator defined, for whoever plans the tasks to pick it.
+class FixedTask {
+  const FixedTask({
+    required this.id,
+    required this.name,
+    required this.icon,
+    required this.color,
+  });
+
+  factory FixedTask.fromJson(Map<String, dynamic> j) => FixedTask(
+    id: j['id'] as int,
+    name: j['name'] as String,
+    icon: j['icon'] as String,
+    color: j['color'] as int,
+  );
+
+  final int id;
+  final String name;
+
+  /// A key of `taskIcons`.
+  final String icon;
+
+  /// Google Calendar's number for it, a key of `eventColors`.
+  final int color;
+}
+
 /// A task of the premises, to do on [weekday] (1 for a Monday, 7 for a Sunday), or on any day when
 /// null, but for the [skippedDays]; from [startsAt] to [endsAt] (« 18:00 ») when it has hours.
 class Task {
   const Task({
     required this.id,
     required this.name,
+    required this.fixed,
     required this.weekday,
     required this.skippedDays,
     required this.startsAt,
@@ -1857,6 +1884,10 @@ class Task {
   factory Task.fromJson(Map<String, dynamic> j) => Task(
     id: j['id'] as int,
     name: j['name'] as String,
+    fixed: switch (j['fixed']) {
+      final Map<String, dynamic> fixed => FixedTask.fromJson(fixed),
+      _ => null,
+    },
     weekday: j['weekday'] as int?,
     skippedDays: {
       for (final day in j['skippedDays'] as List) DateTime.parse(day as String),
@@ -1867,6 +1898,9 @@ class Task {
 
   final int id;
   final String name;
+
+  /// The fixed task it was planned from; null for one whoever planned it named.
+  final FixedTask? fixed;
   final int? weekday;
   final Set<DateTime> skippedDays;
   final String? startsAt;
@@ -1941,7 +1975,8 @@ class TaskTurn {
 
 /// The tasks of the premises and their turns, the first to start first: those not done, and those
 /// done lately. [reads] is false for whoever leads no section; [sections] are those the member
-/// leads; [plans]: whether they plan the tasks, among [everySection]. [meetingsLinked]: whether an
+/// leads; [plans]: whether they plan the tasks, among [everySection], from the [fixedTasks] or under
+/// a name they give. [meetingsLinked]: whether an
 /// administrator chose the calendar of the unit's meetings. [today] is the day in Belgium.
 typedef TasksPage = ({
   bool reads,
@@ -1952,6 +1987,7 @@ typedef TasksPage = ({
   DateTime today,
   List<Section> sections,
   List<Section> everySection,
+  List<FixedTask> fixedTasks,
   List<Task> tasks,
   List<TaskTurn> turns,
 });

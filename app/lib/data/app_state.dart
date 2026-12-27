@@ -1213,6 +1213,7 @@ class AppState extends ChangeNotifier {
       today: DateTime.parse(data['today'] as String),
       sections: _sections(data['sections']),
       everySection: _sections(data['everySection']),
+      fixedTasks: _fixedTasks(data),
       tasks: _tasks(data),
       turns: _turns(data),
     );
@@ -1220,6 +1221,11 @@ class AppState extends ChangeNotifier {
 
   List<Section> _sections(dynamic list) => [
     for (final s in list as List) Section.fromJson(s as Map<String, dynamic>),
+  ];
+
+  List<FixedTask> _fixedTasks(Map data) => [
+    for (final f in data['fixedTasks'] as List)
+      FixedTask.fromJson(f as Map<String, dynamic>),
   ];
 
   List<Task> _tasks(Map data) => [
@@ -1247,11 +1253,12 @@ class AppState extends ChangeNotifier {
     ];
   }
 
-  /// A task from [fromDay] to [toDay], whose turns, [turnWeeks] long each, or the whole period for
+  /// The fixed task [fixedTaskId], or one named [name], from [fromDay] to [toDay], whose turns, [turnWeeks] long each, or the whole period for
   /// one, go to the sections of [sectionIds] one after the other; it is not done on [skippedDays].
   /// With [turnStarts], the days the unit meets, a turn goes from one of them to the next instead.
   Future<void> planTask({
-    required String name,
+    required String? name,
+    required int? fixedTaskId,
     required int? weekday,
     required String? startsAt,
     required String? endsAt,
@@ -1264,6 +1271,7 @@ class AppState extends ChangeNotifier {
   }) => _call(
     () => api.post('/api/tasks', {
       'name': name,
+      'fixedTaskId': fixedTaskId,
       'weekday': weekday,
       'startsAt': startsAt,
       'endsAt': endsAt,
@@ -1278,12 +1286,14 @@ class AppState extends ChangeNotifier {
 
   Future<void> changeTask(
     int id, {
-    required String name,
+    required String? name,
+    required int? fixedTaskId,
     required String? startsAt,
     required String? endsAt,
   }) => _call(
     () => api.patch('/api/tasks/$id', {
       'name': name,
+      'fixedTaskId': fixedTaskId,
       'startsAt': startsAt,
       'endsAt': endsAt,
     }),
@@ -1404,13 +1414,21 @@ class AppState extends ChangeNotifier {
     return data['sent'] as int;
   }
 
-  /// The rooms as an administrator keeps them, the calendar linked and that of the meetings, null
+  /// The rooms and the fixed tasks as an administrator keeps them, the calendar linked and that of the meetings, null
   /// when none is.
-  Future<({List<Room> rooms, CalendarLink? calendar, MeetingsLink? meetings})>
+  Future<
+    ({
+      List<Room> rooms,
+      List<FixedTask> fixedTasks,
+      CalendarLink? calendar,
+      MeetingsLink? meetings,
+    })
+  >
   adminRooms() async {
     final data = await _read('/api/admin/rooms') as Map;
     return (
       rooms: _roomList(data),
+      fixedTasks: _fixedTasks(data),
       calendar: _calendarLink(data),
       meetings: _meetingsLink(data),
     );
@@ -1443,6 +1461,24 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteRoom(int id) =>
       _call(() => api.delete('/api/admin/rooms/$id'));
+
+  /// A new fixed task with [id] null.
+  Future<void> saveFixedTask(
+    int? id, {
+    required String name,
+    required String icon,
+    required int color,
+  }) {
+    final body = {'name': name, 'icon': icon, 'color': color};
+    return _call(
+      () => id == null
+          ? api.post('/api/admin/fixed-tasks', body)
+          : api.patch('/api/admin/fixed-tasks/$id', body),
+    );
+  }
+
+  Future<void> deleteFixedTask(int id) =>
+      _call(() => api.delete('/api/admin/fixed-tasks/$id'));
 
   /// Links the calendar of the account picked in Google's window; null if cancelled.
   Future<CalendarLink?> linkCalendar(String clientId) async {

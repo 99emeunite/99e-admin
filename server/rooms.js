@@ -4,6 +4,7 @@ import { BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
 import { belgianNow, EVENT_COLORS, TIME_ZONE } from './calendar.js';
 import { meetingsLinkJson } from './meetings.js';
+import { fixedTasks } from './fixed-tasks.js';
 
 const isTime = (v) => typeof v === 'string' && /T([01]\d|2[0-3]):[0-5]\d$/.test(v) && isDate(v.slice(0, -6));
 
@@ -167,7 +168,7 @@ export function addRoomRoutes(r, db, calendar, meetings) {
     const c = calendar.linked();
     return c ? { email: c.email, calendarId: c.calendar_id, calendarName: calendar.name, linkedAt: c.linked_at, due: calendar.due() } : null;
   };
-  r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), calendar: calendarJson(), meetings: meetingsLinkJson(meetings) }), admin);
+  r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), fixedTasks: fixedTasks(db), calendar: calendarJson(), meetings: meetingsLinkJson(meetings) }), admin);
 
   const readRoom = (body, id = 0) => {
     const { name: given, needsApproval, color } = body ?? {};

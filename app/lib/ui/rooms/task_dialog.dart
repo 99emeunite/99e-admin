@@ -5,9 +5,10 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'task_calendar.dart';
+import 'task_icons.dart';
 
-/// Plans a task among the sections of [page], or, for [task], changes its name and its hours: its
-/// day and its turns stay as planned. Pops true once saved.
+/// Plans a task among the sections of [page], one of its fixed tasks or another under a name given
+/// here, or, for [task], changes what it is and its hours: its day and its turns stay as planned. Pops true once saved.
 class TaskDialog extends StatefulWidget {
   const TaskDialog({super.key, required this.page, this.task});
 
@@ -19,7 +20,17 @@ class TaskDialog extends StatefulWidget {
 }
 
 class _TaskDialogState extends State<TaskDialog> {
-  late final _name = TextEditingController(text: widget.task?.name);
+  /// The fixed task chosen, or [_other]; null until one is.
+  late int? _fixedTaskId = switch (widget.task) {
+    null => widget.page.fixedTasks.isEmpty ? _other : null,
+    final task => task.fixed?.id ?? _other,
+  };
+  static const _other = 0;
+
+  /// For a task that is not a fixed one.
+  late final _name = TextEditingController(
+    text: widget.task?.fixed == null ? widget.task?.name : null,
+  );
 
   /// 0 for any day.
   var _weekday = 1;
@@ -107,7 +118,9 @@ class _TaskDialogState extends State<TaskDialog> {
       _error = null;
     });
     final app = context.readApp;
-    final name = _name.text.trim();
+    final other = _fixedTaskId == _other;
+    final name = other ? _name.text.trim() : null;
+    final fixedTaskId = other ? null : _fixedTaskId;
     final startsAt = _timed ? _text(_startsAt) : null;
     final endsAt = _timed ? _text(_endsAt) : null;
     try {
@@ -115,12 +128,14 @@ class _TaskDialogState extends State<TaskDialog> {
         await app.changeTask(
           task.id,
           name: name,
+          fixedTaskId: fixedTaskId,
           startsAt: startsAt,
           endsAt: endsAt,
         );
       } else {
         await app.planTask(
           name: name,
+          fixedTaskId: fixedTaskId,
           weekday: _weekday == 0 ? null : _weekday,
           startsAt: startsAt,
           endsAt: endsAt,
@@ -198,7 +213,8 @@ class _TaskDialogState extends State<TaskDialog> {
     final daysOrdered = !_toDay.isBefore(_fromDay);
     final cut = _turnWeeks != _untilNextMeeting || _turnStarts.isNotEmpty;
     final complete =
-        _name.text.trim().isNotEmpty &&
+        _fixedTaskId != null &&
+        (_fixedTaskId != _other || _name.text.trim().isNotEmpty) &&
         hoursOrdered &&
         (!planning || (daysOrdered && _sectionIds.isNotEmpty && cut));
     return FormDialog(
@@ -209,16 +225,53 @@ class _TaskDialogState extends State<TaskDialog> {
           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
           const SizedBox(height: 16),
         ],
-        TextField(
-          controller: _name,
-          maxLength: 60,
-          textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(
-            labelText: 'Tâche',
-            hintText: 'Sortie des poubelles, nettoyage des communs…',
+        if (widget.page.fixedTasks.isNotEmpty) ...[
+          DropdownButtonFormField<int>(
+            initialValue: _fixedTaskId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Tâche'),
+            items: [
+              for (final f in widget.page.fixedTasks)
+                DropdownMenuItem(
+                  value: f.id,
+                  child: Row(
+                    children: [
+                      TaskBadge(f, size: 24),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(f.name, overflow: TextOverflow.ellipsis),
+                      ),
+                    ],
+                  ),
+                ),
+              const DropdownMenuItem(
+                value: _other,
+                child: Row(
+                  children: [
+                    TaskBadge(null, size: 24),
+                    SizedBox(width: 8),
+                    Text('Autre'),
+                  ],
+                ),
+              ),
+            ],
+            onChanged: (id) => setState(() => _fixedTaskId = id),
           ),
-          onChanged: (_) => setState(() {}),
-        ),
+          const SizedBox(height: 8),
+        ],
+        if (_fixedTaskId == _other)
+          TextField(
+            controller: _name,
+            maxLength: 60,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: InputDecoration(
+              labelText: widget.page.fixedTasks.isEmpty
+                  ? 'Tâche'
+                  : 'Nom de la tâche',
+              hintText: 'Sortie des poubelles, nettoyage des communs…',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
         if (planning) ...[
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(

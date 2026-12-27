@@ -15,6 +15,7 @@ import { addSalesRoutes } from './sales.js';
 import { createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addRoomRoutes, bookingEvents } from './rooms.js';
+import { addFixedTaskRoutes } from './fixed-tasks.js';
 import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
 import { addPushRoutes, createPush } from './push.js';
 import { addDuesRoutes } from './dues.js';
@@ -469,6 +470,7 @@ export function createApp({ db, config = {} }) {
   addMeetingRoutes(r, meetings);
   addRoomRoutes(r, db, calendar, meetings);
   addTaskRoutes(r, db, calendar, meetings);
+  addFixedTaskRoutes(r, db, calendar);
   const push = createPush(db, {
     fetchPush: cfg.pushService,
     firebase: cfg.firebaseAccount && { account: cfg.firebaseAccount, fetchFirebase: cfg.firebase },

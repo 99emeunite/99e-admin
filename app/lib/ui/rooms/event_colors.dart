@@ -12,6 +12,12 @@ const eventColors = <int, ({String name, Color color})>{
   6: (name: 'Mandarine', color: Color(0xfff4511e)),
 };
 
+/// White or black, whichever reads better on [ground].
+Color inkOn(Color ground) =>
+    ThemeData.estimateBrightnessForColor(ground) == Brightness.dark
+    ? Colors.white
+    : Colors.black;
+
 class ColorDot extends StatelessWidget {
   const ColorDot(this.color, {super.key, this.size = 12});
 

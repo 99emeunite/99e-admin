@@ -1,0 +1,217 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/models.dart';
+import '../dialogs.dart';
+import '../icons.dart';
+import '../messages.dart';
+import '../rooms/event_colors.dart';
+import '../rooms/task_icons.dart';
+import '../scope.dart';
+
+/// The fixed tasks, among which whoever plans the premises' tasks picks.
+class FixedTasksPart extends StatelessWidget {
+  const FixedTasksPart({
+    super.key,
+    required this.fixedTasks,
+    required this.onChanged,
+  });
+
+  final List<FixedTask> fixedTasks;
+  final Future<void> Function() onChanged;
+
+  Future<void> _edit(BuildContext context, [FixedTask? fixed]) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => _FixedTaskDialog(fixed: fixed, fixedTasks: fixedTasks),
+    );
+    if (saved == true) await onChanged();
+  }
+
+  Future<void> _delete(BuildContext context, FixedTask fixed) async {
+    if (!await confirm(
+      context,
+      title: 'Supprimer « ${fixed.name} » ?',
+      message:
+          'Cette tâche ne sera plus proposée. Celles déjà planifiées restent au planning, sous ce nom, sans logo ni couleur.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!context.mounted) return;
+    try {
+      await context.readApp.deleteFixedTask(fixed.id);
+      await onChanged();
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Tâches fixes', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text(
+          'Qui planifie une tâche des locaux la choisit dans cette liste, ou en écrit une autre. Son logo et sa couleur la font reconnaître dans le planning ; sa couleur est aussi celle de Google Agenda.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: () => _edit(context),
+          icon: const Icon(LineIcons.plus),
+          label: const Text('Nouvelle tâche fixe'),
+        ),
+        const SizedBox(height: 16),
+        if (fixedTasks.isEmpty) const Text('Aucune tâche fixe pour l’instant.'),
+        for (final f in fixedTasks)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: TaskBadge(f, size: 40),
+            title: Text(f.name),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Modifier ${f.name}',
+                  icon: const DuoIcon(DuoIcons.pencilSimple),
+                  onPressed: () => _edit(context, f),
+                ),
+                IconButton(
+                  tooltip: 'Supprimer ${f.name}',
+                  icon: const DuoIcon(DuoIcons.trash),
+                  onPressed: () => _delete(context, f),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _FixedTaskDialog extends StatefulWidget {
+  const _FixedTaskDialog({this.fixed, required this.fixedTasks});
+
+  final FixedTask? fixed;
+
+  /// Every one, for a new one to take a colour none has.
+  final List<FixedTask> fixedTasks;
+
+  @override
+  State<_FixedTaskDialog> createState() => _FixedTaskDialogState();
+}
+
+class _FixedTaskDialogState extends State<_FixedTaskDialog> {
+  late final _name = TextEditingController(text: widget.fixed?.name);
+  late var _icon = widget.fixed?.icon ?? taskIcons.keys.first;
+  late var _color = widget.fixed?.color ?? ColorPicker.free(_taskOf);
+  var _busy = false;
+  String? _error;
+
+  /// The other fixed task of this colour.
+  String? _taskOf(int color) => widget.fixedTasks
+      .where((f) => f.color == color && f.id != widget.fixed?.id)
+      .firstOrNull
+      ?.name;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await context.readApp.saveFixedTask(
+        widget.fixed?.id,
+        name: _name.text.trim(),
+        icon: _icon,
+        color: _color,
+      );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  Widget _iconChoice(String key) {
+    final scheme = Theme.of(context).colorScheme;
+    final (:name, :icon) = taskIcons[key]!;
+    final chosen = key == _icon;
+    final color = eventColors[_color]!.color;
+    return Semantics(
+      button: true,
+      selected: chosen,
+      child: Tooltip(
+        message: name,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => setState(() => _icon = key),
+          child: Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: chosen ? color : null,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              icon.line,
+              size: 28,
+              color: chosen ? inkOn(color) : scheme.onSurface,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FormDialog(
+    title: widget.fixed == null
+        ? 'Nouvelle tâche fixe'
+        : 'Modifier la tâche fixe',
+    save: _busy || _name.text.trim().isEmpty ? null : _save,
+    children: [
+      if (_error != null) ...[
+        Text(
+          _error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        const SizedBox(height: 16),
+      ],
+      TextField(
+        controller: _name,
+        autofocus: widget.fixed == null,
+        maxLength: 60,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: const InputDecoration(labelText: 'Nom'),
+        onChanged: (_) => setState(() {}),
+      ),
+      ColorPicker(
+        color: _color,
+        takenBy: _taskOf,
+        onPicked: (color) => setState(() => _color = color),
+      ),
+      const SizedBox(height: 16),
+      Text('Logo : ${taskIcons[_icon]!.name}'),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 4,
+        runSpacing: 4,
+        children: [for (final key in taskIcons.keys) _iconChoice(key)],
+      ),
+    ],
+  );
+}

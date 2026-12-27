@@ -9,9 +9,10 @@ import '../offline.dart';
 import '../rooms/event_colors.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'fixed_tasks_part.dart';
 import 'meetings_part.dart';
 
-/// The rooms the sections book, and the Google Calendar that shows their bookings.
+/// The rooms the sections book, the fixed tasks of the premises, and the Google Calendar that shows their bookings.
 class AdminRoomsScreen extends StatefulWidget {
   const AdminRoomsScreen({super.key});
 
@@ -22,6 +23,7 @@ class AdminRoomsScreen extends StatefulWidget {
 class _AdminRoomsScreenState extends State<AdminRoomsScreen>
     with ReloadsWhenBack {
   List<Room>? _rooms;
+  var _fixedTasks = <FixedTask>[];
   CalendarLink? _calendar;
   MeetingsLink? _meetings;
 
@@ -47,6 +49,7 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
       if (!mounted) return;
       setState(() {
         _rooms = got.rooms;
+        _fixedTasks = got.fixedTasks;
         _calendar = got.calendar;
         _meetings = got.meetings;
         _clientId = status.googleClientId;
@@ -237,6 +240,8 @@ class _AdminRoomsScreenState extends State<AdminRoomsScreen>
                 ],
               ),
             ),
+          const Divider(height: 48),
+          FixedTasksPart(fixedTasks: _fixedTasks, onChanged: _load),
           const Divider(height: 48),
           ..._calendarPart(),
           const Divider(height: 48),

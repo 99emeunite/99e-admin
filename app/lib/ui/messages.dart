@@ -135,6 +135,7 @@ String errorText(Object error) {
     'booking_decided' => 'Cette réservation a déjà reçu une réponse.',
     'section_has_tasks' =>
       'Cette section a des tâches à venir dans les Locaux : le staff d’unité les donne d’abord à une autre section, ou les retire.',
+    'fixed_task_name_taken' => 'Une tâche fixe porte déjà ce nom.',
     'task_without_day' =>
       'Cette période ne compte aucun jour où faire la tâche : changez-la, ou le jour de la semaine, ou remettez un jour retiré.',
     'offer_gone' =>

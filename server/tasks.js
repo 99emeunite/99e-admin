@@ -5,6 +5,7 @@ import { sectionJson } from './admin.js';
 import { isDate } from './compta.js';
 import { LED, currentYearId } from './desk.js';
 import { addDays, belgianNow, dayNumber, TIME_ZONE } from './calendar.js';
+import { fixedTaskJson, fixedTasks } from './fixed-tasks.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 
 const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
@@ -42,8 +43,8 @@ export const turnsToCome = (db, where, ...args) =>
  */
 export function taskEvents(db) {
   const due = db.prepare(
-    `SELECT t.id, t.from_day, t.to_day, t.done_on, t.removed, t.calendar_due, k.name, k.weekday, k.skipped_days, k.starts_at, k.ends_at, s.name AS section
-     FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id
+    `SELECT t.id, t.from_day, t.to_day, t.done_on, t.removed, t.calendar_due, k.name, k.weekday, k.skipped_days, k.starts_at, k.ends_at, f.color, s.name AS section
+     FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id LEFT JOIN fixed_tasks f ON f.id = k.fixed_task_id
      WHERE t.calendar_due > 0 ORDER BY t.id LIMIT 1`,
   );
   const on = (t, day) =>
@@ -77,7 +78,7 @@ export function taskEvents(db) {
       return (
         t && {
           id: `task${t.id}`,
-          event: t.removed ? null : event(t),
+          event: t.removed ? null : { ...event(t), ...(t.color === null ? {} : { colorId: String(t.color) }) },
           // Changed again meanwhile, it is still due.
           received: () => db.prepare('UPDATE task_turns SET calendar_due = 0 WHERE id = ? AND calendar_due = ?').run(t.id, t.calendar_due),
         }
@@ -163,11 +164,23 @@ export function addTaskRoutes(r, db, calendar, meetings) {
       offer: own ? t.offer : null,
     };
   };
-  const taskJson = (k) => ({ id: k.id, name: k.name, weekday: k.weekday, skippedDays: JSON.parse(k.skipped_days), startsAt: k.starts_at, endsAt: k.ends_at });
+  const taskJson = (k) => ({
+    id: k.id,
+    name: k.name,
+    fixed: k.fixed_task_id === null ? null : fixedTaskJson({ ...k, id: k.fixed_task_id }),
+    weekday: k.weekday,
+    skippedDays: JSON.parse(k.skipped_days),
+    startsAt: k.starts_at,
+    endsAt: k.ends_at,
+  });
   const tasksOf = (listed) => {
     const ids = [...new Set(listed.map((t) => t.task_id))];
     return db
-      .prepare(`SELECT id, name, weekday, skipped_days, starts_at, ends_at FROM tasks WHERE id IN (SELECT value FROM json_each(?)) ORDER BY name COLLATE NOCASE, id`)
+      .prepare(
+        `SELECT k.id, k.name, k.fixed_task_id, k.weekday, k.skipped_days, k.starts_at, k.ends_at, f.icon, f.color
+         FROM tasks k LEFT JOIN fixed_tasks f ON f.id = k.fixed_task_id
+         WHERE k.id IN (SELECT value FROM json_each(?)) ORDER BY k.name COLLATE NOCASE, k.id`,
+      )
       .all(JSON.stringify(ids))
       .map(taskJson);
   };
@@ -185,6 +198,7 @@ export function addTaskRoutes(r, db, calendar, meetings) {
       plans: rights.decides,
       sections: led.map(sectionJson),
       everySection: rights.decides ? sections.map(sectionJson) : [],
+      fixedTasks: rights.decides ? fixedTasks(db) : [],
       tasks: tasksOf(listed),
       turns: listed.map((t) => turnJson(t, rights)),
       today: today(),
@@ -207,14 +221,20 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     return { meetings: await meetings.between(fromDay, toDay) };
   });
 
+  const readFixedTask = (id) => {
+    const fixed = Number.isInteger(id) && db.prepare('SELECT id, name FROM fixed_tasks WHERE id = ?').get(id);
+    if (!fixed) throw new HttpError(400, 'invalid', { field: 'fixedTaskId' });
+    return fixed;
+  };
+  // A fixed task, or one of whoever plans it, under the name they give it.
   const readTask = (body) => {
-    const { name: given, startsAt = null, endsAt = null } = body;
-    const name = str(given, { min: 1, max: 60, field: 'name' });
+    const { name: given, fixedTaskId = null, startsAt = null, endsAt = null } = body;
+    const { name } = fixedTaskId === null ? { name: str(given, { min: 1, max: 60, field: 'name' }) } : readFixedTask(fixedTaskId);
     if (startsAt !== null && !isHour(startsAt)) throw new HttpError(400, 'invalid', { field: 'startsAt' });
     if ((endsAt === null) !== (startsAt === null) || (endsAt !== null && !(isHour(endsAt) && endsAt > startsAt))) {
       throw new HttpError(400, 'invalid', { field: 'endsAt' });
     }
-    return { name, startsAt, endsAt };
+    return { name, fixedTaskId, startsAt, endsAt };
   };
   const readSectionId = (sectionId) => {
     if (!Number.isInteger(sectionId) || !db.prepare('SELECT 1 FROM sections WHERE id = ?').get(sectionId)) throw new HttpError(400, 'invalid', { field: 'sectionId' });
@@ -228,7 +248,7 @@ export function addTaskRoutes(r, db, calendar, meetings) {
   // the next section's.
   r.add('POST', '/api/tasks', (ctx) => {
     planner(ctx);
-    const { name, startsAt, endsAt } = readTask(ctx.body);
+    const { name, fixedTaskId, startsAt, endsAt } = readTask(ctx.body);
     const { weekday = null, fromDay, toDay, skippedDays = [], turnWeeks = null, turnStarts = null, sectionIds } = ctx.body;
     if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid', { field: 'weekday' });
     readPeriod(fromDay, toDay);
@@ -257,8 +277,8 @@ export function addTaskRoutes(r, db, calendar, meetings) {
 
     const id = tx(db, () => {
       const task = db
-        .prepare('INSERT INTO tasks (name, weekday, skipped_days, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id')
-        .get(name, weekday, JSON.stringify([...new Set(skippedDays)].sort()), startsAt, endsAt, Date.now());
+        .prepare('INSERT INTO tasks (name, fixed_task_id, weekday, skipped_days, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+        .get(name, fixedTaskId, weekday, JSON.stringify([...new Set(skippedDays)].sort()), startsAt, endsAt, Date.now());
       const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, calendar_due) VALUES (?, ?, ?, ?, 1)');
       planned.forEach((turn, i) => add.run(task.id, sectionIds[i % sectionIds.length], turn.fromDay, turn.toDay));
       return task.id;
@@ -275,8 +295,8 @@ export function addTaskRoutes(r, db, calendar, meetings) {
   r.add('PATCH', '/api/tasks/:id', (ctx) => {
     planner(ctx);
     const id = readId(ctx);
-    const { name, startsAt, endsAt } = readTask(ctx.body);
-    if (!db.prepare('UPDATE tasks SET name = ?, starts_at = ?, ends_at = ? WHERE id = ?').run(name, startsAt, endsAt, id).changes) throw new HttpError(404, 'not_found');
+    const { name, fixedTaskId, startsAt, endsAt } = readTask(ctx.body);
+    if (!db.prepare('UPDATE tasks SET name = ?, fixed_task_id = ?, starts_at = ?, ends_at = ? WHERE id = ?').run(name, fixedTaskId, startsAt, endsAt, id).changes) throw new HttpError(404, 'not_found');
     changed('task_id = ?', id);
     return { ok: true };
   });

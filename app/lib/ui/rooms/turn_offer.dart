@@ -11,6 +11,7 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'task_icons.dart';
 import 'task_texts.dart';
 
 /// Proposes [turn] to another section, by a QR code and by a link, and closes once an animateur of
@@ -228,6 +229,7 @@ class _OfferScreenState extends State<OfferScreen> {
       Card.outlined(
         margin: const EdgeInsets.symmetric(vertical: 8),
         child: ListTile(
+          leading: TaskBadge(taskOf(offer.turn).fixed, size: 40),
           title: Text(taskOf(offer.turn).name),
           subtitle: Text(turnWhen(taskOf(offer.turn), offer.turn)),
         ),
@@ -273,6 +275,7 @@ class _OfferScreenState extends State<OfferScreen> {
                 RadioListTile<int>(
                   contentPadding: EdgeInsets.zero,
                   value: t.id,
+                  secondary: TaskBadge(taskOf(t).fixed),
                   title: Text('Donner : ${taskOf(t).name}'),
                   subtitle: Text(turnWhen(taskOf(t), t)),
                 ),
