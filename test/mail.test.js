@@ -147,23 +147,23 @@ describe('An invite by e-mail', () => {
     assert.deepEqual(data.email, { to: 'chil@example.be', error: null });
     const until = new Date(data.expiresAt).toLocaleDateString('fr-BE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Brussels' });
     const [mail] = smtp.messages;
-    assert.deepEqual([mail.to, mail.subject], [['chil@example.be'], 'Votre invitation à rejoindre 99e Admin']);
+    assert.deepEqual([mail.to, mail.subject], [['chil@example.be'], 'Ton invitation à rejoindre 99e Admin']);
     assert.deepEqual([mail.headers.From, mail.headers['Reply-To']], ['Staff d’unité de la 99ème <compta@99e.example>', undefined]);
     const code = `${data.code.slice(0, 5)} ${data.code.slice(5)}`;
     assert.equal(
       mail.text.replaceAll('\r\n', '\n'),
       `Bonjour Chil,
 
-Le staff d’unité vous invite à rejoindre 99e Admin, l’application d’administration de la 99e unité scoute.
+Le staff d’unité t’invite à rejoindre 99e Admin, l’application d’administration de la 99e unité scoute.
 
-Pour créer votre compte, ouvrez ce lien :
+Pour créer ton compte, ouvre ce lien :
 ${base}/sign-in?invite=${data.code}
 
-Votre code d’invitation y est déjà rempli. Si l’application vous le demande : ${code}
+Ton code d’invitation y est déjà rempli. Si l’application te le demande : ${code}
 
-Cette invitation sert une fois, jusqu’au ${until}, et relie votre compte à votre fiche de membre : ne la transmettez à personne.
+Cette invitation sert une fois, jusqu’au ${until}, et relie ton compte à ta fiche de membre : ne la transmets à personne.
 
-Pour toute question, répondez à cet e-mail.
+Pour toute question, réponds à cet e-mail.
 
 Le staff d’unité de la 99ème
 

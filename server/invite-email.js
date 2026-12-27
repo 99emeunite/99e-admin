@@ -5,19 +5,19 @@ const DAY = new Intl.DateTimeFormat('fr-BE', { day: '2-digit', month: '2-digit',
 
 /** The unit staff's e-mail that invites an animateur (email-template.js). */
 export const INVITE_EMAIL = {
-  subject: 'Votre invitation à rejoindre 99e Admin',
+  subject: 'Ton invitation à rejoindre 99e Admin',
   body: `Bonjour {prénom},
 
-Le staff d’unité vous invite à rejoindre 99e Admin, l’application d’administration de la 99e unité scoute.
+Le staff d’unité t’invite à rejoindre 99e Admin, l’application d’administration de la 99e unité scoute.
 
-Pour créer votre compte, ouvrez ce lien :
+Pour créer ton compte, ouvre ce lien :
 {lien}
 
-Votre code d’invitation y est déjà rempli. Si l’application vous le demande : **{code}**
+Ton code d’invitation y est déjà rempli. Si l’application te le demande : **{code}**
 
-Cette invitation sert une fois, jusqu’au {date limite}, et relie votre compte à votre fiche de membre : ne la transmettez à personne.
+Cette invitation sert une fois, jusqu’au {date limite}, et relie ton compte à ta fiche de membre : ne la transmets à personne.
 
-Pour toute question, répondez à cet e-mail.
+Pour toute question, réponds à cet e-mail.
 
 ${SIGNATURE}`,
   fields: ['prénom', 'nom', 'date limite'],
