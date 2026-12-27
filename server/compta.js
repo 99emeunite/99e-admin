@@ -54,6 +54,18 @@ const categoryJson = (c) => ({ id: c.id, kind: c.kind, name: c.name });
 // among the creditors, someone from outside the unit is in each list under the same name.
 const SAME_PARTY = '(p.person_id = cr.person_id OR (p.person_id IS NULL AND cr.person_id IS NULL AND p.name = cr.name COLLATE NOCASE))';
 
+/**
+ * Each operation as it moves the money of its section: in or, below zero, out of its cash
+ * (account_id null) or one of its accounts, a transfer once on each side. An expense advanced by a
+ * creditor, an invoice or an income due by a debtor moves money once repaid, on that day.
+ */
+export const MOVES = `
+  SELECT section_id, id AS entry_id, NULL AS transfer_id, bank_account_id AS account_id,
+         CASE kind WHEN 'income' THEN amount ELSE -amount END AS amount, COALESCE(repaid_on, date) AS day
+  FROM entries WHERE counterparty_id IS NULL OR repaid_on IS NOT NULL
+  UNION ALL SELECT section_id, NULL, id, from_account_id, -amount, date FROM transfers
+  UNION ALL SELECT section_id, NULL, id, to_account_id, amount, date FROM transfers`;
+
 const splitInto = (db, entryId, categories) => {
   const line = db.prepare('INSERT INTO entry_categories (entry_id, category_id, amount) VALUES (?, ?, ?)');
   for (const c of categories) line.run(entryId, c.categoryId, c.amount);
@@ -599,25 +611,16 @@ export function addComptaRoutes(r, db, mailer) {
   };
 
   // What the section's cash and each of its accounts hold on the day, today or the last of the
-  // year if it is over: what they held at first, and every operation of every year until then. An expense advanced by a
-  // creditor, an invoice or an income due by a debtor moves money once repaid, on that day.
+  // year if it is over: what they held at first, and every operation of every year until then.
   const balancesOf = (sectionId, year) => {
     const today = new Date().toISOString().slice(0, 10);
     const last = `${year.start_year + 1}-08-31`;
     const on = today < last ? today : last;
     const held = new Map(
       db
-        .prepare(
-          `SELECT account, SUM(amount) AS amount FROM (
-             SELECT bank_account_id AS account, CASE kind WHEN 'income' THEN amount ELSE -amount END AS amount,
-                    COALESCE(repaid_on, date) AS day
-             FROM entries WHERE section_id = ? AND (counterparty_id IS NULL OR repaid_on IS NOT NULL)
-             UNION ALL SELECT from_account_id, -amount, date FROM transfers WHERE section_id = ?
-             UNION ALL SELECT to_account_id, amount, date FROM transfers WHERE section_id = ?
-           ) WHERE day <= ? GROUP BY account`,
-        )
-        .all(sectionId, sectionId, sectionId, on)
-        .map((b) => [b.account, b.amount]),
+        .prepare(`SELECT account_id, SUM(amount) AS amount FROM (${MOVES}) WHERE section_id = ? AND day <= ? GROUP BY account_id`)
+        .all(sectionId, on)
+        .map((b) => [b.account_id, b.amount]),
     );
     const { opening_cash: openingCash } = db.prepare('SELECT opening_cash FROM sections WHERE id = ?').get(sectionId);
     const opening = [{ id: null, openingBalance: openingCash }, ...bankAccountsOf(sectionId)];
