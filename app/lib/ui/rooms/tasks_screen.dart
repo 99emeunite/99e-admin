@@ -244,9 +244,9 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
   }
 
   /// On the only day it may have been done, or the one the member picks among them.
-  Future<void> _done(TaskTurn turn, Task task) async {
+  Future<void> _done(TaskTurn turn) async {
     final days = [
-      for (final d in turn.days(task))
+      for (final d in turn.days)
         if (!d.isAfter(_page!.today)) d,
     ];
     final day = days.length == 1
@@ -306,7 +306,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         FilledButton.icon(
           icon: const Icon(LineIcons.check),
           label: const Text('Fait'),
-          onPressed: () => _done(turn, task),
+          onPressed: () => _done(turn),
         ),
       if (turn.canDo && done != null)
         OutlinedButton(
@@ -469,9 +469,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     }
     for (final (turn, task) in turns) {
       if (_late(turn)) continue;
-      final shown = turn
-          .shownOn(task)
-          .where((d) => DateUtils.isSameMonth(d, month));
+      final shown = turn.shownOn.where((d) => DateUtils.isSameMonth(d, month));
       if (shown.isEmpty) continue;
       add(
         shown.first,

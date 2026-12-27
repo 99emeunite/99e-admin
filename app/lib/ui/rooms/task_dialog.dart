@@ -5,7 +5,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../rich_text.dart';
 import '../scope.dart';
-import 'task_calendar.dart';
+import 'task_days.dart';
 import 'task_icons.dart';
 
 /// Plans a task among the sections of [page], one of its fixed tasks or another under a name and
@@ -140,19 +140,6 @@ class _TaskDialogState extends State<TaskDialog> {
     }
   }
 
-  Future<void> _pickDay(DateTime at, void Function(DateTime) set) async {
-    final today = widget.page.today;
-    final day = await showDatePicker(
-      context: context,
-      initialDate: at,
-      // Four weeks back, the longest turn: a period may start with a turn under way.
-      firstDate: _later(today, days: -28),
-      lastDate: DateTime(today.year + 2, 12, 31),
-    );
-    if (day == null) return;
-    setState(() => set(day));
-  }
-
   Future<void> _pickHour(TimeOfDay at, void Function(TimeOfDay) set) async {
     final hour = await showTimePicker(context: context, initialTime: at);
     if (hour != null) setState(() => set(hour));
@@ -272,19 +259,9 @@ class _TaskDialogState extends State<TaskDialog> {
         ],
         if (planning) ...[
           const SizedBox(height: 8),
-          DropdownButtonFormField<int>(
-            initialValue: _weekday,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Jour'),
-            items: [
-              for (var d = 1; d <= 7; d++)
-                DropdownMenuItem(value: d, child: Text('Le ${frWeekday(d)}')),
-              const DropdownMenuItem(
-                value: 0,
-                child: Text('N’importe quel jour'),
-              ),
-            ],
-            onChanged: (d) => setState(() => _weekday = d!),
+          WeekdayField(
+            value: _weekday,
+            onChanged: (d) => setState(() => _weekday = d),
           ),
         ],
         SwitchListTile(
@@ -322,46 +299,22 @@ class _TaskDialogState extends State<TaskDialog> {
         ],
         if (planning) ...[
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Text('Du'),
-              OutlinedButton(
-                onPressed: () => _pickDay(_fromDay, (d) => _fromDay = d),
-                child: Text(frDate(_fromDay)),
-              ),
-              const Text('au'),
-              OutlinedButton(
-                onPressed: () => _pickDay(_toDay, (d) => _toDay = d),
-                child: Text(frDate(_toDay)),
-              ),
-            ],
+          PeriodField(
+            page: widget.page,
+            from: _fromDay,
+            to: _toDay,
+            days: _days,
+            skipped: _skipped,
+            onFrom: (day) => setState(() => _fromDay = day),
+            onTo: (day) => setState(() => _toDay = day),
+            onToggle: (day) => setState(() {
+              if (!_skipped.remove(day)) _skipped.add(day);
+            }),
+            meetingDays: _turnWeeks == _untilNextMeeting ? _meetingDays : null,
+            onMeetingDay: (day) => setState(() {
+              if (!_meetingDays.remove(day)) _meetingDays.add(day);
+            }),
           ),
-          if (daysOrdered)
-            TaskCalendar(
-              from: _fromDay,
-              to: _toDay,
-              today: widget.page.today,
-              days: _days,
-              skipped: _skipped,
-              meetingsLinked: widget.page.meetingsLinked,
-              onToggle: (day) => setState(() {
-                if (!_skipped.remove(day)) _skipped.add(day);
-              }),
-              meetingDays: _turnWeeks == _untilNextMeeting
-                  ? _meetingDays
-                  : null,
-              onMeetingDay: (day) => setState(() {
-                if (!_meetingDays.remove(day)) _meetingDays.add(day);
-              }),
-            )
-          else
-            Text(
-              'La fin doit venir après le début.',
-              style: TextStyle(color: theme.colorScheme.error),
-            ),
           const SizedBox(height: 8),
           DropdownButtonFormField<int>(
             initialValue: _turnWeeks,

@@ -233,7 +233,7 @@ class MonthGrid extends StatelessWidget {
       final length = DateUtils.getDaysInMonth(month.year, month.month);
       final byDay = <DateTime, List<(TaskTurn, Task)>>{};
       for (final (turn, task) in turns) {
-        for (final day in turn.shownOn(task)) {
+        for (final day in turn.shownOn) {
           (byDay[day] ??= []).add((turn, task));
         }
       }

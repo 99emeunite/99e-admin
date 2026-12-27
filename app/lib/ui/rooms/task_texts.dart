@@ -16,9 +16,9 @@ String turnWhen(Task task, TaskTurn turn) {
   if (DateUtils.isSameDay(turn.fromDay, turn.toDay)) {
     return '${frDayDate(turn.fromDay)}${_hours(task)}';
   }
-  final once = task.weekday == null
+  final once = turn.weekday == null
       ? 'Une fois'
-      : 'Un ${frWeekday(task.weekday!)}';
+      : 'Un ${frWeekday(turn.weekday!)}';
   return '$once, du ${frDate(turn.fromDay)} au ${frDate(turn.toDay)}${_hours(task)}';
 }
 

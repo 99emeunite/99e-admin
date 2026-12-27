@@ -22,7 +22,7 @@ class TaskCalendar extends StatefulWidget {
     required this.meetingsLinked,
     required this.onToggle,
     this.meetingDays,
-    required this.onMeetingDay,
+    this.onMeetingDay,
   });
 
   final DateTime from;
@@ -35,7 +35,7 @@ class TaskCalendar extends StatefulWidget {
   final bool meetingsLinked;
   final ValueChanged<DateTime> onToggle;
   final Set<DateTime>? meetingDays;
-  final ValueChanged<DateTime> onMeetingDay;
+  final ValueChanged<DateTime>? onMeetingDay;
 
   @override
   State<TaskCalendar> createState() => _TaskCalendarState();
@@ -206,7 +206,7 @@ class _TaskCalendarState extends State<TaskCalendar> {
               ],
               meetings: data.meetings,
               onDay: (day) => _choosingMeetings
-                  ? (_inPeriod(day) ? () => widget.onMeetingDay(day) : null)
+                  ? (_inPeriod(day) ? () => widget.onMeetingDay!(day) : null)
                   : (days.contains(day) ? () => widget.onToggle(day) : null),
               look: (day) {
                 final possible = days.contains(day);

@@ -29,8 +29,8 @@ const daysOf = (t) => {
   return daysBetween(t.from_day, t.to_day, t.weekday).filter((day) => !skipped.includes(day));
 };
 
-const TURN = `t.id, t.task_id, t.section_id, t.from_day, t.to_day, t.done_on, t.offer, t.calendar_due,
-              k.name, k.weekday, k.skipped_days, k.starts_at, k.ends_at, s.name AS section, s.branch, u.name AS done_by`;
+const TURN = `t.id, t.task_id, t.section_id, t.from_day, t.to_day, t.weekday, t.skipped_days, t.done_on, t.offer, t.calendar_due,
+              k.name, k.starts_at, k.ends_at, s.name AS section, s.branch, u.name AS done_by`;
 const TURNS = `FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id LEFT JOIN users u ON u.id = t.done_by
                WHERE t.removed = 0`;
 
@@ -44,7 +44,7 @@ export const turnsToCome = (db, where, ...args) =>
  */
 export function taskEvents(db) {
   const due = db.prepare(
-    `SELECT t.id, t.from_day, t.to_day, t.done_on, t.removed, t.calendar_due, k.name, k.weekday, k.skipped_days, k.starts_at, k.ends_at, f.color, s.name AS section
+    `SELECT t.id, t.from_day, t.to_day, t.weekday, t.skipped_days, t.done_on, t.removed, t.calendar_due, k.name, k.starts_at, k.ends_at, f.color, s.name AS section
      FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id LEFT JOIN fixed_tasks f ON f.id = k.fixed_task_id
      WHERE t.calendar_due > 0 ORDER BY t.id LIMIT 1`,
   );
@@ -159,6 +159,8 @@ export function addTaskRoutes(r, db, calendar, meetings) {
       branch: t.branch,
       fromDay: t.from_day,
       toDay: t.to_day,
+      weekday: t.weekday,
+      skippedDays: JSON.parse(t.skipped_days),
       doneOn: t.done_on,
       doneBy: t.done_by,
       inCalendar: calendar.linked() ? t.calendar_due === 0 : null,
@@ -174,6 +176,7 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     description: richTextJson(k.description),
     fixed: k.fixed_task_id === null ? null : fixedTaskJson({ ...k, id: k.fixed_task_id }),
     weekday: k.weekday,
+    // An app installed before each turn had its own reads them here.
     skippedDays: JSON.parse(k.skipped_days),
     startsAt: k.starts_at,
     endsAt: k.ends_at,
@@ -255,6 +258,21 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     return sectionId;
   };
 
+  // The days of a period a task is done on, or a turn may be.
+  const readDays = ({ weekday = null, fromDay, toDay, skippedDays = [] }) => {
+    if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid', { field: 'weekday' });
+    readPeriod(fromDay, toDay);
+    if (toDay < today()) throw new HttpError(400, 'invalid', { field: 'toDay' });
+    const possible = daysBetween(fromDay, toDay, weekday);
+    if (!Array.isArray(skippedDays) || !skippedDays.every((day) => possible.includes(day))) throw new HttpError(400, 'invalid', { field: 'skippedDays' });
+    return { weekday, fromDay, toDay, skippedDays: [...new Set(skippedDays)].sort(), days: possible.filter((day) => !skippedDays.includes(day)) };
+  };
+  /** The turn whose days are [days], of those of a period but the [skippedDays]. */
+  const turnOn = (days, skippedDays) => {
+    const [fromDay, toDay] = [days[0], days.at(-1)];
+    return { fromDay, toDay, skippedDays: JSON.stringify(skippedDays.filter((day) => day > fromDay && day < toDay)) };
+  };
+
   // The sections take the turns one after the other, each [turnWeeks] long, or the whole period for
   // one turn; or each from one of the [turnStarts], the days the unit meets, to the next: the task
   // is then done once after a meeting and before the next. A turn without a day of the task's, at
@@ -263,12 +281,8 @@ export function addTaskRoutes(r, db, calendar, meetings) {
   r.add('POST', '/api/tasks', (ctx) => {
     planner(ctx);
     const { name, description, fixedTaskId, startsAt, endsAt } = readTask(ctx.body);
-    const { weekday = null, fromDay, toDay, skippedDays = [], turnWeeks = null, turnStarts = null, sectionIds } = ctx.body;
-    if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid', { field: 'weekday' });
-    readPeriod(fromDay, toDay);
-    if (toDay < today()) throw new HttpError(400, 'invalid', { field: 'toDay' });
-    const possible = daysBetween(fromDay, toDay, weekday);
-    if (!Array.isArray(skippedDays) || !skippedDays.every((day) => possible.includes(day))) throw new HttpError(400, 'invalid', { field: 'skippedDays' });
+    const { weekday, fromDay, toDay, skippedDays, days } = readDays(ctx.body);
+    const { turnWeeks = null, turnStarts = null, sectionIds } = ctx.body;
     if (turnWeeks !== null && !(Number.isInteger(turnWeeks) && turnWeeks >= 1 && turnWeeks <= MAX_TURN_WEEKS)) throw new HttpError(400, 'invalid', { field: 'turnWeeks' });
     if (turnStarts !== null && (turnWeeks !== null || !Array.isArray(turnStarts) || !turnStarts.every((day) => isDate(day) && day >= fromDay && day <= toDay))) {
       throw new HttpError(400, 'invalid', { field: 'turnStarts' });
@@ -282,19 +296,18 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     for (let start = fromDay; start <= toDay; start = addDays(start, length)) starts.push(start);
     // The period's first turn waits for no meeting.
     if (turnStarts !== null) starts.splice(0, 1, ...[...new Set([fromDay, ...turnStarts])].sort());
-    const days = possible.filter((day) => !skippedDays.includes(day));
     const planned = starts
       .map((start, i) => days.filter((day) => day >= start && (i + 1 === starts.length || day < starts[i + 1])))
       .filter((own) => own.length > 0)
-      .map((own) => ({ fromDay: own[0], toDay: own.at(-1) }));
+      .map((own) => turnOn(own, skippedDays));
     if (planned.length === 0) throw new HttpError(400, 'task_without_day');
 
     const id = tx(db, () => {
       const task = db
         .prepare('INSERT INTO tasks (name, description, fixed_task_id, weekday, skipped_days, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-        .get(name, description, fixedTaskId, weekday, JSON.stringify([...new Set(skippedDays)].sort()), startsAt, endsAt, Date.now());
-      const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, calendar_due) VALUES (?, ?, ?, ?, 1)');
-      planned.forEach((turn, i) => add.run(task.id, sectionIds[i % sectionIds.length], turn.fromDay, turn.toDay));
+        .get(name, description, fixedTaskId, weekday, JSON.stringify(skippedDays), startsAt, endsAt, Date.now());
+      const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, weekday, skipped_days, calendar_due) VALUES (?, ?, ?, ?, ?, ?, 1)');
+      planned.forEach((turn, i) => add.run(task.id, sectionIds[i % sectionIds.length], turn.fromDay, turn.toDay, weekday, turn.skippedDays));
       return task.id;
     });
     calendar.sendLater();

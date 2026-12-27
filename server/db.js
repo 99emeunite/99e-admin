@@ -914,6 +914,15 @@ const MIGRATIONS = [
   ALTER TABLE fixed_tasks ADD COLUMN description TEXT;
   ALTER TABLE tasks ADD COLUMN description TEXT;
   `,
+  // v62. The days a turn may be done on are its own: the weekday (null for any) and, between its
+  // from_day and its to_day, the days skipped. tasks has those the task was planned with.
+  `
+  ALTER TABLE task_turns ADD COLUMN weekday INTEGER CHECK (weekday BETWEEN 1 AND 7);
+  ALTER TABLE task_turns ADD COLUMN skipped_days TEXT NOT NULL DEFAULT '[]';
+  UPDATE task_turns SET
+    weekday = (SELECT weekday FROM tasks WHERE id = task_id),
+    skipped_days = (SELECT json_group_array(value) FROM tasks k, json_each(k.skipped_days) WHERE k.id = task_id AND value BETWEEN from_day AND to_day);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

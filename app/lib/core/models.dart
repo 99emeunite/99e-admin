@@ -1885,7 +1885,7 @@ class FixedTask {
 }
 
 /// A task of the premises, to do on [weekday] (1 for a Monday, 7 for a Sunday), or on any day when
-/// null, but for the [skippedDays]; from [startsAt] to [endsAt] (« 18:00 ») when it has hours.
+/// null; from [startsAt] to [endsAt] (« 18:00 ») when it has hours.
 class Task {
   const Task({
     required this.id,
@@ -1893,7 +1893,6 @@ class Task {
     required this.description,
     required this.fixed,
     required this.weekday,
-    required this.skippedDays,
     required this.startsAt,
     required this.endsAt,
   });
@@ -1907,9 +1906,6 @@ class Task {
       _ => null,
     },
     weekday: j['weekday'] as int?,
-    skippedDays: {
-      for (final day in j['skippedDays'] as List) DateTime.parse(day as String),
-    },
     startsAt: j['startsAt'] as String?,
     endsAt: j['endsAt'] as String?,
   );
@@ -1923,13 +1919,12 @@ class Task {
   /// The fixed task it was planned from; null for one whoever planned it named.
   final FixedTask? fixed;
   final int? weekday;
-  final Set<DateTime> skippedDays;
   final String? startsAt;
   final String? endsAt;
 }
 
-/// A section's turn to do a task, once, on one of the task's days from [fromDay] to [toDay], both
-/// among them.
+/// A section's turn to do a task, once, on one of its days from [fromDay] to [toDay], both among
+/// them: those that fall on [weekday], or every one when null, but for the [skippedDays].
 class TaskTurn {
   const TaskTurn({
     required this.id,
@@ -1939,6 +1934,8 @@ class TaskTurn {
     required this.branch,
     required this.fromDay,
     required this.toDay,
+    required this.weekday,
+    required this.skippedDays,
     required this.doneOn,
     required this.doneBy,
     required this.inCalendar,
@@ -1955,6 +1952,12 @@ class TaskTurn {
     branch: Branch.values.byName(j['branch'] as String),
     fromDay: DateTime.parse(j['fromDay'] as String),
     toDay: DateTime.parse(j['toDay'] as String),
+    weekday: j['weekday'] as int?,
+    skippedDays: {
+      // Absent from a page kept on the device by an earlier version of the app.
+      for (final day in j['skippedDays'] as List? ?? const [])
+        DateTime.parse(day as String),
+    },
     doneOn: switch (j['doneOn']) {
       final String day => DateTime.parse(day),
       _ => null,
@@ -1973,6 +1976,8 @@ class TaskTurn {
   final Branch branch;
   final DateTime fromDay;
   final DateTime toDay;
+  final int? weekday;
+  final Set<DateTime> skippedDays;
   final DateTime? doneOn;
 
   /// Null once their account is deleted.
@@ -1991,14 +1996,14 @@ class TaskTurn {
   final String? offer;
 
   /// The days it may be done on, the first one first.
-  List<DateTime> days(Task task) => [
-    for (final d in daysBetween(fromDay, toDay, task.weekday))
-      if (!task.skippedDays.contains(d)) d,
+  List<DateTime> get days => [
+    for (final d in daysBetween(fromDay, toDay, weekday))
+      if (!skippedDays.contains(d)) d,
   ];
 
   /// The days a calendar shows it on: the one it was done, else each it may be.
-  List<DateTime> shownOn(Task task) => switch (doneOn) {
-    null => days(task),
+  List<DateTime> get shownOn => switch (doneOn) {
+    null => days,
     final day => [day],
   };
 }

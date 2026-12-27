@@ -59,6 +59,8 @@ Map<String, dynamic> _turn({
   'branch': troupe ? 'eclaireurs' : 'louveteaux',
   'fromDay': fromDay,
   'toDay': toDay ?? fromDay,
+  'weekday': (taskId == 2 ? _cleaning : _bins)['weekday'],
+  'skippedDays': (taskId == 2 ? _cleaning : _bins)['skippedDays'],
   'doneOn': doneOn,
   'doneBy': doneOn == null ? null : 'Baloo',
   'inCalendar': inCalendar,

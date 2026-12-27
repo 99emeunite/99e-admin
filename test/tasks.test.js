@@ -1,5 +1,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { migrate } from '../server/db.js';
 import { startUnit } from './unit.js';
 import { fakeGoogle, googleConfig } from './fake-google.js';
 import { fakePush } from './fake-push.js';
@@ -624,4 +626,19 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual((await told('2099-01-04T20:00')).map((n) => n.split(':')[0]), ['Kaa']);
     assert.deepEqual((await told('2099-01-05T08:00')).map((n) => n.split(':')[0]), ['Kaa']);
   });
+});
+
+test('the turns planned before each had its own days keep those of their task', () => {
+  const db = new DatabaseSync(':memory:');
+  migrate(db, 61);
+  db.prepare("INSERT INTO sections (id, name, branch, created_at) VALUES (1, 'Meute', 'louveteaux', 0)").run();
+  db.prepare("INSERT INTO tasks (id, name, weekday, skipped_days, created_at) VALUES (1, 'Poubelles', 1, '[\"2099-01-12\",\"2099-02-09\"]', 0), (2, 'Nettoyage', NULL, '[]', 0)").run();
+  for (const [task, from, to] of [[1, '2099-01-05', '2099-01-19'], [1, '2099-01-26', '2099-02-02'], [2, '2099-01-01', '2099-01-31']]) {
+    db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day) VALUES (?, 1, ?, ?)').run(task, from, to);
+  }
+  migrate(db);
+  assert.deepEqual(
+    db.prepare('SELECT weekday, skipped_days FROM task_turns ORDER BY id').all().map((t) => [t.weekday, t.skipped_days]),
+    [[1, '["2099-01-12"]'], [1, '[]'], [null, '[]']],
+  );
 });
