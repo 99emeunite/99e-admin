@@ -86,7 +86,7 @@ export function addMailRoutes(r, mailer) {
         kind: 'test',
         to: [ctx.user.email],
         subject: 'E-mail d’essai de 99e Admin',
-        text: `Bonjour ${ctx.user.name},\n\nVous avez demandé cet e-mail d’essai depuis le mode admin de 99e Admin : le serveur envoie bien ses e-mails.\n`,
+        text: `Bonjour ${ctx.user.name},\n\nTu as demandé cet e-mail d’essai depuis le mode admin de 99e Admin : le serveur envoie bien ses e-mails.\n`,
         sentBy: ctx.user.id,
       }),
     }),

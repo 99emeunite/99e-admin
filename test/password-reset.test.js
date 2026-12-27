@@ -49,17 +49,17 @@ describe('A lost password', () => {
     const { call, smtp, link, confirm, login, tokens } = await start();
     const token = await link('Baloo@Example.be');
     const [mail] = smtp.messages;
-    assert.deepEqual([mail.to, mail.subject], [['baloo@example.be'], 'Votre nouveau mot de passe pour 99e Admin']);
+    assert.deepEqual([mail.to, mail.subject], [['baloo@example.be'], 'Ton nouveau mot de passe pour 99e Admin']);
     assert.equal(
       mail.text.replaceAll('\r\n', '\n'),
       `Bonjour Baloo,
 
-Pour choisir un nouveau mot de passe, ouvrez ce lien :
+Pour choisir un nouveau mot de passe, ouvre ce lien :
 ${APP_URL}/reset-password?token=${token}
 
-Il sert une fois, pendant une heure : ne le transmettez à personne.
+Il sert une fois, pendant une heure : ne le transmets à personne.
 
-Si vous n’avez rien demandé, ignorez cet e-mail : votre mot de passe reste le même.
+Si tu n’as rien demandé, ignore cet e-mail : ton mot de passe reste le même.
 
 Le staff d’unité de la 99ème
 

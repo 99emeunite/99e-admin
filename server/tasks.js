@@ -114,7 +114,7 @@ export function createTaskReminders(db, push) {
         ? ''
         : day === t.to_day
           ? ' C’est le dernier jour pour la faire.'
-          : ` À faire une seule fois, d’ici le ${frDay(t.to_day)} : cochez « Fait » pour ne plus être prévenu.`;
+          : ` À faire une seule fois, d’ici le ${frDay(t.to_day)} : coche « Fait » pour ne plus recevoir de rappel.`;
     return { title: `${eve ? 'Demain' : 'Aujourd’hui'} : ${t.name}`, body: `C’est le tour de ${t.section}${hours}.${once}`, url: '/rooms/tasks' };
   };
 

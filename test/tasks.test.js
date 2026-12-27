@@ -513,7 +513,7 @@ describe('The notifications of the tasks', () => {
     const [turn] = (await page('Baloo')).turns;
     const last = day(1).split('-').reverse().join('/');
     assert.deepEqual(await told(`${day(0)}T08:00`), [
-      `Baloo: Aujourd’hui : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE, de 18:00 à 20:00. À faire une seule fois, d’ici le ${last} : cochez « Fait » pour ne plus être prévenu.`,
+      `Baloo: Aujourd’hui : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE, de 18:00 à 20:00. À faire une seule fois, d’ici le ${last} : coche « Fait » pour ne plus recevoir de rappel.`,
     ]);
     await done('Baloo', turn.id, day(0));
     assert.deepEqual(await told(`${day(0)}T18:00`), []);

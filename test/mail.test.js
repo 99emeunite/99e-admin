@@ -61,7 +61,7 @@ describe('The e-mails of the server', () => {
           ['akela@example.be'],
           '"99e Admin" <compta@99e.example>',
           'E-mail d’essai de 99e Admin',
-          'Bonjour Akela,\r\n\r\nVous avez demandé cet e-mail d’essai depuis le mode admin de 99e Admin : le serveur envoie bien ses e-mails.\r\n',
+          'Bonjour Akela,\r\n\r\nTu as demandé cet e-mail d’essai depuis le mode admin de 99e Admin : le serveur envoie bien ses e-mails.\r\n',
         ],
       ],
     );
