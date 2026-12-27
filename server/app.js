@@ -194,7 +194,7 @@ export function createApp({ db, config = {} }) {
     const code = typeof b.inviteCode === 'string' ? b.inviteCode.trim().toUpperCase().replace(/[\s-]/g, '') : '';
     if (!code) throw new HttpError(400, missingInvite);
     const invite = db.prepare('SELECT * FROM invites WHERE code = ?').get(code);
-    if (!invite || invite.used_by != null || invite.expires_at < now) throw new HttpError(400, 'invalid_invite');
+    if (!invite || invite.used_at != null || invite.expires_at < now) throw new HttpError(400, 'invalid_invite');
     return { first: false, invite };
   }
 

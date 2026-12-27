@@ -86,6 +86,15 @@ describe('sign-up', () => {
   });
 });
 
+test('the invite of an account deleted since opens no other', async () => {
+  const { call, register, admin, invite } = await start();
+  const inviteCode = await invite();
+  const baloo = (await register({ email: 'baloo@example.be', name: 'Baloo', inviteCode })).data;
+  await call(`/api/admin/users/${baloo.user.id}`, { method: 'DELETE', token: admin });
+  const again = await register({ email: 'baloo@example.be', name: 'Baloo', inviteCode });
+  assert.deepEqual([again.status, again.data.error], [400, 'invalid_invite']);
+});
+
 test('every invite is listed, however many an administrator makes at once', async () => {
   const { call, admin, invite } = await start();
   const codes = [];
