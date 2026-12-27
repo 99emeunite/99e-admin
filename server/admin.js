@@ -2,7 +2,8 @@ import { HttpError, int, str } from './http.js';
 import { hashPassword, readableCode, setPassword } from './auth.js';
 import { tx } from './db.js';
 import { IN_ROUTE, LED, cubTotems, currentYearId } from './desk.js';
-import { inviteEmail } from './invite-email.js';
+import { emailTemplates } from './email-template.js';
+import { INVITE_EMAIL, inviteEmail } from './invite-email.js';
 import { UNIT_STAFF } from './letter.js';
 import { upcomingBookings } from './rooms.js';
 import { turnsToCome } from './tasks.js';
@@ -136,6 +137,10 @@ export function addAdminRoutes(r, db, { mailer, https }) {
     }),
     admin,
   );
+  const templates = emailTemplates(db, { invite: INVITE_EMAIL });
+  r.add('GET', '/api/admin/invites/template', () => templates.json('invite'), admin);
+  r.add('PATCH', '/api/admin/invites/template', (ctx) => templates.write('invite', ctx.body), admin);
+
   // An e-mail that does not leave is told, not thrown: the administrator passes the code on themself.
   const sendInvite = async (ctx, person, { code, expiresAt }) => {
     if (!mailer.setup || !person?.email) return null;
@@ -145,7 +150,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
         kind: 'invite',
         to: [person.email],
         fromName: UNIT_STAFF.name,
-        ...inviteEmail({ firstName: person.first_name, code, expiresAt, link }),
+        ...inviteEmail(templates.read('invite'), { firstName: person.first_name, lastName: person.last_name, code, expiresAt, link }),
         sentBy: ctx.user.id,
       });
       return { to: person.email, error: null };
@@ -163,7 +168,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
       let person = null;
       if (personId !== null) {
         if (!Number.isInteger(personId)) throw new HttpError(400, 'invalid', { field: 'personId' });
-        person = db.prepare('SELECT user_id, first_name, email FROM people WHERE id = ?').get(personId);
+        person = db.prepare('SELECT user_id, first_name, last_name, email FROM people WHERE id = ?').get(personId);
         if (!person) throw new HttpError(404, 'not_found');
         if (person.user_id !== null) throw new HttpError(409, 'person_has_account');
         if (!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND function <> ? AND scout_year_id = ?').get(personId, LED, currentYearId(db))) {

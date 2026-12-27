@@ -218,6 +218,54 @@ void main() {
     },
   );
 
+  testWidgets(
+    'an administrator changes the text of the invitation’s e-mail, and reads which field it cannot hold',
+    (tester) async {
+      const original = {'subject': 'Votre invitation', 'body': '{lien}'};
+      var refused = true;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/invites': (_) => (200, {'invites': []}),
+        'GET /api/admin/invites/template': (_) =>
+            (200, {...original, 'default': original}),
+        'PATCH /api/admin/invites/template': (body) => refused
+            ? (
+                400,
+                {
+                  'error': 'invite_template_fields',
+                  'fields': ['totem'],
+                },
+              )
+            : (200, {...body, 'default': original}),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/invites',
+      );
+      await tester.tap(find.text('Modifier l’e-mail'));
+      await tester.pumpAndSettle();
+      final message = find.widgetWithText(TextField, 'Message');
+      await tester.enterText(message, 'Salut {totem}, {lien}');
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Champs inconnus, ou lien ou code dans l’objet : {totem}.'),
+        findsOneWidget,
+      );
+      refused = false;
+      await tester.enterText(message, 'Salut {prénom}, {lien}');
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('PATCH /api/admin/invites/template').last, {
+        'subject': 'Votre invitation',
+        'body': 'Salut {prénom}, {lien}',
+      });
+      expect(find.text('Texte enregistré.'), findsOneWidget);
+    },
+  );
+
   final accounts = [
     accountJson(userJson(), createdAt: day),
     accountJson(

@@ -390,6 +390,13 @@ class AppState extends ChangeNotifier {
   Future<void> deleteInvite(String code) =>
       _call(() => api.delete('/api/admin/invites/$code'));
 
+  static const _inviteTemplate = '/api/admin/invites/template';
+
+  Future<EmailTemplate> inviteTemplate() => _template(_inviteTemplate);
+
+  Future<void> setInviteTemplate(EmailText text) =>
+      _setTemplate(_inviteTemplate, text);
+
   String _ofYear(String path, int? yearId) =>
       yearId == null ? path : '$path?yearId=$yearId';
 

@@ -62,6 +62,10 @@ String errorText(Object error) {
       'Lignes sans numéro Desk (colonne ID Membre) ou sans nom : ${(error.data['lines'] as List).join(', ')}.',
     'not_a_leader' => 'Seul un animateur de la section peut en être comptable.',
     'invite_not_a_leader' => 'Seul un animateur peut être invité à son nom.',
+    'invite_template_fields' =>
+      'Champs inconnus, ou lien ou code dans l’objet : ${(error.data['fields'] as List).map((f) => '{$f}').join(', ')}.',
+    'invite_template_link' =>
+      'Le message doit garder {lien}, qui ouvre la création du compte.',
     'person_has_account' => 'Ce membre a déjà un compte.',
     'iban_taken' => 'Ce compte bancaire est déjà enregistré.',
     'bank_account_in_use' =>

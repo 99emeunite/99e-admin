@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 import '../../data/app_state.dart';
 import '../dialogs.dart';
+import '../email_template.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
@@ -84,6 +85,24 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
     await showInvite(context, invite, name: person?.name, email: person?.email);
   });
 
+  void _editTemplate() {
+    final app = context.readApp;
+    editEmailTemplate(
+      context,
+      title: 'Texte de l’invitation',
+      load: app.inviteTemplate,
+      save: app.setInviteTemplate,
+      note: '{lien} doit rester dans le message.',
+      fields: const [
+        ('prénom', 'le prénom de l’animateur invité'),
+        ('nom', 'son nom'),
+        ('lien', 'le lien qui ouvre la création du compte, code déjà rempli'),
+        ('code', 'le code d’invitation'),
+        ('date limite', 'le dernier jour où l’invitation est valable'),
+      ],
+    );
+  }
+
   String _state(Invite i, DateTime now) {
     if (i.used) {
       return 'Utilisé par ${i.usedBy ?? 'un compte supprimé'} le ${frDate(i.usedAt!)}';
@@ -106,13 +125,21 @@ class _InvitesScreenState extends State<InvitesScreen> with ReloadsWhenBack {
       onRefresh: _load,
       child: PageBody(
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: _busy ? null : _create,
-              icon: const Icon(LineIcons.plus),
-              label: const Text('Nouvelle invitation'),
-            ),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                onPressed: _busy ? null : _create,
+                icon: const Icon(LineIcons.plus),
+                label: const Text('Nouvelle invitation'),
+              ),
+              TextButton.icon(
+                onPressed: _editTemplate,
+                icon: const DuoIcon(DuoIcons.pencilSimple),
+                label: const Text('Modifier l’e-mail'),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           if (invites.isEmpty) const Text('Aucune invitation pour l’instant.'),

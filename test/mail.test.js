@@ -184,6 +184,34 @@ www.99eme.be – admin@99eme.be
     assert.equal(opened.status, 201);
   });
 
+  test('an administrator changes the text of the e-mail, which keeps its link and only fields that exist, the code never in the subject', async () => {
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const { base, call, admin, tokens, invite } = await startWithChil(setup(smtp));
+    const PATH = '/api/admin/invites/template';
+    const write = (body, token = admin) => call(PATH, { method: 'PATCH', token, body });
+    const original = (await call(PATH, { token: admin })).data;
+    assert.deepEqual({ subject: original.subject, body: original.body }, original.default);
+
+    const saved = await write({ subject: 'Salut {prénom} !', body: 'Chil & **{nom}**, clique avant le {date limite} :\n\n{lien}' });
+    assert.equal(saved.status, 200);
+    assert.deepEqual((await call(PATH, { token: admin })).data, saved.data);
+    assert.deepEqual(saved.data.default, original.default);
+    const { data } = await invite();
+    const [{ subject, text, html }] = smtp.messages;
+    const link = `${base}/sign-in?invite=${data.code}`;
+    assert.equal(subject, 'Salut Chil !');
+    assert.match(text.replaceAll('\r\n', '\n'), /^Chil & Vautour, clique avant le \d\d\/\d\d\/\d{4} :\n\n/);
+    assert.ok(text.includes(link));
+    assert.ok(html.includes('<p>Chil &amp; <strong>Vautour</strong>, clique avant le '));
+    assert.ok(html.includes(`<p><a href="${link}">${link}</a></p>`));
+
+    const unknown = await write({ subject: 'Code {code}', body: '{lien} {totem}' });
+    assert.deepEqual([unknown.status, unknown.data], [400, { error: 'invite_template_fields', fields: ['code', 'totem'] }]);
+    assert.deepEqual((await write({ subject: 'Bienvenue', body: '{code}' })).data, { error: 'invite_template_link' });
+    assert.equal((await write(original.default, tokens.Hathi)).status, 403);
+  });
+
   test('behind its HTTPS proxy, the server gives the HTTPS address of the application', async () => {
     const smtp = await fakeSmtp();
     servers.push(smtp);
