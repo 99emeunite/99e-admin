@@ -356,6 +356,19 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     return { ok: true };
   });
 
+  // This turn alone, on any weekday; one done was on a day of its own, which stays among its days.
+  r.add('POST', '/api/tasks/turns/:id/days', (ctx) => {
+    planner(ctx);
+    const { id, done_on } = turnOf(ctx);
+    if (done_on !== null) throw new HttpError(409, 'turn_done');
+    const { weekday, skippedDays, days } = readDays(ctx.body);
+    if (days.length === 0) throw new HttpError(400, 'task_without_day');
+    const turn = turnOn(days, skippedDays);
+    db.prepare('UPDATE task_turns SET from_day = ?, to_day = ?, weekday = ?, skipped_days = ? WHERE id = ?').run(turn.fromDay, turn.toDay, weekday, turn.skippedDays, id);
+    changed('id = ?', id);
+    return { ok: true };
+  });
+
   // Done on one of the turn's days, not one to come; a null day takes the tick back.
   r.add('POST', '/api/tasks/turns/:id/done', (ctx) => {
     const turn = turnOf(ctx);

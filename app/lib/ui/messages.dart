@@ -138,6 +138,8 @@ String errorText(Object error) {
     'fixed_task_name_taken' => 'Une tâche fixe porte déjà ce nom.',
     'task_without_day' =>
       'Cette période ne compte aucun jour où faire la tâche : change-la, ou le jour de la semaine, ou remets un jour retiré.',
+    'turn_done' =>
+      'Ce tour vient d’être coché « Fait » : décoche-le d’abord pour changer ses dates.',
     'offer_gone' =>
       'Cette proposition n’est plus valable : le tour a déjà été repris ou fait, ou sa section a retiré la proposition.',
     'calendar_not_granted' =>

@@ -216,6 +216,46 @@ describe('The tasks of the premises', () => {
     assert.deepEqual({ tasks, left }, { tasks: [], left: [] });
   });
 
+  test('the unit staff changes the days of one turn, on another weekday too, and the other turns stay; a turn done keeps its own', async () => {
+    const { call, tokens, plan, page, turns, done } = await start();
+    await plan('Hathi', { ...MONDAYS, turnWeeks: 2, skippedDays: ['2099-01-12'], branches: ['louveteaux', 'eclaireurs'] });
+    const [first, second] = (await page('Hathi')).turns;
+    const change = (firstName, id, body) => call(`/api/tasks/turns/${id}/days`, { method: 'POST', token: tokens[firstName], body: { weekday: null, skippedDays: [], ...body } });
+    const daysOf = async (id) => {
+      const { weekday, fromDay, toDay, skippedDays } = (await page('Kaa')).turns.find((t) => t.id === id);
+      return [weekday, fromDay, toDay, skippedDays];
+    };
+    assert.equal((await change('Baloo', first.id, { fromDay: '2099-01-06', toDay: '2099-01-06' })).status, 403);
+
+    assert.equal((await change('Hathi', first.id, { weekday: 2, fromDay: '2099-01-06', toDay: '2099-01-06' })).status, 200);
+    assert.deepEqual(await daysOf(first.id), [2, '2099-01-06', '2099-01-06', []]);
+    assert.deepEqual(await daysOf(second.id), [1, '2099-01-19', '2099-01-26', []]);
+
+    // From the first to the last of its days, those taken off at either end left out.
+    const thursdays = { weekday: 4, fromDay: '2099-01-01', toDay: '2099-01-31', skippedDays: ['2099-01-01', '2099-01-15'] };
+    assert.equal((await change('Hathi', first.id, thursdays)).status, 200);
+    assert.deepEqual(await daysOf(first.id), [4, '2099-01-08', '2099-01-29', ['2099-01-15']]);
+
+    const refused = async (body) => {
+      const { data } = await change('Hathi', first.id, { ...thursdays, ...body });
+      return data.field ?? data.error;
+    };
+    assert.equal(await refused({ toDay: '2098-12-31' }), 'toDay');
+    assert.equal(await refused({ fromDay: day(-9), toDay: day(-1), skippedDays: [] }), 'toDay');
+    assert.equal(await refused({ skippedDays: ['2099-01-02'] }), 'skippedDays');
+    assert.equal(await refused({ toDay: '2099-01-03', skippedDays: ['2099-01-01'] }), 'task_without_day');
+    assert.equal((await change('Hathi', 999, thursdays)).status, 404);
+
+    // One late is given more time, then is done on a day it did not have.
+    await plan('Hathi', { name: 'Nettoyage', fromDay: day(-9), toDay: day(0), turnWeeks: 1, branches: ['louveteaux'] });
+    const [late] = (await page('Hathi')).turns;
+    assert.equal((await done('Baloo', late.id, day(0))).data.field, 'doneOn');
+    await change('Hathi', late.id, { fromDay: day(-9), toDay: day(3) });
+    assert.equal((await done('Baloo', late.id, day(0))).status, 200);
+    assert.equal((await change('Hathi', late.id, { fromDay: day(1), toDay: day(1) })).data.error, 'turn_done');
+    assert.equal((await turns())[0], `MEUTE ${day(-9)} ${day(3)} ✓ ${day(0)}`);
+  });
+
   test('a section with turns to come is kept', async () => {
     const { call, admin, sections, plan, page, done } = await start();
     await plan('Hathi', { fromDay: day(-1), toDay: day(1), branches: ['louveteaux'] });
@@ -504,6 +544,27 @@ describe('The tasks in the Google Calendar of the rooms', () => {
     ]);
   });
 
+  test('a turn whose days change is there on its new ones, on their weekday', async () => {
+    const google = linkedGoogle();
+    const { call, tokens, plan, page, link, sent } = await start(googleConfig(google));
+    await link('code-1');
+    await plan('Hathi', { ...MONDAYS, turnWeeks: 2, branches: ['louveteaux', 'eclaireurs'] });
+    await sent();
+    const [first] = (await page('Hathi')).turns;
+    const change = async (body) => {
+      await call(`/api/tasks/turns/${first.id}/days`, { method: 'POST', token: tokens.Hathi, body });
+      await sent();
+      return events(google).map(when);
+    };
+    const other = '2099-01-19 2099-01-20 RRULE:FREQ=WEEKLY;COUNT=2';
+    assert.deepEqual(await change({ weekday: 2, fromDay: '2099-01-06', toDay: '2099-01-06', skippedDays: [] }), ['2099-01-06 2099-01-07', other]);
+    assert.deepEqual(await change({ weekday: 4, fromDay: '2099-01-08', toDay: '2099-01-22', skippedDays: ['2099-01-15'] }), [
+      '2099-01-08 2099-01-09 RRULE:FREQ=WEEKLY;COUNT=3 EXDATE;VALUE=DATE:20990115',
+      other,
+    ]);
+    assert.equal(events(google)[0].description, 'À faire une seule fois, un jeudi entre le 08/01/2099 et le 22/01/2099.');
+  });
+
   test('a fixed task has its colour there; one renamed, of another colour or deleted is so for the turns to come', async () => {
     const google = linkedGoogle();
     const { plan, link, sent, fix, unfix } = await start(googleConfig(google));
@@ -616,6 +677,16 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual(await told('2099-01-11T18:00'), []);
     assert.deepEqual(await told('2099-01-12T08:00'), []);
     assert.deepEqual((await told('2099-01-18T18:00')).length, 1);
+  });
+
+  test('a turn whose day changes is told for the new one, not for the old', async () => {
+    const { call, tokens, plan, page, told } = await notified('Baloo');
+    await plan('Hathi', { ...MONDAYS, toDay: '2099-01-05', branches: ['louveteaux'] });
+    const [turn] = (await page('Hathi')).turns;
+    await call(`/api/tasks/turns/${turn.id}/days`, { method: 'POST', token: tokens.Hathi, body: { weekday: 2, fromDay: '2099-01-06', toDay: '2099-01-06', skippedDays: [] } });
+    assert.deepEqual(await told('2099-01-05T08:00'), []);
+    assert.deepEqual((await told('2099-01-05T18:00')).length, 1);
+    assert.deepEqual((await told('2099-01-06T08:00')).length, 1);
   });
 
   test('a turn taken over the evening before is told to the section that took it, and to it alone the next day', async () => {

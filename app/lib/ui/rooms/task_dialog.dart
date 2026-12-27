@@ -367,7 +367,7 @@ class _TaskDialogState extends State<TaskDialog> {
         ] else ...[
           const SizedBox(height: 8),
           Text(
-            'Le jour et les tours restent ceux du planning : pour les changer, planifie une nouvelle tâche.',
+            'Ces changements valent pour tous les tours de la tâche. Les dates d’un tour se changent dans son menu, sur le planning ; pour d’autres tours, planifie une nouvelle tâche.',
             style: theme.textTheme.bodySmall,
           ),
         ],

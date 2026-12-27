@@ -58,11 +58,13 @@ class PeriodField extends StatelessWidget {
     ValueChanged<DateTime> set,
   ) async {
     final today = page.today;
+    // Four weeks back, the longest turn: a period may start with a turn under way.
+    final earliest = DateTime(today.year, today.month, today.day - 28);
     final day = await showDatePicker(
       context: context,
       initialDate: at,
-      // Four weeks back, the longest turn: a period may start with a turn under way.
-      firstDate: DateTime(today.year, today.month, today.day - 28),
+      // A turn late since longer has its own first day.
+      firstDate: at.isBefore(earliest) ? at : earliest,
       lastDate: DateTime(today.year + 2, 12, 31),
     );
     if (day != null) set(day);

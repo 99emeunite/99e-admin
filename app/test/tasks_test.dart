@@ -1,5 +1,6 @@
 import 'package:admin_scouts/ui/icons.dart';
 import 'package:admin_scouts/ui/rooms/task_dialog.dart';
+import 'package:admin_scouts/ui/rooms/turn_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
 import 'package:qr_flutter/qr_flutter.dart';
@@ -1378,6 +1379,108 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Retirer la tâche'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('DELETE /api/tasks/1').length, 1);
+    },
+  );
+
+  testWidgets(
+    'the unit staff changes the days of a turn from its menu: to another day, whatever its weekday, or to a period on the weekday it chooses, without the days it takes off; a turn done offers no such change',
+    (tester) async {
+      var refused = true;
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (
+          200,
+          _page([
+            _turn(id: 3, fromDay: '2098-11-03', toDay: '2098-11-24'),
+            _turn(canOffer: false),
+            _turn(id: 2, troupe: true, doneOn: '2099-01-05'),
+          ], plans: true),
+        ),
+        'POST /api/tasks/turns/1/days': (_) => (200, {'ok': true}),
+        'POST /api/tasks/turns/3/days': (_) =>
+            refused ? (409, {'error': 'turn_done'}) : (200, {'ok': true}),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Finder inDialog(Finder finder) =>
+          find.descendant(of: find.byType(TurnDaysDialog), matching: finder);
+      Future<void> pick(String from, String day) async {
+        await tap(inDialog(find.widgetWithText(OutlinedButton, from)).first);
+        await tap(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.text(day),
+          ),
+        );
+        await tap(find.text('OK'));
+      }
+
+      const bins = 'Meute Fleur Rouge  Sortie des poubelles';
+      await tap(_bar('Troupe  Sortie des poubelles · faite'));
+      await tap(find.byTooltip('Changer ce tour'));
+      expect(find.text('Donner à une autre section'), findsOneWidget);
+      expect(find.text('Changer les dates'), findsNothing);
+      await tap(find.text('Modifier la tâche'));
+      expect(
+        find.textContaining('valent pour tous les tours de la tâche'),
+        findsOneWidget,
+      );
+      await tap(find.byTooltip('Annuler'));
+
+      // A Monday put off to the Tuesday of the week after.
+      await tap(_bar(bins).last);
+      await tap(find.byTooltip('Changer ce tour'));
+      await tap(find.text('Changer les dates'));
+      expect(inDialog(find.text('Jour')), findsNothing);
+      await pick('05/01/2099', '13');
+      expect(inDialog(find.text('13/01/2099')), findsNWidgets(2));
+      await tap(find.text('Enregistrer'));
+      expect(server.bodiesOf('POST /api/tasks/turns/1/days'), [
+        {
+          'weekday': 2,
+          'fromDay': '2099-01-13',
+          'toDay': '2099-01-13',
+          'skippedDays': [],
+        },
+      ]);
+
+      // One late since long ago, given until the end of January, on Thursdays.
+      await tap(_bar(bins).first);
+      await tap(find.byTooltip('Changer ce tour'));
+      await tap(find.text('Changer les dates'));
+      await tap(inDialog(find.text('24/11/2098')));
+      await tap(find.byIcon(Icons.edit_outlined));
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(DatePickerDialog),
+          matching: find.byType(TextField),
+        ),
+        '31/01/2099',
+      );
+      await tap(find.text('OK'));
+      await tap(inDialog(find.text('Le lundi')));
+      await tap(find.text('Le jeudi').last);
+      await tap(inDialog(find.byTooltip('Mois suivant')));
+      await tap(inDialog(find.byTooltip('Mois suivant')));
+      await tap(inDialog(find.text('15')));
+      await tap(find.text('Enregistrer'));
+      expect(find.textContaining('vient d’être coché'), findsOneWidget);
+      refused = false;
+      await tap(find.text('Enregistrer'));
+      expect(find.byType(TurnDaysDialog), findsNothing);
+      expect(server.bodiesOf('POST /api/tasks/turns/3/days').last, {
+        'weekday': 4,
+        'fromDay': '2098-11-03',
+        'toDay': '2099-01-31',
+        'skippedDays': ['2099-01-15'],
+      });
     },
   );
 

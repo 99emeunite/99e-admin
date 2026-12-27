@@ -17,6 +17,7 @@ import 'task_description.dart';
 import 'task_dialog.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
+import 'turn_dialog.dart';
 import 'turn_offer.dart';
 
 /// The planning of the premises' tasks, a month at a time: the unit's meetings and each section's
@@ -195,6 +196,14 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     if (saved == true) await _load();
   }
 
+  Future<void> _changeDays(TaskTurn turn, Task task) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => TurnDaysDialog(page: _page!, turn: turn, task: task),
+    );
+    if (saved == true) await _load();
+  }
+
   Future<void> _removeTask(Task task) async {
     if (!await confirm(
       context,
@@ -366,9 +375,18 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
             tooltip: 'Changer ce tour',
             onSelected: (change) => change(),
             itemBuilder: (_) => [
+              if (done == null)
+                PopupMenuItem(
+                  value: () => _changeDays(turn, task),
+                  child: const Text('Changer les dates'),
+                ),
               PopupMenuItem(
                 value: () => _give(turn),
                 child: const Text('Donner à une autre section'),
+              ),
+              PopupMenuItem(
+                value: () => _edit(task),
+                child: const Text('Modifier la tâche'),
               ),
               PopupMenuItem(
                 value: () => _removeTurn(turn, task),

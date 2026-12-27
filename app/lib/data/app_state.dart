@@ -1319,6 +1319,21 @@ class AppState extends ChangeNotifier {
   Future<void> giveTurn(int id, {required int sectionId}) =>
       _call(() => api.patch('/api/tasks/turns/$id', {'sectionId': sectionId}));
 
+  Future<void> changeTurnDays(
+    int id, {
+    required int? weekday,
+    required DateTime fromDay,
+    required DateTime toDay,
+    required List<DateTime> skippedDays,
+  }) => _call(
+    () => api.post('/api/tasks/turns/$id/days', {
+      'weekday': weekday,
+      'fromDay': isoDate(fromDay),
+      'toDay': isoDate(toDay),
+      'skippedDays': [for (final d in skippedDays) isoDate(d)],
+    }),
+  );
+
   Future<void> removeTurn(int id) =>
       _call(() => api.delete('/api/tasks/turns/$id'));
 
