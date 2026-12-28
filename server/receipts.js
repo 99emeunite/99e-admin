@@ -1,4 +1,4 @@
-import { HttpError, int, str } from './http.js';
+import { HttpError, JPEG_START, fileBytes, int, startsWith, str } from './http.js';
 import { comptaRights, isAmount, isDate } from './compta.js';
 import { inFileName } from './drive.js';
 
@@ -7,7 +7,7 @@ import { inFileName } from './drive.js';
 const MAX_FILE = 8 * 1024 * 1024;
 const BODY_LIMIT = 12 * 1024 * 1024;
 const KINDS = [
-  { type: 'image/jpeg', extension: 'jpg', starts: Buffer.from([0xff, 0xd8, 0xff]) },
+  { type: 'image/jpeg', extension: 'jpg', starts: JPEG_START },
   { type: 'application/pdf', extension: 'pdf', starts: Buffer.from('%PDF-') },
 ];
 // As many as the app's reading of a photo offers (app/lib/core/extract.dart).
@@ -92,9 +92,9 @@ export function addReceiptRoutes(r, db, drive) {
       if (!Array.isArray(otherAmounts) || otherAmounts.length > MAX_OTHER_AMOUNTS || !otherAmounts.every(isAmount)) {
         throw new HttpError(400, 'invalid', { field: 'otherAmounts' });
       }
-      const bytes = typeof ctx.body.file === 'string' ? Buffer.from(ctx.body.file, 'base64') : Buffer.alloc(0);
+      const bytes = fileBytes(ctx.body.file);
       if (bytes.length > MAX_FILE) throw new HttpError(413, 'too_large');
-      const kind = KINDS.find((k) => bytes.subarray(0, k.starts.length).equals(k.starts));
+      const kind = KINDS.find((k) => startsWith(bytes, k.starts));
       if (!kind) throw new HttpError(400, 'invalid', { field: 'file' });
       const fileId = await drive.putReceipt(section, scoutYearOf(fields.date), { name: fileName(fields, kind.type), type: kind.type, bytes });
       const { id } = db

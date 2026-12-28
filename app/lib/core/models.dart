@@ -1546,6 +1546,15 @@ class Article {
   final ActivityIssue? activityIssue;
 }
 
+/// What an animateur enters of an article: [activityId] null for none, [categoryId] null for
+/// « Autre ».
+typedef ArticleFields = ({
+  String name,
+  int price,
+  int? activityId,
+  int? categoryId,
+});
+
 /// What a sale sold of one article, at its name and price then; [articleId] null once the article
 /// is deleted. [activityId] and [categoryId] are the article's then, the treasurer's choice by
 /// default (null: none, and « Autre »). [entryId] is the income of the section it went into, once

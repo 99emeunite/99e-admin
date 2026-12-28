@@ -1855,36 +1855,19 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// [activityId] null for none, [categoryId] null for « Autre ».
-  Future<void> addArticle(
-    int sectionId,
-    String name,
-    int price,
-    int? activityId,
-    int? categoryId,
-  ) => _call(
-    () => api.post('/api/sales/sections/$sectionId/articles', {
-      'name': name,
-      'price': price,
-      'activityId': activityId,
-      'categoryId': categoryId,
-    }),
+  Map<String, dynamic> _articleBody(ArticleFields f) => {
+    'name': f.name,
+    'price': f.price,
+    'activityId': f.activityId,
+    'categoryId': f.categoryId,
+  };
+
+  Future<void> addArticle(int sectionId, ArticleFields f) => _call(
+    () => api.post('/api/sales/sections/$sectionId/articles', _articleBody(f)),
   );
 
-  Future<void> updateArticle(
-    int id,
-    String name,
-    int price,
-    int? activityId,
-    int? categoryId,
-  ) => _call(
-    () => api.patch('/api/sales/articles/$id', {
-      'name': name,
-      'price': price,
-      'activityId': activityId,
-      'categoryId': categoryId,
-    }),
-  );
+  Future<void> updateArticle(int id, ArticleFields f) =>
+      _call(() => api.patch('/api/sales/articles/$id', _articleBody(f)));
 
   /// Each of [articleIds] into the activity [activityId].
   Future<void> moveArticles(

@@ -1,4 +1,4 @@
-import { EMAIL_RE, HttpError, int, str } from './http.js';
+import { EMAIL_RE, HttpError, fileBytes, int, startsWith, str } from './http.js';
 import { comptaRights, isDate } from './compta.js';
 import { listEveryone, parentsByPerson, recipientsOf } from './desk.js';
 import { inFileName } from './drive.js';
@@ -156,8 +156,8 @@ export function addAttestationRoutes(r, db, mailer, drive) {
       const lastName = orNull(b.lastName, 'lastName', 100);
       const firstName = orNull(b.firstName, 'firstName', 100);
       if (b.birthDate !== null && !isDate(b.birthDate)) throw new HttpError(400, 'invalid', { field: 'birthDate' });
-      const pdf = typeof b.pdf === 'string' ? Buffer.from(b.pdf, 'base64') : Buffer.alloc(0);
-      if (!pdf.subarray(0, 5).equals(Buffer.from('%PDF-'))) throw new HttpError(400, 'invalid', { field: 'pdf' });
+      const pdf = fileBytes(b.pdf);
+      if (!startsWith(pdf, Buffer.from('%PDF-'))) throw new HttpError(400, 'invalid', { field: 'pdf' });
       if (pdf.length > MAX_PDF) throw new HttpError(413, 'too_large');
       // By last name, as the Drive lists them; the name is empty when the app could not read it.
       const child = titled(lastName && firstName ? `${lastName} ${firstName}` : name) || 'Nom illisible';

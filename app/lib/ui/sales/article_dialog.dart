@@ -40,13 +40,7 @@ class ArticleDialog extends StatefulWidget {
 
   final Shop shop;
   final Article? article;
-  final Future<void> Function(
-    String name,
-    int price,
-    int? activityId,
-    int? categoryId,
-  )
-  save;
+  final Future<void> Function(ArticleFields fields) save;
 
   @override
   State<ArticleDialog> createState() => _ArticleDialogState();
@@ -83,12 +77,12 @@ class _ArticleDialogState extends State<ArticleDialog> {
       _error = null;
     });
     try {
-      await widget.save(
-        _name.text.trim(),
-        parseCents(_price.text)!,
-        _activityId == _none ? null : _activityId,
-        _categoryId == _none ? null : _categoryId,
-      );
+      await widget.save((
+        name: _name.text.trim(),
+        price: parseCents(_price.text)!,
+        activityId: _activityId == _none ? null : _activityId,
+        categoryId: _categoryId == _none ? null : _categoryId,
+      ));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {

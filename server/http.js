@@ -75,6 +75,10 @@ export function str(v, { min = 0, max = 200, field }) {
   if (s.length < min || s.length > max) throw new HttpError(400, 'invalid', { field });
   return s;
 }
+/** The file a body carries in base64; empty for anything else. */
+export const fileBytes = (v) => (typeof v === 'string' ? Buffer.from(v, 'base64') : Buffer.alloc(0));
+export const JPEG_START = Buffer.from([0xff, 0xd8, 0xff]);
+export const startsWith = (bytes, start) => bytes.subarray(0, start.length).equals(start);
 export function int(v, min, max, field) {
   const n = Number(v);
   if (!Number.isInteger(n) || n < min || n > max) throw new HttpError(400, 'invalid', { field });

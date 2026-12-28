@@ -24,21 +24,9 @@ class ArticlesTab extends StatelessWidget {
       builder: (_) => ArticleDialog(
         shop: shop,
         article: article,
-        save: (name, price, activityId, categoryId) => article == null
-            ? app.addArticle(
-                shop.section.id,
-                name,
-                price,
-                activityId,
-                categoryId,
-              )
-            : app.updateArticle(
-                article.id,
-                name,
-                price,
-                activityId,
-                categoryId,
-              ),
+        save: (fields) => article == null
+            ? app.addArticle(shop.section.id, fields)
+            : app.updateArticle(article.id, fields),
       ),
     );
     if (saved == true) await onChanged();
