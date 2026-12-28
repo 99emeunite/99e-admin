@@ -19,35 +19,38 @@ void main() {
     'a member who is not an administrator sees no administration, even by its address',
     (tester) async {
       final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': member}),
-      });
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': member}),
+        }),
+      );
       await pumpApp(tester, server, user: member, location: '/admin/users');
       expect(find.text('Bonjour Baloo'), findsOneWidget);
       expect(find.byTooltip('Passer en mode admin'), findsNothing);
       expect(find.text('Utilisateurs'), findsNothing);
-      expect(find.text('Invitations'), findsNothing);
+      expect(find.text('Connexions'), findsNothing);
     },
   );
 
   testWidgets(
     'the admin mode button opens the administration, and each mode comes back to the page it was left on',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (200, {'users': []}),
-        'GET /api/admin/invites': (_) => (200, {'invites': []}),
-        'GET /api/compta': (_) => (
-          200,
-          {
-            'years': [],
-            'activities': [],
-            'sections': [],
-            'unitTreasurer': false,
-            'linked': true,
-          },
-        ),
-      });
+      final server = FakeServer(
+        usersRoutes({
+          ...connectionRoutes({}),
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/compta': (_) => (
+            200,
+            {
+              'years': [],
+              'activities': [],
+              'sections': [],
+              'unitTreasurer': false,
+              'linked': true,
+            },
+          ),
+        }),
+      );
       await pumpApp(tester, server, user: userJson(), location: '/compta');
       expect(find.text('Utilisateurs'), findsNothing);
 
@@ -55,7 +58,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Administration'), findsOneWidget);
       expect(find.text('Tous (0)'), findsOneWidget);
-      await tester.tap(find.text('Invitations'));
+      await tester.tap(find.text('Connexions'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Quitter le mode admin'));
@@ -64,21 +67,23 @@ void main() {
         find.textContaining('Tu n’as accès à la comptabilité d’aucune section'),
         findsOneWidget,
       );
-      expect(find.text('Invitations'), findsNothing);
+      expect(find.text('Connexions'), findsNothing);
 
       await tester.tap(find.byTooltip('Passer en mode admin'));
       await tester.pumpAndSettle();
-      expect(find.text('Aucune invitation pour l’instant.'), findsOneWidget);
+      expect(find.text('Agenda des locaux : non relié'), findsOneWidget);
     },
   );
 
   testWidgets(
     'on a wide screen, the title of the administration stands over its page, beside the menu',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (200, {'users': []}),
-      });
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/users': (_) => (200, {'users': []}),
+        }),
+      );
       // The menu is as wide as its labels ask, far more in the test font.
       await (FontLoader(
         'Barlow',
@@ -100,24 +105,29 @@ void main() {
     tester,
   ) async {
     var invites = <Map<String, dynamic>>[];
-    final server = FakeServer({
-      'GET /api/me': (_) => (200, {'user': userJson()}),
-      'GET /api/admin/invites': (_) => (200, {'invites': invites}),
-      'GET /api/admin/people': (_) => (200, {'people': []}),
-      'POST /api/admin/invites': (_) {
-        invites = [
-          {
-            'code': 'ABCDEFGHJK',
-            'createdAt': day,
-            'expiresAt': day + 14 * 86400000,
-            'usedAt': null,
-            'usedBy': null,
-          },
-        ];
-        return (201, {'code': 'ABCDEFGHJK', 'expiresAt': day + 14 * 86400000});
-      },
-    });
-    await pumpApp(tester, server, user: userJson(), location: '/admin/invites');
+    final server = FakeServer(
+      usersRoutes({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/invites': (_) => (200, {'invites': invites}),
+        'GET /api/admin/people': (_) => (200, {'people': []}),
+        'POST /api/admin/invites': (_) {
+          invites = [
+            {
+              'code': 'ABCDEFGHJK',
+              'createdAt': day,
+              'expiresAt': day + 14 * 86400000,
+            },
+          ];
+          return (
+            201,
+            {'code': 'ABCDEFGHJK', 'expiresAt': day + 14 * 86400000},
+          );
+        },
+      }),
+    );
+    await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+    await tester.tap(find.text('Invitations (0)'));
+    await tester.pumpAndSettle();
     expect(find.text('Aucune invitation pour l’instant.'), findsOneWidget);
 
     await tester.tap(find.text('Nouvelle invitation'));
@@ -128,6 +138,7 @@ void main() {
     expect(find.widgetWithText(AlertDialog, 'ABCDE FGHJK'), findsOneWidget);
     await tester.tap(find.text('Fermer'));
     await tester.pumpAndSettle();
+    expect(find.text('Invitations (1)'), findsOneWidget);
     expect(find.text('ABCDE FGHJK'), findsOneWidget);
     expect(find.text('Valable jusqu’au ${dayAfter(14)}'), findsOneWidget);
   });
@@ -158,40 +169,35 @@ void main() {
     (tester) async {
       var invites = <Map<String, dynamic>>[];
       final expiresAt = day + 10 * 86400000;
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/invites': (_) => (200, {'invites': invites}),
-        'GET /api/admin/people': (_) => (
-          200,
-          {
-            'people': [
-              person(7, 'Baloo', 'Ours', user: {'id': 2, 'name': 'Baloo'}),
-              person(8, 'Bagheera', 'Panthère', invited: true),
-              person(9, 'Mowgli', 'Jungle', leader: false),
-              person(10, 'Kaa', 'Python'),
-            ],
-          },
-        ),
-        'POST /api/admin/invites': (_) {
-          invites = [
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/invites': (_) => (200, {'invites': invites}),
+          'GET /api/admin/people': (_) => (
+            200,
             {
-              'code': 'ABCDEFGHJK',
-              'createdAt': day,
-              'expiresAt': expiresAt,
-              'usedAt': null,
-              'usedBy': null,
-              'personName': 'Bagheera Panthère',
+              'people': [
+                person(7, 'Baloo', 'Ours', user: {'id': 2, 'name': 'Baloo'}),
+                person(8, 'Bagheera', 'Panthère', invited: true),
+                person(9, 'Mowgli', 'Jungle', leader: false),
+                person(10, 'Kaa', 'Python'),
+              ],
             },
-          ];
-          return (200, {'code': 'ABCDEFGHJK', 'expiresAt': expiresAt});
-        },
-      });
-      await pumpApp(
-        tester,
-        server,
-        user: userJson(),
-        location: '/admin/invites',
+          ),
+          'POST /api/admin/invites': (_) {
+            invites = [
+              {
+                'code': 'ABCDEFGHJK',
+                'createdAt': day,
+                'expiresAt': expiresAt,
+                'personName': 'Bagheera Panthère',
+              },
+            ];
+            return (200, {'code': 'ABCDEFGHJK', 'expiresAt': expiresAt});
+          },
+        }),
       );
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       await tester.tap(find.text('Nouvelle invitation'));
       await tester.pumpAndSettle();
       expect(find.text('Baloo Ours'), findsNothing);
@@ -213,6 +219,8 @@ void main() {
       );
       await tester.tap(find.text('Fermer'));
       await tester.pumpAndSettle();
+      await tester.tap(find.text('Invitations (1)'));
+      await tester.pumpAndSettle();
       expect(
         find.text('Pour Bagheera Panthère\nValable jusqu’au ${dayAfter(10)}'),
         findsOneWidget,
@@ -222,24 +230,26 @@ void main() {
 
   group('the animateurs without an account or a valid invite', () {
     /// [answers] what the server says of the e-mail to each, by their id.
-    FakeServer unit(Map<int, (int, Object)> answers) => FakeServer({
-      'GET /api/me': (_) => (200, {'user': userJson()}),
-      'GET /api/admin/invites': (_) => (200, {'invites': []}),
-      'GET /api/admin/people': (_) => (
-        200,
-        {
-          'people': [
-            person(7, 'Baloo', 'Ours', user: {'id': 2, 'name': 'Baloo'}),
-            person(8, 'Bagheera', 'Panthère', invited: true),
-            person(9, 'Mowgli', 'Jungle', leader: false),
-            person(10, 'Kaa', 'Python', sections: ['Troupe']),
-            person(11, 'Raksha', 'Louve'),
-            person(12, 'Chil', 'Vautour', email: false),
-          ],
-        },
-      ),
-      'POST /api/admin/invites': (body) => answers[body['personId']]!,
-    });
+    FakeServer unit(Map<int, (int, Object)> answers) => FakeServer(
+      usersRoutes({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/admin/invites': (_) => (200, {'invites': []}),
+        'GET /api/admin/people': (_) => (
+          200,
+          {
+            'people': [
+              person(7, 'Baloo', 'Ours', user: {'id': 2, 'name': 'Baloo'}),
+              person(8, 'Bagheera', 'Panthère', invited: true),
+              person(9, 'Mowgli', 'Jungle', leader: false),
+              person(10, 'Kaa', 'Python', sections: ['Troupe']),
+              person(11, 'Raksha', 'Louve'),
+              person(12, 'Chil', 'Vautour', email: false),
+            ],
+          },
+        ),
+        'POST /api/admin/invites': (body) => answers[body['personId']]!,
+      }),
+    );
     (int, Object) invited(Object? email) => (
       201,
       {'code': 'ABCDEFGHJK', 'expiresAt': day + 14 * 86400000, 'email': email},
@@ -247,12 +257,7 @@ void main() {
     (int, Object) emailed(String to) => invited({'to': to, 'error': null});
 
     Future<void> open(WidgetTester tester, FakeServer server) async {
-      await pumpApp(
-        tester,
-        server,
-        user: userJson(),
-        location: '/admin/invites',
-      );
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       await tester.tap(find.text('Inviter plusieurs animateurs'));
       await tester.pumpAndSettle();
     }
@@ -341,31 +346,22 @@ void main() {
   });
 
   testWidgets(
-    'the e-mail of an invite not answered yet is sent again, and says why when it does not leave; one used or in no one’s name has none to send',
+    'under « Invitations », those not answered yet are searched by name or code; the e-mail of one is sent again, and says why when it does not leave; one in no one’s name has none to send',
     (tester) async {
       Map<String, dynamic> invite(
         String code, {
         String? name,
         int expiresIn = 5,
         int? emailedAt,
-        bool used = false,
       }) => {
         'code': code,
         'createdAt': day,
         'expiresAt': day + expiresIn * 86400000,
-        'usedAt': used ? day : null,
-        'usedBy': used ? name : null,
         'personName': name,
         'emailedAt': emailedAt,
-        'sendable': name != null && !used,
+        'sendable': name != null,
       };
       final nobody = invite('AAAAABBBBB');
-      final baloo = invite(
-        'CCCCCDDDDD',
-        name: 'Baloo Ours',
-        emailedAt: day,
-        used: true,
-      );
       var kaa = invite(
         'ABCDEFGHJK',
         name: 'Kaa Python',
@@ -373,37 +369,55 @@ void main() {
         emailedAt: day - 17 * 86400000,
       );
       var down = true;
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/invites': (_) => (
-          200,
-          {
-            'invites': [nobody, baloo, kaa],
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/invites': (_) => (
+            200,
+            {
+              'invites': [nobody, kaa],
+            },
+          ),
+          'POST /api/admin/invites/ABCDEFGHJK/send': (_) {
+            if (down) return (503, {'error': 'mail_unavailable'});
+            kaa = invite(
+              'ABCDEFGHJK',
+              name: 'Kaa Python',
+              expiresIn: 14,
+              emailedAt: day,
+            );
+            return (
+              200,
+              {'to': 'kaa@example.be', 'expiresAt': kaa['expiresAt']},
+            );
           },
-        ),
-        'POST /api/admin/invites/ABCDEFGHJK/send': (_) {
-          if (down) return (503, {'error': 'mail_unavailable'});
-          kaa = invite(
-            'ABCDEFGHJK',
-            name: 'Kaa Python',
-            expiresIn: 14,
-            emailedAt: day,
-          );
-          return (200, {'to': 'kaa@example.be', 'expiresAt': kaa['expiresAt']});
-        },
-      });
-      await pumpApp(
-        tester,
-        server,
-        user: userJson(),
-        location: '/admin/invites',
+        }),
       );
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      expect(find.text('AAAAA BBBBB'), findsNothing);
+      await tester.tap(find.text('Invitations (2)'));
+      await tester.pumpAndSettle();
+      expect(find.text('AAAAA BBBBB'), findsOneWidget);
       expect(
         find.text(
           'Pour Kaa Python\nExpiré le ${dayAfter(-3)}\nE-mail envoyé le ${dayAfter(-17)}',
         ),
         findsOneWidget,
       );
+
+      await tester.enterText(find.byType(TextField), 'bagheera');
+      await tester.pumpAndSettle();
+      expect(find.text('Aucune invitation ne correspond.'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'python');
+      await tester.pumpAndSettle();
+      expect(find.text('AAAAA BBBBB'), findsNothing);
+      expect(find.text('ABCDE FGHJK'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'aaaaab');
+      await tester.pumpAndSettle();
+      expect(find.text('AAAAA BBBBB'), findsOneWidget);
+      expect(find.text('ABCDE FGHJK'), findsNothing);
+      await tester.enterText(find.byType(TextField), '');
+      await tester.pumpAndSettle();
       final send = find.byTooltip('Envoyer à nouveau l’e-mail');
       expect(send, findsOneWidget);
       await tester.tap(send);
@@ -433,27 +447,25 @@ void main() {
     (tester) async {
       const original = {'subject': 'Ton invitation', 'body': '{lien}'};
       var refused = true;
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/invites': (_) => (200, {'invites': []}),
-        'GET /api/admin/invites/template': (_) =>
-            (200, {...original, 'default': original}),
-        'PATCH /api/admin/invites/template': (body) => refused
-            ? (
-                400,
-                {
-                  'error': 'invite_template_fields',
-                  'fields': ['totem'],
-                },
-              )
-            : (200, {...body, 'default': original}),
-      });
-      await pumpApp(
-        tester,
-        server,
-        user: userJson(),
-        location: '/admin/invites',
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/invites/template': (_) =>
+              (200, {...original, 'default': original}),
+          'PATCH /api/admin/invites/template': (body) => refused
+              ? (
+                  400,
+                  {
+                    'error': 'invite_template_fields',
+                    'fields': ['totem'],
+                  },
+                )
+              : (200, {...body, 'default': original}),
+        }),
       );
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      await tester.tap(find.text('Invitations (0)'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Modifier l’e-mail'));
       await tester.pumpAndSettle();
       final message = find.widgetWithText(TextField, 'Message');
@@ -513,10 +525,12 @@ void main() {
   testWidgets(
     'the users list gives each account a name and its sections, and is searched by name, member, totem and e-mail, whatever the accents',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (200, {'users': accounts}),
-      });
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/users': (_) => (200, {'users': accounts}),
+        }),
+      );
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       expect(listed(tester), [
         'Akela (toi) | Administrateur · Relié à aucun membre',
@@ -546,11 +560,13 @@ void main() {
   testWidgets(
     'the users list is filtered to those no longer animateur, in the Route nor of the unit staff, by the last Desk import',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) =>
-            (200, {'users': accounts, 'deskImportedAt': day}),
-      });
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/users': (_) =>
+              (200, {'users': accounts, 'deskImportedAt': day}),
+        }),
+      );
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       expect(find.text('Tous (3)'), findsOneWidget);
       await tester.tap(
@@ -574,25 +590,27 @@ void main() {
   testWidgets(
     'a user’s page gives the details of their account and opens their member’s card; one’s own offers no account action',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (200, {'users': accounts}),
-        'GET /api/members': (_) => (
-          200,
-          {
-            'year': {'id': 1, 'startYear': 2026, 'current': true},
-            'years': [
-              {'id': 1, 'startYear': 2026, 'current': true},
-            ],
-            'sections': [],
-            'people': [],
-            'delegates': 0,
-            'canImport': true,
-            'linked': false,
-            'lastDeskImport': null,
-          },
-        ),
-      });
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/users': (_) => (200, {'users': accounts}),
+          'GET /api/members': (_) => (
+            200,
+            {
+              'year': {'id': 1, 'startYear': 2026, 'current': true},
+              'years': [
+                {'id': 1, 'startYear': 2026, 'current': true},
+              ],
+              'sections': [],
+              'people': [],
+              'delegates': 0,
+              'canImport': true,
+              'linked': false,
+              'lastDeskImport': null,
+            },
+          ),
+        }),
+      );
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       await tester.tap(find.text('Akela (toi)'));
       await tester.pumpAndSettle();
@@ -629,23 +647,25 @@ void main() {
     'from a user’s page, an administrator makes them administrator, gives them a temporary password, then deletes their account and is back on the list without it',
     (tester) async {
       var users = accounts;
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (200, {'users': users}),
-        'PATCH /api/admin/users/2': (_) {
-          users = [
-            accounts[0],
-            {...accounts[1], 'isAdmin': true},
-          ];
-          return (200, {'ok': true});
-        },
-        'POST /api/admin/users/2/reset-password': (_) =>
-            (200, {'password': 'ABCDEFGHJKLM'}),
-        'DELETE /api/admin/users/2': (_) {
-          users = [accounts[0]];
-          return (200, {'ok': true});
-        },
-      });
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/users': (_) => (200, {'users': users}),
+          'PATCH /api/admin/users/2': (_) {
+            users = [
+              accounts[0],
+              {...accounts[1], 'isAdmin': true},
+            ];
+            return (200, {'ok': true});
+          },
+          'POST /api/admin/users/2/reset-password': (_) =>
+              (200, {'password': 'ABCDEFGHJKLM'}),
+          'DELETE /api/admin/users/2': (_) {
+            users = [accounts[0]];
+            return (200, {'ok': true});
+          },
+        }),
+      );
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       await tester.tap(find.text('Baloo'));
       await tester.pumpAndSettle();
@@ -714,17 +734,19 @@ void main() {
   testWidgets(
     'an administrator links their own account to a member, those with its e-mail first and those linked elsewhere left out',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (
-          200,
-          {
-            'users': [accountJson(userJson(), createdAt: day)],
-          },
-        ),
-        'GET /api/admin/people': (_) => (200, people),
-        'PATCH /api/admin/people/9': (_) => (200, {}),
-      });
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/users': (_) => (
+            200,
+            {
+              'users': [accountJson(userJson(), createdAt: day)],
+            },
+          ),
+          'GET /api/admin/people': (_) => (200, people),
+          'PATCH /api/admin/people/9': (_) => (200, {}),
+        }),
+      );
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       await tester.tap(find.text('Akela (toi)'));
       await tester.pumpAndSettle();
@@ -768,26 +790,28 @@ void main() {
   testWidgets(
     'linking an account to another member first unlinks the one it had, and « Délier » only unlinks',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/users': (_) => (
-          200,
-          {
-            'users': [
-              accountJson(userJson(), createdAt: day),
-              accountJson(
-                userJson(id: 2, name: 'Baloo', isAdmin: false),
-                createdAt: day,
-                personId: 7,
-                personName: 'Baloo Ours',
-              ),
-            ],
-          },
-        ),
-        'GET /api/admin/people': (_) => (200, people),
-        'PATCH /api/admin/people/7': (_) => (200, {}),
-        'PATCH /api/admin/people/8': (_) => (200, {}),
-      });
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/users': (_) => (
+            200,
+            {
+              'users': [
+                accountJson(userJson(), createdAt: day),
+                accountJson(
+                  userJson(id: 2, name: 'Baloo', isAdmin: false),
+                  createdAt: day,
+                  personId: 7,
+                  personName: 'Baloo Ours',
+                ),
+              ],
+            },
+          ),
+          'GET /api/admin/people': (_) => (200, people),
+          'PATCH /api/admin/people/7': (_) => (200, {}),
+          'PATCH /api/admin/people/8': (_) => (200, {}),
+        }),
+      );
       await pumpApp(tester, server, user: userJson(), location: '/admin/users');
       await tester.tap(find.text('Baloo'));
       await tester.pumpAndSettle();

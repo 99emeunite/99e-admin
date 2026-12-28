@@ -123,19 +123,16 @@ export function addAdminRoutes(r, db, { mailer, https }) {
     () => ({
       invites: db
         .prepare(
-          `SELECT i.code, i.created_at, i.expires_at, i.used_at, i.emailed_at, u.name AS used_by_name,
-                  p.email IS NOT NULL AND p.user_id IS NULL AND i.used_at IS NULL AS sendable,
+          `SELECT i.code, i.created_at, i.expires_at, i.emailed_at, p.email IS NOT NULL AND p.user_id IS NULL AS sendable,
                   p.first_name || ' ' || p.last_name AS person_name
-           FROM invites i LEFT JOIN users u ON u.id = i.used_by LEFT JOIN people p ON p.id = i.person_id
-           ORDER BY i.created_at DESC`,
+           FROM invites i LEFT JOIN people p ON p.id = i.person_id
+           WHERE i.used_at IS NULL ORDER BY i.created_at DESC`,
         )
         .all()
         .map((i) => ({
           code: i.code,
           createdAt: i.created_at,
           expiresAt: i.expires_at,
-          usedAt: i.used_at,
-          usedBy: i.used_by_name,
           personName: i.person_name,
           emailedAt: i.emailed_at,
           sendable: !!mailer.setup && !!i.sendable,

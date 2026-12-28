@@ -99,19 +99,19 @@ void main() {
   testWidgets('a page asked for while signed out opens once signed in', (
     tester,
   ) async {
-    final server = FakeServer({
-      'GET /api/auth/status': (_) => (200, status()),
-      'POST /api/auth/login': (_) =>
-          (200, {'token': 't' * 43, 'user': userJson()}),
-      'GET /api/admin/invites': (_) => (200, {'invites': []}),
-    });
-    await pumpApp(tester, server, location: '/admin/invites');
+    final server = FakeServer(
+      connectionRoutes({
+        'POST /api/auth/login': (_) =>
+            (200, {'token': 't' * 43, 'user': userJson()}),
+      }),
+    );
+    await pumpApp(tester, server, location: '/admin/connections');
     expect(find.text('Connexion'), findsOneWidget);
     await tester.enterText(field('Adresse e-mail'), 'akela@example.be');
     await tester.enterText(field('Mot de passe'), 'correct horse');
     await tester.tap(find.text('Se connecter'));
     await tester.pumpAndSettle();
-    expect(find.text('Nouvelle invitation'), findsOneWidget);
+    expect(find.text('Agenda des locaux : non relié'), findsOneWidget);
   });
 
   testWidgets(

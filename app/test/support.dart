@@ -144,6 +144,14 @@ Map<String, dynamic> status({
   'revision': revision,
 };
 
+/// What the page of the admin mode's users reads: no account and no invite, but for what [routes]
+/// answer.
+Map<String, Route> usersRoutes(Map<String, Route> routes) => {
+  'GET /api/admin/users': (_) => (200, {'users': []}),
+  'GET /api/admin/invites': (_) => (200, {'invites': []}),
+  ...routes,
+};
+
 /// What the page of the admin mode's connections reads: a server without Google's sign-in, nothing
 /// linked and no e-mail sent, but for what [routes] answer.
 Map<String, Route> connectionRoutes(Map<String, Route> routes) => {

@@ -74,7 +74,7 @@ class Shell extends StatelessWidget {
   }
 }
 
-/// The admin mode: accounts, invites, and what the server is connected to, under a bar of its own
+/// The admin mode: the accounts with their invites, and what the server is connected to, under a bar of its own
 /// colour, at the bottom on a phone, at the side on a wider screen.
 class AdminShell extends StatelessWidget {
   const AdminShell({
@@ -94,11 +94,6 @@ class AdminShell extends StatelessWidget {
 
   static const List<_Destination> _destinations = [
     (path: '/admin/users', icon: DuoIcons.users, label: 'Utilisateurs'),
-    (
-      path: '/admin/invites',
-      icon: DuoIcons.envelopeSimple,
-      label: 'Invitations',
-    ),
     (path: '/admin/connections', icon: DuoIcons.link, label: 'Connexions'),
   ];
 

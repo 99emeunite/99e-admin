@@ -74,7 +74,7 @@ describe('sign-up', () => {
     assert.equal((await register({ email: 'baloo@example.be', name: 'Baloo', inviteCode: code })).status, 201);
   });
 
-  test('a deleted invite no longer opens an account; a used one stays listed with its user', async () => {
+  test('a deleted invite no longer opens an account; a used one is no longer listed, and is kept for it to open no other', async () => {
     const { call, register, admin, invite } = await start();
     const deleted = await invite();
     const used = await invite();
@@ -82,8 +82,8 @@ describe('sign-up', () => {
     assert.equal((await register({ email: 'baloo@example.be', name: 'Baloo', inviteCode: deleted })).data.error, 'invalid_invite');
     await register({ email: 'baloo@example.be', name: 'Baloo', inviteCode: used });
     await call(`/api/admin/invites/${used}`, { method: 'DELETE', token: admin });
-    const { invites } = (await call('/api/admin/invites', { token: admin })).data;
-    assert.deepEqual(invites.map((i) => [i.code, i.usedBy]), [[used, 'Baloo']]);
+    assert.deepEqual((await call('/api/admin/invites', { token: admin })).data.invites, []);
+    assert.equal((await register({ email: 'kaa@example.be', name: 'Kaa', inviteCode: used })).data.error, 'invalid_invite');
   });
 });
 

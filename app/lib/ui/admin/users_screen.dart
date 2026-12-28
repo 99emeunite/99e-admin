@@ -8,6 +8,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../search_field.dart';
 import '../shell.dart';
+import 'invites_part.dart';
 
 enum _Shown {
   all('Tous'),
@@ -30,6 +31,7 @@ String sectionsText(Member m) => m.personId == null
     ? 'Dans aucune section'
     : m.sections.join(', ');
 
+/// The accounts, and the invites that have yet to open one.
 class UsersScreen extends StatefulWidget {
   const UsersScreen({super.key});
 
@@ -39,8 +41,12 @@ class UsersScreen extends StatefulWidget {
 
 class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
   Accounts? _accounts;
+  var _invites = <Invite>[];
   Object? _error;
   var _shown = _Shown.all;
+
+  /// The invites in place of the accounts.
+  var _showsInvites = false;
   final _search = TextEditingController();
 
   @override
@@ -60,10 +66,13 @@ class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
 
   Future<void> _load() async {
     try {
-      final got = await context.readApp.accounts();
+      final app = context.readApp;
+      final got = await app.accounts();
+      final invites = await app.invites();
       if (!mounted) return;
       setState(() {
         _accounts = got;
+        _invites = invites;
         _error = null;
       });
     } catch (e) {
@@ -103,10 +112,16 @@ class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
       for (final m in members)
         if (_shown.shows(m) && _found(m)) m,
     ];
+    final invites = [
+      for (final i in _invites)
+        if (matches('${i.personName ?? ''} ${i.code}', _search.text)) i,
+    ];
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
         children: [
+          InviteButtons(onChanged: _load),
+          const SizedBox(height: 16),
           SearchField(
             _search,
             label: 'Rechercher un utilisateur',
@@ -120,44 +135,63 @@ class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
               for (final s in _Shown.values)
                 ChoiceChip(
                   label: Text('${s.label} (${members.where(s.shows).length})'),
-                  selected: s == _shown,
-                  onSelected: (_) => setState(() => _shown = s),
+                  selected: !_showsInvites && s == _shown,
+                  onSelected: (_) => setState(() {
+                    _shown = s;
+                    _showsInvites = false;
+                  }),
                 ),
+              ChoiceChip(
+                label: Text('Invitations (${_invites.length})'),
+                selected: _showsInvites,
+                onSelected: (_) => setState(() => _showsInvites = true),
+              ),
             ],
           ),
           const SizedBox(height: 8),
-          if (_shown == _Shown.inactive)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Text(switch (accounts.deskImportedAt) {
-                final at? =>
-                  'D’après l’import Desk du ${frDate(at)}, avec les comptes reliés à aucun membre.',
-                null => 'Aucun membre n’a encore été importé de Desk.',
-              }, style: theme.textTheme.bodySmall),
+          if (_showsInvites) ...[
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: InviteEmailButton(),
             ),
-          if (shown.isEmpty) const Text('Aucun utilisateur ne correspond.'),
-          for (final m in shown)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              minTileHeight: 48,
-              minVerticalPadding: 4,
-              title: Text(
-                m.user.id == me ? '${m.user.name} (toi)' : m.user.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyLarge,
+            if (_invites.isNotEmpty && invites.isEmpty)
+              const Text('Aucune invitation ne correspond.')
+            else
+              InvitesList(invites: invites, onChanged: _load),
+          ] else ...[
+            if (_shown == _Shown.inactive)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(switch (accounts.deskImportedAt) {
+                  final at? =>
+                    'D’après l’import Desk du ${frDate(at)}, avec les comptes reliés à aucun membre.',
+                  null => 'Aucun membre n’a encore été importé de Desk.',
+                }, style: theme.textTheme.bodySmall),
               ),
-              subtitle: Text(
-                [
-                  if (m.user.isAdmin) 'Administrateur',
-                  sectionsText(m),
-                ].join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            if (shown.isEmpty) const Text('Aucun utilisateur ne correspond.'),
+            for (final m in shown)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                minTileHeight: 48,
+                minVerticalPadding: 4,
+                title: Text(
+                  m.user.id == me ? '${m.user.name} (toi)' : m.user.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodyLarge,
+                ),
+                subtitle: Text(
+                  [
+                    if (m.user.isAdmin) 'Administrateur',
+                    sectionsText(m),
+                  ].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                onTap: () => _open(m),
               ),
-              onTap: () => _open(m),
-            ),
+          ],
         ],
       ),
     );

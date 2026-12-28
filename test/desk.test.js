@@ -716,7 +716,7 @@ describe('the members by scout year', () => {
     const later = await next(s);
     await importDesk(csv(...UNIT.filter((l) => !l.includes('Louve,'))), later.id);
     assert.deepEqual((await compta('Raksha')).sections.map((x) => x.canWrite), [true]);
-    assert.deepEqual((await call('/api/admin/invites', { token: admin })).data.invites.filter((i) => !i.usedAt).map((i) => i.code), [invite.code]);
+    assert.deepEqual((await call('/api/admin/invites', { token: admin })).data.invites.map((i) => i.code), [invite.code]);
   });
 });
 

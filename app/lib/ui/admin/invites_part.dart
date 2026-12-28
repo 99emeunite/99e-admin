@@ -134,7 +134,7 @@ class InviteEmailButton extends StatelessWidget {
   }
 }
 
-/// The [invites], each with what an administrator does with it until it is used.
+/// The [invites] not used yet, each with what an administrator does with it.
 class InvitesList extends StatefulWidget {
   const InvitesList({
     super.key,
@@ -174,13 +174,9 @@ class _InvitesListState extends State<InvitesList> {
     ).showSnackBar(SnackBar(content: Text('Invitation envoyée à $to.')));
   });
 
-  String _state(Invite i, DateTime now) {
-    if (i.used) {
-      return 'Utilisé par ${i.usedBy ?? 'un compte supprimé'} le ${frDate(i.usedAt!)}';
-    }
-    if (i.expiredAt(now)) return 'Expiré le ${frDate(i.expiresAt)}';
-    return 'Valable jusqu’au ${frDate(i.expiresAt)}';
-  }
+  String _state(Invite i, DateTime now) => i.expiredAt(now)
+      ? 'Expiré le ${frDate(i.expiresAt)}'
+      : 'Valable jusqu’au ${frDate(i.expiresAt)}';
 
   @override
   Widget build(BuildContext context) {
@@ -202,44 +198,41 @@ class _InvitesListState extends State<InvitesList> {
               [
                 if (i.personName case final name?) 'Pour $name',
                 _state(i, now),
-                if (!i.used)
-                  if (i.emailedAt case final at?)
-                    'E-mail envoyé le ${frDate(at)}',
+                if (i.emailedAt case final at?)
+                  'E-mail envoyé le ${frDate(at)}',
               ].join('\n'),
             ),
-            trailing: i.used
-                ? null
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Copier',
-                        icon: const DuoIcon(DuoIcons.copy),
-                        onPressed: () =>
-                            Clipboard.setData(ClipboardData(text: i.spaced)),
-                      ),
-                      if (i.sendable)
-                        IconButton(
-                          tooltip: 'Envoyer à nouveau l’e-mail',
-                          icon: const DuoIcon(DuoIcons.paperPlaneTilt),
-                          onPressed: _busy ? null : () => _send(i),
-                        ),
-                      IconButton(
-                        tooltip: 'Prolonger de 14 jours',
-                        icon: const DuoIcon(DuoIcons.clockClockwise),
-                        onPressed: _busy
-                            ? null
-                            : () => _run(() => app.extendInvite(i.code)),
-                      ),
-                      IconButton(
-                        tooltip: 'Supprimer',
-                        icon: const DuoIcon(DuoIcons.trash),
-                        onPressed: _busy
-                            ? null
-                            : () => _run(() => app.deleteInvite(i.code)),
-                      ),
-                    ],
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Copier',
+                  icon: const DuoIcon(DuoIcons.copy),
+                  onPressed: () =>
+                      Clipboard.setData(ClipboardData(text: i.spaced)),
+                ),
+                if (i.sendable)
+                  IconButton(
+                    tooltip: 'Envoyer à nouveau l’e-mail',
+                    icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+                    onPressed: _busy ? null : () => _send(i),
                   ),
+                IconButton(
+                  tooltip: 'Prolonger de 14 jours',
+                  icon: const DuoIcon(DuoIcons.clockClockwise),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() => app.extendInvite(i.code)),
+                ),
+                IconButton(
+                  tooltip: 'Supprimer',
+                  icon: const DuoIcon(DuoIcons.trash),
+                  onPressed: _busy
+                      ? null
+                      : () => _run(() => app.deleteInvite(i.code)),
+                ),
+              ],
+            ),
           ),
       ],
     );

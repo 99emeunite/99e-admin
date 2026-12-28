@@ -126,8 +126,6 @@ class Invite {
   const Invite({
     required this.code,
     required this.expiresAt,
-    this.usedAt,
-    this.usedBy,
     this.personName,
     this.emailedAt,
     required this.sendable,
@@ -136,10 +134,6 @@ class Invite {
   factory Invite.fromJson(Map<String, dynamic> j) => Invite(
     code: j['code'] as String,
     expiresAt: DateTime.fromMillisecondsSinceEpoch(j['expiresAt'] as int),
-    usedAt: j['usedAt'] == null
-        ? null
-        : DateTime.fromMillisecondsSinceEpoch(j['usedAt'] as int),
-    usedBy: j['usedBy'] as String?,
     personName: j['personName'] as String?,
     emailedAt: j['emailedAt'] == null
         ? null
@@ -149,10 +143,6 @@ class Invite {
 
   final String code;
   final DateTime expiresAt;
-  final DateTime? usedAt;
-
-  /// The name of the member who used it.
-  final String? usedBy;
 
   /// The member from Desk it was made for.
   final String? personName;
@@ -160,11 +150,10 @@ class Invite {
   /// When its e-mail last left; null too for one sent before the server kept it.
   final DateTime? emailedAt;
 
-  /// Not answered yet, by someone the server can write to.
+  /// Made for someone the server can write to.
   final bool sendable;
 
-  bool get used => usedAt != null;
-  bool expiredAt(DateTime now) => !used && expiresAt.isBefore(now);
+  bool expiredAt(DateTime now) => expiresAt.isBefore(now);
 
   String get spaced => spacedCode(code);
 }

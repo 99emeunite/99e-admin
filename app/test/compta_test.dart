@@ -477,6 +477,7 @@ void main() {
             'users': [accountJson(admin)],
           },
         ),
+        'GET /api/admin/invites': (_) => (200, {'invites': []}),
       });
       await pumpApp(tester, server, user: admin, location: '/compta');
       await tester.tap(find.text('Relier mon compte à un membre'));

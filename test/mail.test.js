@@ -209,7 +209,7 @@ www.99eme.be – admin@99eme.be
 
     await call('/api/auth/register', { method: 'POST', body: { email: 'chil@example.be', name: 'Chil', password: 'correct horse', inviteCode: code } });
     assert.equal((await post('send')).status, 404);
-    assert.equal((await listed()).sendable, false);
+    assert.equal(await listed(), undefined);
     assert.equal(smtp.messages.length, 3);
   });
 
