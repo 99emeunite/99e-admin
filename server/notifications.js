@@ -1,15 +1,20 @@
 import { refuseImpersonated } from './auth.js';
 import { HttpError, int } from './http.js';
 import { sectionsLed } from './desk.js';
+import { roomRights } from './rooms.js';
 
 const DAYS_KEPT = 90;
 const SHOWN = 200;
 
 const leader = ({ led }) => led.length > 0;
+const decider = ({ decides }) => decides;
 
 /** Each kind of notification as Mon compte lists it, for those it is for. */
 const TYPES = {
   turn_reminder: { group: 'Tâches', title: 'Tour à faire', detail: 'La veille à 18 h et le jour même à 8 h, tant que le tour n’est pas coché.', concerns: leader },
+  booking_request: { group: 'Locaux', title: 'Réservation à approuver', detail: 'Quand une section demande un local qui attend ton accord.', concerns: decider },
+  booking_answer: { group: 'Locaux', title: 'Réponse à une réservation', detail: 'Quand une réservation de ta section est acceptée, refusée ou annulée.', concerns: leader },
+  booking_reminder: { group: 'Locaux', title: 'Réservation du lendemain', detail: 'La veille à 18 h, pour les locaux que ta section a réservés.', concerns: leader },
 };
 
 /**
@@ -36,14 +41,17 @@ export function createNotifications(db, push) {
   /** What [subject] asked for is done: no one has it to read any more. */
   const settle = (subject) => db.prepare('UPDATE notifications SET read_at = ? WHERE subject = ? AND read_at IS NULL').run(Date.now(), subject);
 
+  /** Whether [key] is still to be told, on [day]; it then counts as told. */
+  const due = (key, day) => db.prepare('INSERT INTO notices (key, day) VALUES (?, ?) ON CONFLICT DO NOTHING').run(key, day).changes > 0;
+
   const forget = () => db.prepare('DELETE FROM notifications WHERE created_at < ?').run(Date.now() - DAYS_KEPT * 86_400_000);
 
-  return { tell, settle, forget };
+  return { tell, settle, due, forget };
 }
 
 export function addNotificationRoutes(r, db) {
   const typesOf = (user) => {
-    const who = { led: sectionsLed(db, user.id) };
+    const who = { led: sectionsLed(db, user.id), decides: roomRights(db, user).decides };
     return Object.entries(TYPES).filter(([, type]) => type.concerns(who));
   };
   const unreadOf = (user) => db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(user.id).n;

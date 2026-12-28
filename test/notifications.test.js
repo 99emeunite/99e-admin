@@ -106,6 +106,15 @@ describe('The settings of the notifications, in Mon compte', () => {
     assert.deepEqual([reminders('Baloo'), reminders('Raksha')], [1, 1]);
   });
 
+  test('Mon compte lists to each the types that concern them: a cub has none of an animateur’s, and the unit staff and the administrators alone approve bookings', async () => {
+    const { types } = await start();
+    const ids = async (name) => (await types(name)).map((t) => t.id);
+    assert.deepEqual([(await ids('Baloo')).includes('turn_reminder'), (await ids('Mowgli')).includes('turn_reminder')], [true, false]);
+    const approve = [];
+    for (const name of ['Baloo', 'Mowgli', 'Hathi', 'Akela']) if ((await ids(name)).includes('booking_request')) approve.push(name);
+    assert.deepEqual(approve, ['Hathi', 'Akela']);
+  });
+
   test('a type that does not exist, or a setting that is neither on nor off, is refused', async () => {
     const { turn } = await start();
     assert.equal((await turn('Baloo', 'nothing', false)).status, 404);
@@ -125,5 +134,61 @@ describe('The settings of the notifications, in Mon compte', () => {
       assert.deepEqual((await call(path, { method, token, body })).data, { error: 'impersonated' });
     }
     assert.ok((await unread('Baloo')) > 0);
+  });
+});
+
+describe('The notifications of the rooms', () => {
+  async function withRoom({ needsApproval = true } = {}) {
+    const unit = await start();
+    const { as, sections, told } = unit;
+    const { id: roomId } = (await as('Akela', 'POST', '/api/admin/rooms', { name: 'Grande salle', needsApproval, color: 11 })).data;
+    const book = async (name, branch, startsAt, endsAt) => (await as(name, 'POST', `/api/rooms/${roomId}/bookings`, { sectionId: sections[branch], title: 'Réunion', startsAt, endsAt })).data;
+    await told();
+    return { ...unit, roomId, book };
+  }
+  const HOURS = ['2099-01-05T14:00', '2099-01-05T16:00'];
+
+  test('a room to approve is asked of the unit staff and the administrators; once one of them answers, the others have it to read no more, and the section is told', async () => {
+    const { as, book, told, unread } = await withRoom();
+    const { id } = await book('Baloo', 'louveteaux', ...HOURS);
+    const asked = 'À approuver : Grande salle | MEUTE FLEUR ROUGE demande ce local pour « Réunion », le 05/01/2099, de 14:00 à 16:00. | /rooms';
+    assert.deepEqual(await told(), [`Hathi: ${asked}`, `Bagheera: ${asked}`, `Akela: ${asked}`]);
+    await as('Hathi', 'POST', `/api/rooms/bookings/${id}/decision`, { accept: true });
+    assert.deepEqual([await unread('Hathi'), await unread('Bagheera'), await unread('Akela')], [0, 0, 0]);
+    const answer = 'Réservation acceptée : Grande salle | « Réunion » (MEUTE FLEUR ROUGE), le 05/01/2099, de 14:00 à 16:00. | /rooms';
+    assert.deepEqual(await told(), [`Baloo: ${answer}`, `Raksha: ${answer}`]);
+  });
+
+  test('a refusal is told too, and a booking cancelled, but not to whoever cancels it; one confirmed at once is asked of no one', async () => {
+    const { as, book, told } = await withRoom();
+    const { id: refused } = await book('Baloo', 'louveteaux', ...HOURS);
+    await told();
+    await as('Hathi', 'POST', `/api/rooms/bookings/${refused}/decision`, { accept: false });
+    assert.deepEqual((await told()).map((n) => n.split(' : ')[0]), ['Baloo: Réservation refusée', 'Raksha: Réservation refusée']);
+    await as('Baloo', 'DELETE', `/api/rooms/bookings/${refused}`);
+    assert.deepEqual(await told(), []);
+
+    const { id: own } = await book('Hathi', 'staff', '2099-01-05T14:00', '2099-01-07T10:00');
+    assert.deepEqual(await told(), []);
+    await as('Hathi', 'DELETE', `/api/rooms/bookings/${own}`);
+    assert.deepEqual(await told(), ['Bagheera: Réservation annulée : Grande salle | « Réunion » (Staff d’unité), du 05/01/2099 à 14:00 au 07/01/2099 à 10:00. | /rooms']);
+  });
+
+  test('a section is reminded of its room the evening before, once, and never of one not confirmed or booked that evening', async () => {
+    const { app, db, book, told } = await withRoom({ needsApproval: false });
+    await book('Baloo', 'louveteaux', ...HOURS);
+    await app.remind('2099-01-04T17:55');
+    assert.deepEqual(await told(), []);
+    await app.remind('2099-01-04T18:00');
+    await app.remind('2099-01-04T18:05');
+    const said = 'Demain : Grande salle | « Réunion » (MEUTE FLEUR ROUGE), le 05/01/2099, de 14:00 à 16:00. | /rooms';
+    assert.deepEqual(await told(), [`Baloo: ${said}`, `Raksha: ${said}`]);
+
+    const { id: late } = await book('Kaa', 'eclaireurs', '2099-01-06T14:00', '2099-01-06T16:00');
+    db.prepare('UPDATE bookings SET created_at = ? WHERE id = ?').run(Date.parse('2099-01-05T18:30:00Z'), late);
+    const { id: asked } = await book('Kaa', 'eclaireurs', '2099-01-06T17:00', '2099-01-06T18:00');
+    db.prepare(`UPDATE bookings SET status = 'pending' WHERE id = ?`).run(asked);
+    await app.remind('2099-01-05T20:00');
+    assert.deepEqual(await told(), []);
   });
 });

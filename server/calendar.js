@@ -93,5 +93,9 @@ export const belgianNow = () => belgianTime(new Date());
 const DAY_MS = 86_400_000;
 export const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
 export const addDays = (day, n) => new Date((dayNumber(day) + n) * DAY_MS).toISOString().slice(0, 10);
+// When members are told of what is to come, in Belgium: the day before in the evening, the day itself in the morning.
+export const EVE_FROM = '18:00';
+export const DAY_FROM = '08:00';
+
 /** « 05/01/2099 ». */
 export const frDay = (day) => day.split('-').reverse().join('/');

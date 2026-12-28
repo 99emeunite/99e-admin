@@ -979,6 +979,13 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, type)
   );
   `,
+  // v65. The last day each thing to tell once, or again after some days, was told (notifications.js).
+  `
+  CREATE TABLE notices (
+    key TEXT PRIMARY KEY,
+    day TEXT NOT NULL
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

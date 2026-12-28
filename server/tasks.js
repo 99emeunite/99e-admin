@@ -4,7 +4,7 @@ import { newToken } from './auth.js';
 import { sectionJson } from './admin.js';
 import { isDate } from './compta.js';
 import { leadersOf } from './desk.js';
-import { addDays, belgianNow, dayNumber, frDay, TIME_ZONE } from './calendar.js';
+import { addDays, belgianNow, DAY_FROM, dayNumber, EVE_FROM, frDay, TIME_ZONE } from './calendar.js';
 import { fixedTaskJson, fixedTasks } from './fixed-tasks.js';
 import { checkPeriod, periodAsked, roomRights, sectionsByBranch } from './rooms.js';
 import { readRichText, richTextJson } from './rich-text.js';
@@ -92,10 +92,6 @@ export function taskEvents(db) {
 
 /** What the notifications of a turn to do name it by, for them to be read once it is no longer to do. */
 const turnSubject = (id) => `turn:${id}`;
-
-// When the animateurs are told, in Belgium: the day before in the evening, the day itself in the morning.
-const EVE_FROM = '18:00';
-const DAY_FROM = '08:00';
 
 /**
  * The notifications of the turns: a section's animateurs are told the day before and on each day

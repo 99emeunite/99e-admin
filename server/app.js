@@ -15,7 +15,7 @@ import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
-import { addRoomRoutes, bookingEvents } from './rooms.js';
+import { addRoomRoutes, bookingEvents, createRoomReminders } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
 import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
 import { addPushRoutes, createPush } from './push.js';
@@ -479,7 +479,7 @@ export function createApp({ db, config = {} }) {
   });
   const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar });
   addMeetingRoutes(r, meetings);
-  addRoomRoutes(r, db, calendar, meetings);
+  addRoomRoutes(r, db, calendar, meetings, notifications);
   addTaskRoutes(r, db, calendar, meetings, notifications);
   addFixedTaskRoutes(r, db, calendar);
   addDuesRoutes(r, db, mailer);
@@ -593,7 +593,7 @@ export function createApp({ db, config = {} }) {
   /** Every API route with who may call it ('none', 'user' or 'admin'): read by the security tests. */
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
   handle.sendToCalendar = calendar.sendLater;
-  const reminders = [createTaskReminders(db, notifications)];
+  const reminders = [createTaskReminders(db, notifications), createRoomReminders(db, notifications)];
   /** Tells what is due at [now] (« 2027-01-16T18:00 », in Belgium) and was not told yet. */
   handle.remind = async (now = belgianNow()) => {
     notifications.forget();

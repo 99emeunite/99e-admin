@@ -21,6 +21,9 @@ export const scoutYearJson = (y) => ({ id: y.id, startYear: y.start_year, curren
 const deleteLoneActivities = (db) =>
   db.exec('DELETE FROM activities WHERE NOT EXISTS (SELECT 1 FROM activity_sections a WHERE a.activity_id = activities.id)');
 
+/** The accounts of the administrators. */
+export const adminsOf = (db) => db.prepare('SELECT id FROM users WHERE is_admin').all().map((u) => u.id);
+
 export const sectionJson = (s) => ({
   id: s.id,
   name: s.name,

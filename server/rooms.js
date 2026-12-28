@@ -1,8 +1,9 @@
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
-import { BRANCHES, sectionJson } from './admin.js';
+import { adminsOf, BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
-import { addDays, belgianNow, dayNumber, EVENT_COLORS, TIME_ZONE } from './calendar.js';
+import { leadersOf } from './desk.js';
+import { addDays, belgianNow, belgianTime, dayNumber, EVE_FROM, EVENT_COLORS, frDay, TIME_ZONE } from './calendar.js';
 import { meetingsLinkJson } from './meetings.js';
 import { fixedTasks } from './fixed-tasks.js';
 
@@ -29,8 +30,8 @@ export function periodAsked(ctx) {
 const bookingsOf = (db, where, ...args) =>
   db
     .prepare(
-      `SELECT b.id, b.room_id, b.section_id, b.title, b.starts_at, b.ends_at, b.status, b.calendar_due, s.name AS section, u.name AS booked_by
-       FROM bookings b JOIN sections s ON s.id = b.section_id LEFT JOIN users u ON u.id = b.booked_by
+      `SELECT b.id, b.room_id, b.section_id, b.title, b.starts_at, b.ends_at, b.status, b.calendar_due, b.created_at, r.name AS room, s.name AS section, u.name AS booked_by
+       FROM bookings b JOIN rooms r ON r.id = b.room_id JOIN sections s ON s.id = b.section_id LEFT JOIN users u ON u.id = b.booked_by
        WHERE ${where} ORDER BY b.starts_at, b.id`,
     )
     .all(...args);
@@ -87,6 +88,30 @@ export function roomRights(db, user) {
   return { leads, decides, reads: decides || sectionsByBranch(db).some((s) => leads(s.id)) };
 }
 
+/** The accounts [roomRights] lets decide. */
+const decidersOf = (db) => [...db.prepare(`SELECT id FROM sections WHERE branch = 'staff'`).all().flatMap((s) => leadersOf(db, s.id)), ...adminsOf(db)];
+
+/** « le 05/01/2099, de 14:00 à 16:00 ». */
+const whenOf = (b) => {
+  const [[fromDay, from], [toDay, to]] = [b.starts_at, b.ends_at].map((at) => at.split('T'));
+  return fromDay === toDay ? `le ${frDay(fromDay)}, de ${from} à ${to}` : `du ${frDay(fromDay)} à ${from} au ${frDay(toDay)} à ${to}`;
+};
+const bookingSubject = (id) => `booking:${id}`;
+
+/** Tells a section, the evening before, of the rooms it booked. */
+export function createRoomReminders(db, notifications) {
+  return async function remind(now) {
+    const eve = `${now.slice(0, 10)}T${EVE_FROM}`;
+    if (now < eve) return;
+    const tomorrow = addDays(now.slice(0, 10), 1);
+    for (const b of bookingsToCome(db, `b.status = 'confirmed' AND substr(b.starts_at, 1, 10) = ?`, tomorrow)) {
+      // Booked that very evening, it is fresh in mind.
+      if (belgianTime(new Date(b.created_at)) >= eve || !notifications.due(`booking:${b.id}`, tomorrow)) continue;
+      await notifications.tell('booking_reminder', leadersOf(db, b.section_id), { title: `Demain : ${b.room}`, body: `« ${b.title} » (${b.section}), ${whenOf(b)}.`, url: '/rooms' });
+    }
+  };
+}
+
 /** The sections, the youngest branch first. */
 export const sectionsByBranch = (db) =>
   db
@@ -94,7 +119,7 @@ export const sectionsByBranch = (db) =>
     .all()
     .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch));
 
-export function addRoomRoutes(r, db, calendar, meetings) {
+export function addRoomRoutes(r, db, calendar, meetings, notifications) {
   const admin = { auth: 'admin' };
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const roomJson = (room) => ({ id: room.id, name: room.name, needsApproval: !!room.needs_approval, color: room.color });
@@ -178,18 +203,39 @@ export function addRoomRoutes(r, db, calendar, meetings) {
         .get(room.id, sectionId, title, startsAt, endsAt, confirmed ? 'confirmed' : 'pending', ctx.user.id, confirmed ? 1 : 0, Date.now()).id;
     });
     calendar.sendLater();
-    return { status: 201, body: bookingJson(upcomingBookings(db, 'b.id = ?', id)[0], rights) };
+    const [booking] = upcomingBookings(db, 'b.id = ?', id);
+    if (!confirmed) {
+      notifications.tell('booking_request', decidersOf(db), {
+        title: `À approuver : ${booking.room}`,
+        body: `${booking.section} demande ce local pour « ${title} », ${whenOf(booking)}.`,
+        url: '/rooms',
+        subject: bookingSubject(id),
+        by: ctx.user.id,
+      });
+    }
+    return { status: 201, body: bookingJson(booking, rights) };
   });
 
+  const answered = (booking, answer, by) => {
+    notifications.settle(bookingSubject(booking.id));
+    notifications.tell('booking_answer', leadersOf(db, booking.section_id), {
+      title: `Réservation ${answer} : ${booking.room}`,
+      body: `« ${booking.title} » (${booking.section}), ${whenOf(booking)}.`,
+      url: '/rooms',
+      by,
+    });
+  };
   r.add('POST', '/api/rooms/bookings/:id/decision', (ctx) => {
     if (!rightsOf(ctx.user).decides) throw new HttpError(403, 'forbidden');
     const { accept } = ctx.body ?? {};
     if (typeof accept !== 'boolean') throw new HttpError(400, 'invalid', { field: 'accept' });
-    const { id, status } = bookingOf(ctx);
+    const booking = bookingOf(ctx);
+    const { id, status } = booking;
     if (status !== 'pending') throw new HttpError(409, 'booking_decided');
     if (accept) db.prepare(`UPDATE bookings SET status = 'confirmed', calendar_due = calendar_due + 1 WHERE id = ?`).run(id);
     else db.prepare(`UPDATE bookings SET status = 'refused' WHERE id = ?`).run(id);
     calendar.sendLater();
+    answered(booking, accept ? 'acceptée' : 'refusée', ctx.user.id);
     return { ok: true };
   });
 
@@ -199,6 +245,8 @@ export function addRoomRoutes(r, db, calendar, meetings) {
     if (!decides && !leads(booking.section_id)) throw new HttpError(403, 'forbidden');
     db.prepare(`UPDATE bookings SET calendar_due = calendar_due + (status = 'confirmed'), status = 'cancelled' WHERE id = ?`).run(booking.id);
     calendar.sendLater();
+    // One refused holds no room: whoever takes it away only clears their list.
+    if (booking.status !== 'refused') answered(booking, 'annulée', ctx.user.id);
     return { ok: true };
   });
 
