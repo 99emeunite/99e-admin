@@ -1,9 +1,15 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/data/device_store.dart';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import 'shrink_test.dart' show photo;
 import 'support.dart';
 
 final raksha = userJson(id: 3, name: 'Raksha', isAdmin: false);
@@ -23,6 +29,7 @@ const calendar = <String, Object?>{
   'activityId': null,
   'categoryId': null,
   'onSale': true,
+  'imageId': null,
   'activityIssue': null,
 };
 const waffles = <String, Object?>{
@@ -32,6 +39,7 @@ const waffles = <String, Object?>{
   'activityId': null,
   'categoryId': null,
   'onSale': true,
+  'imageId': null,
   'activityIssue': null,
 };
 const meuteAccount = {
@@ -123,6 +131,12 @@ Map<String, dynamic> shop({
 
 Future<void> openShop(WidgetTester tester, FakeServer server) =>
     pumpApp(tester, server, user: raksha, location: '/sales/sections/1');
+
+/// The bytes of the images shown on the page.
+List<Uint8List> imagesShown(WidgetTester tester) => [
+  for (final i in tester.widgetList<Image>(find.byType(Image)))
+    if (i.image case MemoryImage(:final bytes)) bytes,
+];
 
 void main() {
   group('the module', () {
@@ -499,6 +513,82 @@ void main() {
     );
 
     testWidgets(
+      'an animateur imports an image for an article, in colour and shrunk: it is beside the article in « Articles » and « Vendre », without a connection too, until they take it away',
+      (tester) async {
+        var articles = <Map<String, Object?>>[calendar];
+        late Uint8List stored;
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(articles: articles)),
+          'GET /api/sales/images/9': (_) => (200, stored),
+          'PATCH /api/sales/articles/5': (body) {
+            final image = body['image'] as String?;
+            if (image != null) stored = base64Decode(image);
+            articles = [
+              {...calendar, 'imageId': image == null ? null : 9},
+            ];
+            return (200, articles.single);
+          },
+        });
+        final store = MemoryStore();
+        Future<void> open() => pumpApp(
+          tester,
+          server,
+          user: raksha,
+          store: store,
+          files: FakeFilePick([
+            Uint8List.fromList('not an image'.codeUnits),
+            img.encodePng(photo(1200, 900)),
+          ]),
+          location: '/sales/sections/1',
+        );
+        Future<void> edit() async {
+          await tester.tap(find.widgetWithText(Tab, 'Articles'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Modifier Calendrier'));
+          await tester.pumpAndSettle();
+        }
+
+        await open();
+        await edit();
+        await tester.tap(find.text('Importer une image'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Ce fichier n’est pas une image lisible.'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Importer une image'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('lisible'), findsNothing);
+        expect(find.text('Changer l’image'), findsOneWidget);
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        final shrunk = img.decodeJpg(stored)!;
+        expect((shrunk.width, shrunk.height), (512, 384));
+        final red = shrunk.getPixel(100, 100);
+        expect(red.r - red.b, greaterThan(100));
+        expect(imagesShown(tester), [stored]);
+
+        server.offline = true;
+        await tester.pumpWidget(const SizedBox());
+        await open();
+        expect(imagesShown(tester), [stored]);
+
+        server.offline = false;
+        await tester.pump(const Duration(seconds: 15));
+        await tester.pumpAndSettle();
+        await edit();
+        await tester.tap(find.text('Retirer l’image'));
+        await tester.pump();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        final sent = server.bodiesOf('PATCH /api/sales/articles/5').last;
+        expect((sent.containsKey('image'), sent['image']), (true, null));
+        expect(imagesShown(tester), isEmpty);
+      },
+    );
+
+    testWidgets(
       'an article whose activity is closed is to edit, until an animateur gives it another of the current year',
       (tester) async {
         var articles = <Map<String, Object?>>[
@@ -564,6 +654,8 @@ void main() {
           ),
           findsOneWidget,
         );
+        await tester.ensureVisible(find.text('Aucune'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Aucune'));
         await tester.pumpAndSettle();
         expect(find.text('Camp'), findsNothing);
@@ -603,6 +695,7 @@ void main() {
           'activityId': null,
           'categoryId': null,
           'onSale': true,
+          'imageId': null,
           'activityIssue': null,
         };
         var articles = [
@@ -648,6 +741,8 @@ void main() {
           findsNWidgets(2),
         );
 
+        await tester.ensureVisible(find.text('Changer l’activité d’articles'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Changer l’activité d’articles'));
         await tester.pumpAndSettle();
         final save = find.widgetWithText(FilledButton, 'Changer 2 articles');

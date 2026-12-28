@@ -1001,6 +1001,16 @@ const MIGRATIONS = [
   `
   ALTER TABLE articles ADD COLUMN on_sale INTEGER NOT NULL DEFAULT 1 CHECK (on_sale IN (0, 1));
   `,
+  // v68. An article's image, kept here and not in the Drive, which a unit may not have linked: the
+  // app shrinks it to some tens of kB. An id is never given twice (AUTOINCREMENT): the app keeps an
+  // image under its id for good, and another image is another id.
+  `
+  CREATE TABLE article_images (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    article_id INTEGER NOT NULL UNIQUE REFERENCES articles(id) ON DELETE CASCADE,
+    jpeg BLOB NOT NULL
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -59,10 +59,11 @@ class AppState extends ChangeNotifier {
   static Future<Uint8List?> _shrinkAside(
     Uint8List photo, {
     int side = maxPhotoSide,
-  }) => compute(_shrinkTo, (photo: photo, side: side));
+    bool color = false,
+  }) => compute(_shrinkTo, (photo: photo, side: side, color: color));
 
-  static Uint8List? _shrinkTo(({Uint8List photo, int side}) to) =>
-      shrinkPhoto(to.photo, side: to.side);
+  static Uint8List? _shrinkTo(({Uint8List photo, int side, bool color}) to) =>
+      shrinkPhoto(to.photo, side: to.side, color: to.color);
 
   final String serverUrl;
 
@@ -72,7 +73,8 @@ class AppState extends ChangeNotifier {
 
   /// A photo as it is stored ([shrinkPhoto]), null if it is not an image. Away from the screen's
   /// thread, where there is another; a test shrinks in place.
-  final Future<Uint8List?> Function(Uint8List photo, {int side}) shrink;
+  final Future<Uint8List?> Function(Uint8List photo, {int side, bool color})
+  shrink;
 
   /// Null where the device cannot read a receipt's photo.
   final ReadText? readText;
@@ -148,6 +150,7 @@ class AppState extends ChangeNotifier {
   static const _userKey = 'user';
   static const _ownSessionKey = 'own-session';
   static const _pageKey = 'page:';
+  static const _imageKey = 'image:';
 
   /// By account: what waits stays on the device when its session ends, for the day it signs in again.
   static const _waitingKey = 'waiting:';
@@ -1861,7 +1864,19 @@ class AppState extends ChangeNotifier {
     'activityId': f.activityId,
     'categoryId': f.categoryId,
     'onSale': f.onSale,
+    if (f.image case (:final jpeg))
+      'image': jpeg == null ? null : base64Encode(jpeg),
   };
+
+  /// Kept on the device for good: another image of the article has another [id].
+  Future<Uint8List> articleImage(int id) async {
+    final key = '$_imageKey$id';
+    if (await _store.read(key) case final kept?) return base64Decode(kept);
+    final image =
+        await _call(() => api.getBytes('/api/sales/images/$id')) as Uint8List;
+    await _store.write(key, base64Encode(image));
+    return image;
+  }
 
   Future<void> addArticle(int sectionId, ArticleFields f) => _call(
     () => api.post('/api/sales/sections/$sectionId/articles', _articleBody(f)),
@@ -2603,10 +2618,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// The pages kept leave the device with the session.
+  /// The pages and the images kept leave the device with the session.
   Future<void> _forgetAccount() async {
     for (final key in await _store.keys()) {
-      if (key.startsWith(_pageKey)) await _store.remove(key);
+      if (key.startsWith(_pageKey) || key.startsWith(_imageKey)) {
+        await _store.remove(key);
+      }
     }
     _waiting = [];
     _made = {};

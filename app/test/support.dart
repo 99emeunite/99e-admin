@@ -281,6 +281,9 @@ class FakeFilePick implements FilePick {
   Future<Uint8List?> xlsx() async => files[opened++];
 
   @override
+  Future<Uint8List?> image() async => files[opened++];
+
+  @override
   Future<List<Uint8List>> receipts({required bool pdfs}) async {
     pdfsAsked.add(pdfs);
     return receiptPicks[pdfsAsked.length - 1];
@@ -379,8 +382,8 @@ Future<AppState> pumpApp(
     serverUrl: 'http://server.test',
     googleAuth: google,
     filePick: files ?? FakeFilePick([]),
-    shrink: (photo, {side = maxPhotoSide}) async =>
-        shrinkPhoto(photo, side: side),
+    shrink: (photo, {side = maxPhotoSide, color = false}) async =>
+        shrinkPhoto(photo, side: side, color: color),
     readText: readText,
     pdfPages: pdfPages,
     pickDriveFolder: pickDriveFolder,

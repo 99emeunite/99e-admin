@@ -8,6 +8,7 @@ import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'article_dialog.dart';
+import 'article_image.dart';
 
 /// The section's articles, on sale or not, at their price, with the activity and the category their sales
 /// go into by default, which its animateurs add, change and delete.
@@ -71,7 +72,7 @@ class ArticlesTab extends StatelessWidget {
           for (final a in shop.articles)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const AppIcon(AppIcons.tag),
+              leading: ArticleImage(a.imageId),
               title: Text(a.name),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

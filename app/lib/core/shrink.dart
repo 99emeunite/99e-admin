@@ -10,14 +10,21 @@ const maxPhotoSide = 1024;
 /// That of a page of an invoice, whose small print stays readable: an A4 sheet at 150 dpi.
 const maxPageSide = 1754;
 
+/// That of an article's image, shown small.
+const maxArticleSide = 512;
+
 /// The JPEG quality of a stored photo: the print of a receipt stays sharp.
 const photoQuality = 90;
 
-/// The photo [bytes] (JPEG, PNG, WebP…) as it is stored: in grayscale, at most [side]
-/// pixels wide and high, as a JPEG of [photoQuality]. Null if [bytes] is not an image.
-Uint8List? shrinkPhoto(Uint8List bytes, {int side = maxPhotoSide}) {
+/// The photo [bytes] (JPEG, PNG, WebP…) as it is stored: in grayscale unless in [color], at
+/// most [side] pixels wide and high, as a JPEG of [photoQuality]. Null if [bytes] is not an image.
+Uint8List? shrinkPhoto(
+  Uint8List bytes, {
+  int side = maxPhotoSide,
+  bool color = false,
+}) {
   final image = _decode(bytes);
-  return image == null ? null : _shrink(image, side);
+  return image == null ? null : _shrink(image, side, color);
 }
 
 img.Image? _decode(Uint8List bytes) {
@@ -35,7 +42,7 @@ img.Image? _decode(Uint8List bytes) {
   return image;
 }
 
-Uint8List _shrink(img.Image image, int maxSide) {
+Uint8List _shrink(img.Image image, int maxSide, bool color) {
   final side = max(image.width, image.height);
   if (side > maxSide) {
     final k = maxSide / side;
@@ -47,8 +54,8 @@ Uint8List _shrink(img.Image image, int maxSide) {
       interpolation: img.Interpolation.average,
     );
   }
-  image = img.grayscale(image);
-  // No color left: the chroma, halved, costs almost nothing.
+  if (!color) image = img.grayscale(image);
+  // The chroma, halved, costs little, and almost nothing with no color left.
   return img.encodeJpg(
     image,
     quality: photoQuality,

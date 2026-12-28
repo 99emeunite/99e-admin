@@ -68,6 +68,27 @@ void main() {
     expect(out.getPixel(50, 50).g, greaterThan(250));
   });
 
+  test('an image kept in colour is shrunk too; transparent is white', () {
+    final red = shrinkPhoto(
+      img.encodePng(photo(800, 400)),
+      side: maxArticleSide,
+      color: true,
+    )!;
+    final out = img.decodeJpg(red)!;
+    expect((out.width, out.height), (512, 256));
+    final left = out.getPixel(100, 100);
+    expect(left.r - left.b, greaterThan(100));
+
+    final image = photo(100, 100, channels: 4);
+    for (final p in image) {
+      p.a = 0;
+    }
+    final clear = img.decodeJpg(
+      shrinkPhoto(img.encodePng(image), color: true)!,
+    )!;
+    expect(clear.getPixel(50, 50).g, greaterThan(250));
+  });
+
   test('what is not an image is left to the caller', () {
     expect(shrinkPhoto(Uint8List.fromList('scan-1'.codeUnits)), isNull);
     expect(shrinkPhoto(Uint8List(0)), isNull);

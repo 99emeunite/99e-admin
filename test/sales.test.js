@@ -58,7 +58,7 @@ async function withBooks(s) {
 describe('Ventes: articles', () => {
   test('a section’s animateurs list the articles it sells, by name; the unit staff reads them, and cannot change them', async () => {
     const { call, article, editArticle, shop, calendar, waffles, tokens } = await withShop();
-    assert.deepEqual(calendar, { id: calendar.id, name: 'Calendrier', price: 1000, activityId: null, categoryId: null, onSale: true, activityIssue: null });
+    assert.deepEqual(calendar, { id: calendar.id, name: 'Calendrier', price: 1000, activityId: null, categoryId: null, onSale: true, imageId: null, activityIssue: null });
     for (const who of ['Raksha', 'Baloo', 'Bagheera']) {
       const { status, data } = await shop(who);
       assert.equal(status, 200, who);
@@ -117,6 +117,42 @@ describe('Ventes: articles', () => {
 
     const unsaid = await article({ name: 'Savons', price: 500, onSale: 'no' });
     assert.deepEqual([unsaid.status, unsaid.data], [400, { error: 'invalid', field: 'onSale' }]);
+  });
+
+  test('an article has an image, which whoever reads the section’s sales sees: kept when the article is edited, replaced by another, taken away, gone with the article', async () => {
+    const { db, base, call, tokens, article, editArticle, shop, calendar } = await withShop();
+    const jpeg = (text) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(text)]);
+    const image = async (id, who = 'Raksha') => {
+      const res = await fetch(`${base}/api/sales/images/${id}`, { headers: { Authorization: `Bearer ${tokens[who]}` } });
+      return { status: res.status, type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) };
+    };
+    const candles = (await article({ name: 'Bougies', price: 500, image: jpeg('candles').toString('base64') })).data;
+    for (const who of ['Raksha', 'Baloo', 'Bagheera']) {
+      assert.equal((await shop(who)).data.articles[0].imageId, candles.imageId, who);
+      assert.deepEqual(await image(candles.imageId, who), { status: 200, type: 'image/jpeg', bytes: jpeg('candles') }, who);
+    }
+    for (const who of ['Kaa', 'Mowgli']) assert.equal((await image(candles.imageId, who)).status, 403, who);
+
+    const edited = (await editArticle(candles.id, { name: 'Bougies', price: 600 })).data;
+    assert.deepEqual(edited, { ...candles, price: 600 });
+    const replaced = (await editArticle(candles.id, { name: 'Bougies', price: 600, image: jpeg('new candles').toString('base64') })).data;
+    assert.notEqual(replaced.imageId, candles.imageId);
+    assert.equal((await image(candles.imageId)).status, 404);
+    assert.deepEqual((await image(replaced.imageId)).bytes, jpeg('new candles'));
+    assert.equal((await editArticle(candles.id, { name: 'Bougies', price: 600, image: null })).data.imageId, null);
+    assert.equal((await image(replaced.imageId)).status, 404);
+
+    const last = (await editArticle(calendar.id, { name: 'Calendrier', price: 1000, image: jpeg('calendar').toString('base64') })).data;
+    // The app keeps an image under its id for good.
+    assert.ok(last.imageId > replaced.imageId);
+    await call(`/api/sales/articles/${calendar.id}`, { method: 'DELETE', token: tokens.Raksha });
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM article_images').get().n, 0);
+
+    const text = await article({ name: 'Savons', price: 500, image: Buffer.from('GIF89a').toString('base64') });
+    assert.deepEqual([text.status, text.data], [400, { error: 'invalid', field: 'image' }]);
+    const large = await article({ name: 'Savons', price: 500, image: jpeg('x'.repeat(512 * 1024)).toString('base64') });
+    assert.equal(large.status, 413);
+    assert.deepEqual((await shop('Raksha')).data.articles.map((a) => a.name), ['Bougies', 'Gaufres']);
   });
 });
 

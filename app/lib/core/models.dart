@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 class User {
   const User({
     required this.id,
@@ -1521,6 +1523,7 @@ class Article {
     required this.activityId,
     required this.categoryId,
     required this.onSale,
+    required this.imageId,
     required this.activityIssue,
   });
 
@@ -1532,6 +1535,7 @@ class Article {
     categoryId: j['categoryId'] as int?,
     // Absent from a page the device kept when every article was on sale.
     onSale: j['onSale'] != false,
+    imageId: j['imageId'] as int?,
     activityIssue: ActivityIssue.parse(j['activityIssue'] as String?),
   );
 
@@ -1547,18 +1551,22 @@ class Article {
 
   final bool onSale;
 
+  /// Null without an image.
+  final int? imageId;
+
   /// Its activity is no longer one it may have: the article is to edit.
   final ActivityIssue? activityIssue;
 }
 
 /// What an animateur enters of an article: [activityId] null for none, [categoryId] null for
-/// « Autre ».
+/// « Autre »; [image] null leaves the article the one it has, and its jpeg null takes it away.
 typedef ArticleFields = ({
   String name,
   int price,
   int? activityId,
   int? categoryId,
   bool onSale,
+  ({Uint8List? jpeg})? image,
 });
 
 /// What a sale sold of one article, at its name and price then; [articleId] null once the article

@@ -1,10 +1,18 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../core/shrink.dart';
+import '../icons.dart';
 import '../messages.dart';
+import '../scope.dart';
+import 'article_image.dart';
 
 // A dropdown cannot select null: 0 stands for no activity, and for « Autre », sent as null.
 const _none = 0;
+
+const _imageSize = 96.0;
 
 /// The activities an article of [shop] may have: its section's, open, of the current year.
 List<SalesActivity> articleActivities(Shop shop) {
@@ -62,6 +70,9 @@ class _ArticleDialogState extends State<ArticleDialog> {
   };
   late var _categoryId = widget.article?.categoryId ?? _none;
   late var _onSale = widget.article?.onSale ?? true;
+
+  /// The image chosen or taken away; null while the article keeps its own.
+  ({Uint8List? jpeg})? _image;
   var _busy = false;
   String? _error;
 
@@ -70,6 +81,64 @@ class _ArticleDialogState extends State<ArticleDialog> {
     _name.dispose();
     _price.dispose();
     super.dispose();
+  }
+
+  Future<void> _chooseImage() async {
+    final app = context.readApp;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final picked = await app.filePick.image();
+      if (picked == null) return;
+      final jpeg = await app.shrink(picked, side: maxArticleSide, color: true);
+      if (!mounted) return;
+      jpeg == null
+          ? _error = 'Ce fichier n’est pas une image lisible.'
+          : _image = (jpeg: jpeg);
+    } catch (e) {
+      _error = errorText(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _imageField() {
+    final chosen = _image;
+    final has = chosen == null
+        ? widget.article?.imageId != null
+        : chosen.jpeg != null;
+    return Row(
+      children: [
+        if (has) ...[
+          chosen == null
+              ? ArticleImage(widget.article?.imageId, size: _imageSize)
+              : ArticlePicture(chosen.jpeg, _imageSize),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextButton.icon(
+                icon: const AppIcon(AppIcons.fileArrowUp),
+                label: Text(has ? 'Changer l’image' : 'Importer une image'),
+                onPressed: _busy ? null : _chooseImage,
+              ),
+              if (has)
+                TextButton.icon(
+                  icon: const AppIcon(AppIcons.trash),
+                  label: const Text('Retirer l’image'),
+                  onPressed: _busy
+                      ? null
+                      : () => setState(() => _image = (jpeg: null)),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 
   Future<void> _save() async {
@@ -84,6 +153,7 @@ class _ArticleDialogState extends State<ArticleDialog> {
         activityId: _activityId == _none ? null : _activityId,
         categoryId: _categoryId == _none ? null : _categoryId,
         onSale: _onSale,
+        image: _image,
       ));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -136,6 +206,8 @@ class _ArticleDialogState extends State<ArticleDialog> {
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => ready ? _save() : null,
           ),
+          const SizedBox(height: 16),
+          _imageField(),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('En vente'),

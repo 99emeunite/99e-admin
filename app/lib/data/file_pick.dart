@@ -12,6 +12,9 @@ abstract class FilePick {
   /// The bytes of the Excel workbook (.xlsx) chosen; null if cancelled.
   Future<Uint8List?> xlsx();
 
+  /// The bytes of the image chosen; null if cancelled.
+  Future<Uint8List?> image();
+
   /// The photos of receipts chosen, and with [pdfs] the PDF files, in the order the device gives
   /// them; none if cancelled.
   Future<List<Uint8List>> receipts({required bool pdfs});
@@ -45,6 +48,12 @@ class PluginFilePick implements FilePick {
       type: FileType.custom,
       allowedExtensions: ['xlsx'],
     );
+    return file?.readAsBytes();
+  }
+
+  @override
+  Future<Uint8List?> image() async {
+    final file = await FilePicker.pickFile(type: FileType.image);
     return file?.readAsBytes();
   }
 

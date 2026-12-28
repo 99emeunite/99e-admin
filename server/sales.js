@@ -1,4 +1,4 @@
-import { HttpError, int, str } from './http.js';
+import { HttpError, JPEG_START, fileBytes, int, startsWith, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
 import { comptaRights, insertEntry, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
@@ -8,6 +8,8 @@ import { epc, sepa } from './epc.js';
 const DESCRIPTION = 200;
 const MAX_QUANTITY = 1000;
 const MAX_LINES = 50;
+// The app sends 512 pixels a side at most (app/lib/core/shrink.dart), well under it.
+const MAX_IMAGE = 512 * 1024;
 
 // What a sale made without a connection is called: six of the letters and digits no one takes for
 // another, drawn by the app (app/lib/data/outbox.dart).
@@ -85,11 +87,18 @@ export function addSalesRoutes(r, db) {
     activityId: a.activity_id,
     categoryId: a.category_id,
     onSale: a.on_sale === 1,
+    imageId: a.image_id,
     activityIssue: a.activity_id === null ? null : activityIssue(a.activity_id, a.section_id),
   });
-  const ARTICLE = 'id, section_id, name, price, activity_id, category_id, on_sale';
-  const articles = (sectionId) =>
-    db.prepare(`SELECT ${ARTICLE} FROM articles WHERE section_id = ? ORDER BY name COLLATE NOCASE, id`).all(sectionId).map(articleJson);
+  const articlesWhere = (where, ...args) =>
+    db
+      .prepare(
+        `SELECT a.id, a.section_id, a.name, a.price, a.activity_id, a.category_id, a.on_sale, i.id AS image_id
+         FROM articles a LEFT JOIN article_images i ON i.article_id = a.id WHERE ${where} ORDER BY a.name COLLATE NOCASE, a.id`,
+      )
+      .all(...args)
+      .map(articleJson);
+  const articles = (sectionId) => articlesWhere('a.section_id = ?', sectionId);
 
   const sales = (where, ...args) =>
     db
@@ -164,6 +173,19 @@ export function addSalesRoutes(r, db) {
     }
     return article;
   };
+  // Without the key, an article keeps its image; null takes it away.
+  const readImage = ({ image }) => {
+    if (image === undefined || image === null) return image;
+    const jpeg = fileBytes(image);
+    if (jpeg.length > MAX_IMAGE) throw new HttpError(413, 'too_large');
+    if (!startsWith(jpeg, JPEG_START)) throw new HttpError(400, 'invalid', { field: 'image' });
+    return jpeg;
+  };
+  const setImage = (articleId, jpeg) => {
+    if (jpeg === undefined) return;
+    db.prepare('DELETE FROM article_images WHERE article_id = ?').run(articleId);
+    if (jpeg !== null) db.prepare('INSERT INTO article_images (article_id, jpeg) VALUES (?, ?)').run(articleId, jpeg);
+  };
   const articleOf = (ctx) => {
     const article = db.prepare('SELECT id, section_id FROM articles WHERE id = ?').get(readId(ctx));
     if (!article) throw new HttpError(404, 'not_found');
@@ -174,20 +196,32 @@ export function addSalesRoutes(r, db) {
     const { id: sectionId } = sectionOf(ctx);
     leader(ctx, sectionId);
     const { name, price, activityId, categoryId, onSale } = readArticle(ctx.body, sectionId);
-    const row = db
-      .prepare(`INSERT INTO articles (section_id, name, price, activity_id, category_id, on_sale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${ARTICLE}`)
-      .get(sectionId, name, price, activityId, categoryId, onSale, Date.now());
-    return { status: 201, body: articleJson(row) };
+    const image = readImage(ctx.body);
+    const id = tx(db, () => {
+      const { id } = db
+        .prepare('INSERT INTO articles (section_id, name, price, activity_id, category_id, on_sale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+        .get(sectionId, name, price, activityId, categoryId, onSale, Date.now());
+      setImage(id, image);
+      return id;
+    });
+    return { status: 201, body: articlesWhere('a.id = ?', id)[0] };
   });
   // The sales made keep the name, the price, the activity and the category the article had then.
   r.add('PATCH', '/api/sales/articles/:id', (ctx) => {
     const article = articleOf(ctx);
     const { name, price, activityId, categoryId, onSale } = readArticle(ctx.body, article.section_id, article.id);
-    return articleJson(
-      db
-        .prepare(`UPDATE articles SET name = ?, price = ?, activity_id = ?, category_id = ?, on_sale = ? WHERE id = ? RETURNING ${ARTICLE}`)
-        .get(name, price, activityId, categoryId, onSale, article.id),
-    );
+    const image = readImage(ctx.body);
+    tx(db, () => {
+      db.prepare('UPDATE articles SET name = ?, price = ?, activity_id = ?, category_id = ?, on_sale = ? WHERE id = ?').run(name, price, activityId, categoryId, onSale, article.id);
+      setImage(article.id, image);
+    });
+    return articlesWhere('a.id = ?', article.id)[0];
+  });
+  r.add('GET', '/api/sales/images/:id', (ctx) => {
+    const image = db.prepare('SELECT a.section_id, i.jpeg FROM article_images i JOIN articles a ON a.id = i.article_id WHERE i.id = ?').get(readId(ctx));
+    if (!image) throw new HttpError(404, 'not_found');
+    if (!comptaRights(db, ctx.user.id).reads(image.section_id)) throw new HttpError(403, 'forbidden');
+    return { bytes: image.jpeg, type: 'image/jpeg' };
   });
   // Several articles into another activity at once, those of a year gone into the new one's.
   r.add('POST', '/api/sales/sections/:id/articles/activity', (ctx) => {

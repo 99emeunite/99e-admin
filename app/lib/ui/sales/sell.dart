@@ -7,6 +7,7 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'article_image.dart';
 
 /// « 3 × Calendrier ».
 String lineText(SaleLine l) => '${l.quantity} × ${l.name}';
@@ -96,6 +97,7 @@ class _SellTabState extends State<SellTab> {
           for (final a in articles)
             ListTile(
               contentPadding: EdgeInsets.zero,
+              leading: ArticleImage(a.imageId),
               title: Text(a.name),
               subtitle: Text(euros(a.price)),
               trailing: Row(

@@ -194,6 +194,8 @@ String errorText(Object error) {
       'Les montants des catégories doivent faire, ensemble, celui de l’opération.',
     'invalid' when error.data['field'] == 'file' =>
       'Ce fichier n’est pas une photo lisible.',
+    'invalid' when error.data['field'] == 'image' =>
+      'Ce fichier n’est pas une image lisible.',
     'invalid' when error.data['field'] == 'iban' =>
       'Cet IBAN n’est pas valable : vérifie-le.',
     _ => 'Une erreur est survenue (${error.code}).',
