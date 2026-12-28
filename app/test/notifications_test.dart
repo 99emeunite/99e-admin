@@ -144,7 +144,7 @@ void main() {
   );
 
   testWidgets(
-    'Mon compte lists the types that concern the member, module by module, each on until they turn it off; one the server does not take stays as it was',
+    'Mon compte lists, once « Détails » is open, the types that concern the member, module by module, each on until they turn it off; one the server does not take stays as it was',
     (tester) async {
       Map<String, dynamic> type(String id, String group, String title) => {
         'id': id,
@@ -172,6 +172,10 @@ void main() {
         },
       );
       await pumpApp(tester, server, user: _baloo, location: '/account');
+      expect(find.text('Tour à faire'), findsNothing);
+      expect(find.text('Tous les types sont activés'), findsOneWidget);
+      await tester.tap(find.text('Détails'));
+      await tester.pumpAndSettle();
       expect(
         [
           find.text('Tâches').evaluate().length,
@@ -190,6 +194,7 @@ void main() {
         {'on': false},
       ]);
       expect([on('Tour à faire'), on('Tour en retard')], [true, false]);
+      expect(find.text('1 type désactivé'), findsOneWidget);
 
       refuses = true;
       await tester.tap(find.text('Tour en retard'));

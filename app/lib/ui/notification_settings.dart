@@ -141,29 +141,37 @@ class _NotificationSettingsState extends State<NotificationSettings> {
     ];
   }
 
-  List<Widget> _choices(List<NotificationType> types) {
+  Widget _choices(List<NotificationType> types) {
     final theme = Theme.of(context);
-    return [
-      if (types.isNotEmpty) ...[
-        const SizedBox(height: 12),
+    final off = types.where((t) => !t.on).length;
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      title: const Text('Détails'),
+      subtitle: Text(switch (off) {
+        0 => 'Tous les types sont activés',
+        1 => '1 type désactivé',
+        _ => '$off types désactivés',
+      }),
+      children: [
         const Text(
           'Choisis celles que tes appareils affichent. La cloche les garde toutes, même celles que tu désactives ici.',
         ),
-      ],
-      for (final (i, type) in types.indexed) ...[
-        if (i == 0 || types[i - 1].group != type.group) ...[
-          const SizedBox(height: 12),
-          Text(type.group, style: theme.textTheme.titleSmall),
+        for (final (i, type) in types.indexed) ...[
+          if (i == 0 || types[i - 1].group != type.group) ...[
+            const SizedBox(height: 12),
+            Text(type.group, style: theme.textTheme.titleSmall),
+          ],
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(type.title),
+            subtitle: Text(type.detail),
+            value: type.on,
+            onChanged: (on) => _set(type, on),
+          ),
         ],
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(type.title),
-          subtitle: Text(type.detail),
-          value: type.on,
-          onChanged: (on) => _set(type, on),
-        ),
       ],
-    ];
+    );
   }
 
   @override
@@ -178,7 +186,7 @@ class _NotificationSettingsState extends State<NotificationSettings> {
           Text(errorText(_error!))
         else if (types != null) ...[
           ..._device(),
-          ..._choices(types),
+          if (types.isNotEmpty) _choices(types),
         ],
       ],
     );
