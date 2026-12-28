@@ -7,6 +7,7 @@ const DAYS_KEPT = 90;
 const SHOWN = 200;
 
 const leader = ({ led }) => led.length > 0;
+const admin = ({ isAdmin }) => isAdmin;
 const treasurer = ({ led }) => led.some((l) => l.treasurer);
 const linked = ({ person }) => person;
 const decider = ({ decides }) => decides;
@@ -25,6 +26,8 @@ const TYPES = {
   repaid: { group: 'Argent', title: 'Dépense remboursée', detail: 'Quand une section te rembourse une dépense que tu as avancée.', concerns: linked },
   invoice: { group: 'Argent', title: 'Facture à payer', detail: 'Trois jours avant l’échéance d’une facture de ta section, puis si elle est dépassée.', concerns: treasurer },
   sales_to_validate: { group: 'Argent', title: 'Ventes à valider', detail: 'Le lundi, s’il reste des ventes payées à mettre dans la Compta de ta section.', concerns: treasurer },
+  upkeep: { group: 'Administration', title: 'Sauvegarde ou compte Google en panne', detail: 'Après deux jours sans sauvegarde, ou si Google refuse l’accès à un compte lié ; puis chaque semaine.', concerns: admin },
+  account_created: { group: 'Administration', title: 'Nouveau compte', detail: 'Quand une personne invitée a créé son compte.', concerns: admin },
 };
 
 /**
@@ -65,7 +68,7 @@ export function createNotifications(db, push) {
 
 export function addNotificationRoutes(r, db) {
   const typesOf = (user) => {
-    const who = { led: sectionsLed(db, user.id), decides: roomRights(db, user).decides, person: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(user.id) };
+    const who = { isAdmin: !!user.is_admin, led: sectionsLed(db, user.id), decides: roomRights(db, user).decides, person: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(user.id) };
     return Object.entries(TYPES).filter(([, type]) => type.concerns(who));
   };
   const unreadOf = (user) => db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(user.id).n;

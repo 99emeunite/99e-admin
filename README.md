@@ -94,19 +94,44 @@ Dans le module **Tâches**, le staff d'unité (ou un administrateur) planifie un
 - Les **réunions** de l'agenda de l'unité (voir [Réunions](#réunions)) sont dans la grille et dans la liste, avec leurs heures en court, d'après celles de l'événement (« Réunion 14-18 », « Réunion 9h30-17 ») ; celles que le titre répète n'y sont pas deux fois, et « Weekend » ou « Week-end » se lit « WE ». Un événement de plusieurs jours est une bande sur ces jours. Un titre qui commence par « Pour les chefs », « Pour les staff » ou « Pour les animateurs », suivi d'un tiret, d'une virgule ou de deux points, perd ces mots et prend une autre couleur ; la liste dit « pour les animateurs ». Un « Souper … » dont le titre contient le nom d'une section, quelles que soient les majuscules et les accents, a le logo et le nom de cette section.
 - Un animateur de la section, ou le staff d'unité, coche **Fait**, en disant quel jour si le tour en a plusieurs, et peut décocher. Un tour qui n'est pas coché après son dernier jour reste en tête de la liste, sous « En retard », quel que soit le mois affiché.
 - Le staff d'unité change une tâche (la tâche fixe, son nom, sa description, ses heures) pour tous ses tours, sous « Tâches planifiées » ou depuis le menu « ⋮ » d'un tour. Ce menu change aussi les **dates de ce tour** seul, tant qu'il n'est pas fait : un seul jour ou une période, sur le jour de la semaine de la tâche ou sur un autre (une collecte reportée, par exemple) ; il donne le tour à une autre section ou le retire. Le jour de la semaine de la tâche et le découpage en tours ne changent plus : un autre planning est une nouvelle tâche.
-- **Échanger** : un animateur propose un tour de sa section par un QR code, qu'un téléphone lit avec son appareil photo, ou par le lien que le code contient ; tous deux ouvrent l'application web. L'animateur d'une autre section qui l'ouvre reprend le tour pour sa section, et choisit de donner en retour un des tours à venir de celle-ci, ou rien. C'est fait dès qu'il accepte, sans autre validation. Le lien reste le même, et valable, jusqu'à ce que le tour soit repris, fait ou retiré, ou la proposition retirée.
+- **Échanger** : un animateur propose un tour de sa section aux sections qu'il choisit, dont les animateurs reçoivent une notification (la première qui accepte le reprend), ou par un QR code, qu'un téléphone lit avec son appareil photo, ou par le lien que le code contient ; tous deux ouvrent l'application web. L'animateur d'une autre section qui l'ouvre reprend le tour pour sa section, et choisit de donner en retour un des tours à venir de celle-ci, ou rien. C'est fait dès qu'il accepte, sans autre validation. Le lien reste le même, et valable, jusqu'à ce que le tour soit repris, fait ou retiré, ou la proposition retirée.
 - Les tours s'affichent dans le Google Agenda des locaux, au nom de la tâche et de la section, sur la journée entière ou aux heures de la tâche : un tour à faire, à chaque jour où il peut se faire (un événement répété, ou un seul événement sur toute la période pour une tâche de n'importe quel jour sans heures ni jour retiré) ; un tour fait, seulement au jour où il a été fait, précédé de « ✓ ». Une tâche fixe y a sa couleur. Comme pour les réservations, rien ne revient de l'agenda vers l'application.
 - Une section qui a des tours à venir ne se supprime pas.
-- **Notifications** : chaque animateur les active appareil par appareil, sur la page des tâches (« Notifications sur cet appareil »), et peut s'en envoyer une d'essai. Tous les animateurs de la section dont c'est le tour sont prévenus la veille à partir de 18 h et le jour même à partir de 8 h (heures de Belgique), pour chaque jour où le tour peut se faire, tant qu'il n'est pas coché ; un tour repris la veille au soir est annoncé à la section qui l'a repris. Toucher la notification ouvre la page des tâches.
+- **Notifications** : voir [Notifications](#notifications).
 
-### Notifications
+## Notifications
+
+Une cloche, en haut des pages, compte ce que le membre n'a pas lu et ouvre la liste : tout y arrive, sans réglage, et y reste 90 jours (`server/notifications.js`). Ouvrir la liste la marque comme lue. Une demande que quelqu'un d'autre a déjà traitée (une réservation, un tour coché, un tour proposé) n'est plus à lire.
+
+Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appareil qu'il utilise (« Notifications sur cet appareil », avec une notification d'essai) et, pour tous ses appareils, lesquelles : un interrupteur par type, tous activés au départ. Seuls les types qui le concernent y figurent. Personne n'est prévenu de ce qu'il fait lui-même. Les heures sont celles de Belgique.
+
+| Notification | À qui | Quand |
+| --- | --- | --- |
+| Tour à faire | la section | la veille à 18 h et chaque jour où le tour peut se faire à 8 h, tant qu'il n'est pas coché |
+| Tour en retard | la section, puis le staff d'unité | le lendemain à 8 h ; trois jours après la fin du tour pour le staff. Un tour fini depuis plus d'une semaine n'est plus annoncé |
+| Changement dans les tours | la section | quand des tours sont planifiés, déplacés, confiés à une autre section ou supprimés, ou que leurs heures changent |
+| Tour proposé en échange | les sections choisies | quand une section leur propose un de ses tours |
+| Échange accepté | la section qui proposait | quand une autre reprend le tour, avec le nom de qui a accepté |
+| Réservation à approuver | le staff d'unité et les administrateurs | à la demande |
+| Réponse à une réservation | la section | quand elle est acceptée, refusée ou annulée |
+| Réservation du lendemain | la section | la veille à 18 h |
+| Argent à payer | le membre | le lendemain de l'encodage à 8 h, puis toutes les deux semaines jusqu'au paiement |
+| Dépense remboursée | le membre | quand un comptable la note remboursée ou la lie à l'extrait de compte |
+| Facture à payer | les comptables de la section | trois jours avant l'échéance, puis une fois dépassée |
+| Ventes à valider | les comptables de la section | le lundi à 8 h |
+| Sauvegarde ou compte Google en panne | les administrateurs | après deux jours, puis chaque semaine |
+| Nouveau compte | les administrateurs | quand une personne invitée a créé le sien |
+
+« Argent à payer » compte, par section et sur toutes les années scoutes, les recettes que le membre doit encore, moins les dépenses que la section doit encore lui rembourser. Elle ouvre **Ce que je dois** (Mon compte), qui donne le détail et le QR code de paiement vers le compte par défaut de la section. La notification sur l'appareil ne dit pas le montant. Seul un membre lié à un compte la reçoit : les parents gardent l'e-mail récapitulatif du comptable.
+
+### Sur les appareils
 
 Dans un navigateur, les notifications passent par le Web Push (`server/push.js`, sans compte ni service tiers à configurer) : le navigateur s'abonne auprès de son propre service (Google pour Chrome, Mozilla pour Firefox, Apple pour Safari), le serveur y poste un message chiffré pour ce navigateur seul, et `app/web/sw.js` l'affiche, application fermée. La paire de clés par laquelle ces services reconnaissent le serveur est créée au premier usage et gardée dans la base.
 
 - **Android, ordinateur** : dans le navigateur, ou dans la webapp installée.
 - **iPhone, iPad** : seulement dans la webapp ajoutée à l'écran d'accueil (Partager › Sur l'écran d'accueil), iOS 16.4 au moins ; l'application le dit dans Safari.
-- **Application Android** : par Firebase Cloud Messaging (voir [Builds Android](#builds-android)), une fois l'APK construit avec le projet Firebase et le serveur muni de `FIREBASE_ACCOUNT` ; jusque-là, l'interrupteur n'y apparaît pas. Une notification touchée ouvre la page des tâches ; reçue application ouverte, elle s'affiche en bas de l'écran.
-- **Application iOS** : pas de notifications (il faudrait le service d'Apple).
+- **Application Android** : par Firebase Cloud Messaging (voir [Builds Android](#builds-android)), une fois l'APK construit avec le projet Firebase et le serveur muni de `FIREBASE_ACCOUNT` ; jusque-là, l'interrupteur n'y apparaît pas. Une notification touchée ouvre la page dont elle parle ; reçue application ouverte, elle s'affiche en bas de l'écran.
+- **Application iOS** : seulement la cloche (il faudrait le service d'Apple).
 - Le serveur regarde toutes les 5 minutes ce qui est à annoncer, et à son démarrage : un serveur arrêté à l'heure dite (qa s'endort sans visite) annonce à son réveil ce qui vaut encore pour le jour même.
 - Un abonnement que son service ne connaît plus (navigateur désinstallé, notifications retirées) est oublié au premier envoi. Se déconnecter désabonne l'appareil.
 
@@ -372,11 +397,11 @@ Un testeur s'ajoute au groupe Firebase et, tant que l'écran de consentement Goo
 | `FIREBASE_APP_ID_QA`, `FIREBASE_APP_ID_PROD` | variable | les ids Firebase des deux applications Android |
 | `FIREBASE_API_KEY`, `FIREBASE_PROJECT_ID` | variable | pour les notifications : la clé d'API Android du projet Firebase et son id (`current_key` et `project_id` du `google-services.json` que Firebase propose de télécharger ; ce fichier lui-même ne sert pas). Sans elles, les APK sont construits sans notifications |
 
-**Notifications de l'application Android** (les tâches des locaux), en plus des deux variables ci-dessus :
+**Notifications de l'application Android**, en plus des deux variables ci-dessus :
 
 1. Dans le projet Google Cloud du projet Firebase, **Firebase Cloud Messaging API** activée (elle l'est d'office dans un projet Firebase récent).
 2. Un compte de service avec le seul rôle *Firebase Cloud Messaging API Admin* (un autre que celui d'App Distribution, qui reste dans GitHub), et sa clé JSON en secret Fly de chaque environnement, sur une ligne : `fly secrets set --stage FIREBASE_ACCOUNT="$(jq -c . cle.json)" -a 99eme-admin` (et `-a 99eme-admin-test`).
-3. *Deploy to qa*, puis, dans l'application qa, **Tâches › Notifications sur cet appareil › Envoyer une notification d'essai**.
+3. *Deploy to qa*, puis, dans l'application qa, **Mon compte › Notifications sur cet appareil › Envoyer une notification d'essai**.
 
 ## iOS
 
@@ -450,7 +475,7 @@ Leurs licences sont dans `server/common-passwords.LICENSE.md`.
 
 Pour voir l'application comme un membre la voit, un administrateur ouvre son compte depuis la page de celui-ci, sous **Utilisateurs** : **Se connecter à sa place**. Il en a alors tous les droits, et rien de plus ; ce qu'il y fait est enregistré au nom du membre, sans trace que c'était un administrateur. Une ligne en haut de chaque page le rappelle et ramène à son propre compte.
 
-Le membre n'est ni déconnecté ni prévenu. Son mot de passe, son compte Google lié et ses notifications ne changent pas depuis une telle session (`refuseImpersonated`, dans `server/auth.js`). Elle dure un jour au plus et finit avec celle de l'administrateur, ou quand il perd ses droits.
+Le membre n'est ni déconnecté ni prévenu. Son mot de passe, son compte Google lié et ses réglages de notifications ne changent pas depuis une telle session, et ce qu'il n'a pas lu le reste (`refuseImpersonated`, dans `server/auth.js`). Elle dure un jour au plus et finit avec celle de l'administrateur, ou quand il perd ses droits.
 
 ## Mot de passe oublié
 

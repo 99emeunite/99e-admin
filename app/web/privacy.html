@@ -18,13 +18,13 @@
   <nav><a href="./">99e Admin</a></nav>
 
   <h1>99e Admin – Politique de confidentialité</h1>
-  <p class="updated">Dernière mise à jour : 26 décembre 2026</p>
+  <p class="updated">Dernière mise à jour : 28 décembre 2026</p>
 
   <p>99e Admin est l'application d'administration de la 99e unité scoute, réservée à ses membres. On ne peut y créer un compte qu'avec un code d'invitation.</p>
 
   <h2>Données conservées</h2>
   <ul>
-    <li><strong>Compte</strong> : adresse e-mail, nom, mot de passe (uniquement sous forme chiffrée, jamais en clair), rôle d'administrateur. Un administrateur peut ouvrir votre compte sans votre mot de passe, par exemple pour vous aider : il y voit et y fait ce que vous pouvez y voir et y faire, sauf changer votre mot de passe ou votre compte Google.</li>
+    <li><strong>Compte</strong> : adresse e-mail, nom, mot de passe (uniquement sous forme chiffrée, jamais en clair), rôle d'administrateur. Un administrateur peut ouvrir votre compte sans votre mot de passe, par exemple pour vous aider : il y voit et y fait ce que vous pouvez y voir et y faire, sauf changer votre mot de passe, votre compte Google ou vos réglages de notifications.</li>
     <li><strong>Membres de l'unité</strong> : la liste des membres que la fédération Les Scouts tient dans Desk, importée par un administrateur de l'unité : numéro de membre Desk, nom, prénom, genre, date de naissance, adresse e-mail, téléphones, adresse du domicile, totem, sections et fonctions, ainsi que le totem louveteau des animateurs de meute, saisi par un administrateur. Seuls les administrateurs de 99e Admin la voient. Un membre qui n'est plus dans Desk est retiré au prochain import.</li>
     <li><strong>Connexion avec Google</strong> : si vous l'utilisez, l'identifiant de votre compte Google et son adresse e-mail, reçus de Google lors de la connexion. 99e Admin ne demande aucun autre accès à votre compte Google.</li>
     <li><strong>Google Drive de l'unité</strong> : un administrateur peut relier le compte Google de l'unité, pour y déposer les tickets de caisse de la comptabilité et les attestations fiscales. 99e Admin garde alors l'adresse e-mail de ce compte et l'autorisation que Google lui donne ; elle ne lui ouvre que les fichiers que 99e Admin a créés dans ce Drive, rien d'autre. Aucun autre compte Google n'est concerné.</li>
@@ -35,7 +35,8 @@
     <li><strong>Extraits de compte</strong> : les mouvements des comptes bancaires d'une section, que ses comptables importent depuis un fichier de la banque lu sur leur appareil même : la date, le montant, le nom et le numéro de compte de qui paie ou est payé, et la communication. 99e Admin ne garde pas le fichier. Seuls les comptables de la section et ceux du staff d'unité les consultent.</li>
     <li><strong>Attestations fiscales</strong> : le PDF que la fédération envoie à l'unité est lu et découpé sur l'appareil du staff d'unité, puis l'attestation de chaque enfant est déposée dans ce Google Drive de l'unité, en passant par le serveur ; 99e Admin conserve le nom et la date de naissance de l'enfant, le numéro et l'année de l'attestation, les adresses e-mail que le staff d'unité encode à la main quand le registre n'en donne pas, et à qui elle a été envoyée. Dans 99e Admin, seul le staff d'unité les consulte ; dans le Drive, les personnes à qui l'unité en a donné l'accès. Elles y restent jusqu'à ce que le staff d'unité les supprime.</li>
     <li><strong>Sauvegardes</strong> : une copie chiffrée de la base de données de 99e Admin est déposée chaque jour dans ce Google Drive de l'unité ; la clé qui l'ouvre n'y est pas. Les copies sont gardées 30 jours, et la première de chaque mois pendant un an : une donnée effacée de 99e Admin y reste jusque-là, puis au plus 30 jours dans la corbeille du Drive.</li>
-    <li><strong>Tâches des locaux et notifications</strong> : la tâche, la section dont c'est le tour, le jour où elle a été faite et le nom de qui l'a cochée, que voient les animateurs et le staff d'unité ; le Google Agenda de l'unité reçoit la tâche, la section et le jour, pas ce nom. Si vous activez les notifications sur un appareil, 99e Admin garde l'adresse que le service de notifications de votre navigateur, ou Firebase pour l'application Android, lui donne pour cet appareil, jusqu'à ce que vous les désactiviez ou vous déconnectiez.</li>
+    <li><strong>Tâches des locaux</strong> : la tâche, la section dont c'est le tour, le jour où elle a été faite et le nom de qui l'a cochée, que voient les animateurs et le staff d'unité ; le Google Agenda de l'unité reçoit la tâche, la section et le jour, pas ce nom.</li>
+    <li><strong>Notifications</strong> : ce que 99e Admin vous annonce (vos tours de tâche, les réservations de votre section, ce que vous devez à une section ou ce qu'elle vous rembourse, et, selon votre fonction, les factures, les ventes ou les nouveaux comptes), gardé 90 jours, et les types que vous avez désactivés. Si vous activez les notifications sur un appareil, 99e Admin garde l'adresse que le service de notifications de votre navigateur, ou Firebase pour l'application Android, lui donne pour cet appareil, jusqu'à ce que vous les désactiviez ou vous déconnectiez.</li>
     <li><strong>Sur votre appareil</strong> : pour rester utilisable sans connexion, 99e Admin garde sur votre téléphone ou dans votre navigateur une copie des pages que vous y avez ouvertes (membres, comptes, ventes, cotisations, locaux), effacée quand vous vous déconnectez. Ce que vous saisissez sans connexion (ventes, dépenses et recettes, photos de tickets, paiements de cotisations) y attend d'être envoyé au serveur, et y reste jusque-là, même déconnecté.</li>
   </ul>
 
@@ -49,7 +50,7 @@
     <li>Les e-mails de 99e Admin (invitation, mot de passe oublié, cotisations, récapitulatifs de la comptabilité) sont envoyés par OVHcloud.</li>
     <li>La connexion avec Google passe par Google.</li>
     <li>La version web peut télécharger des polices de caractères depuis Google Fonts.</li>
-    <li>Les notifications passent par le service de notifications de votre navigateur (Google, Mozilla, Apple ou Microsoft selon le navigateur), auquel 99e Admin remet un message chiffré que seul votre appareil peut lire ; celles de l'application Android passent par Firebase Cloud Messaging (Google), qui reçoit leur texte : le nom de la tâche, la section et le jour.</li>
+    <li>Les notifications passent par le service de notifications de votre navigateur (Google, Mozilla, Apple ou Microsoft selon le navigateur), auquel 99e Admin remet un message chiffré que seul votre appareil peut lire ; celles de l'application Android passent par Firebase Cloud Messaging (Google), qui reçoit leur texte : par exemple le nom d'une tâche, la section et le jour, ou que vous devez de l'argent à une section, sans le montant.</li>
     <li>L'application Android est distribuée par Firebase App Distribution (Google).</li>
   </ul>
 

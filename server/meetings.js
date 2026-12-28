@@ -17,7 +17,7 @@ const SOUPER = /^souper\b/i;
  */
 export function createMeetings(db, { google, fetchCalendar }) {
   const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, calendar_name, linked_at FROM meetings_calendar').get();
-  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
+  const { call, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
 
   // The same account linked again keeps the calendar chosen.
   async function link(code) {
@@ -105,7 +105,7 @@ export function createMeetings(db, { google, fetchCalendar }) {
     return events.map((event) => meetingOf(event, sections)).filter((m) => m.toDay >= fromDay && m.fromDay <= toDay);
   }
 
-  return { linked, link, unlink, calendars, choose, between };
+  return { linked, accessLost, link, unlink, calendars, choose, between };
 }
 
 /** The calendar of the meetings as an administrator reads it; its name is null until it is chosen. */

@@ -2,7 +2,9 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import { startUnit } from './unit.js';
+import crypto from 'node:crypto';
 import { fakePush } from './fake-push.js';
+import { fakeGoogle, googleConfig } from './fake-google.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -23,7 +25,10 @@ async function start(config = {}) {
   const list = async (name) => (await as(name, 'GET', '/api/notifications')).data.notifications;
   const unread = async (name) => (await as(name, 'GET', '/api/notifications/unread')).data.unread;
   const readAll = async (name) => as(name, 'POST', '/api/notifications/read', { upTo: (await list(name))[0].id });
+  // The accounts made for the unit were told to Akela as they were.
+  await readAll('Akela');
   const seen = Object.fromEntries(names.map((name) => [name, 0]));
+  seen.Akela = (await list('Akela'))[0].id;
   /** Each notification the app received since the last time it was asked, « Baloo: title | body | url », by member. */
   const told = async () => {
     const fresh = [];
@@ -423,5 +428,56 @@ describe('The notifications of the money', () => {
     assert.deepEqual(await at('2099-01-12T09:00'), [said]);
     assert.deepEqual(await at('2099-01-12T10:00'), []);
     assert.deepEqual(await at('2099-01-19T09:00'), [said]);
+  });
+});
+
+describe('The notifications of the administrators', () => {
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
+
+  async function withDrive() {
+    const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' }, 'code-2': { email: 'unite@gmail.com', refreshToken: 'lasting-2' } });
+    const unit = await start({ ...googleConfig(google), backupKey: crypto.randomBytes(32) });
+    const link = (code) => unit.as('Akela', 'POST', '/api/admin/drive', { code });
+    assert.equal((await link('code-1')).status, 200);
+    await unit.told();
+    const at = async (n) => {
+      await unit.app.remind(`${day(n)}T09:00`);
+      return unit.told();
+    };
+    return { ...unit, google, link, at };
+  }
+
+  test('they are told once an invited person made their account, and whose it is; the first account of the server is told to no one', async () => {
+    const { call, admin, list, told } = await start();
+    const first = await list('Akela');
+    assert.equal(first.length, 6);
+    assert.match(first[0].body, /^Ce compte n’est lié à aucun membre/);
+    const { data } = await call('/api/admin/invites', { method: 'POST', token: admin });
+    const { user } = (await call('/api/auth/register', { method: 'POST', body: { email: 'chil@example.be', name: 'Chil', password: 'correct horse', inviteCode: data.code } })).data;
+    assert.deepEqual(await told(), [`Akela: Nouveau compte : Chil | Ce compte n’est lié à aucun membre : lie-le depuis sa page. | /admin/users/${user.id}`]);
+  });
+
+  test('the database not copied to the Drive for two days is told, then every week; a copy made is told no more', async () => {
+    const { app, at } = await withDrive();
+    assert.deepEqual(await at(1), []);
+    const said = await at(2);
+    assert.equal(said.length, 1);
+    assert.match(said[0], /^Akela: La sauvegarde ne se fait plus \| Google Drive est lié depuis le .*aucune copie/);
+    assert.deepEqual(await at(3), []);
+    assert.equal((await at(9)).length, 1);
+    await app.backUp(new Date(Date.now() + 9 * 86_400_000));
+    assert.deepEqual(await at(10), []);
+    assert.match((await at(11))[0], /La dernière copie de la base de données date du/);
+  });
+
+  test('a Google account that no longer gives access is told after two days, in place of the backups it stops, until it is linked again', async () => {
+    const { google, link, at } = await withDrive();
+    google.revoked.push('lasting-1');
+    assert.deepEqual(await at(0), []);
+    assert.deepEqual(await at(1), []);
+    assert.deepEqual(await at(2), ['Akela: Google Drive n’est plus accessible | Google refuse l’accès au compte lié : les tickets, les attestations et la sauvegarde n’y arrivent plus. Lie-le à nouveau. | /admin/drive']);
+    assert.deepEqual(await at(3), []);
+    await link('code-2');
+    assert.deepEqual((await at(4)).filter((n) => n.includes('accessible')), []);
   });
 });

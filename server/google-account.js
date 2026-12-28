@@ -63,7 +63,14 @@ export function createGoogleAccount({ google, fetchApi, api, scopes, linked }) {
     return access.token;
   }
 
-  return { call, accept, accessToken };
+  /** Whether Google refuses the grant kept, and not only fails to answer. */
+  const accessLost = () =>
+    accessToken().then(
+      () => false,
+      (err) => err.code === `${api}_access_lost`,
+    );
+
+  return { call, accept, accessToken, accessLost };
 }
 
 /**

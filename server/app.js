@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { Router, HttpError, readJson, sendJson, serveStatic, securityHeaders, int, str, EMAIL_RE } from './http.js';
 import { hashPassword, setPassword, verifyPassword, dummyVerify, refuseImpersonated, newToken, hashToken, RateLimiter, AccountThrottle } from './auth.js';
 import { tx } from './db.js';
-import { addAdminRoutes } from './admin.js';
+import { addAdminRoutes, adminsOf } from './admin.js';
 import { addDeskRoutes } from './desk.js';
 import { addBankLineRoutes } from './bank-lines.js';
 import { addComptaRoutes } from './compta.js';
@@ -20,6 +20,7 @@ import { addFixedTaskRoutes } from './fixed-tasks.js';
 import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
 import { addDebtRoutes, createDebtReminders } from './debts.js';
 import { createInvoiceReminders, createSalesReminders } from './treasurer-reminders.js';
+import { createUpkeepReminders } from './upkeep.js';
 import { addPushRoutes, createPush } from './push.js';
 import { addNotificationRoutes, createNotifications } from './notifications.js';
 import { addDuesRoutes } from './dues.js';
@@ -217,6 +218,20 @@ export function createApp({ db, config = {} }) {
     return uid;
   }
 
+  /** The administrators know of the account someone they invited opened; call once its transaction is over. */
+  const tellOfAccount = (id) => {
+    const invited = db
+      .prepare(`SELECT u.name, p.first_name || ' ' || p.last_name AS person FROM invites i JOIN users u ON u.id = i.used_by LEFT JOIN people p ON p.user_id = u.id WHERE u.id = ?`)
+      .get(id);
+    // The first account of the server is no one's guest.
+    if (!invited) return;
+    notifications.tell('account_created', adminsOf(db), {
+      title: `Nouveau compte : ${invited.name}`,
+      body: invited.person === null ? 'Ce compte n’est lié à aucun membre : lie-le depuis sa page.' : `Ce compte est lié à ${invited.person}.`,
+      url: `/admin/users/${id}`,
+    });
+  };
+
   const linkGoogle = (userId, g, now) =>
     db
       .prepare(
@@ -260,6 +275,7 @@ export function createApp({ db, config = {} }) {
       });
       // Tries made on the address before it had an account do not make its owner wait.
       passwordThrottle.reset(email);
+      tellOfAccount(id);
       return authResponse(db.prepare('SELECT * FROM users WHERE id = ?').get(id), issueToken(id), 201);
     },
     { auth: 'none' },
@@ -318,6 +334,7 @@ export function createApp({ db, config = {} }) {
         linkGoogle(uid, g, now);
         return { id: uid, created: true };
       });
+      if (created) tellOfAccount(id);
       return authResponse(db.prepare('SELECT * FROM users WHERE id = ?').get(id), issueToken(id), created ? 201 : 200);
     },
     { auth: 'none' },
@@ -596,7 +613,10 @@ export function createApp({ db, config = {} }) {
   /** Every API route with who may call it ('none', 'user' or 'admin'): read by the security tests. */
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
   handle.sendToCalendar = calendar.sendLater;
-  const reminders = [createTaskReminders, createRoomReminders, createDebtReminders, createInvoiceReminders, createSalesReminders].map((create) => create(db, notifications));
+  const reminders = [
+    ...[createTaskReminders, createRoomReminders, createDebtReminders, createInvoiceReminders, createSalesReminders].map((create) => create(db, notifications)),
+    createUpkeepReminders(db, notifications, { drive, calendar, meetings, backsUp: !!cfg.backupKey }),
+  ];
   /** Tells what is due at [now] (« 2027-01-16T18:00 », in Belgium) and was not told yet. */
   handle.remind = async (now = belgianNow()) => {
     notifications.forget();

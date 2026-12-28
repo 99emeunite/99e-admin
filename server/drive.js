@@ -18,7 +18,7 @@ export const inFileName = (s) => s.replace(/[/\\\u0000-\u001f]/g, ' ');
 export function createDrive(db, { google, fetchDrive, folderName }) {
   const linked = () => db.prepare('SELECT email, refresh_token, folder_id, folder_name, linked_at, backed_up_at FROM drive').get();
 
-  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchDrive, api: 'drive', scopes: [SCOPE], linked });
+  const { call, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchDrive, api: 'drive', scopes: [SCOPE], linked });
   const fileUrl = (id, params = {}) => `${FILES}/${encodeURIComponent(id)}?${new URLSearchParams(params)}`;
   // Null once it is gone from the Drive, or in its bin.
   const standing = async (accessToken, id, fields) => {
@@ -185,7 +185,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     return file && Buffer.from(await file.arrayBuffer());
   }
 
-  return { linked, link, unlink, choose, putReceipt, putAttestation, putBackup, backups, place, trash, trashAttestations, read };
+  return { linked, accessLost, link, unlink, choose, putReceipt, putAttestation, putBackup, backups, place, trash, trashAttestations, read };
 }
 
 /** [backsUp]: whether this server copies its database to the Drive. */

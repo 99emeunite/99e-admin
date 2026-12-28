@@ -19,7 +19,7 @@ export const EVENT_COLORS = [11, 2, 5, 3, 1, 8, 6];
  */
 export function createCalendar(db, { google, fetchCalendar, calendarName, shows }) {
   const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, linked_at FROM calendar').get();
-  const { call, accept, accessToken } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: [SCOPE], linked });
+  const { call, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: [SCOPE], linked });
   const calendarUrl = (id) => `${CALENDARS}/${encodeURIComponent(id)}`;
 
   // The same account linked again keeps its calendar, unless it is gone.
@@ -83,7 +83,7 @@ export function createCalendar(db, { google, fetchCalendar, calendarName, shows 
     if (linked()) send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
   }
 
-  return { name: calendarName, linked, link, unlink, send, sendLater, due };
+  return { name: calendarName, linked, accessLost, link, unlink, send, sendLater, due };
 }
 
 /** « 2027-01-16T14:00 », the time in Belgium at [date]. */
