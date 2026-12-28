@@ -221,55 +221,64 @@ class _PreviewDialog extends StatelessWidget {
   final DuesEmail email;
 
   @override
+  Widget build(BuildContext context) => ScreenDialog(
+    title: 'E-mail pour $name',
+    close: 'Fermer',
+    body: _EmailPreview(email),
+  );
+}
+
+class _EmailPreview extends StatelessWidget {
+  const _EmailPreview(this.email);
+
+  final DuesEmail email;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ScreenDialog(
-      title: 'E-mail pour $name',
-      close: 'Fermer',
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            email.to.isEmpty
+                ? 'Aucune adresse e-mail dans Desk'
+                : 'À ${email.to.join(', ')}',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Text(email.subject, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 8),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SelectableText(email.text.trimRight()),
+            ),
+          ),
+          for (final q in email.qrs) ...[
+            const SizedBox(height: 16),
+            Center(
+              // Dark on light whatever the theme, as in the e-mail.
+              child: QrImageView(
+                data: q.qr,
+                size: 200,
+                backgroundColor: Colors.white,
+                semanticsLabel: q.label,
+              ),
+            ),
+            const SizedBox(height: 4),
             Text(
-              email.to.isEmpty
-                  ? 'Aucune adresse e-mail dans Desk'
-                  : 'À ${email.to.join(', ')}',
+              q.label,
+              textAlign: TextAlign.center,
               style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: 8),
-            Text(email.subject, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border.all(color: theme.colorScheme.outlineVariant),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: SelectableText(email.text.trimRight()),
-              ),
-            ),
-            for (final q in email.qrs) ...[
-              const SizedBox(height: 16),
-              Center(
-                // Dark on light whatever the theme, as in the e-mail.
-                child: QrImageView(
-                  data: q.qr,
-                  size: 200,
-                  backgroundColor: Colors.white,
-                  semanticsLabel: q.label,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                q.label,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
           ],
-        ),
+        ],
       ),
     );
   }
