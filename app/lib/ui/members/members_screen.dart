@@ -76,6 +76,11 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _openYears() async {
+    await context.push('/members/years');
+    await _load();
+  }
+
   Future<void> _openDelegates() async {
     await context.push(membersPath('delegates', _yearId));
     await _load();
@@ -177,11 +182,24 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                   : 'Ton compte n’est relié à aucun membre de l’unité, l’application ne sait donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
             )
           else ...[
-            if (year == null)
-              const Text(
-                'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin, puis les membres s’y importent de Desk.',
-              )
-            else
+            if (year == null) ...[
+              Text(
+                admin
+                    ? 'Aucune année scoute pour l’instant : ajoute la première, puis importes-y les membres de Desk.'
+                    : 'Aucune année scoute pour l’instant : un administrateur les ajoute ici, puis les membres s’y importent de Desk.',
+              ),
+              if (admin) ...[
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    onPressed: _openYears,
+                    icon: const Icon(LineIcons.plus),
+                    label: const Text('Ajouter une année scoute'),
+                  ),
+                ),
+              ],
+            ] else
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -191,6 +209,12 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                       label: Text(y.label),
                       selected: y.id == year.id,
                       onSelected: (_) => _choose(y),
+                    ),
+                  if (admin)
+                    ActionChip(
+                      avatar: const DuoIcon(DuoIcons.pencilSimple),
+                      label: const Text('Années scoutes'),
+                      onPressed: _openYears,
                     ),
                 ],
               ),

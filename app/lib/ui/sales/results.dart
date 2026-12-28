@@ -122,7 +122,7 @@ class _ResultsTabState extends State<ResultsTab> {
         children: [
           if (year == null)
             const Text(
-              'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
+              'Aucune année scoute pour l’instant : un administrateur les ajoute dans Membres.',
             )
           else ...[
             Wrap(

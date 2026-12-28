@@ -402,7 +402,7 @@ void main() {
       await pumpApp(tester, server, user: raksha, location: '/compta');
       expect(
         find.text(
-          'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
+          'Aucune année scoute pour l’instant : un administrateur les ajoute dans Membres.',
         ),
         findsOneWidget,
       );

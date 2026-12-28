@@ -622,7 +622,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
             )
           else if (module.years.isEmpty)
             const Text(
-              'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.',
+              'Aucune année scoute pour l’instant : un administrateur les ajoute dans Membres.',
             )
           else ...[
             Wrap(

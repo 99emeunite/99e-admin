@@ -3,13 +3,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
-import '../members/members_screen.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'members_screen.dart';
 
-/// The scout years the Compta is kept, and the members are imported, by, from the latest.
+/// The scout years the Compta is kept, and the members are imported, by, from the latest: the
+/// administrators add them and choose the current one.
 class YearsScreen extends StatefulWidget {
   const YearsScreen({super.key});
 
@@ -82,65 +83,67 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
     }
   }
 
+  List<Widget> _body(List<ScoutYear> years) => [
+    Align(
+      alignment: Alignment.centerLeft,
+      child: FilledButton.icon(
+        onPressed: _create,
+        icon: const Icon(LineIcons.plus),
+        label: const Text('Nouvelle année scoute'),
+      ),
+    ),
+    const SizedBox(height: 8),
+    Text(
+      'La comptabilité et les membres vont par année scoute, de septembre à septembre. Les accès de chacun viennent de ses fonctions dans l’année en cours : importe les membres d’une année avant de la choisir.',
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+    const SizedBox(height: 16),
+    if (years.isEmpty) const Text('Aucune année scoute pour l’instant.'),
+    for (final y in years)
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const DuoIcon(DuoIcons.calendarDots),
+        title: Text(
+          y.current
+              ? 'Année scoute ${y.label} (en cours)'
+              : 'Année scoute ${y.label}',
+        ),
+        subtitle: Text(
+          '${activitiesText(y.activities!)} · ${membersText(y.members!)}',
+        ),
+        trailing: y.current
+            ? null
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Choisir ${y.label} comme année en cours',
+                    icon: const DuoIcon(DuoIcons.star),
+                    onPressed: () => _makeCurrent(y),
+                  ),
+                  IconButton(
+                    tooltip: 'Supprimer ${y.label}',
+                    icon: const DuoIcon(DuoIcons.trash),
+                    onPressed: () => _delete(y),
+                  ),
+                ],
+              ),
+      ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final years = _years;
-    if (years == null) {
-      return _error == null
-          ? const Center(child: CircularProgressIndicator())
-          : PageBody(children: [Text(errorText(_error!))]);
-    }
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: PageBody(
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: _create,
-              icon: const Icon(LineIcons.plus),
-              label: const Text('Nouvelle année scoute'),
+    return Scaffold(
+      appBar: PageBar(title: const Text('Années scoutes')),
+      body: years == null
+          ? _error == null
+                ? const Center(child: CircularProgressIndicator())
+                : PageBody(children: [Text(errorText(_error!))])
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: PageBody(children: _body(years)),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'La comptabilité et les membres vont par année scoute, de septembre à septembre. Les accès de chacun viennent de ses fonctions dans l’année en cours : importe les membres d’une année avant de la choisir.',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 16),
-          if (years.isEmpty) const Text('Aucune année scoute pour l’instant.'),
-          for (final y in years)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const DuoIcon(DuoIcons.calendarDots),
-              title: Text(
-                y.current
-                    ? 'Année scoute ${y.label} (en cours)'
-                    : 'Année scoute ${y.label}',
-              ),
-              subtitle: Text(
-                '${activitiesText(y.activities!)} · ${membersText(y.members!)}',
-              ),
-              trailing: y.current
-                  ? null
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: 'Choisir ${y.label} comme année en cours',
-                          icon: const DuoIcon(DuoIcons.star),
-                          onPressed: () => _makeCurrent(y),
-                        ),
-                        IconButton(
-                          tooltip: 'Supprimer ${y.label}',
-                          icon: const DuoIcon(DuoIcons.trash),
-                          onPressed: () => _delete(y),
-                        ),
-                      ],
-                    ),
-            ),
-        ],
-      ),
     );
   }
 }

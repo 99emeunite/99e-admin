@@ -17,6 +17,7 @@ import 'members/members_screen.dart';
 import 'members/members_year.dart';
 import 'members/person_screen.dart';
 import 'members/section_screen.dart';
+import 'members/years_screen.dart';
 import 'rooms/room_list_screen.dart';
 import 'rooms/rooms_screen.dart';
 import 'sales/sales_screen.dart';
@@ -123,6 +124,7 @@ final modules = <Module>[
           yearId: yearIn(route),
         ),
       ),
+      'years': ModulePage((_) => const YearsScreen()),
       'sections/:id': ModulePage(
         (route) => SectionScreen(
           sectionId: int.parse(route.pathParameters['id']!),

@@ -200,7 +200,7 @@ class _MoveArticlesDialogState extends State<MoveArticlesDialog> {
           if (_activities.isEmpty)
             Text(
               current == null
-                  ? 'Aucune année scoute pour l’instant : un administrateur les ajoute en mode admin.'
+                  ? 'Aucune année scoute pour l’instant : un administrateur les ajoute dans Membres.'
                   : '${shop.section.name} n’a aucune activité ouverte en ${current.label}, l’année en cours : un comptable de la section l’ajoute dans la Compta.',
             )
           else
