@@ -182,6 +182,18 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     return { bookings: listed.map((b) => bookingJson(b, rights)) };
   });
 
+  /** The animateurs of the sections other than the one whose booking is confirmed know the room is taken. */
+  const tellOtherSections = (booking, by) => {
+    const own = leadersOf(db, booking.section_id);
+    const others = sectionsByBranch(db).flatMap((s) => leadersOf(db, s.id)).filter((id) => !own.includes(id));
+    notifications.tell('room_booked', others, {
+      title: `Local réservé : ${booking.room}`,
+      body: `${booking.section}, pour « ${booking.title} », ${whenOf(booking)}.`,
+      url: '/rooms',
+      subject: bookingSubject(booking.id),
+      by,
+    });
+  };
   r.add('POST', '/api/rooms/:id/bookings', (ctx) => {
     const { sectionId, title: given, startsAt, endsAt } = ctx.body ?? {};
     const room = db.prepare('SELECT id, needs_approval FROM rooms WHERE id = ?').get(readId(ctx));
@@ -213,6 +225,8 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
         subject: bookingSubject(id),
         by: ctx.user.id,
       });
+    } else {
+      tellOtherSections(booking, ctx.user.id);
     }
     return { status: 201, body: bookingJson(booking, rights) };
   });
@@ -237,6 +251,7 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     else db.prepare(`UPDATE bookings SET status = 'refused' WHERE id = ?`).run(id);
     calendar.sendLater();
     answered(booking, accept ? 'acceptée' : 'refusée', ctx.user.id);
+    if (accept) tellOtherSections(booking, ctx.user.id);
     return { ok: true };
   });
 

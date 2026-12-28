@@ -160,9 +160,11 @@ describe('The notifications of the rooms', () => {
     const asked = 'À approuver : Grande salle | MEUTE FLEUR ROUGE demande ce local pour « Réunion », le 05/01/2099, de 14:00 à 16:00. | /rooms';
     assert.deepEqual(await told(), [`Hathi: ${asked}`, `Bagheera: ${asked}`, `Akela: ${asked}`]);
     await as('Hathi', 'POST', `/api/rooms/bookings/${id}/decision`, { accept: true });
-    assert.deepEqual([await unread('Hathi'), await unread('Bagheera'), await unread('Akela')], [0, 0, 0]);
+    // The other of the unit staff has the room taken by another section to read, no longer the request.
+    assert.deepEqual([await unread('Hathi'), await unread('Bagheera'), await unread('Akela')], [0, 1, 0]);
     const answer = 'Réservation acceptée : Grande salle | « Réunion » (MEUTE FLEUR ROUGE), le 05/01/2099, de 14:00 à 16:00. | /rooms';
-    assert.deepEqual(await told(), [`Baloo: ${answer}`, `Raksha: ${answer}`]);
+    const taken = 'Local réservé : Grande salle | MEUTE FLEUR ROUGE, pour « Réunion », le 05/01/2099, de 14:00 à 16:00. | /rooms';
+    assert.deepEqual(await told(), [`Baloo: ${answer}`, `Raksha: ${answer}`, `Kaa: ${taken}`, `Bagheera: ${taken}`]);
   });
 
   test('a refusal is told too, and a booking cancelled, but not to whoever cancels it; one confirmed at once is asked of no one', async () => {
@@ -175,14 +177,25 @@ describe('The notifications of the rooms', () => {
     assert.deepEqual(await told(), []);
 
     const { id: own } = await book('Hathi', 'staff', '2099-01-05T14:00', '2099-01-07T10:00');
-    assert.deepEqual(await told(), []);
+    assert.deepEqual((await told()).map((n) => n.split(' : ')[0]), ['Baloo: Local réservé', 'Raksha: Local réservé', 'Kaa: Local réservé']);
     await as('Hathi', 'DELETE', `/api/rooms/bookings/${own}`);
     assert.deepEqual(await told(), ['Bagheera: Réservation annulée : Grande salle | « Réunion » (Staff d’unité), du 05/01/2099 à 14:00 au 07/01/2099 à 10:00. | /rooms']);
+  });
+
+  test('a room booked without approval is told to the animateurs of the other sections, not to its own; cancelled, they have it to read no more', async () => {
+    const { as, book, told, unread } = await withRoom({ needsApproval: false });
+    const { id } = await book('Baloo', 'louveteaux', ...HOURS);
+    const taken = 'Local réservé : Grande salle | MEUTE FLEUR ROUGE, pour « Réunion », le 05/01/2099, de 14:00 à 16:00. | /rooms';
+    assert.deepEqual(await told(), [`Kaa: ${taken}`, `Hathi: ${taken}`, `Bagheera: ${taken}`]);
+    assert.equal(await unread('Kaa'), 1);
+    await as('Baloo', 'DELETE', `/api/rooms/bookings/${id}`);
+    assert.equal(await unread('Kaa'), 0);
   });
 
   test('a section is reminded of its room the evening before, once, and never of one not confirmed or booked that evening', async () => {
     const { app, db, book, told } = await withRoom({ needsApproval: false });
     await book('Baloo', 'louveteaux', ...HOURS);
+    await told();
     await app.remind('2099-01-04T17:55');
     assert.deepEqual(await told(), []);
     await app.remind('2099-01-04T18:00');
@@ -194,6 +207,7 @@ describe('The notifications of the rooms', () => {
     db.prepare('UPDATE bookings SET created_at = ? WHERE id = ?').run(Date.parse('2099-01-05T18:30:00Z'), late);
     const { id: asked } = await book('Kaa', 'eclaireurs', '2099-01-06T17:00', '2099-01-06T18:00');
     db.prepare(`UPDATE bookings SET status = 'pending' WHERE id = ?`).run(asked);
+    await told();
     await app.remind('2099-01-05T20:00');
     assert.deepEqual(await told(), []);
   });

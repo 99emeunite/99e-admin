@@ -103,7 +103,7 @@ Dans le module **Tâches**, le staff d'unité (ou un administrateur) planifie un
 
 Une cloche, en haut des pages, compte ce que le membre n'a pas lu et ouvre la liste : tout y arrive, sans réglage, et y reste 90 jours (`server/notifications.js`). Ouvrir la liste la marque comme lue. Une demande que quelqu'un d'autre a déjà traitée (une réservation, un tour coché, un tour proposé) n'est plus à lire.
 
-Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appareil qu'il utilise (« Notifications sur cet appareil », avec une notification d'essai) et, pour tous ses appareils, lesquelles : un interrupteur par type, tous activés au départ. Seuls les types qui le concernent y figurent. Personne n'est prévenu de ce qu'il fait lui-même. Les heures sont celles de Belgique.
+Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appareil qu'il utilise (« Notifications sur cet appareil », avec une notification d'essai) et, pour tous ses appareils, lesquelles : un interrupteur par type, sous « Détails », tous activés au départ. Seuls les types qui le concernent y figurent. Personne n'est prévenu de ce qu'il fait lui-même. Les heures sont celles de Belgique.
 
 | Notification | À qui | Quand |
 | --- | --- | --- |
@@ -114,6 +114,7 @@ Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appare
 | Échange accepté | la section qui proposait | quand une autre reprend le tour, avec le nom de qui a accepté |
 | Réservation à approuver | le staff d'unité et les administrateurs | à la demande |
 | Réponse à une réservation | la section | quand elle est acceptée, refusée ou annulée |
+| Local réservé par une autre section | les autres sections | quand la réservation est confirmée, d'office ou une fois approuvée ; annulée, elle n'est plus à lire |
 | Réservation du lendemain | la section | la veille à 18 h |
 | Argent à payer | le membre | le lendemain de l'encodage à 8 h, puis toutes les deux semaines jusqu'au paiement |
 | Dépense remboursée | le membre | quand un comptable la note remboursée ou la lie à l'extrait de compte |

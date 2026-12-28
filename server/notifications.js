@@ -21,6 +21,7 @@ const TYPES = {
   offer_taken: { group: 'Tâches', title: 'Échange accepté', detail: 'Quand une section reprend un tour que la tienne propose, et qui l’a accepté.', concerns: leader },
   booking_request: { group: 'Locaux', title: 'Réservation à approuver', detail: 'Quand une section demande un local qui attend ton accord.', concerns: decider },
   booking_answer: { group: 'Locaux', title: 'Réponse à une réservation', detail: 'Quand une réservation de ta section est acceptée, refusée ou annulée.', concerns: leader },
+  room_booked: { group: 'Locaux', title: 'Local réservé par une autre section', detail: 'Quand la réservation d’une autre section est confirmée, d’office ou une fois approuvée.', concerns: leader },
   booking_reminder: { group: 'Locaux', title: 'Réservation du lendemain', detail: 'La veille à 18 h, pour les locaux que ta section a réservés.', concerns: leader },
   debt: { group: 'Argent', title: 'Argent à payer', detail: 'Quand tu dois de l’argent à une section : le lendemain, puis toutes les deux semaines jusqu’au paiement. Le montant ne s’affiche que dans l’application.', concerns: linked },
   repaid: { group: 'Argent', title: 'Dépense remboursée', detail: 'Quand une section te rembourse une dépense que tu as avancée.', concerns: linked },
