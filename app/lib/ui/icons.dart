@@ -255,10 +255,6 @@ abstract final class DuoIcons {
     IconData(0xe46b, fontFamily: _font),
     IconData(0xe46a, fontFamily: _font),
   );
-  static const storefront = DuoIconData(
-    IconData(0xe471, fontFamily: _font),
-    IconData(0xe470, fontFamily: _font),
-  );
   static const tag = DuoIconData(
     IconData(0xe479, fontFamily: _font),
     IconData(0xe478, fontFamily: _font),

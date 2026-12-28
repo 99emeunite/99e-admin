@@ -11,7 +11,6 @@ import 'compta/compta_screen.dart';
 import 'compta/counterparty_screen.dart';
 import 'compta/families_screen.dart';
 import 'dues/dues_screen.dart';
-import 'icons.dart';
 import 'members/delegates_screen.dart';
 import 'members/members_screen.dart';
 import 'members/members_year.dart';
@@ -36,7 +35,7 @@ class ModulePage {
 /// [pages]: by their path under the module's.
 typedef Module = ({
   String path,
-  DuoIconData icon,
+  String crest,
   String name,
   Widget page,
   Map<String, ModulePage> pages,
@@ -46,7 +45,7 @@ typedef Module = ({
 final modules = <Module>[
   (
     path: '/compta',
-    icon: DuoIcons.wallet,
+    crest: 'assets/modules/compta.svg',
     name: 'Compta',
     page: const ComptaScreen(),
     pages: {
@@ -104,7 +103,7 @@ final modules = <Module>[
   ),
   (
     path: '/members',
-    icon: DuoIcons.usersThree,
+    crest: 'assets/modules/members.svg',
     name: 'Membres',
     page: const MembersScreen(),
     pages: {
@@ -127,21 +126,21 @@ final modules = <Module>[
   ),
   (
     path: '/dues',
-    icon: DuoIcons.handCoins,
+    crest: 'assets/modules/dues.svg',
     name: 'Cotisations',
     page: const DuesScreen(),
     pages: {},
   ),
   (
     path: '/attestations',
-    icon: DuoIcons.certificate,
+    crest: 'assets/modules/attestations.svg',
     name: 'Attestations',
     page: const AttestationsScreen(),
     pages: {},
   ),
   (
     path: '/sales',
-    icon: DuoIcons.storefront,
+    crest: 'assets/modules/sales.svg',
     name: 'Ventes',
     page: const SalesScreen(),
     pages: {
@@ -153,14 +152,14 @@ final modules = <Module>[
   ),
   (
     path: '/rooms',
-    icon: DuoIcons.house,
+    crest: 'assets/modules/rooms.svg',
     name: 'Locaux',
     page: const RoomsScreen(),
     pages: {},
   ),
   (
     path: '/tasks',
-    icon: DuoIcons.calendarCheck,
+    crest: 'assets/modules/tasks.svg',
     name: 'Tâches',
     page: const TasksScreen(),
     pages: {

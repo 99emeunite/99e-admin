@@ -1,5 +1,6 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support.dart';
 
@@ -43,6 +44,38 @@ void main() {
       expect(find.text('Bonjour Baloo'), findsOneWidget);
     },
   );
+
+  testWidgets('each module has its crest on the home page', (tester) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': userJson()}),
+    });
+    await pumpApp(tester, server, user: userJson());
+    for (final (name, crest) in [
+      ('Compta', 'compta'),
+      ('Membres', 'members'),
+      ('Cotisations', 'dues'),
+      ('Attestations', 'attestations'),
+      ('Ventes', 'sales'),
+      ('Locaux', 'rooms'),
+      ('Tâches', 'tasks'),
+    ]) {
+      final picture = tester.widget<SvgPicture>(
+        find.descendant(
+          of: find.widgetWithText(InkWell, name),
+          matching: find.byType(SvgPicture),
+        ),
+      );
+      final drawing = await tester.runAsync(
+        () => vg.loadPicture(picture.bytesLoader, null),
+      );
+      expect(
+        (picture.bytesLoader as SvgAssetLoader).assetName,
+        'assets/modules/$crest.svg',
+      );
+      expect(drawing!.size, const Size(96, 96));
+      drawing.picture.dispose();
+    }
+  });
 
   testWidgets('on a phone, the modules stand in the middle of the home page', (
     tester,

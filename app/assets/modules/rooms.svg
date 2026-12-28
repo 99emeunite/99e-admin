@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<defs>
+<clipPath id="ground">
+<circle cx="48" cy="47" r="38.6"/>
+</clipPath>
+</defs>
+<circle cx="48" cy="48" r="47" fill="#1f7c72"/>
+<circle cx="48" cy="47" r="45.5" fill="#2f9c8f"/>
+<circle cx="48" cy="47" r="41.5" fill="none" stroke="#fff6e2" stroke-width="1.9" stroke-dasharray="5.2 3.49" stroke-linecap="round"/>
+<g clip-path="url(#ground)">
+<g transform="translate(47 46.5) scale(.82) translate(-48 -52)">
+<clipPath id="l">
+<path d="M-8 19H32V50H-8Z"/>
+</clipPath>
+<clipPath id="r">
+<path d="M64 23L106 11V50H64Z"/>
+</clipPath>
+<path d="M-8 19H32V51H-8Z" fill="#a89b84"/>
+<g clip-path="url(#l)">
+<path d="M-8 24.3h40M-8 29.6h40M-8 34.9h40M-8 40.2h40M-8 45.5h40M-8 50.8h40M0.0 19v5.3M8.0 19v5.3M16.0 19v5.3M24.0 19v5.3M-4 24.3v5.3M4.0 24.3v5.3M12.0 24.3v5.3M20.0 24.3v5.3M28.0 24.3v5.3M0.0 29.6v5.3M8.0 29.6v5.3M16.0 29.6v5.3M24.0 29.6v5.3M-4 34.9v5.3M4.0 34.9v5.3M12.0 34.9v5.3M20.0 34.9v5.3M28.0 34.9v5.3M0.0 40.2v5.3M8.0 40.2v5.3M16.0 40.2v5.3M24.0 40.2v5.3M-4 45.5v5.3M4.0 45.5v5.3M12.0 45.5v5.3M20.0 45.5v5.3M28.0 45.5v5.3M0.0 50.8v0.2M8.0 50.8v0.2M16.0 50.8v0.2M24.0 50.8v0.2" stroke="#857a66" stroke-width=".7" fill="none"/>
+</g>
+<path d="M32 19L42 37V51H32Z" fill="#efdcb8"/>
+<path d="M34.5 29L39.5 36V47L34.5 45Z" fill="#4a6076"/>
+<path d="M37 32.5V46" stroke="#efdcb8" stroke-width=".9"/>
+<path d="M42 37H55V51H42Z" fill="#dcc79f"/>
+<rect x="45.5" y="40.5" width="7" height="6.5" fill="#7f9bb5" stroke="#fff6e2" stroke-width="1.1"/>
+<path d="M64 23L55 37V51H64Z" fill="#efdcb8"/>
+<path d="M61.5 30.5L57.5 37V46L61.5 45Z" fill="#4a6076"/>
+<path d="M64 23L106 11V51H64Z" fill="#c4603c"/>
+<g clip-path="url(#r)">
+<path d="M64 14.6h42M64 18.6h42M64 22.6h42M64 26.6h42M64 30.6h42M64 34.6h42M64 38.6h42M64 42.6h42M64 46.6h42M64 50.6h42M71.0 10.6v4M78.0 10.6v4M85.0 10.6v4M92.0 10.6v4M99.0 10.6v4M67.5 14.6v4M74.5 14.6v4M81.5 14.6v4M88.5 14.6v4M95.5 14.6v4M102.5 14.6v4M71.0 18.6v4M78.0 18.6v4M85.0 18.6v4M92.0 18.6v4M99.0 18.6v4M67.5 22.6v4M74.5 22.6v4M81.5 22.6v4M88.5 22.6v4M95.5 22.6v4M102.5 22.6v4M71.0 26.6v4M78.0 26.6v4M85.0 26.6v4M92.0 26.6v4M99.0 26.6v4M67.5 30.6v4M74.5 30.6v4M81.5 30.6v4M88.5 30.6v4M95.5 30.6v4M102.5 30.6v4M71.0 34.6v4M78.0 34.6v4M85.0 34.6v4M92.0 34.6v4M99.0 34.6v4M67.5 38.6v4M74.5 38.6v4M81.5 38.6v4M88.5 38.6v4M95.5 38.6v4M102.5 38.6v4M71.0 42.6v4M78.0 42.6v4M85.0 42.6v4M92.0 42.6v4M99.0 42.6v4M67.5 46.6v4M74.5 46.6v4M81.5 46.6v4M88.5 46.6v4M95.5 46.6v4M102.5 46.6v4M71.0 50.6v1M78.0 50.6v1M85.0 50.6v1M92.0 50.6v1M99.0 50.6v1" stroke="#9c4529" stroke-width=".7" fill="none"/>
+</g>
+<path d="M-8 49L31 42.5L42 49" fill="none" stroke="#e9e2d2" stroke-width="2" stroke-linejoin="round"/>
+<path d="M-8 19H32L42 37H55L64 23L106 11" fill="none" stroke="#3a2a30" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M-8 50H106V89H-8Z" fill="#fff6e2"/>
+<path d="M8 57h6M20 61h6M10 69h6M24 73h6M7 80h6M19 54h5M27 66h5M66 81h6M84 77h5M77 84h5M86 54h4" stroke="#dcc79f" stroke-width="1.5" stroke-linecap="round"/>
+<path d="M-8 50H106V52.5H-8Z" fill="#d9c49a"/>
+<path d="M35 51H63V86H35Z" fill="#b9a67e"/>
+<path d="M36.5 53.5H61.5V86H36.5Z" fill="#fff"/>
+<path d="M36.5 61.5H61.5M49 53.5V61.5" stroke="#c9ccd6" stroke-width="1.1"/>
+<rect x="42" y="54.7" width="14" height="2.2" rx="1.1" fill="#ffc94f"/>
+<path d="M44.5 62H53V86H44.5Z" fill="#2a2030"/>
+<path d="M47.5 63.5L53 62V86L47.5 84.5Z" fill="#e3e6ee"/>
+<circle cx="48.9" cy="74.5" r=".9" fill="#3a2a30"/>
+<path d="M53 62V86" stroke="#c9ccd6" stroke-width="1"/>
+<path d="M33 86H65V89.5H33Z" fill="#9aa0ab"/>
+<path d="M-8 89H106V104H-8Z" fill="#59606e"/>
+<path d="M-8 89H106V90.8H-8Z" fill="#7c8492"/>
+<g transform="translate(71.2 57.5) scale(.76)" fill="none" stroke="#7b808b" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 0H.9L.4 3.7Q5.2 2.3 5.2 5.7Q5.2 8.8 2.4 8.8Q.8 8.8 0 7.8"/>
+<ellipse cx="10.7" cy="4.4" rx="2.6" ry="4.4"/>
+</g>
+<rect x="71.5" y="69.5" width="9.5" height="11.5" rx="1.2" fill="#2b2f3a"/>
+<path d="M71.5 72.5V70.7a1.2 1.2 0 0 1 1.2-1.2H79.8a1.2 1.2 0 0 1 1.2 1.2V72.5Z" fill="#454b5a"/>
+<path d="M73.5 75H79" stroke="#a9b0bf" stroke-width="1.1" stroke-linecap="round"/>
+</g>
+</g>
+</svg>

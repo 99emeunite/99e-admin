@@ -1,8 +1,7 @@
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'dashed_border.dart';
-import 'icons.dart';
 import 'modules.dart';
 import 'scope.dart';
 import 'shell.dart';
@@ -45,7 +44,6 @@ class _ModuleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return InkWell(
       borderRadius: BorderRadius.circular(16),
       onTap: () => context.go(module.path),
@@ -55,21 +53,11 @@ class _ModuleTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
             children: [
-              DecoratedBox(
-                decoration: ShapeDecoration(
-                  shape: DashedBorder(
-                    side: BorderSide(color: scheme.outline, width: 2),
-                    radius: 32,
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: DuoIcon(
-                    module.icon,
-                    size: 32,
-                    color: scheme.onSurface,
-                  ),
-                ),
+              SvgPicture.asset(
+                module.crest,
+                width: 72,
+                height: 72,
+                excludeFromSemantics: true,
               ),
               const SizedBox(height: 8),
               Text(module.name, textAlign: TextAlign.center),

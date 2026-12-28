@@ -14,6 +14,7 @@ dependencies:
   fleather: ^1.28.0
   flutter:
     sdk: flutter
+  flutter_svg: ^2.6.0
   flutter_web_plugins:
     sdk: flutter
   go_router: ^18.2.1
@@ -41,6 +42,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logos/
+    - assets/modules/
   fonts:
     - family: Barlow
       fonts:
