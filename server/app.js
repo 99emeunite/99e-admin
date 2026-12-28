@@ -8,7 +8,7 @@ import { tx } from './db.js';
 import { addAdminRoutes, adminsOf } from './admin.js';
 import { addDeskRoutes } from './desk.js';
 import { addBankLineRoutes } from './bank-lines.js';
-import { addComptaRoutes } from './compta.js';
+import { addComptaRoutes, comptaRights } from './compta.js';
 import { createDrive, addDriveRoutes } from './drive.js';
 import { createBackups } from './backup.js';
 import { addReceiptRoutes } from './receipts.js';
@@ -49,6 +49,7 @@ export const publicUser = (u, db) => ({
   email: u.email,
   name: u.name,
   isAdmin: !!u.is_admin,
+  unitStaff: comptaRights(db, u.id).unitStaff,
   hasPassword: u.password_hash !== '',
   googleEmail: db.prepare('SELECT email FROM google_identities WHERE user_id = ?').get(u.id)?.email ?? null,
 });

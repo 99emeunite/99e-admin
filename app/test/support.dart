@@ -91,6 +91,7 @@ Map<String, dynamic> userJson({
   String name = 'Akela',
   String email = 'akela@example.be',
   bool isAdmin = true,
+  bool unitStaff = false,
   bool hasPassword = true,
   String? googleEmail,
 }) => {
@@ -98,6 +99,7 @@ Map<String, dynamic> userJson({
   'email': email,
   'name': name,
   'isAdmin': isAdmin,
+  'unitStaff': unitStaff,
   'hasPassword': hasPassword,
   'googleEmail': googleEmail,
 };

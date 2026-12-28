@@ -4,6 +4,7 @@ class User {
     required this.email,
     required this.name,
     required this.isAdmin,
+    required this.unitStaff,
     required this.hasPassword,
     this.googleEmail,
   });
@@ -13,6 +14,7 @@ class User {
     email: j['email'] as String,
     name: j['name'] as String,
     isAdmin: j['isAdmin'] == true,
+    unitStaff: j['unitStaff'] == true,
     hasPassword: j['hasPassword'] == true,
     googleEmail: j['googleEmail'] as String?,
   );
@@ -21,6 +23,9 @@ class User {
   final String email;
   final String name;
   final bool isAdmin;
+
+  /// Told of the account signed in only: false for every account the administration lists.
+  final bool unitStaff;
   final bool hasPassword;
 
   /// The Google account linked to this one, null when none is.
@@ -31,6 +36,7 @@ class User {
     'email': email,
     'name': name,
     'isAdmin': isAdmin,
+    'unitStaff': unitStaff,
     'hasPassword': hasPassword,
     'googleEmail': googleEmail,
   };

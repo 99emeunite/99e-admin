@@ -24,6 +24,15 @@ describe('Compta: who reads and who keeps which books', () => {
     assert.deepEqual(await compta('Mowgli'), { years: [year], activities: [], sections: [], unitTreasurer: false, unitStaff: false, linked: true, driveLinked: false });
   });
 
+  test('an account is told whether it is of the unit staff, for its home page: neither a section’s animateur nor an administrator linked to no member is', async () => {
+    const { call, admin, tokens } = await start();
+    const unitStaff = async (token) => (await call('/api/me', { token })).data.user.unitStaff;
+    assert.deepEqual(
+      [await unitStaff(tokens.Hathi), await unitStaff(tokens.Bagheera), await unitStaff(tokens.Baloo), await unitStaff(tokens.Mowgli), await unitStaff(admin)],
+      [true, true, false, false, false],
+    );
+  });
+
   test('an account linked to no member sees no section, an administrator’s too, and is told it is linked to none', async () => {
     const { call, admin, year } = await start();
     assert.deepEqual((await call('/api/compta', { token: admin })).data, { years: [year], activities: [], sections: [], unitTreasurer: false, unitStaff: false, linked: false, driveLinked: false });

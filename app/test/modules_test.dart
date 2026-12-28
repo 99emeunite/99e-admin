@@ -6,7 +6,7 @@ import 'support.dart';
 
 void main() {
   testWidgets(
-    'the home page lists the modules, Compta, Membres, Cotisations, Attestations, Ventes, Locaux and Tâches: Compta opens from it, and the modules button comes back',
+    'the home page lists the modules, Compta, Membres, Ventes, Locaux and Tâches: Compta opens from it, and the modules button comes back',
     (tester) async {
       final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
@@ -25,8 +25,6 @@ void main() {
       await pumpApp(tester, server, user: member);
       expect(find.byTooltip('Modules'), findsNothing);
       expect(find.text('Membres'), findsOneWidget);
-      expect(find.text('Cotisations'), findsOneWidget);
-      expect(find.text('Attestations'), findsOneWidget);
       expect(find.text('Ventes'), findsOneWidget);
       expect(find.text('Locaux'), findsOneWidget);
       expect(find.text('Tâches'), findsOneWidget);
@@ -42,6 +40,28 @@ void main() {
       await tester.tap(find.byTooltip('Modules'));
       await tester.pumpAndSettle();
       expect(find.text('Bonjour Baloo'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Cotisations and Attestations are on the home page of the unit staff and of the administrators alone',
+    (tester) async {
+      for (final (user, shown) in [
+        (userJson(id: 2, name: 'Baloo', isAdmin: false), findsNothing),
+        (
+          userJson(id: 5, name: 'Hathi', isAdmin: false, unitStaff: true),
+          findsOneWidget,
+        ),
+        (userJson(), findsOneWidget),
+      ]) {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': user}),
+        });
+        await pumpApp(tester, server, user: user);
+        expect(find.text('Bonjour ${user['name']}'), findsOneWidget);
+        expect(find.text('Cotisations'), shown);
+        expect(find.text('Attestations'), shown);
+      }
     },
   );
 

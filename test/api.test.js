@@ -49,6 +49,7 @@ describe('sign-up', () => {
       email: 'baloo@example.be',
       name: 'Baloo',
       isAdmin: false,
+      unitStaff: false,
       hasPassword: true,
       googleEmail: null,
     });

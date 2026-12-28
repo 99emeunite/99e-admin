@@ -29,7 +29,7 @@ class HomeScreen extends StatelessWidget {
           child: Wrap(
             spacing: 16,
             runSpacing: 16,
-            children: [for (final m in modules) _ModuleTile(module: m)],
+            children: [for (final m in modulesOf(user)) _ModuleTile(module: m)],
           ),
         ),
       ],

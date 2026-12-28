@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/models.dart';
 import 'attestations/attestations_screen.dart';
 import 'compta/activity_screen.dart';
 import 'compta/bank_lines_screen.dart';
@@ -32,11 +33,13 @@ class ModulePage {
   final Map<String, ModulePage> pages;
 }
 
-/// [pages]: by their path under the module's.
+/// [unitStaffOnly]: on the home page of the unit staff and the administrators alone. [pages]: by their path
+/// under the module's.
 typedef Module = ({
   String path,
   String crest,
   String name,
+  bool unitStaffOnly,
   Widget page,
   Map<String, ModulePage> pages,
 });
@@ -47,6 +50,7 @@ final modules = <Module>[
     path: '/compta',
     crest: 'assets/modules/compta.svg',
     name: 'Compta',
+    unitStaffOnly: false,
     page: const ComptaScreen(),
     pages: {
       'categories': ModulePage((_) => const CategoriesScreen()),
@@ -105,6 +109,7 @@ final modules = <Module>[
     path: '/members',
     crest: 'assets/modules/members.svg',
     name: 'Membres',
+    unitStaffOnly: false,
     page: const MembersScreen(),
     pages: {
       'delegates': ModulePage(
@@ -128,6 +133,7 @@ final modules = <Module>[
     path: '/dues',
     crest: 'assets/modules/dues.svg',
     name: 'Cotisations',
+    unitStaffOnly: true,
     page: const DuesScreen(),
     pages: {},
   ),
@@ -135,6 +141,7 @@ final modules = <Module>[
     path: '/attestations',
     crest: 'assets/modules/attestations.svg',
     name: 'Attestations',
+    unitStaffOnly: true,
     page: const AttestationsScreen(),
     pages: {},
   ),
@@ -142,6 +149,7 @@ final modules = <Module>[
     path: '/sales',
     crest: 'assets/modules/sales.svg',
     name: 'Ventes',
+    unitStaffOnly: false,
     page: const SalesScreen(),
     pages: {
       'sections/:id': ModulePage(
@@ -154,6 +162,7 @@ final modules = <Module>[
     path: '/rooms',
     crest: 'assets/modules/rooms.svg',
     name: 'Locaux',
+    unitStaffOnly: false,
     page: const RoomsScreen(),
     pages: {},
   ),
@@ -161,6 +170,7 @@ final modules = <Module>[
     path: '/tasks',
     crest: 'assets/modules/tasks.svg',
     name: 'Tâches',
+    unitStaffOnly: false,
     page: const TasksScreen(),
     pages: {
       // From the link and the QR code of an offer (app_state.dart).
@@ -170,3 +180,6 @@ final modules = <Module>[
     },
   ),
 ];
+
+Iterable<Module> modulesOf(User user) =>
+    modules.where((m) => !m.unitStaffOnly || user.unitStaff || user.isAdmin);
