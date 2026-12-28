@@ -11,9 +11,17 @@ const toldLater =
 String _hours(Task task) =>
     task.startsAt == null ? '' : ', de ${task.startsAt} à ${task.endsAt}';
 
-/// « Le lundi, de 18:00 à 20:00 », « N’importe quel jour ».
-String taskWhen(Task task) =>
-    '${task.weekday == null ? 'N’importe quel jour' : 'Le ${frWeekday(task.weekday!)}'}${_hours(task)}';
+/// « Le lundi, de 18:00 à 20:00 », « N’importe quel jour »; for a task whose [turns] all have the
+/// same days, those.
+String taskWhen(Task task, List<TaskTurn> turns) {
+  final first = turns.first;
+  if (turns.every(
+    (t) => t.fromDay == first.fromDay && t.toDay == first.toDay,
+  )) {
+    return turnWhen(task, first);
+  }
+  return '${task.weekday == null ? 'N’importe quel jour' : 'Le ${frWeekday(task.weekday!)}'}${_hours(task)}';
+}
 
 /// « Lundi 05/01/2099 » for a turn of one day, « Un lundi, du 05/01/2099 au 26/01/2099 » or
 /// « Une fois, du 01/03/2099 au 31/03/2099 » for one to do once among several; then its task's hours.

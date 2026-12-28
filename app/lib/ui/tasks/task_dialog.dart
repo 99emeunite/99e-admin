@@ -38,7 +38,10 @@ class _TaskDialogState extends State<TaskDialog> {
     widget.task?.fixed == null ? widget.task?.description : null,
   );
 
-  /// 0 for any day.
+  /// Done once by each section chosen, rather than by one after the other.
+  var _once = false;
+
+  /// 0 for any day; of no effect on a task to do once on one day, whatever it is.
   var _weekday = 1;
   late var _timed = widget.task?.startsAt != null;
   late var _startsAt = _hour(widget.task?.startsAt, 18);
@@ -53,8 +56,7 @@ class _TaskDialogState extends State<TaskDialog> {
   /// hint at them.
   final _meetingDays = <DateTime>{};
 
-  /// 0 for one turn over the whole period; [_untilNextMeeting] for turns that go from a meeting of
-  /// the unit to the next.
+  /// [_untilNextMeeting] for turns that go from a meeting of the unit to the next.
   var _turnWeeks = 1;
   static const _untilNextMeeting = -1;
 
@@ -64,7 +66,7 @@ class _TaskDialogState extends State<TaskDialog> {
       if (!day.isBefore(_fromDay) && !day.isAfter(_toDay)) day,
   ]..sort();
 
-  /// In the order they take the turns.
+  /// In the order they take the turns, for a task they take in turn.
   final _sectionIds = <int>[];
   var _busy = false;
   String? _error;
@@ -82,8 +84,23 @@ class _TaskDialogState extends State<TaskDialog> {
   static DateTime _later(DateTime day, {required int days}) =>
       DateTime(day.year, day.month, day.day + days);
 
-  List<DateTime> get _days =>
-      daysBetween(_fromDay, _toDay, _weekday == 0 ? null : _weekday);
+  bool get _oneDay => _once && _fromDay == _toDay;
+  bool get _betweenMeetings => !_once && _turnWeeks == _untilNextMeeting;
+
+  int? get _on => switch (_weekday) {
+    _ when _oneDay => _fromDay.weekday,
+    0 => null,
+    final day => day,
+  };
+
+  List<DateTime> get _days => daysBetween(_fromDay, _toDay, _on);
+
+  /// Each kind of task starts from the period it most often has.
+  void _setOnce(bool once) => setState(() {
+    _once = once;
+    _weekday = once ? 0 : 1;
+    _toDay = once ? _fromDay : _later(_fromDay, days: 12 * 7 - 1);
+  });
 
   @override
   void dispose() {
@@ -119,14 +136,14 @@ class _TaskDialogState extends State<TaskDialog> {
           name: name,
           description: description,
           fixedTaskId: fixedTaskId,
-          weekday: _weekday == 0 ? null : _weekday,
+          weekday: _on,
           startsAt: startsAt,
           endsAt: endsAt,
           fromDay: _fromDay,
           toDay: _toDay,
           skippedDays: _days.where(_skipped.contains).toList(),
-          turnWeeks: _turnWeeks > 0 ? _turnWeeks : null,
-          turnStarts: _turnWeeks == _untilNextMeeting ? _turnStarts : null,
+          turnWeeks: _once || _betweenMeetings ? null : _turnWeeks,
+          turnStarts: _betweenMeetings ? _turnStarts : null,
           sectionIds: _sectionIds,
         );
       }
@@ -146,21 +163,21 @@ class _TaskDialogState extends State<TaskDialog> {
     if (hour != null) setState(() => set(hour));
   }
 
-  /// The one section of a single turn; the next in the round otherwise.
   void _toggle(int sectionId) => setState(() {
-    if (_sectionIds.remove(sectionId)) return;
-    if (_turnWeeks == 0) _sectionIds.clear();
-    _sectionIds.add(sectionId);
+    if (!_sectionIds.remove(sectionId)) _sectionIds.add(sectionId);
   });
 
   String get _rule {
+    if (_once) {
+      final when = _oneDay
+          ? 'le ${frDate(_fromDay)}'
+          : '${_weekday == 0 ? 'un jour' : 'un ${frWeekday(_weekday)}'} de la période';
+      return 'Chaque section choisie fait la tâche une seule fois, $when, et la coche de son côté.';
+    }
     final day = _weekday == 0
         ? 'le jour qu’elle choisit'
         : 'un ${frWeekday(_weekday)}';
-    if (_turnWeeks == 0) {
-      return 'Un seul tour : la section fait la tâche une seule fois dans la période, $day.';
-    }
-    if (_turnWeeks == _untilNextMeeting) {
+    if (_betweenMeetings) {
       return _turnStarts.isEmpty
           ? 'Choisis les jours de réunion sur le calendrier, sous « Réunions » : un tour finit à chacune.'
           : 'Les sections se relaient à chaque réunion choisie sur le calendrier, dans l’ordre où tu les choisis : chacune fait la tâche une seule fois avant la réunion suivante, $day. Le premier tour va du début de la période à la première réunion.';
@@ -184,7 +201,7 @@ class _TaskDialogState extends State<TaskDialog> {
         _endsAt.hour * 60 + _endsAt.minute >
             _startsAt.hour * 60 + _startsAt.minute;
     final daysOrdered = !_toDay.isBefore(_fromDay);
-    final cut = _turnWeeks != _untilNextMeeting || _turnStarts.isNotEmpty;
+    final cut = !_betweenMeetings || _turnStarts.isNotEmpty;
     final complete =
         _fixedTaskId != null &&
         (_fixedTaskId != _other || _name.text.trim().isNotEmpty) &&
@@ -196,6 +213,18 @@ class _TaskDialogState extends State<TaskDialog> {
       children: [
         if (_error != null) ...[
           Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
+          const SizedBox(height: 16),
+        ],
+        if (planning) ...[
+          SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: false, label: Text('À tour de rôle')),
+              ButtonSegment(value: true, label: Text('Ponctuelle')),
+            ],
+            selected: {_once},
+            onSelectionChanged: (to) => _setOnce(to.single),
+          ),
           const SizedBox(height: 16),
         ],
         if (widget.page.fixedTasks.isNotEmpty) ...[
@@ -258,9 +287,10 @@ class _TaskDialogState extends State<TaskDialog> {
           RichTextField(controller: _description, label: 'Description'),
           const SizedBox(height: 8),
         ],
-        if (planning) ...[
+        if (planning && !_oneDay) ...[
           const SizedBox(height: 8),
           WeekdayField(
+            key: ValueKey(_once),
             value: _weekday,
             onChanged: (d) => setState(() => _weekday = d),
           ),
@@ -306,43 +336,46 @@ class _TaskDialogState extends State<TaskDialog> {
             to: _toDay,
             days: _days,
             skipped: _skipped,
-            onFrom: (day) => setState(() => _fromDay = day),
-            onTo: (day) => setState(() => _toDay = day),
+            // For a task to do once, either day brings the other along, for one day to be chosen in one go.
+            onFrom: (day) => setState(() {
+              if (_oneDay || (_once && _toDay.isBefore(day))) _toDay = day;
+              _fromDay = day;
+            }),
+            onTo: (day) => setState(() {
+              if (_once && _fromDay.isAfter(day)) _fromDay = day;
+              _toDay = day;
+            }),
             onToggle: (day) => setState(() {
               if (!_skipped.remove(day)) _skipped.add(day);
             }),
-            meetingDays: _turnWeeks == _untilNextMeeting ? _meetingDays : null,
+            meetingDays: _betweenMeetings ? _meetingDays : null,
             onMeetingDay: (day) => setState(() {
               if (!_meetingDays.remove(day)) _meetingDays.add(day);
             }),
           ),
-          const SizedBox(height: 8),
-          DropdownButtonFormField<int>(
-            initialValue: _turnWeeks,
-            isExpanded: true,
-            decoration: const InputDecoration(
-              labelText: 'Le tour d’une section dure',
-            ),
-            items: [
-              const DropdownMenuItem(value: 1, child: Text('1 semaine')),
-              const DropdownMenuItem(value: 2, child: Text('2 semaines')),
-              const DropdownMenuItem(value: 4, child: Text('4 semaines')),
-              const DropdownMenuItem(
-                value: _untilNextMeeting,
-                child: Text('D’une réunion à la suivante'),
+          if (!_once) ...[
+            const SizedBox(height: 8),
+            DropdownButtonFormField<int>(
+              initialValue: _turnWeeks,
+              isExpanded: true,
+              decoration: const InputDecoration(
+                labelText: 'Le tour d’une section dure',
               ),
-              const DropdownMenuItem(value: 0, child: Text('Toute la période')),
-            ],
-            onChanged: (weeks) => setState(() {
-              _turnWeeks = weeks!;
-              if (weeks == 0 && _sectionIds.length > 1) {
-                _sectionIds.removeRange(1, _sectionIds.length);
-              }
-            }),
-          ),
+              items: [
+                const DropdownMenuItem(value: 1, child: Text('1 semaine')),
+                const DropdownMenuItem(value: 2, child: Text('2 semaines')),
+                const DropdownMenuItem(value: 4, child: Text('4 semaines')),
+                const DropdownMenuItem(
+                  value: _untilNextMeeting,
+                  child: Text('D’une réunion à la suivante'),
+                ),
+              ],
+              onChanged: (weeks) => setState(() => _turnWeeks = weeks!),
+            ),
+          ],
           const SizedBox(height: 16),
           Text(
-            _turnWeeks == 0 ? 'Section' : 'Sections, à tour de rôle',
+            _once ? 'Sections' : 'Sections, à tour de rôle',
             style: theme.textTheme.titleSmall,
           ),
           const SizedBox(height: 4),
@@ -355,7 +388,7 @@ class _TaskDialogState extends State<TaskDialog> {
                   showCheckmark: false,
                   label: Text(switch (_sectionIds.indexOf(s.id)) {
                     -1 => s.name,
-                    _ when _turnWeeks == 0 => s.name,
+                    _ when _once => s.name,
                     final i => '${i + 1}. ${s.name}',
                   }),
                   selected: _sectionIds.contains(s.id),

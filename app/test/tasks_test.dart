@@ -90,7 +90,11 @@ Map<String, dynamic> _page(
   'everySection': plans ? [_meute, _troupe, _staff] : [],
   'invitable': reads ? [_meute, _troupe, _staff] : [],
   'fixedTasks': fixedTasks,
-  'tasks': turns.isEmpty ? [] : tasks,
+  // As the server does, only those of the turns.
+  'tasks': [
+    for (final task in tasks)
+      if (turns.any((t) => t['taskId'] == task['id'])) task,
+  ],
   'turns': turns,
 };
 
@@ -1292,53 +1296,119 @@ void main() {
   );
 
   testWidgets(
-    'a task of any day over the whole period has one turn, for one section; a period without its day is said so',
+    'the unit staff gives a task to do once to several sections: on one day, or on one of a period; one without a day left is said so',
     (tester) async {
+      var refused = false;
       final server = _server({
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/tasks': (_) => (200, _page([], plans: true)),
-        'POST /api/tasks': (_) => (400, {'error': 'task_without_day'}),
+        'POST /api/tasks': (_) => refused
+            ? (400, {'error': 'task_without_day'})
+            : (201, {'id': 1, 'turns': 2}),
       });
       await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Planifier une tâche'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Nettoyage');
-      await tester.tap(find.text('Le lundi'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('N’importe quel jour').last);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Troupe'));
-      await tester.tap(find.text('Troupe'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('1 semaine'));
-      await tester.tap(find.text('1 semaine'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Toute la période').last);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Meute Fleur Rouge'));
-      await tester.tap(find.text('Meute Fleur Rouge'));
-      await tester.pumpAndSettle();
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> pick(Finder date, String day) async {
+        await tap(date);
+        await tap(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.text(day),
+          ),
+        );
+        await tap(find.text('OK'));
+      }
+
+      await tap(find.text('Planifier une tâche'));
+      await tap(find.text('Ponctuelle'));
+      await tester.enterText(find.byType(TextField), 'Grand nettoyage');
+      // Today, until another day is chosen, which its end follows.
+      expect(find.text('06/01/2099'), findsNWidgets(2));
+      expect(find.text('Le lundi'), findsNothing);
+      expect(find.text('1 semaine'), findsNothing);
+      await pick(find.text('06/01/2099').first, '10');
+      expect(find.text('10/01/2099'), findsNWidgets(2));
+      await tap(find.text('Troupe'));
+      await tap(find.text('Meute Fleur Rouge'));
+      expect(find.text('Troupe'), findsOneWidget);
       expect(
-        find.textContaining('une seule fois dans la période, le jour qu’elle'),
+        find.textContaining(
+          'Chaque section choisie fait la tâche une seule fois, le 10/01/2099',
+        ),
         findsOneWidget,
       );
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
+      await tap(find.text('Enregistrer'));
+      expect(server.bodiesOf('POST /api/tasks').single, {
+        'name': 'Grand nettoyage',
+        'description': null,
+        'fixedTaskId': null,
+        'weekday': 6,
+        'startsAt': null,
+        'endsAt': null,
+        'fromDay': '2099-01-10',
+        'toDay': '2099-01-10',
+        'skippedDays': [],
+        'turnWeeks': null,
+        'turnStarts': null,
+        'sectionIds': [8, 7],
+      });
 
-      final sent = server.bodiesOf('POST /api/tasks').single;
+      refused = true;
+      await tap(find.text('Planifier une tâche'));
+      await tap(find.text('Ponctuelle'));
+      await tester.enterText(find.byType(TextField), 'Tonte');
+      await pick(find.text('06/01/2099').last, '20');
+      expect(find.text('N’importe quel jour'), findsOneWidget);
+      expect(find.textContaining('un jour de la période'), findsOneWidget);
+      await tap(find.text('Troupe'));
+      await tap(find.text('Enregistrer'));
+      final sent = server.bodiesOf('POST /api/tasks').last;
       expect(
-        [sent['weekday'], sent['startsAt'], sent['turnWeeks']],
-        [null, null, null],
+        [sent['weekday'], sent['fromDay'], sent['toDay'], sent['turnWeeks']],
+        [null, '2099-01-06', '2099-01-20', null],
       );
-      expect(sent['sectionIds'], [7]);
       expect(
         find.text(
           'Cette période ne compte aucun jour où faire la tâche : change-la, ou le jour de la semaine, ou remets un jour retiré.',
         ),
         findsOneWidget,
       );
+
+      // Back to one in turn, as it starts.
+      await tap(find.text('À tour de rôle'));
+      expect(find.text('Le lundi'), findsOneWidget);
+      expect(find.text('30/03/2099'), findsOneWidget);
+      expect(find.text('1. Troupe'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the tasks planned read their days: the date of one to do once, the weekday of one in turn',
+    (tester) async {
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (
+          200,
+          _page([
+            _turn(),
+            _turn(id: 2, troupe: true, fromDay: '2099-01-12'),
+            _turn(id: 3, taskId: 2, fromDay: '2099-01-10'),
+            _turn(id: 4, taskId: 2, troupe: true, fromDay: '2099-01-10'),
+          ], plans: true),
+        ),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      await tester.pumpAndSettle();
+      expect(find.text('Le lundi'), findsOneWidget);
+      expect(find.text('Samedi 10/01/2099, de 18:00 à 20:00'), findsOneWidget);
     },
   );
 
@@ -1362,12 +1432,6 @@ void main() {
       await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
-      expect(find.text('Le lundi'), findsOneWidget);
-      expect(
-        find.text('N’importe quel jour, de 18:00 à 20:00'),
-        findsOneWidget,
-      );
-
       await tester.tap(_bar('Meute Fleur Rouge  Sortie des poubelles'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Changer ce tour'));

@@ -354,6 +354,14 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual(await one(), ['Kaa: Tour supprimé : Poubelles | Le tour de LA TROUPE RANGERS, du 06/01/2099 au 07/01/2099, n’est plus à faire. | /tasks']);
   });
 
+  test('a task to do once is told to each section it is given to', async () => {
+    const { plan, sections, told, settled } = await start();
+    await plan({ ...NEW_YEAR, sectionIds: [sections.louveteaux, sections.eclaireurs] });
+    await settled();
+    const of = (section) => `Nouveau tour : Poubelles | C’est le tour de ${section}, le 05/01/2099. | /tasks`;
+    assert.deepEqual(await told(), [`Baloo: ${of('MEUTE FLEUR ROUGE')}`, `Raksha: ${of('MEUTE FLEUR ROUGE')}`, `Kaa: ${of('LA TROUPE RANGERS')}`]);
+  });
+
   test('what the unit staff corrects is told half an hour after the last change of the task, once, as it is by then', async () => {
     const { app, as, db, plan, sections, told } = await start();
     const later = async (minutes) => {

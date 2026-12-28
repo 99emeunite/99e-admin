@@ -331,7 +331,12 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     contentPadding: EdgeInsets.zero,
     leading: TaskBadge(task.fixed, size: 40),
     title: Text(task.name),
-    subtitle: Text(taskWhen(task)),
+    subtitle: Text(
+      taskWhen(task, [
+        for (final turn in _page!.turns)
+          if (turn.taskId == task.id) turn,
+      ]),
+    ),
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [

@@ -368,11 +368,11 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     return { fromDay, toDay, skippedDays: JSON.stringify(skippedDays.filter((day) => day > fromDay && day < toDay)) };
   };
 
-  // The sections take the turns one after the other, each [turnWeeks] long, or the whole period for
-  // one turn; or each from one of the [turnStarts], the days the unit meets, to the next: the task
-  // is then done once after a meeting and before the next. A turn without a day of the task's, at
-  // either end of the period or because its days are skipped, is left out: the next one is still
-  // the next section's.
+  // The sections take the turns one after the other, each [turnWeeks] long; or each from one of the
+  // [turnStarts], the days the unit meets, to the next: the task is then done once after a meeting
+  // and before the next. A turn without a day of the task's, at either end of the period or because
+  // its days are skipped, is left out: the next one is still the next section's. With neither, the
+  // task is done once by every section, each with a turn of its own over the whole period.
   r.add('POST', '/api/tasks', (ctx) => {
     planner(ctx);
     const { name, description, fixedTaskId, startsAt, endsAt } = readTask(ctx.body);
@@ -395,6 +395,9 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       .map((start, i) => days.filter((day) => day >= start && (i + 1 === starts.length || day < starts[i + 1])))
       .filter((own) => own.length > 0)
       .map((own) => turnOn(own, skippedDays));
+    const added = turnWeeks === null && turnStarts === null
+      ? planned.flatMap((turn) => sectionIds.map((sectionId) => ({ ...turn, sectionId })))
+      : planned.map((turn, i) => ({ ...turn, sectionId: sectionIds[i % sectionIds.length] }));
     if (planned.length === 0) throw new HttpError(400, 'task_without_day');
 
     const id = tx(db, () => {
@@ -402,12 +405,12 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
         .prepare('INSERT INTO tasks (name, description, fixed_task_id, weekday, skipped_days, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
         .get(name, description, fixedTaskId, weekday, JSON.stringify(skippedDays), startsAt, endsAt, Date.now());
       const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, weekday, skipped_days, calendar_due) VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id');
-      const ids = planned.map((turn, i) => add.get(task.id, sectionIds[i % sectionIds.length], turn.fromDay, turn.toDay, weekday, turn.skippedDays).id);
+      const ids = added.map((turn) => add.get(task.id, turn.sectionId, turn.fromDay, turn.toDay, weekday, turn.skippedDays).id);
       changes.noteNew(ids, ctx.user.id);
       return task.id;
     });
     calendar.sendLater();
-    return { status: 201, body: { id, turns: planned.length } };
+    return { status: 201, body: { id, turns: added.length } };
   });
 
   const changed = (where, ...args) => {

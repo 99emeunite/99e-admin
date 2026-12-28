@@ -97,8 +97,22 @@ describe('The tasks of the premises', () => {
     const { plan, turns } = await start();
     await plan('Hathi', { ...MONDAYS, turnWeeks: 2, branches: ['louveteaux', 'eclaireurs'] });
     assert.deepEqual(await turns(), ['MEUTE 2099-01-05 2099-01-12', 'TROUPE 2099-01-19 2099-01-26']);
-    await plan('Hathi', { name: 'Nettoyage des communs', fromDay: '2099-03-01', toDay: '2099-03-31', branches: ['eclaireurs', 'louveteaux'] });
-    assert.equal((await turns()).at(-1), 'TROUPE 2099-03-01 2099-03-31');
+    await plan('Hathi', { name: 'Nettoyage des communs', fromDay: '2099-03-01', toDay: '2099-03-31', turnWeeks: 4, branches: ['eclaireurs', 'louveteaux'] });
+    assert.deepEqual((await turns()).slice(2), ['TROUPE 2099-03-01 2099-03-28', 'MEUTE 2099-03-29 2099-03-31']);
+  });
+
+  test('a task to do once is every section’s it is given to, one or several: each has its own turn, on the same days, and ticks it for itself', async () => {
+    const { plan, page, turns, done } = await start();
+    const planned = await plan('Hathi', { name: 'Grand nettoyage', weekday: weekdayOf(day(0)), fromDay: day(0), toDay: day(0), branches: ['louveteaux', 'eclaireurs'] });
+    assert.deepEqual([planned.status, planned.data.turns], [201, 2]);
+    assert.deepEqual(await turns(), [`MEUTE ${day(0)} ${day(0)}`, `TROUPE ${day(0)} ${day(0)}`]);
+    const seen = await page('Kaa');
+    assert.deepEqual([seen.tasks.length, seen.turns.map((t) => t.canDo)], [1, [false, true]]);
+    await done('Kaa', seen.turns[1].id, day(0));
+    assert.deepEqual(await turns(), [`MEUTE ${day(0)} ${day(0)}`, `TROUPE ${day(0)} ${day(0)} ✓ ${day(0)}`]);
+
+    await plan('Hathi', { name: 'Tonte', fromDay: '2099-03-01', toDay: '2099-03-31', branches: ['staff'] });
+    assert.deepEqual((await turns()).slice(2), ['STAFF 2099-03-01 2099-03-31']);
   });
 
   test('the days taken off the calendar are no one’s: the sections take the Mondays left one after the other, and a turn of several has only those left', async () => {
