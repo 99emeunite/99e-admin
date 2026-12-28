@@ -98,6 +98,11 @@ const whenOf = (b) => {
 };
 const bookingSubject = (id) => `booking:${id}`;
 
+/** What the notifications of the rooms ask for, for addNotificationRoutes. */
+export const roomRequests = (db) => ({
+  booking_request: ([id]) => upcomingBookings(db, `b.id = ? AND b.status = 'pending'`, id).length > 0,
+});
+
 /** Tells a section, the evening before, of the rooms it booked. */
 export function createRoomReminders(db, notifications) {
   return async function remind(now) {

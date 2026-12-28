@@ -17,6 +17,7 @@ Map<String, dynamic> _notification(
   String title = 'Demain : Poubelles',
   String url = '/tasks',
   bool read = false,
+  bool toDo = false,
 }) => {
   'id': id,
   'title': title,
@@ -24,6 +25,7 @@ Map<String, dynamic> _notification(
   'url': url,
   'at': DateTime(2027, 1, 4, 18).millisecondsSinceEpoch,
   'read': read,
+  'toDo': toDo,
 };
 
 /// The server of a member whose notifications are [list].
@@ -31,17 +33,20 @@ FakeServer _serverOf(
   List<Map<String, dynamic>> list, {
   Map<String, Route> routes = const {},
 }) {
-  int unread() => list.where((n) => n['read'] == false).length;
+  Map<String, int> counts() => {
+    'unread': list.where((n) => n['read'] == false).length,
+    'toDo': list.where((n) => n['toDo'] == true).length,
+  };
   return FakeServer({
     'GET /api/me': (_) => (200, {'user': _baloo}),
     'GET /api/auth/status': (_) => (200, status()),
     'GET /api/notifications': (_) => (200, {'notifications': list}),
-    'GET /api/notifications/unread': (_) => (200, {'unread': unread()}),
+    'GET /api/notifications/unread': (_) => (200, counts()),
     'POST /api/notifications/read': (body) {
       for (final n in list) {
         if ((n['id'] as int) <= (body['upTo'] as int)) n['read'] = true;
       }
-      return (200, {'unread': unread()});
+      return (200, counts());
     },
     ...routes,
   });
@@ -89,6 +94,54 @@ void main() {
       await tester.tap(find.text('Demain : Poubelles'));
       await tester.pumpAndSettle();
       expect(find.text('Locaux'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the bell counts what is still to do in a badge of another colour, which reading the list leaves; the list has them first',
+    (tester) async {
+      await pumpApp(
+        tester,
+        _serverOf([
+          _notification(9, title: 'Local réservé'),
+          _notification(8, title: 'Tour à faire', toDo: true),
+          _notification(3, title: 'Facture à payer', read: true, toDo: true),
+          _notification(2, title: 'Hier', read: true),
+        ]),
+        user: _baloo,
+      );
+      const bell = 'Notifications : 2 non lues, 2 à traiter';
+      final scheme = Theme.of(tester.element(find.byTooltip(bell))).colorScheme;
+      expect(
+        [
+          for (final b in tester.widgetList<Badge>(
+            find.descendant(
+              of: find.byTooltip(bell),
+              matching: find.byType(Badge),
+            ),
+          ))
+            b.backgroundColor,
+        ],
+        [scheme.secondary, null],
+      );
+
+      await tester.tap(find.byTooltip(bell));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Notifications : 2 à traiter'), findsOneWidget);
+      final tops = [
+        for (final title in [
+          'Tour à faire',
+          'Facture à payer',
+          'Les autres',
+          'Local réservé',
+          'Hier',
+        ])
+          tester.getTopLeft(find.text(title)).dy,
+      ];
+      expect(tops, [...tops]..sort());
+      // The heading, and the mark of each.
+      expect(find.text('À traiter'), findsNWidgets(3));
+      expect(find.text('Nouvelle'), findsNWidgets(2));
     },
   );
 

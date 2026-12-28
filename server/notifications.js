@@ -49,8 +49,8 @@ export function createNotifications(db, push) {
 
   /**
    * Tells the accounts [userIds], but the one [by] whom it comes. [url] is the page it opens,
-   * [subject] what [settle] names it by, and [pushed] what a locked screen may show in place of
-   * [body]. Resolves once the devices were told, for whoever waits for them.
+   * [subject] what it asks for, if anything ([requests], below), and [pushed] what a locked screen
+   * may show in place of [body]. Resolves once the devices were told, for whoever waits for them.
    */
   function tell(type, userIds, { title, body, url, subject = null, pushed = body, by = null }) {
     const told = [...new Set(userIds)].filter((id) => id !== by);
@@ -59,8 +59,14 @@ export function createNotifications(db, push) {
     return push.notify(told.filter((id) => !off.has(id)), { title, body: pushed, url });
   }
 
-  /** What [subject] asked for is done: no one has it to read any more. */
-  const settle = (subject) => db.prepare('UPDATE notifications SET read_at = ? WHERE subject = ? AND read_at IS NULL').run(Date.now(), subject);
+  /** What [subject] asked for is done: no one has it to read any more. Undone, it is to do again. */
+  const markRead = (subject) => db.prepare('UPDATE notifications SET read_at = ? WHERE subject = ? AND read_at IS NULL').run(Date.now(), subject);
+
+  /** [subject] is asked of no one it was told to any more, even if it is still to do. */
+  const settle = (subject) => {
+    markRead(subject);
+    db.prepare('UPDATE notifications SET subject = NULL WHERE subject = ?').run(subject);
+  };
 
   /** Whether [key] is still to be told, on [day]; it then counts as told. */
   const due = (key, day) => db.prepare('INSERT INTO notices (key, day) VALUES (?, ?) ON CONFLICT DO NOTHING').run(key, day).changes > 0;
@@ -71,23 +77,47 @@ export function createNotifications(db, push) {
 
   const forget = () => db.prepare('DELETE FROM notifications WHERE created_at < ?').run(Date.now() - DAYS_KEPT * 86_400_000);
 
-  return { tell, settle, due, lastTold, toldOn, forget };
+  return { tell, markRead, settle, due, lastTold, toldOn, forget };
 }
 
-export function addNotificationRoutes(r, db) {
+/**
+ * [requests]: for each type that asks for something, whether what a subject names is still to do,
+ * by the ids in it (« debt:12:3 ») and the subject itself.
+ */
+export function addNotificationRoutes(r, db, requests) {
   const typesOf = (user) => {
     const who = { isAdmin: !!user.is_admin, led: sectionsLed(db, user.id), decides: roomRights(db, user).decides, person: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(user.id) };
     return Object.entries(TYPES).filter(([, type]) => type.concerns(who));
   };
   const unreadOf = (user) => db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(user.id).n;
+  /** The ids of those whose request is still to do, only the last of those told of the same one. */
+  const toDoOf = (user) => {
+    const asking = typesOf(user).map(([id]) => id).filter((id) => Object.hasOwn(requests, id));
+    return db
+      .prepare(
+        // SQLite takes the type from the row of the MAX.
+        `SELECT MAX(id) AS id, type, subject FROM notifications
+         WHERE user_id = ? AND subject IS NOT NULL AND type IN (SELECT value FROM json_each(?)) GROUP BY subject`,
+      )
+      .all(user.id, JSON.stringify(asking))
+      .filter((n) => requests[n.type](n.subject.split(':').slice(1).map(Number), n.subject))
+      .map((n) => n.id);
+  };
+  const countsOf = (user) => ({ unread: unreadOf(user), toDo: toDoOf(user).length });
 
-  r.add('GET', '/api/notifications', (ctx) => ({
-    notifications: db
-      .prepare('SELECT id, title, body, url, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?')
-      .all(ctx.user.id, SHOWN)
-      .map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, at: n.created_at, read: n.read_at !== null })),
-  }));
-  r.add('GET', '/api/notifications/unread', (ctx) => ({ unread: unreadOf(ctx.user) }));
+  r.add('GET', '/api/notifications', (ctx) => {
+    const toDo = toDoOf(ctx.user);
+    return {
+      notifications: db
+        .prepare(
+          `SELECT id, title, body, url, created_at, read_at FROM notifications
+           WHERE id IN (SELECT id FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?) OR id IN (SELECT value FROM json_each(?)) ORDER BY id DESC`,
+        )
+        .all(ctx.user.id, SHOWN, JSON.stringify(toDo))
+        .map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, at: n.created_at, read: n.read_at !== null, toDo: toDo.includes(n.id) })),
+    };
+  });
+  r.add('GET', '/api/notifications/unread', (ctx) => countsOf(ctx.user));
   // Up to the last one the member was shown: another may have come since.
   r.add('POST', '/api/notifications/read', (ctx) => {
     refuseImpersonated(ctx.user);
@@ -96,7 +126,7 @@ export function addNotificationRoutes(r, db) {
       ctx.user.id,
       int(ctx.body.upTo, 1, Number.MAX_SAFE_INTEGER, 'upTo'),
     );
-    return { unread: unreadOf(ctx.user) };
+    return countsOf(ctx.user);
   });
 
   r.add('GET', '/api/notifications/types', (ctx) => {

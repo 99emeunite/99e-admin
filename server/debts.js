@@ -45,6 +45,11 @@ export function addDebtRoutes(r, db) {
   });
 }
 
+/** What the notifications of the debts ask for, for addNotificationRoutes. */
+export const debtRequests = (db) => ({
+  debt: (ids) => balanceOf(db.prepare(`${OUTSTANDING} AND p.id = ? AND e.section_id = ?`).all(...ids)) > 0,
+});
+
 /** Tells a member, the day after it is entered then every two weeks until it is paid, that they owe a section. */
 export function createDebtReminders(db, notifications) {
   const enteredOn = (e) => belgianTime(new Date(e.created_at)).slice(0, 10);
@@ -66,6 +71,7 @@ export function createDebtReminders(db, notifications) {
         // The amount stays in the app, off a locked screen.
         pushed: 'Le détail et le QR code de paiement sont dans 99e Admin.',
         url: '/account/debts',
+        subject: key,
       });
     }
   };

@@ -915,13 +915,15 @@ class AppState extends ChangeNotifier {
       return _saveWaiting();
     }
     final entryId = _named(id);
-    await _enter(
-      _write(
-        WaitingKind.repaid,
-        'PATCH',
-        '/api/compta/entries/$entryId/repaid',
-        {'repaidOn': day},
-        (_) => {'entryId': entryId, 'repaidOn': day, 'of': of},
+    await _thenCount(
+      _enter(
+        _write(
+          WaitingKind.repaid,
+          'PATCH',
+          '/api/compta/entries/$entryId/repaid',
+          {'repaidOn': day},
+          (_) => {'entryId': entryId, 'repaidOn': day, 'of': of},
+        ),
       ),
     );
   }
@@ -1069,19 +1071,22 @@ class AppState extends ChangeNotifier {
   }
 
   /// All of [matches], or none.
-  Future<void> matchBankLines(int accountId, List<BankMatch> matches) => _call(
-    () => api.post('/api/compta/bank-accounts/$accountId/matches', {
-      'matches': [
-        for (final m in matches)
-          {
-            'lineId': m.lineId,
-            'entryIds': [for (final o in m.operations) ?o.entryId],
-            'transferIds': [for (final o in m.operations) ?o.transferId],
-            'ignored': m.ignored,
-          },
-      ],
-    }),
-  );
+  Future<void> matchBankLines(int accountId, List<BankMatch> matches) =>
+      _thenCount(
+        _call(
+          () => api.post('/api/compta/bank-accounts/$accountId/matches', {
+            'matches': [
+              for (final m in matches)
+                {
+                  'lineId': m.lineId,
+                  'entryIds': [for (final o in m.operations) ?o.entryId],
+                  'transferIds': [for (final o in m.operations) ?o.transferId],
+                  'ignored': m.ignored,
+                },
+            ],
+          }),
+        ),
+      );
 
   Future<Receipts> receipts(int sectionId, int yearId) async {
     final data =
@@ -1301,8 +1306,10 @@ class AppState extends ChangeNotifier {
     }),
   );
 
-  Future<void> decideBooking(int id, {required bool accept}) => _call(
-    () => api.post('/api/rooms/bookings/$id/decision', {'accept': accept}),
+  Future<void> decideBooking(int id, {required bool accept}) => _thenCount(
+    _call(
+      () => api.post('/api/rooms/bookings/$id/decision', {'accept': accept}),
+    ),
   );
 
   Future<void> cancelBooking(int id) =>
@@ -1445,10 +1452,12 @@ class AppState extends ChangeNotifier {
       _call(() => api.delete('/api/tasks/turns/$id'));
 
   /// Done on [doneOn], or not done after all when null.
-  Future<void> turnDone(int id, DateTime? doneOn) => _call(
-    () => api.post('/api/tasks/turns/$id/done', {
-      'doneOn': doneOn == null ? null : isoDate(doneOn),
-    }),
+  Future<void> turnDone(int id, DateTime? doneOn) => _thenCount(
+    _call(
+      () => api.post('/api/tasks/turns/$id/done', {
+        'doneOn': doneOn == null ? null : isoDate(doneOn),
+      }),
+    ),
   );
 
   /// The secret of the link by which the turn is proposed to another section, the same until the
@@ -1486,30 +1495,43 @@ class AppState extends ChangeNotifier {
     String token, {
     required int sectionId,
     required int? turnId,
-  }) => _call(
-    () => api.post('/api/tasks/offers/$token', {
-      'sectionId': sectionId,
-      'turnId': turnId,
-    }),
+  }) => _thenCount(
+    _call(
+      () => api.post('/api/tasks/offers/$token', {
+        'sectionId': sectionId,
+        'turnId': turnId,
+      }),
+    ),
   );
 
   /// How many notifications the member has not read.
   int get unread => _unread;
   var _unread = 0;
 
+  /// How many of them, read or not, ask for something still to do.
+  int get toDo => _toDo;
+  var _toDo = 0;
+
   /// Not without a connection: they are counted once the server answers again.
-  Future<void> countUnread() async {
+  Future<void> countNotifications() async {
     if (_offline) return;
     try {
-      _setUnread(await _call(() => api.get('/api/notifications/unread')));
+      _setCounts(await _call(() => api.get('/api/notifications/unread')));
     } on ApiException {
       // Counted again on the next page.
     }
   }
 
-  void _setUnread(dynamic data) {
+  void _setCounts(dynamic data) {
     _unread = (data as Map)['unread'] as int;
+    _toDo = data['toDo'] as int;
     notifyListeners();
+  }
+
+  /// [write] may do what a notification asks for, on a page the member stays on.
+  Future<void> _thenCount(Future<void> write) async {
+    await write;
+    unawaited(countNotifications());
   }
 
   /// The last first.
@@ -1524,6 +1546,8 @@ class AppState extends ChangeNotifier {
           url: n['url'] as String,
           at: DateTime.fromMillisecondsSinceEpoch(n['at'] as int),
           read: n['read'] as bool,
+          // A page the device kept before the requests to do has none.
+          toDo: n['toDo'] as bool? ?? false,
         ),
     ];
   }
@@ -1533,7 +1557,7 @@ class AppState extends ChangeNotifier {
   Future<void> readNotifications({required int upTo}) async {
     if (impersonating) return;
     try {
-      _setUnread(
+      _setCounts(
         await _call(() => api.post('/api/notifications/read', {'upTo': upTo})),
       );
     } on ApiException {
@@ -2001,14 +2025,16 @@ class AppState extends ChangeNotifier {
   Future<void> validateSales(
     int sectionId,
     Map<int, ({int activityId, int? categoryId})> lines,
-  ) => _call(
-    () => api.post('/api/sales/sections/$sectionId/validate', {
-      'lines': [
-        for (final MapEntry(key: id, value: (:activityId, :categoryId))
-            in lines.entries)
-          {'id': id, 'activityId': activityId, 'categoryId': categoryId},
-      ],
-    }),
+  ) => _thenCount(
+    _call(
+      () => api.post('/api/sales/sections/$sectionId/validate', {
+        'lines': [
+          for (final MapEntry(key: id, value: (:activityId, :categoryId))
+              in lines.entries)
+            {'id': id, 'activityId': activityId, 'categoryId': categoryId},
+        ],
+      }),
+    ),
   );
 
   /// The scout years, whether the member is of the unit staff, who reads the dues, and whether
@@ -2562,6 +2588,7 @@ class AppState extends ChangeNotifier {
     _offline = false;
     _keptSince = null;
     _unread = 0;
+    _toDo = 0;
     notifyListeners();
     unawaited(_sendWaiting());
   }

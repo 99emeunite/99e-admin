@@ -2386,7 +2386,7 @@ typedef AttestationEmail = ({
   String attachment,
 });
 
-/// What the server told the member, and the page it opens.
+/// What the server told the member, and the page it opens. [toDo]: what it asks for is still to do.
 typedef AppNotification = ({
   int id,
   String title,
@@ -2394,6 +2394,7 @@ typedef AppNotification = ({
   String url,
   DateTime at,
   bool read,
+  bool toDo,
 });
 
 typedef DebtLine = ({

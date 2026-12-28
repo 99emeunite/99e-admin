@@ -15,12 +15,12 @@ import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
-import { addRoomRoutes, bookingEvents, createRoomReminders } from './rooms.js';
+import { addRoomRoutes, bookingEvents, createRoomReminders, roomRequests } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
-import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
-import { addDebtRoutes, createDebtReminders } from './debts.js';
-import { createInvoiceReminders, createSalesReminders } from './treasurer-reminders.js';
-import { createUpkeepReminders } from './upkeep.js';
+import { addTaskRoutes, createTaskReminders, taskEvents, taskRequests } from './tasks.js';
+import { addDebtRoutes, createDebtReminders, debtRequests } from './debts.js';
+import { createInvoiceReminders, createSalesReminders, treasurerRequests } from './treasurer-reminders.js';
+import { createUpkeepReminders, upkeepRequests } from './upkeep.js';
 import { addPushRoutes, createPush } from './push.js';
 import { addNotificationRoutes, createNotifications } from './notifications.js';
 import { addDuesRoutes } from './dues.js';
@@ -481,7 +481,6 @@ export function createApp({ db, config = {} }) {
   });
   addPushRoutes(r, push);
   const notifications = createNotifications(db, push);
-  addNotificationRoutes(r, db);
 
   addAdminRoutes(r, db, { mailer, https: cfg.trustProxy });
   addDeskRoutes(r, db);
@@ -500,6 +499,7 @@ export function createApp({ db, config = {} }) {
   });
   const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar });
   addMeetingRoutes(r, meetings);
+  addNotificationRoutes(r, db, { ...taskRequests(db), ...roomRequests(db), ...debtRequests(db), ...treasurerRequests(db), ...upkeepRequests({ drive, calendar, meetings }) });
   addRoomRoutes(r, db, calendar, meetings, notifications);
   addTaskRoutes(r, db, calendar, meetings, notifications);
   addFixedTaskRoutes(r, db, calendar);

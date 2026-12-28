@@ -172,7 +172,8 @@ class _AdminModeButton extends StatelessWidget {
   );
 }
 
-/// A button of the bar, by the name of its coloured icon in assets/bar: a ring says that it is on.
+/// A button of the bar, by the name of its coloured icon in assets/bar: a ring says that it is on,
+/// a badge counts what is [unread], another, at the bottom, what is still [toDo].
 class BarButton extends StatelessWidget {
   const BarButton({
     super.key,
@@ -180,6 +181,7 @@ class BarButton extends StatelessWidget {
     required this.icon,
     this.isSelected,
     this.unread = 0,
+    this.toDo = 0,
     required this.onPressed,
   });
 
@@ -187,10 +189,12 @@ class BarButton extends StatelessWidget {
   final String icon;
   final bool? isSelected;
   final int unread;
+  final int toDo;
   final VoidCallback onPressed;
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     final ring = BorderSide(width: 2, color: IconTheme.of(context).color!);
     return IconButton(
       tooltip: tooltip,
@@ -203,13 +207,22 @@ class BarButton extends StatelessWidget {
         ),
       ),
       icon: Badge.count(
-        count: unread,
-        isLabelVisible: unread > 0,
-        child: SvgPicture.asset(
-          'assets/bar/$icon.svg',
-          width: 34,
-          height: 34,
-          excludeFromSemantics: true,
+        count: toDo,
+        isLabelVisible: toDo > 0,
+        alignment: AlignmentDirectional.bottomEnd,
+        // Clear of the bar's line, as the other is of its top.
+        offset: const Offset(4, -12),
+        backgroundColor: scheme.secondary,
+        textColor: scheme.onSecondary,
+        child: Badge.count(
+          count: unread,
+          isLabelVisible: unread > 0,
+          child: SvgPicture.asset(
+            'assets/bar/$icon.svg',
+            width: 34,
+            height: 34,
+            excludeFromSemantics: true,
+          ),
         ),
       ),
       onPressed: onPressed,

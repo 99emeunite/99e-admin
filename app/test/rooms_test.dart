@@ -267,7 +267,7 @@ void main() {
   );
 
   testWidgets(
-    'the unit staff accepts or refuses the bookings that wait, listed apart',
+    'the unit staff accepts or refuses the bookings that wait, listed apart; the bell counts those left as they do',
     (tester) async {
       var bookings = [
         _booking(),
@@ -285,6 +285,13 @@ void main() {
       final server = _server({
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/rooms': (_) => (200, _page(bookings, decides: true)),
+        'GET /api/notifications/unread': (_) => (
+          200,
+          {
+            'unread': 0,
+            'toDo': bookings.where((b) => b['status'] == 'pending').length,
+          },
+        ),
         'POST /api/rooms/bookings/2/decision': (_) {
           drop(2);
           return (200, {'ok': true});
@@ -303,11 +310,13 @@ void main() {
         findsOneWidget,
       );
 
+      expect(find.byTooltip('Notifications : 2 à traiter'), findsOneWidget);
       await tester.tap(find.text('Accepter').first);
       await tester.pumpAndSettle();
       expect(server.bodiesOf('POST /api/rooms/bookings/2/decision'), [
         {'accept': true},
       ]);
+      expect(find.byTooltip('Notifications : 1 à traiter'), findsOneWidget);
 
       await tester.tap(find.text('Refuser'));
       await tester.pumpAndSettle();

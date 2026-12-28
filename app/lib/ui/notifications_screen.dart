@@ -12,7 +12,8 @@ import 'shell.dart';
 
 const notificationsPath = '/notifications';
 
-/// The way to the notifications, with how many are unread: asked for again each time the member
+/// The way to the notifications, with how many are unread and how many ask for
+/// something still to do: asked for again each time the member
 /// opens a page or comes back to the app.
 class NotificationsButton extends StatefulWidget {
   const NotificationsButton({super.key, required this.location});
@@ -47,27 +48,32 @@ class _NotificationsButtonState extends State<NotificationsButton>
   }
 
   @override
-  void reload() => unawaited(context.readApp.countUnread());
+  void reload() => unawaited(context.readApp.countNotifications());
 
   @override
   Widget build(BuildContext context) {
     final unread = context.app.unread;
+    final toDo = context.app.toDo;
+    final counts = [
+      if (unread > 0) unread == 1 ? '1 non lue' : '$unread non lues',
+      if (toDo > 0) '$toDo à traiter',
+    ];
     return BarButton(
-      tooltip: switch (unread) {
-        0 => 'Notifications',
-        1 => 'Notifications : 1 non lue',
-        _ => 'Notifications : $unread non lues',
-      },
+      tooltip: counts.isEmpty
+          ? 'Notifications'
+          : 'Notifications : ${counts.join(', ')}',
       icon: 'notifications',
       isSelected: widget.location == notificationsPath,
       unread: unread,
+      toDo: toDo,
       onPressed: () => context.go(notificationsPath),
     );
   }
 }
 
-/// What the server told the member, the last first; opening the page reads it all, and what is new
-/// stays marked until the page is left.
+/// What the server told the member, what is still to do before the rest, the last first; opening
+/// the page reads it all, and what is new stays marked until the page is left. The marks have the
+/// colours of the bell's badges.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -118,14 +124,34 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     final isNew = _new.contains(n.id);
     return Card.outlined(
       margin: const EdgeInsets.only(bottom: 8),
-      color: isNew ? theme.colorScheme.secondaryContainer : null,
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         title: Text(
           n.title,
           style: isNew ? const TextStyle(fontWeight: FontWeight.w600) : null,
         ),
-        subtitle: Text('${n.body}\n${frDayDate(n.at)} à ${frTime(n.at)}'),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${n.body}\n${frDayDate(n.at)} à ${frTime(n.at)}'),
+            if (isNew || n.toDo)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(
+                  spacing: 6,
+                  children: [
+                    if (isNew) const Badge(label: Text('Nouvelle')),
+                    if (n.toDo)
+                      Badge(
+                        label: const Text('À traiter'),
+                        backgroundColor: theme.colorScheme.secondary,
+                        textColor: theme.colorScheme.onSecondary,
+                      ),
+                  ],
+                ),
+              ),
+          ],
+        ),
         trailing: const Icon(LineIcons.caretRight),
         onTap: () => context.go(n.url),
       ),
@@ -140,12 +166,29 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
+    final toDo = [
+      for (final n in list)
+        if (n.toDo) n,
+    ];
+    final others = [
+      for (final n in list)
+        if (!n.toDo) n,
+    ];
+    Widget heading(String text) => Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+    );
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
         children: [
           if (list.isEmpty) const Text('Aucune notification pour l’instant.'),
-          for (final n in list) _tile(n),
+          if (toDo.isNotEmpty) ...[
+            heading('À traiter'),
+            for (final n in toDo) _tile(n),
+            if (others.isNotEmpty) heading('Les autres'),
+          ],
+          for (final n in others) _tile(n),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(

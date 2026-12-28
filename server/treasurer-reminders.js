@@ -6,6 +6,12 @@ import { salesCount } from './sales.js';
 const SOON_DAYS = 3;
 const MONDAY = 1;
 
+/** What the notifications of the treasurers ask for, for addNotificationRoutes. */
+export const treasurerRequests = (db) => ({
+  invoice: (ids) => !!db.prepare('SELECT 1 FROM entries WHERE id IN (SELECT value FROM json_each(?)) AND repaid_on IS NULL').get(JSON.stringify(ids)),
+  sales_to_validate: ([sectionId]) => salesCount(db, sectionId).toValidate > 0,
+});
+
 /** Tells a section's treasurers of its invoices to pay, three days before their due date and once it is over. */
 export function createInvoiceReminders(db, notifications) {
   const unpaid = db.prepare(
@@ -24,6 +30,7 @@ export function createInvoiceReminders(db, notifications) {
         title: late ? (group.length === 1 ? 'Facture en retard' : `${group.length} factures en retard`) : group.length === 1 ? 'Facture à payer' : `${group.length} factures à payer`,
         body: `${section} : ${listed}.`,
         url: `/compta/sections/${sectionId}/years/${yearId}`,
+        subject: `invoice:${group.map((e) => e.id).join(':')}`,
       });
     }
   };
@@ -41,6 +48,7 @@ export function createSalesReminders(db, notifications) {
         title: toValidate === 1 ? 'Une vente à valider' : `${toValidate} ventes à valider`,
         body: `${name} : ${toValidate === 1 ? 'elle est payée, et pas encore' : 'elles sont payées, et pas encore'} dans la Compta.`,
         url: `/sales/sections/${id}`,
+        subject: `sales:${id}`,
       });
     }
   };

@@ -101,7 +101,22 @@ Dans le module **Tâches**, le staff d'unité (ou un administrateur) planifie un
 
 ## Notifications
 
-Une cloche, en haut des pages, compte ce que le membre n'a pas lu et ouvre la liste : tout y arrive, sans réglage, et y reste 90 jours (`server/notifications.js`). Ouvrir la liste la marque comme lue. Une demande que quelqu'un d'autre a déjà traitée (une réservation, un tour coché, un tour proposé) n'est plus à lire.
+Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage, et y reste 90 jours (`server/notifications.js`). Elle porte deux pastilles, dont les couleurs marquent aussi les notifications dans la liste :
+
+- **rouge**, en haut : les nouvelles, que le membre n'a pas lues. Ouvrir la liste les marque comme lues. Une demande que quelqu'un d'autre a déjà traitée (une réservation, un tour coché, un tour proposé) n'est plus à lire ;
+- **bleue**, en bas : celles qui restent à traiter, lues ou non ; la liste les met en premier. Rien n'est à cocher : une notification est traitée quand ce qu'elle demande est fait dans l'application, par n'importe qui, ou n'a plus lieu d'être. Plusieurs rappels de la même chose comptent pour un.
+
+| À traiter | Jusqu'à ce que |
+| --- | --- |
+| Tour à faire, tour en retard | le tour soit coché, déplacé, supprimé ou confié à une autre section |
+| Tour proposé en échange | une section le reprenne, l'offre soit retirée ou le tour passé |
+| Réservation à approuver | quelqu'un y réponde, ou qu'elle soit annulée ou passée |
+| Argent à payer | le membre ne doive plus rien à la section |
+| Facture à payer | toutes les factures annoncées soient payées |
+| Ventes à valider | toutes les ventes payées de la section soient dans la Compta |
+| Sauvegarde ou compte Google en panne | une copie soit faite, ou le compte lié à nouveau |
+
+Les autres notifications informent seulement : elles ne comptent que dans la rouge.
 
 Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appareil qu'il utilise (« Notifications sur cet appareil », avec une notification d'essai) et, pour tous ses appareils, lesquelles : un interrupteur par type, sous « Détails », tous activés au départ. Seuls les types qui le concernent y figurent. Personne n'est prévenu de ce qu'il fait lui-même. Les heures sont celles de Belgique.
 

@@ -92,6 +92,16 @@ export function taskEvents(db) {
 const turnSubject = (id) => `turn:${id}`;
 const offerSubject = (id) => `offer:${id}`;
 
+/** What the notifications of the tasks ask for, for addNotificationRoutes. */
+export function taskRequests(db) {
+  const turnToDo = ([id]) => !!db.prepare('SELECT 1 FROM task_turns WHERE id = ? AND removed = 0 AND done_on IS NULL').get(id);
+  return {
+    turn_reminder: turnToDo,
+    turn_late: turnToDo,
+    turn_offered: ([id]) => turnsToCome(db, 't.id = ? AND t.offer IS NOT NULL', id).length > 0,
+  };
+}
+
 /** « le 05/01/2099 », « du 05/01/2099 au 11/01/2099 ». */
 const whenOf = (t) => (t.from_day === t.to_day ? `le ${frDay(t.from_day)}` : `du ${frDay(t.from_day)} au ${frDay(t.to_day)}`);
 
@@ -427,7 +437,10 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       if (!isDate(doneOn) || !daysOf(turn).includes(doneOn) || doneOn > today()) throw new HttpError(400, 'invalid', { field: 'doneOn' });
     }
     db.prepare('UPDATE task_turns SET done_on = ?, done_by = ?, offer = NULL WHERE id = ?').run(doneOn, doneOn === null ? null : ctx.user.id, turn.id);
-    if (doneOn !== null) settleTurn(turn.id);
+    if (doneOn !== null) {
+      notifications.markRead(turnSubject(turn.id));
+      notifications.settle(offerSubject(turn.id));
+    }
     changed('id = ?', turn.id);
     return { ok: true };
   });

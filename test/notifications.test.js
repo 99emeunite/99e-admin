@@ -24,6 +24,12 @@ async function start(config = {}) {
   const as = (name, method, path, body) => call(path, { method, token: tokenOf(name), body });
   const list = async (name) => (await as(name, 'GET', '/api/notifications')).data.notifications;
   const unread = async (name) => (await as(name, 'GET', '/api/notifications/unread')).data.unread;
+  /** The titles of those still to do in the list, which the count of the bell agrees with. */
+  const toDo = async (name) => {
+    const titles = (await list(name)).filter((n) => n.toDo).map((n) => n.title);
+    assert.equal((await as(name, 'GET', '/api/notifications/unread')).data.toDo, titles.length);
+    return titles;
+  };
   const readAll = async (name) => as(name, 'POST', '/api/notifications/read', { upTo: (await list(name))[0].id });
   // The accounts made for the unit were told to Akela as they were.
   await readAll('Akela');
@@ -45,7 +51,7 @@ async function start(config = {}) {
   // As the app sends a task.
   const plan = (task) =>
     as('Hathi', 'POST', '/api/tasks', { name: 'Poubelles', description: null, fixedTaskId: null, weekday: null, startsAt: null, endsAt: null, skippedDays: [], turnWeeks: null, turnStarts: null, sectionIds: [sections.louveteaux], ...task });
-  return { ...unit, push, phones, as, list, unread, readAll, told, types, turn, plan };
+  return { ...unit, push, phones, as, list, unread, toDo, readAll, told, types, turn, plan };
 }
 
 const NEW_YEAR = { fromDay: '2099-01-05', toDay: '2099-01-05' };
@@ -88,6 +94,85 @@ describe('The notifications in the app', () => {
     db.prepare('UPDATE notifications SET created_at = ?').run(Date.now() - 91 * 86_400_000);
     await app.remind('2099-01-05T09:00');
     assert.deepEqual(await list('Baloo'), []);
+  });
+});
+
+describe('The notifications still to do', () => {
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
+
+  test('a turn’s reminders count for one, read or not, until it is ticked by anyone; the tick taken back, it is to do again; what only informs never counts', async () => {
+    const { app, as, plan, toDo, unread, readAll } = await start();
+    await plan({ fromDay: day(0), toDay: day(0) });
+    assert.equal(await unread('Baloo'), 1);
+    assert.deepEqual(await toDo('Baloo'), []);
+    await app.remind(`${day(0)}T08:00`);
+    await app.remind(`${day(1)}T08:00`);
+    await readAll('Baloo');
+    assert.equal(await unread('Baloo'), 0);
+    assert.deepEqual([await toDo('Baloo'), await toDo('Raksha'), await toDo('Kaa')], [['En retard : Poubelles'], ['En retard : Poubelles'], []]);
+
+    const [{ id }] = (await as('Baloo', 'GET', '/api/tasks')).data.turns;
+    const done = (doneOn) => as('Raksha', 'POST', `/api/tasks/turns/${id}/done`, { doneOn });
+    await done(day(0));
+    assert.deepEqual([await toDo('Baloo'), await toDo('Raksha')], [[], []]);
+    await done(null);
+    assert.deepEqual(await toDo('Baloo'), ['En retard : Poubelles']);
+  });
+
+  test('a turn given to another section, or moved, is no longer to do by those reminded of it', async () => {
+    const { app, as, plan, sections, toDo } = await start();
+    await plan(NEW_YEAR);
+    await app.remind('2099-01-04T18:00');
+    assert.deepEqual(await toDo('Baloo'), ['Demain : Poubelles']);
+    const [{ id }] = (await as('Hathi', 'GET', '/api/tasks')).data.turns;
+    await as('Hathi', 'POST', `/api/tasks/turns/${id}/days`, { weekday: null, fromDay: '2099-02-05', toDay: '2099-02-05', skippedDays: [] });
+    assert.deepEqual(await toDo('Baloo'), []);
+    await app.remind('2099-02-04T18:00');
+    assert.deepEqual(await toDo('Baloo'), ['Demain : Poubelles']);
+    await as('Hathi', 'PATCH', `/api/tasks/turns/${id}`, { sectionId: sections.eclaireurs });
+    assert.deepEqual(await toDo('Baloo'), []);
+  });
+
+  test('a turn offered is to answer until a section takes it, it is withdrawn or it is over', async () => {
+    const { db, as, plan, sections, toDo } = await start();
+    await plan(NEW_YEAR);
+    const [{ id }] = (await as('Baloo', 'GET', '/api/tasks')).data.turns;
+    const invite = () => as('Baloo', 'POST', `/api/tasks/turns/${id}/invite`, { sectionIds: [sections.eclaireurs, sections.staff] });
+    const offered = ['Tour proposé : Poubelles'];
+    await invite();
+    assert.deepEqual([await toDo('Kaa'), await toDo('Bagheera')], [offered, offered]);
+    await as('Baloo', 'DELETE', `/api/tasks/turns/${id}/offer`);
+    assert.deepEqual(await toDo('Kaa'), []);
+    await as('Baloo', 'POST', `/api/tasks/turns/${id}/offer`);
+    assert.deepEqual(await toDo('Kaa'), []);
+    await invite();
+    assert.deepEqual(await toDo('Kaa'), offered);
+    db.prepare('UPDATE task_turns SET from_day = ?, to_day = ?').run(day(-1), day(-1));
+    assert.deepEqual(await toDo('Kaa'), []);
+    db.prepare('UPDATE task_turns SET from_day = ?, to_day = ?').run('2099-01-05', '2099-01-05');
+    const { offer } = (await as('Baloo', 'GET', '/api/tasks')).data.turns[0];
+    await as('Kaa', 'POST', `/api/tasks/offers/${offer}`, { sectionId: sections.eclaireurs, turnId: null });
+    assert.deepEqual([await toDo('Kaa'), await toDo('Bagheera')], [[], []]);
+  });
+
+  test('one still to do stays in the list, however many came since', async () => {
+    const { db, app, plan, list, toDo } = await start();
+    await plan(NEW_YEAR);
+    await app.remind('2099-01-04T18:00');
+    const { id } = db.prepare(`SELECT id FROM users WHERE name = 'Baloo'`).get();
+    const add = db.prepare(`INSERT INTO notifications (user_id, type, title, body, url, created_at) VALUES (?, 'room_booked', 'Local réservé', '', '/rooms', ?)`);
+    for (let i = 0; i < 200; i++) add.run(id, Date.now());
+    assert.deepEqual(await toDo('Baloo'), ['Demain : Poubelles']);
+    assert.equal((await list('Baloo')).length, 201);
+  });
+
+  test('whoever no longer leads a section has nothing of it to do', async () => {
+    const { db, app, plan, toDo } = await start();
+    await plan(NEW_YEAR);
+    await app.remind('2099-01-04T18:00');
+    assert.deepEqual(await toDo('Baloo'), ['Demain : Poubelles']);
+    db.prepare(`DELETE FROM memberships WHERE person_id = (SELECT p.id FROM people p JOIN users u ON u.id = p.user_id WHERE u.name = 'Baloo')`).run();
+    assert.deepEqual(await toDo('Baloo'), []);
   });
 });
 
@@ -155,13 +240,15 @@ describe('The notifications of the rooms', () => {
   const HOURS = ['2099-01-05T14:00', '2099-01-05T16:00'];
 
   test('a room to approve is asked of the unit staff and the administrators; once one of them answers, the others have it to read no more, and the section is told', async () => {
-    const { as, book, told, unread } = await withRoom();
+    const { as, book, told, unread, toDo } = await withRoom();
     const { id } = await book('Baloo', 'louveteaux', ...HOURS);
+    assert.deepEqual([await toDo('Hathi'), await toDo('Akela'), await toDo('Baloo')], [['À approuver : Grande salle'], ['À approuver : Grande salle'], []]);
     const asked = 'À approuver : Grande salle | MEUTE FLEUR ROUGE demande ce local pour « Réunion », le 05/01/2099, de 14:00 à 16:00. | /rooms';
     assert.deepEqual(await told(), [`Hathi: ${asked}`, `Bagheera: ${asked}`, `Akela: ${asked}`]);
     await as('Hathi', 'POST', `/api/rooms/bookings/${id}/decision`, { accept: true });
     // The other of the unit staff has the room taken by another section to read, no longer the request.
     assert.deepEqual([await unread('Hathi'), await unread('Bagheera'), await unread('Akela')], [0, 1, 0]);
+    assert.deepEqual([await toDo('Hathi'), await toDo('Bagheera'), await toDo('Akela')], [[], [], []]);
     const answer = 'Réservation acceptée : Grande salle | « Réunion » (MEUTE FLEUR ROUGE), le 05/01/2099, de 14:00 à 16:00. | /rooms';
     const taken = 'Local réservé : Grande salle | MEUTE FLEUR ROUGE, pour « Réunion », le 05/01/2099, de 14:00 à 16:00. | /rooms';
     assert.deepEqual(await told(), [`Baloo: ${answer}`, `Raksha: ${answer}`, `Kaa: ${taken}`, `Bagheera: ${taken}`]);
@@ -346,7 +433,7 @@ describe('The notifications of the money', () => {
   }
 
   test('a member is told what they owe a section the day after it is entered, then every two weeks until they pay it; the amount stays off their locked screen', async () => {
-    const { enter, party, repaid, at, raksha, phones } = await withBooks();
+    const { enter, party, repaid, at, raksha, phones, toDo } = await withBooks();
     const entry = await enter('income', 3500, 'Week-end', await party('income', 'Raksha Louve', raksha));
     assert.deepEqual(await at(`${day(0)}T09:00`), []);
     assert.deepEqual(await at(`${day(1)}T07:55`), []);
@@ -356,7 +443,9 @@ describe('The notifications of the money', () => {
     assert.deepEqual(phones.Raksha.received(), [{ title: 'Tu dois de l’argent à MEUTE FLEUR ROUGE', body: 'Le détail et le QR code de paiement sont dans 99e Admin.', url: '/account/debts' }]);
     assert.deepEqual(await at(`${day(14)}T08:00`), []);
     assert.deepEqual(await at(`${day(15)}T08:00`), [said]);
+    assert.deepEqual(await toDo('Raksha'), ['Tu dois de l’argent à MEUTE FLEUR ROUGE']);
     await repaid(entry, '2026-11-20');
+    assert.deepEqual(await toDo('Raksha'), []);
     assert.deepEqual(await at(`${day(29)}T08:00`), []);
   });
 
@@ -414,7 +503,7 @@ describe('The notifications of the money', () => {
   });
 
   test('a section’s treasurers are told of an invoice three days before it is due and once it is over, once each, and no one else', async () => {
-    const { sections, year, enter, party, repaid, at } = await withBooks();
+    const { sections, year, enter, party, repaid, at, toDo } = await withBooks();
     const bakery = await party('expense', 'Boulangerie');
     const bread = await enter('expense', 4000, 'Pain', bakery, { dueOn: '2099-02-10' });
     const cakes = await enter('expense', 4000, 'Gâteaux', bakery, { dueOn: '2099-02-11' });
@@ -426,14 +515,17 @@ describe('The notifications of the money', () => {
     assert.deepEqual(await at('2099-02-11T09:00'), []);
     assert.deepEqual(await at('2099-02-12T09:00'), [`Baloo: Facture en retard | MEUTE FLEUR ROUGE : Boulangerie, pour le 11/02/2099. | ${url}`]);
     assert.deepEqual(await at('2099-02-13T09:00'), []);
+    assert.deepEqual(await toDo('Baloo'), ['Facture en retard']);
     await repaid(cakes, '2026-11-20');
+    assert.deepEqual(await toDo('Baloo'), []);
 
     for (const supplier of ['Colruyt', 'Delhaize', 'Aldi', 'Lidl', 'Spar']) await enter('expense', 4000, 'Courses', await party('expense', supplier), { dueOn: '2099-03-01' });
     assert.deepEqual(await at('2099-03-01T09:00'), [`Baloo: 5 factures à payer | MEUTE FLEUR ROUGE : Colruyt, pour le 01/03/2099 ; Delhaize, pour le 01/03/2099 ; Aldi, pour le 01/03/2099 et 2 autres. | ${url}`]);
+    assert.deepEqual(await toDo('Baloo'), ['5 factures à payer']);
   });
 
   test('on Mondays, a section’s treasurers are told of its paid sales still to validate', async () => {
-    const { as, sections, at } = await withBooks();
+    const { as, sections, activity, at, toDo } = await withBooks();
     const shop = `/api/sales/sections/${sections.louveteaux}`;
     const article = (await as('Raksha', 'POST', `${shop}/articles`, { name: 'Gaufres', price: 350, activityId: null, categoryId: null })).data;
     const sale = (await as('Raksha', 'POST', `${shop}/sales`, { date: '2026-12-12', lines: [{ articleId: article.id, quantity: 1 }] })).data;
@@ -445,6 +537,10 @@ describe('The notifications of the money', () => {
     assert.deepEqual(await at('2099-01-12T09:00'), [said]);
     assert.deepEqual(await at('2099-01-12T10:00'), []);
     assert.deepEqual(await at('2099-01-19T09:00'), [said]);
+    assert.deepEqual(await toDo('Baloo'), ['Une vente à valider']);
+    const { status } = await as('Baloo', 'POST', `${shop}/validate`, { lines: [{ id: sale.lines[0].id, activityId: activity.id, categoryId: null }] });
+    assert.equal(status, 200);
+    assert.deepEqual(await toDo('Baloo'), []);
   });
 });
 
@@ -475,26 +571,30 @@ describe('The notifications of the administrators', () => {
   });
 
   test('the database not copied to the Drive for two days is told, then every week; a copy made is told no more', async () => {
-    const { app, at } = await withDrive();
+    const { app, at, toDo } = await withDrive();
     assert.deepEqual(await at(1), []);
     const said = await at(2);
     assert.equal(said.length, 1);
     assert.match(said[0], /^Akela: La sauvegarde ne se fait plus \| Google Drive est lié depuis le .*aucune copie/);
     assert.deepEqual(await at(3), []);
     assert.equal((await at(9)).length, 1);
+    assert.deepEqual(await toDo('Akela'), ['La sauvegarde ne se fait plus']);
     await app.backUp(new Date(Date.now() + 9 * 86_400_000));
+    assert.deepEqual(await toDo('Akela'), []);
     assert.deepEqual(await at(10), []);
     assert.match((await at(11))[0], /La dernière copie de la base de données date du/);
   });
 
   test('a Google account that no longer gives access is told after two days, in place of the backups it stops, until it is linked again', async () => {
-    const { google, link, at } = await withDrive();
+    const { google, link, at, toDo } = await withDrive();
     google.revoked.push('lasting-1');
     assert.deepEqual(await at(0), []);
     assert.deepEqual(await at(1), []);
     assert.deepEqual(await at(2), ['Akela: Google Drive n’est plus accessible | Google refuse l’accès au compte lié : les tickets, les attestations et la sauvegarde n’y arrivent plus. Lie-le à nouveau. | /admin/connections']);
     assert.deepEqual(await at(3), []);
+    assert.deepEqual(await toDo('Akela'), ['Google Drive n’est plus accessible']);
     await link('code-2');
+    assert.deepEqual(await toDo('Akela'), []);
     assert.deepEqual((await at(4)).filter((n) => n.includes('accessible')), []);
   });
 });
