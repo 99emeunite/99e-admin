@@ -55,6 +55,11 @@ MonthMark _meetingMark(Meeting meeting, ColorScheme scheme) {
   );
 }
 
+Border? _outline(EventColors colors) => switch (colors.outline) {
+  null => null,
+  final outline => Border.all(color: outline),
+};
+
 /// How the planning of a task draws a day: [kept] among the task's days, [removed] from them,
 /// [ringed] as one the unit meets on, [faint] outside the task's period. [checked] is what a
 /// screen reader says of it: null for a day that is neither on nor off.
@@ -164,6 +169,7 @@ class MonthGrid extends StatelessWidget {
           left: starts ? round : Radius.zero,
           right: ends ? round : Radius.zero,
         ),
+        border: _outline(mark.colors),
       ),
       child: Text(
         mark.text,
@@ -446,7 +452,8 @@ class _Chip extends StatelessWidget {
         (colors.outline == null ? 0 : 2);
     final label = Text(
       text,
-      maxLines: 3,
+      // A section's name on a phone takes three, before the hours of its booking.
+      maxLines: 4,
       overflow: TextOverflow.clip,
       textScaler: TextScaler.linear(_fit(text, style, room)),
       style: style,
@@ -457,10 +464,7 @@ class _Chip extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.ground,
         borderRadius: BorderRadius.circular(3),
-        border: switch (colors.outline) {
-          null => null,
-          final outline => Border.all(color: outline),
-        },
+        border: _outline(colors),
       ),
       child: leading == null
           ? label

@@ -43,7 +43,7 @@ async function start(codes = {}) {
 }
 
 describe('The unit’s meetings, read from a Google Calendar', () => {
-  test('an administrator links an account and chooses one of its calendars, by the names it gives them', async () => {
+  test('an administrator links an account and chooses one of its calendars, by the names it gives them, for the tasks and the rooms to show it', async () => {
     const { call, tokens, link, choose, calendars, linked } = await start();
     assert.equal(await linked(), null);
     const { data } = await link('code-1');
@@ -53,11 +53,11 @@ describe('The unit’s meetings, read from a Google Calendar', () => {
       { id: 'reunions', name: 'Réunions' },
       { id: 'perso', name: 'unite@gmail.com' },
     ]);
-    const linkedToTasks = async () => (await call('/api/tasks', { token: tokens.Hathi })).data.meetingsLinked;
-    assert.equal(await linkedToTasks(), false);
+    const shown = () => Promise.all(['tasks', 'rooms'].map(async (page) => (await call(`/api/${page}`, { token: tokens.Hathi })).data.meetingsLinked));
+    assert.deepEqual(await shown(), [false, false]);
     assert.equal((await choose('ailleurs')).data.field, 'calendarId');
     assert.equal((await choose('reunions')).data.meetings.calendarName, 'Réunions');
-    assert.equal(await linkedToTasks(), true);
+    assert.deepEqual(await shown(), [true, true]);
   });
 
   test('the unit staff and the animateurs read the meetings of a period on their days and hours in Belgium, one of whole days until its last; a cub does not', async () => {

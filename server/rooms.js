@@ -2,7 +2,7 @@ import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
-import { belgianNow, dayNumber, EVENT_COLORS, TIME_ZONE } from './calendar.js';
+import { addDays, belgianNow, dayNumber, EVENT_COLORS, TIME_ZONE } from './calendar.js';
 import { meetingsLinkJson } from './meetings.js';
 import { fixedTasks } from './fixed-tasks.js';
 
@@ -111,7 +111,7 @@ export function addRoomRoutes(r, db, calendar, meetings) {
     // Null for one the calendar does not show.
     inCalendar: b.status === 'confirmed' && calendar.linked() ? b.calendar_due === 0 : null,
     bookedBy: b.booked_by,
-    canCancel: decides || leads(b.section_id),
+    canCancel: b.ends_at > belgianNow() && (decides || leads(b.section_id)),
   });
   const bookingOf = (ctx) => {
     const [booking] = bookingsToCome(db, 'b.id = ?', readId(ctx));
@@ -133,9 +133,27 @@ export function addRoomRoutes(r, db, calendar, meetings) {
             .filter((b) => b.status !== 'refused' || rights.leads(b.section_id))
             .map((b) => bookingJson(b, rights))
         : [],
+      today: belgianNow().slice(0, 10),
       calendarLinked: !!calendar.linked(),
+      meetingsLinked: !!meetings.linked()?.calendar_id,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
+  });
+
+  // Those over too, which the page above does not list: for a calendar to show any month. A request
+  // no one answered in time is not one of them.
+  r.add('GET', '/api/rooms/bookings', (ctx) => {
+    const rights = rightsOf(ctx.user);
+    if (!rights.reads) throw new HttpError(403, 'forbidden');
+    const { fromDay, toDay } = periodAsked(ctx);
+    const listed = bookingsOf(
+      db,
+      `(b.status = 'confirmed' OR b.status = 'pending' AND b.ends_at > ?) AND b.starts_at < ? AND b.ends_at > ?`,
+      belgianNow(),
+      `${addDays(toDay, 1)}T00:00`,
+      `${fromDay}T00:00`,
+    );
+    return { bookings: listed.map((b) => bookingJson(b, rights)) };
   });
 
   r.add('POST', '/api/rooms/:id/bookings', (ctx) => {

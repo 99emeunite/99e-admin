@@ -12,13 +12,16 @@ String _hour(String time) {
   return minutes == '00' ? '$hour' : '${hour}h$minutes';
 }
 
-/// « 14-18 », « 9h30-17 »; null for a meeting of whole days, or of several.
+/// « 14-18 », « 9h30-17 » for the hours of a day [from] « 14:00 » [to] « 18:00 ».
+String shortHours(String from, String to) =>
+    // Until midnight ends at 24, not at 0.
+    '${_hour(from)}-${to == '00:00' ? '24' : _hour(to)}';
+
+/// Null for a meeting of whole days, or of several.
 String? meetingHours(Meeting meeting) {
   final from = meeting.startsAt;
   if (from == null || meeting.toDay.isAfter(meeting.fromDay)) return null;
-  final to = meeting.endsAt!;
-  // One until midnight ends at 24, not at 0.
-  return '${_hour(from)}-${to == '00:00' ? '24' : _hour(to)}';
+  return shortHours(from, meeting.endsAt!);
 }
 
 /// « Réunion », « CU », « WE de Pâques », « Souper Fleur Rouge »: its title without the hours it

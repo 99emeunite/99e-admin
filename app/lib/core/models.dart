@@ -1967,15 +1967,27 @@ class Booking {
   /// Null once their account is deleted.
   final String? bookedBy;
   final bool canCancel;
+
+  DateTime get fromDay => DateTime(startsAt.year, startsAt.month, startsAt.day);
+
+  /// The last day it holds its room: one until midnight does not hold it the next day.
+  DateTime get toDay {
+    final last = endsAt.subtract(const Duration(minutes: 1));
+    return DateTime(last.year, last.month, last.day);
+  }
 }
 
 /// The rooms and their bookings to come, the first to start first. [reads] is false for whoever
 /// leads no section; [sections] are those the member books for, and [decides] whether they approve.
+/// [meetingsLinked]: whether an administrator chose the calendar of the unit's meetings. [today] is
+/// the day in Belgium.
 typedef RoomsPage = ({
   bool reads,
   bool decides,
   bool linked,
   bool calendarLinked,
+  bool meetingsLinked,
+  DateTime today,
   List<Section> sections,
   List<Room> rooms,
   List<Booking> bookings,

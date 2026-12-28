@@ -8,12 +8,18 @@ import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
+import '../planning/month_bar.dart';
+import '../planning/month_list.dart';
+import '../planning/month_loader.dart';
+import '../planning/month_planning.dart';
 import '../scope.dart';
 import '../shell.dart';
+import 'booking_bar.dart';
 import 'booking_dialog.dart';
 import 'event_colors.dart';
 
-/// The bookings to come of the unit's rooms, by day, those that wait for the member's approval first.
+/// The planning of the unit's rooms, a month at a time: the unit's meetings and the bookings, on a
+/// grid then in a list, those that wait for the member's approval first.
 class RoomsScreen extends StatefulWidget {
   const RoomsScreen({super.key});
 
@@ -27,6 +33,15 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
 
   /// The only room shown; every one when null.
   int? _roomId;
+
+  /// The month shown, by its first day: today's until the member turns to another.
+  DateTime? _month;
+
+  /// The month as a grid above its list.
+  var _grid = true;
+
+  /// The booking whose bar is open on what the member does with it.
+  int? _open;
 
   /// Asks again while the calendar has yet to receive a booking: it does so seconds after it is made.
   Timer? _again;
@@ -54,6 +69,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
       setState(() {
         _page = page;
         if (!page.rooms.any((r) => r.id == _roomId)) _roomId = null;
+        _month ??= DateTime(page.today.year, page.today.month);
         _error = null;
       });
       if (page.bookings.any((b) => b.inCalendar == false)) {
@@ -66,11 +82,13 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
   }
 
   Future<void> _book() async {
-    final booked = await showDialog<bool>(
+    final startsAt = await showDialog<DateTime>(
       context: context,
       builder: (_) => BookingDialog(page: _page!, roomId: _roomId),
     );
-    if (booked == true) await _load();
+    if (startsAt == null || !mounted) return;
+    setState(() => _month = DateTime(startsAt.year, startsAt.month));
+    await _load();
   }
 
   Future<void> _change(Future<void> Function() change) async {
@@ -110,99 +128,57 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
     }
   }
 
-  Widget _card(Booking b, RoomsPage page) {
+  /// What an open booking says and offers: when it is, who made it, and the member's buttons.
+  Widget _details(Booking b, Room room, RoomsPage page) {
     final theme = Theme.of(context);
-    final room = page.rooms.firstWhere((r) => r.id == b.roomId);
-    final status = switch (b.status) {
-      BookingStatus.pending =>
-        page.decides ? null : 'À approuver par le staff d’unité',
-      BookingStatus.refused => 'Refusée par le staff d’unité',
-      BookingStatus.confirmed => null,
-    };
-    return Card.outlined(
-      margin: const EdgeInsets.only(top: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          ColorDot(room.color),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              '${room.name} · ${b.title}',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        DateUtils.isSameDay(b.startsAt, b.endsAt)
-                            ? '${frTime(b.startsAt)} – ${frTime(b.endsAt)}'
-                            : '${frTime(b.startsAt)} – ${frDate(b.endsAt)} ${frTime(b.endsAt)}',
-                      ),
-                      Text(
-                        '${b.section}${b.bookedBy == null ? '' : ' · ${b.bookedBy}'}',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                      if (b.inCalendar case final sent?) _sync(sent),
-                      if (status != null)
-                        Text(
-                          status,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: b.status == BookingStatus.refused
-                                ? theme.colorScheme.error
-                                : theme.colorScheme.secondary,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                if (b.status == BookingStatus.refused)
-                  IconButton(
-                    tooltip: 'Retirer de la liste',
-                    icon: const Icon(LineIcons.x),
-                    onPressed: () =>
-                        _change(() => context.readApp.cancelBooking(b.id)),
-                  )
-                else if (b.canCancel)
-                  IconButton(
-                    tooltip: 'Annuler la réservation',
-                    icon: const DuoIcon(DuoIcons.trash),
-                    onPressed: () => _cancel(b, room.name),
-                  ),
-              ],
-            ),
-            if (page.decides && b.status == BookingStatus.pending)
-              Padding(
-                padding: const EdgeInsets.only(top: 8, bottom: 4),
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    FilledButton(
-                      onPressed: () => _change(
-                        () => context.readApp.decideBooking(b.id, accept: true),
-                      ),
-                      child: const Text('Accepter'),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => _refuse(b, room.name),
-                      child: const Text('Refuser'),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+    final decides = page.decides && b.status == BookingStatus.pending;
+    final buttons = [
+      if (decides) ...[
+        FilledButton(
+          onPressed: () =>
+              _change(() => context.readApp.decideBooking(b.id, accept: true)),
+          child: const Text('Accepter'),
         ),
-      ),
+        OutlinedButton(
+          onPressed: () => _refuse(b, room.name),
+          child: const Text('Refuser'),
+        ),
+      ],
+      if (b.status == BookingStatus.refused)
+        OutlinedButton(
+          onPressed: () => _change(() => context.readApp.cancelBooking(b.id)),
+          child: const Text('Retirer de la liste'),
+        )
+      else if (b.canCancel && !decides)
+        OutlinedButton(
+          onPressed: () => _cancel(b, room.name),
+          child: const Text('Annuler la réservation'),
+        ),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          DateUtils.isSameDay(b.startsAt, b.endsAt)
+              ? '${frDayDate(b.startsAt)}, de ${frTime(b.startsAt)} à ${frTime(b.endsAt)}'
+              : 'Du ${frDate(b.startsAt)} ${frTime(b.startsAt)} au ${frDate(b.endsAt)} ${frTime(b.endsAt)}',
+        ),
+        if (b.bookedBy case final name?)
+          Text('Réservation de $name', style: theme.textTheme.bodySmall),
+        if (b.inCalendar case final sent?) _sync(sent),
+        if (b.status == BookingStatus.pending && !page.decides)
+          Text(
+            'À approuver par le staff d’unité',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.secondary,
+            ),
+          ),
+        if (buttons.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(spacing: 8, runSpacing: 4, children: buttons),
+          ),
+      ],
     );
   }
 
@@ -231,19 +207,77 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
     );
   }
 
-  List<Widget> _byDay(List<Booking> bookings, RoomsPage page) => [
-    for (final (i, b) in bookings.indexed) ...[
-      if (i == 0 || !DateUtils.isSameDay(bookings[i - 1].startsAt, b.startsAt))
-        Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: Text(
-            frDayDate(b.startsAt),
-            style: Theme.of(context).textTheme.titleSmall,
+  /// The month shown; what the staff has yet to approve and what it refused the member's sections
+  /// stand apart, whatever their month.
+  Widget _monthPart(RoomsPage page, MonthData<List<Booking>> data) {
+    final theme = Theme.of(context);
+    final rooms = {for (final r in page.rooms) r.id: r};
+    bool shows(Booking b) => _roomId == null || b.roomId == _roomId;
+    // The month is read after the page: a room may be gone, or new, meanwhile.
+    final bookings = [
+      for (final b in data.planned ?? const <Booking>[])
+        if (rooms[b.roomId] case final room? when shows(b)) (b, room),
+    ];
+    List<Widget> apart(String title, BookingStatus status, {Color? color}) {
+      final listed = page.bookings.where((b) => b.status == status && shows(b));
+      return [
+        if (listed.isNotEmpty) ...[
+          Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(color: color),
           ),
+          const SizedBox(height: 4),
+          for (final b in listed)
+            DayRow(
+              day: b.fromDay,
+              until: b.toDay.isAfter(b.fromDay) ? b.toDay : null,
+              inMonth: DateUtils.isSameMonth(b.fromDay, _month),
+              color: color,
+              children: [
+                BookingBar(
+                  booking: b,
+                  room: rooms[b.roomId]!,
+                  details: _details(b, rooms[b.roomId]!, page),
+                ),
+              ],
+            ),
+        ],
+      ];
+    }
+
+    return MonthPlanning(
+      month: _month!,
+      today: page.today,
+      grid: _grid,
+      data: data,
+      marks: [
+        for (final (b, room) in bookings)
+          bookingMark(b, room, theme.colorScheme),
+      ],
+      bars: [
+        for (final (b, room) in bookings)
+          (
+            fromDay: b.fromDay,
+            toDay: b.toDay,
+            bar: BookingBar(
+              booking: b,
+              room: room,
+              onTap: () => setState(() => _open = _open == b.id ? null : b.id),
+              details: _open == b.id ? _details(b, room, page) : null,
+            ),
+          ),
+      ],
+      apart: [
+        if (page.decides) ...apart('À approuver', BookingStatus.pending),
+        ...apart(
+          'Refusées par le staff d’unité',
+          BookingStatus.refused,
+          color: theme.colorScheme.error,
         ),
-      _card(b, page),
-    ],
-  ];
+      ],
+      empty: 'Rien de prévu ce mois-ci.',
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -253,99 +287,117 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
-    final theme = Theme.of(context);
-    final shown = [
-      for (final b in page.bookings)
-        if (_roomId == null || b.roomId == _roomId) b,
-    ];
-    final toDecide = [
-      if (page.decides)
-        for (final b in shown)
-          if (b.status == BookingStatus.pending) b,
-    ];
-    final others = [
-      for (final b in shown)
-        if (!toDecide.contains(b)) b,
-    ];
-    return RefreshIndicator(
-      onRefresh: _load,
-      child: PageBody(
-        children: [
-          if (!page.reads)
-            Text(
-              page.linked
-                  ? 'Les locaux se réservent par les animateurs, pour leur section, et par le staff d’unité.'
-                  : 'Ton compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
-            )
-          else if (page.rooms.isEmpty) ...[
-            const Text(
-              'Aucun local pour l’instant : un administrateur les ajoute dans le mode admin, sous « Locaux ».',
-            ),
-            if (context.app.user!.isAdmin) ...[
-              const SizedBox(height: 16),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.icon(
-                  icon: const Icon(LineIcons.plus),
-                  label: const Text('Ajouter les locaux'),
-                  onPressed: () => context.go('/admin/rooms'),
-                ),
-              ),
-            ],
-          ] else ...[
-            if (page.sections.isNotEmpty)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: FilledButton.icon(
-                  onPressed: _book,
-                  icon: const Icon(LineIcons.plus),
-                  label: const Text('Réserver un local'),
-                ),
-              ),
-            if (page.rooms.length > 1) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  ChoiceChip(
-                    label: const Text('Tous'),
-                    selected: _roomId == null,
-                    onSelected: (_) => setState(() => _roomId = null),
-                  ),
-                  for (final r in page.rooms)
-                    ChoiceChip(
-                      avatar: ColorDot(r.color),
-                      showCheckmark: false,
-                      label: Text(r.name),
-                      selected: _roomId == r.id,
-                      onSelected: (_) => setState(() => _roomId = r.id),
-                    ),
-                ],
-              ),
-            ],
-            if (page.decides && !page.calendarLinked) ...[
-              const SizedBox(height: 12),
+    if (!page.reads || page.rooms.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _load,
+        child: PageBody(
+          children: [
+            if (!page.reads)
               Text(
-                'Aucun Google Agenda n’est relié : les réservations ne sont pas synchronisées.',
-                style: theme.textTheme.bodySmall,
+                page.linked
+                    ? 'Les locaux se réservent par les animateurs, pour leur section, et par le staff d’unité.'
+                    : 'Ton compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
+              )
+            else ...[
+              const Text(
+                'Aucun local pour l’instant : un administrateur les ajoute dans le mode admin, sous « Locaux ».',
+              ),
+              if (context.app.user!.isAdmin) ...[
+                const SizedBox(height: 16),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FilledButton.icon(
+                    icon: const Icon(LineIcons.plus),
+                    label: const Text('Ajouter les locaux'),
+                    onPressed: () => context.go('/admin/rooms'),
+                  ),
+                ),
+              ],
+            ],
+          ],
+        ),
+      );
+    }
+    Widget padded(Widget child, {double side = 16}) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: child,
+    );
+    return PlanningPage(
+      onRefresh: _load,
+      children: [
+        padded(
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: page.sections.isEmpty
+                      ? null
+                      : FilledButton.icon(
+                          onPressed: _book,
+                          icon: const Icon(LineIcons.plus),
+                          label: const Text('Réserver un local'),
+                        ),
+                ),
+              ),
+              MonthViewButtons(
+                grid: _grid,
+                onChanged: (grid) => setState(() => _grid = grid),
               ),
             ],
-            if (toDecide.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text('À approuver', style: theme.textTheme.titleLarge),
-              ..._byDay(toDecide, page),
-              const SizedBox(height: 24),
-              Text('Réservations', style: theme.textTheme.titleLarge),
-            ],
-            if (others.isEmpty) ...[
-              const SizedBox(height: 16),
-              const Text('Aucune réservation à venir.'),
-            ] else
-              ..._byDay(others, page),
-          ],
+          ),
+        ),
+        if (page.rooms.length > 1) ...[
+          const SizedBox(height: 12),
+          padded(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                ChoiceChip(
+                  label: const Text('Tous'),
+                  selected: _roomId == null,
+                  onSelected: (_) => setState(() => _roomId = null),
+                ),
+                for (final r in page.rooms)
+                  ChoiceChip(
+                    avatar: ColorDot(r.color),
+                    showCheckmark: false,
+                    label: Text(r.name),
+                    selected: _roomId == r.id,
+                    onSelected: (_) => setState(() => _roomId = r.id),
+                  ),
+              ],
+            ),
+          ),
         ],
-      ),
+        const SizedBox(height: 8),
+        padded(
+          MonthBar(
+            month: _month!,
+            today: page.today,
+            onShow: (month) => setState(() => _month = month),
+          ),
+          side: 8,
+        ),
+        MonthLoader(
+          month: _month!,
+          read: context.readApp.bookingsBetween,
+          meetings: page.meetingsLinked,
+          stamp: page,
+          builder: (_, data) => _monthPart(page, data),
+        ),
+        if (page.decides && !page.calendarLinked)
+          padded(
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                'Aucun Google Agenda n’est relié : les réservations ne sont pas synchronisées.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

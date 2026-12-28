@@ -1,6 +1,6 @@
 import 'package:admin_scouts/data/google_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Route;
 
 import 'support.dart';
 
@@ -45,11 +45,14 @@ Map<String, dynamic> _page(
   bool reads = true,
   bool decides = false,
   bool calendarLinked = true,
+  bool meetings = false,
 }) => {
   'reads': reads,
   'decides': decides,
   'linked': true,
   'calendarLinked': calendarLinked,
+  'meetingsLinked': meetings,
+  'today': '2099-01-06',
   'sections': reads ? [_meute] : [],
   'rooms': reads ? [_chalet, _hall] : [],
   'bookings': bookings,
@@ -57,12 +60,37 @@ Map<String, dynamic> _page(
 
 final _baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
 
+/// A server whose bookings of any month are those of the page that are not refused, unless it lists
+/// them.
+FakeServer _server(Map<String, Route> routes) => FakeServer({
+  'GET /api/rooms/bookings': (body) {
+    final (status, page) = routes['GET /api/rooms']!(body);
+    final bookings = (page as Map<String, dynamic>)['bookings'] as List;
+    return (
+      status,
+      {
+        'bookings': [
+          for (final b in bookings)
+            if ((b as Map)['status'] != 'refused') b,
+        ],
+      },
+    );
+  },
+  ...routes,
+});
+
+/// The page whole, without scrolling.
+Future<void> _wholePage(WidgetTester tester) async {
+  await tester.binding.setSurfaceSize(const Size(400, 1800));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'an animateur books a room for their section; one already held is said by whom and when',
     (tester) async {
       final bookings = <Map<String, dynamic>>[];
-      final server = FakeServer({
+      final server = _server({
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/rooms': (_) => (200, _page(bookings)),
         'POST /api/rooms/2/bookings': (_) => (
@@ -80,7 +108,7 @@ void main() {
         },
       });
       await pumpApp(tester, server, user: _baloo, location: '/rooms');
-      expect(find.text('Aucune réservation à venir.'), findsOneWidget);
+      expect(find.text('Rien de prévu ce mois-ci.'), findsOneWidget);
 
       await tester.tap(find.text('Réserver un local'));
       await tester.pumpAndSettle();
@@ -109,9 +137,133 @@ void main() {
       expect(sent['title'], 'Réunion');
       expect(sent['startsAt'], matches(r'^\d{4}-\d{2}-\d{2}T14:00$'));
       expect(sent['endsAt'], matches(r'^\d{4}-\d{2}-\d{2}T17:00$'));
-      expect(find.text('Grand local · Réunion'), findsOneWidget);
-      expect(find.text('Dimanche 18/01/2099'), findsOneWidget);
-      expect(find.text('14:00 – 17:00'), findsOneWidget);
+      // The month of the booking is shown, not the one the page was on.
+      expect(
+        server.requests
+            .lastWhere((r) => r.route == 'GET /api/rooms/bookings')
+            .query['fromDay'],
+        '${(sent['startsAt'] as String).substring(0, 7)}-01',
+      );
+    },
+  );
+
+  testWidgets(
+    'the calendar of the rooms shows, month by month, the meetings and the bookings in the colour of their room, those to approve as an outline, one of several days as a band; one room at a time if asked',
+    (tester) async {
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        // The page has those to come only, the month those over too.
+        'GET /api/rooms': (_) => (200, _page([], meetings: true)),
+        'GET /api/rooms/bookings': (_) => (
+          200,
+          {
+            'bookings': [
+              _booking(
+                startsAt: '2099-01-04T09:30',
+                endsAt: '2099-01-04T12:00',
+                canCancel: false,
+              ),
+              _booking(
+                id: 2,
+                roomId: 2,
+                status: 'pending',
+                startsAt: '2099-01-14T20:00',
+                endsAt: '2099-01-15T00:00',
+              ),
+              _booking(
+                id: 3,
+                roomId: 2,
+                startsAt: '2099-01-23T18:00',
+                endsAt: '2099-01-25T10:00',
+              ),
+            ],
+          },
+        ),
+        'GET /api/tasks/meetings': (_) => (
+          200,
+          {
+            'meetings': [
+              {
+                'title': 'Conseil',
+                'forLeaders': true,
+                'section': null,
+                'fromDay': '2099-01-14',
+                'toDay': '2099-01-14',
+                'startsAt': '20:00',
+                'endsAt': '22:00',
+              },
+            ],
+          },
+        ),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms');
+      await _wholePage(tester);
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.text('janvier 2099'), findsOneWidget);
+      Finder day(String label) => find.bySemanticsLabel(label);
+      expect(
+        day('Dimanche 04/01/2099 ; Grand local, Meute Fleur Rouge 9h30-12'),
+        findsOne,
+      );
+      expect(
+        day(
+          'Mercredi 14/01/2099 ; Conseil 20-22, pour les animateurs ; Chalet, Meute Fleur Rouge 20-24, à approuver',
+        ),
+        findsOne,
+      );
+      // Until midnight: not on the next day.
+      expect(day('Jeudi 15/01/2099'), findsOne);
+      for (final weekend in ['Samedi 24/01/2099', 'Dimanche 25/01/2099']) {
+        expect(day('$weekend ; Chalet, Meute Fleur Rouge'), findsOne);
+      }
+
+      BoxDecoration drawn(String text) =>
+          tester
+                  .widget<Container>(
+                    find
+                        .ancestor(
+                          of: find.text(text),
+                          matching: find.byType(Container),
+                        )
+                        .first,
+                  )
+                  .decoration!
+              as BoxDecoration;
+      const green = Color(0xff33b679);
+      const red = Color(0xffd50000);
+      expect(drawn('Meute Fleur Rouge 9h30-12').color, green);
+      expect(drawn('Meute Fleur Rouge').color, red);
+      final waiting = drawn('Meute Fleur Rouge 20-24');
+      expect(waiting.color, isNot(red));
+      expect((waiting.border! as Border).top.color, red);
+
+      expect(find.text('Conseil  20-22 · pour les animateurs'), findsOne);
+      expect(find.text('→ dim 25'), findsOne);
+      await tap(
+        find.text('Meute Fleur Rouge  Chalet · Réunion · 20-24 · à approuver'),
+      );
+      expect(find.text('À approuver par le staff d’unité'), findsOne);
+      expect(find.text('Annuler la réservation'), findsOne);
+
+      await tap(find.text('Grand local').first);
+      expect(find.textContaining('Chalet ·'), findsNothing);
+      expect(day('Samedi 24/01/2099'), findsOne);
+      expect(find.text('Conseil 20-22'), findsOne);
+
+      await tap(find.byTooltip('Mois suivant'));
+      expect(
+        server.requests
+            .lastWhere((r) => r.route == 'GET /api/rooms/bookings')
+            .query,
+        {'fromDay': '2099-02-01', 'toDay': '2099-02-28'},
+      );
+      expect(day('Lundi 02/02/2099'), findsOne);
+      await tap(find.byTooltip('Liste du mois'));
+      expect(day('Lundi 02/02/2099'), findsNothing);
     },
   );
 
@@ -131,7 +283,7 @@ void main() {
       ];
       void drop(int id) =>
           bookings = bookings.where((b) => b['id'] != id).toList();
-      final server = FakeServer({
+      final server = _server({
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/rooms': (_) => (200, _page(bookings, decides: true)),
         'POST /api/rooms/bookings/2/decision': (_) {
@@ -144,8 +296,13 @@ void main() {
         },
       });
       await pumpApp(tester, server, user: _baloo, location: '/rooms');
+      await _wholePage(tester);
       expect(find.text('À approuver'), findsOneWidget);
-      expect(find.text('14:00 – 02/02/2099 10:00'), findsOneWidget);
+      // One of another month too.
+      expect(
+        find.text('Du 01/02/2099 14:00 au 02/02/2099 10:00'),
+        findsOneWidget,
+      );
 
       await tester.tap(find.text('Accepter').first);
       await tester.pumpAndSettle();
@@ -168,13 +325,18 @@ void main() {
     'a member cancels their section’s booking, not another’s, and reads that one was refused',
     (tester) async {
       var cancelled = false;
-      final server = FakeServer({
+      final server = _server({
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/rooms': (_) => (
           200,
           _page([
             if (!cancelled) _booking(),
-            _booking(id: 2, canCancel: false, startsAt: '2099-01-18T17:00'),
+            _booking(
+              id: 2,
+              canCancel: false,
+              startsAt: '2099-01-18T17:00',
+              endsAt: '2099-01-18T20:00',
+            ),
             _booking(id: 3, roomId: 2, status: 'refused'),
           ]),
         ),
@@ -184,15 +346,26 @@ void main() {
         },
       });
       await pumpApp(tester, server, user: _baloo, location: '/rooms');
-      expect(find.text('Refusée par le staff d’unité'), findsOneWidget);
-      await tester.tap(find.byTooltip('Annuler la réservation'));
+      await _wholePage(tester);
+      expect(find.text('Refusées par le staff d’unité'), findsOneWidget);
+      expect(find.text('Retirer de la liste'), findsOneWidget);
+      const others = 'Meute Fleur Rouge  Grand local · Réunion · 17-20';
+      await tester.tap(find.text(others));
+      await tester.pumpAndSettle();
+      expect(find.text('Annuler la réservation'), findsNothing);
+      await tester.tap(
+        find.text('Meute Fleur Rouge  Grand local · Réunion · 14-17'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Annuler la réservation'));
       await tester.pumpAndSettle();
       await tester.tap(
         find.widgetWithText(FilledButton, 'Annuler la réservation'),
       );
       await tester.pumpAndSettle();
       expect(cancelled, isTrue);
-      expect(find.byTooltip('Annuler la réservation'), findsNothing);
+      expect(find.text(others), findsOneWidget);
+      expect(find.textContaining('· 14-17'), findsOneWidget);
     },
   );
 
@@ -200,7 +373,7 @@ void main() {
     'a booking says whether Google Agenda has it, and the page asks again until it does',
     (tester) async {
       var sent = false;
-      final server = FakeServer({
+      final server = _server({
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/rooms': (_) => (
           200,
@@ -211,6 +384,11 @@ void main() {
         ),
       });
       await pumpApp(tester, server, user: _baloo, location: '/rooms');
+      await _wholePage(tester);
+      await tester.tap(
+        find.text('Meute Fleur Rouge  Grand local · Réunion · 14-17'),
+      );
+      await tester.pumpAndSettle();
       expect(
         find.text('Pas encore synchronisée avec Google Agenda'),
         findsOneWidget,
@@ -226,7 +404,7 @@ void main() {
   testWidgets('without a Google Agenda linked, the unit staff reads it', (
     tester,
   ) async {
-    final server = FakeServer({
+    final server = _server({
       'GET /api/me': (_) => (200, {'user': _baloo}),
       'GET /api/rooms': (_) =>
           (200, _page([_booking()], decides: true, calendarLinked: false)),
@@ -239,7 +417,7 @@ void main() {
   testWidgets('a cub reads who books the rooms, and none of them', (
     tester,
   ) async {
-    final server = FakeServer({
+    final server = _server({
       'GET /api/me': (_) => (200, {'user': _baloo}),
       'GET /api/rooms': (_) => (200, _page([], reads: false)),
     });

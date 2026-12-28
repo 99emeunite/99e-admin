@@ -105,6 +105,30 @@ describe('The rooms the sections book', () => {
     assert.equal((await decide('Hathi', other.data.id, false)).data.error, 'booking_decided');
   });
 
+  test('the bookings of any period are read by whoever reads the page, one over too, which no one cancels any more; one refused, cancelled or never answered is not', async () => {
+    const { db, call, tokens, hall, chalet, book, page, decide, cancel } = await start();
+    const made = async (...args) => (await book(...args)).data.id;
+    const long = await made('Baloo', 'louveteaux', hall, '2099-01-30T18:00', '2099-02-01T00:00');
+    const waiting = await made('Baloo', 'louveteaux', chalet, '2099-01-31T14:00', '2099-01-31T17:00');
+    await decide('Hathi', await made('Kaa', 'eclaireurs', chalet, '2099-01-31T18:00', '2099-01-31T19:00'), false);
+    await cancel('Kaa', await made('Kaa', 'eclaireurs', hall, '2099-01-10T18:00', '2099-01-10T19:00'));
+    const over = await made('Baloo', 'louveteaux', hall, '2099-03-01T14:00', '2099-03-01T17:00');
+    const unanswered = await made('Baloo', 'louveteaux', chalet, '2099-03-01T14:00', '2099-03-01T17:00');
+    // Time passes.
+    db.prepare(`UPDATE bookings SET starts_at = '2020-03-01T14:00', ends_at = '2020-03-01T17:00' WHERE id IN (?, ?)`).run(over, unanswered);
+    assert.deepEqual((await page('Baloo')).bookings.map((b) => b.id), [long, waiting]);
+
+    const read = (firstName, fromDay, toDay) => call(`/api/rooms/bookings?fromDay=${fromDay}&toDay=${toDay}`, { token: tokens[firstName] });
+    const ids = async (...period) => (await read('Baloo', ...period)).data.bookings.map((b) => b.id);
+    assert.deepEqual(await ids('2099-01-01', '2099-01-31'), [long, waiting]);
+    assert.deepEqual(await ids('2099-01-01', '2099-01-30'), [long]);
+    // Until midnight: not on the next day.
+    assert.deepEqual(await ids('2099-02-01', '2099-02-28'), []);
+    assert.deepEqual((await read('Hathi', '2020-03-01', '2020-03-31')).data.bookings.map((b) => [b.id, b.canCancel]), [[over, false]]);
+    assert.equal((await read('Mowgli', '2099-01-01', '2099-01-31')).status, 403);
+    assert.equal((await read('Kaa', '2099-02-01', '2099-01-01')).data.field, 'toDay');
+  });
+
   test('the unit staff’s own booking of a room to approve is confirmed at once', async () => {
     const { chalet, book } = await start();
     assert.equal((await book('Hathi', 'staff', chalet, '2099-01-18T14:00', '2099-01-18T17:00')).data.status, 'confirmed');

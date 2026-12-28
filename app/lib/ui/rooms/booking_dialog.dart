@@ -7,7 +7,8 @@ import '../messages.dart';
 import '../scope.dart';
 import 'event_colors.dart';
 
-/// Books a room of [page], [roomId] first, for a section the member leads; pops true once booked.
+/// Books a room of [page], [roomId] first, for a section the member leads; pops when it starts
+/// once booked.
 class BookingDialog extends StatefulWidget {
   const BookingDialog({super.key, required this.page, this.roomId});
 
@@ -57,7 +58,7 @@ class _BookingDialogState extends State<BookingDialog> {
         startsAt: _startsAt,
         endsAt: _endsAt,
       );
-      if (mounted) Navigator.pop(context, true);
+      if (mounted) Navigator.pop(context, _startsAt);
     } catch (e) {
       if (mounted) {
         setState(() {

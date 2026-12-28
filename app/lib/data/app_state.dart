@@ -1237,14 +1237,32 @@ class AppState extends ChangeNotifier {
       decides: data['decides'] as bool,
       linked: data['linked'] as bool,
       calendarLinked: data['calendarLinked'] == true,
+      meetingsLinked: data['meetingsLinked'] == true,
+      // Absent from a page kept on the device by an earlier version of the app.
+      today: DateTime.parse(
+        data['today'] as String? ?? isoDate(DateTime.now()),
+      ),
       sections: _sections(data['sections']),
       rooms: _roomList(data),
-      bookings: [
-        for (final b in data['bookings'] as List)
-          Booking.fromJson(b as Map<String, dynamic>),
-      ],
+      bookings: _bookings(data),
     );
   }
+
+  List<Booking> _bookings(Map data) => [
+    for (final b in data['bookings'] as List)
+      Booking.fromJson(b as Map<String, dynamic>),
+  ];
+
+  /// The bookings that hold their room on a day from [fromDay] to [toDay], those over too.
+  Future<List<Booking>> bookingsBetween(
+    DateTime fromDay,
+    DateTime toDay,
+  ) async => _bookings(
+    await _read(
+          '/api/rooms/bookings?fromDay=${isoDate(fromDay)}&toDay=${isoDate(toDay)}',
+        )
+        as Map,
+  );
 
   List<Room> _roomList(Map data) => [
     for (final r in data['rooms'] as List)
