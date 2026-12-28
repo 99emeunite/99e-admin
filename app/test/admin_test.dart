@@ -420,6 +420,8 @@ void main() {
       await tester.pumpAndSettle();
       final send = find.byTooltip('Envoyer à nouveau l’e-mail');
       expect(send, findsOneWidget);
+      await tester.ensureVisible(send);
+      await tester.pumpAndSettle();
       await tester.tap(send);
       await tester.pumpAndSettle();
       expect(
