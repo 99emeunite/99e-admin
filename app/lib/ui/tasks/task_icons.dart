@@ -5,7 +5,7 @@ import '../icons.dart';
 import '../rooms/event_colors.dart';
 
 /// The icons a fixed task may have, by the names the server knows (server/fixed-tasks.js).
-const taskIcons = <String, ({String name, AppIconData icon})>{
+const taskIcons = <String, ({String name, AppIcons icon})>{
   'broom': (name: 'Balai', icon: AppIcons.broom),
   'trash': (name: 'Poubelle', icon: AppIcons.trash),
   'recycle': (name: 'Tri des déchets', icon: AppIcons.recycle),
@@ -36,13 +36,33 @@ const taskIcons = <String, ({String name, AppIconData icon})>{
 };
 
 /// The icon of a fixed task; the one of every other task when null.
-AppIconData taskIcon(FixedTask? fixed) =>
+AppIcons taskIcon(FixedTask? fixed) =>
     fixed == null ? AppIcons.calendarCheck : taskIcons[fixed.icon]!.icon;
 
 /// The colour of a fixed task; grey for every other task, when null.
 Color taskColor(FixedTask? fixed, ColorScheme scheme) => fixed == null
     ? scheme.surfaceContainerHighest
     : eventColors[fixed.color]!.color;
+
+/// The icon of a task on the white of a patch: its colours would be lost on the task's own.
+class TaskPatch extends StatelessWidget {
+  const TaskPatch(this.icon, {super.key, required this.size});
+
+  final AppIcons icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    padding: EdgeInsets.all(size / 12),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(size / 5),
+    ),
+    child: AppIcon(icon, size: size * 5 / 6),
+  );
+}
 
 /// The icon of a task on its colour.
 class TaskBadge extends StatelessWidget {
@@ -52,16 +72,14 @@ class TaskBadge extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) {
-    final ground = taskColor(fixed, Theme.of(context).colorScheme);
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: ground,
-        borderRadius: BorderRadius.circular(size / 4),
-      ),
-      child: Icon(taskIcon(fixed).line, size: size * 0.7, color: inkOn(ground)),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: taskColor(fixed, Theme.of(context).colorScheme),
+      borderRadius: BorderRadius.circular(size / 4),
+    ),
+    child: TaskPatch(taskIcon(fixed), size: size * 0.8),
+  );
 }

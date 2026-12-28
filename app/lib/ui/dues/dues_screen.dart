@@ -386,7 +386,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           : pending
           ? const AppIcon(AppIcons.user)
           : m.owes
-          ? AppIcon(AppIcons.handCoins, color: standing)
+          ? const AppIcon(AppIcons.handCoins)
           : Icon(LineIcons.check, color: standing),
       onTap: pending || !dues.canEdit ? null : () => _pay(dues, m),
       title: NameWithTotem(m.name, totemShown(m.totem, m.cubTotem)),

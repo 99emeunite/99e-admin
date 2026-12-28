@@ -11,7 +11,7 @@ import 'modules.dart';
 import 'notifications_screen.dart';
 import 'scope.dart';
 
-typedef _Destination = ({String path, AppIconData icon, String label});
+typedef _Destination = ({String path, AppIcons icon, String label});
 
 /// Where each mode was left, so that the admin mode button comes back to it.
 class ModeMemory {

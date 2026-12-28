@@ -23,7 +23,7 @@ class ImpersonationBanner extends StatelessWidget {
       text: app.impersonating
           ? 'Compte de ${app.user!.name} · Revenir à mon compte'
           : null,
-      icon: Icon(AppIcons.user.line),
+      icon: const AppIcon(AppIcons.user),
       onTap: onLeave,
       child: child,
     );

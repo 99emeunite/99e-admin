@@ -250,7 +250,7 @@ void main() {
         green,
       );
       // On its day of the grid and in the list.
-      expect(find.byIcon(AppIcons.trash.line), findsNWidgets(2));
+      expect(findIcon(AppIcons.trash), findsNWidgets(2));
       final chip = tester.widget<Container>(
         find
             .ancestor(
@@ -271,11 +271,19 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Poubelles'), findsOneWidget);
-      final icon = find.byIcon(AppIcons.trash.line);
-      final ground = tester.widget<Container>(
-        find.ancestor(of: icon, matching: find.byType(Container)).first,
+      final grounds = tester.widgetList<Container>(
+        find.ancestor(
+          of: findIcon(AppIcons.trash),
+          matching: find.byType(Container),
+        ),
       );
-      expect((ground.decoration! as BoxDecoration).color, green);
+      expect(
+        [
+          for (final ground in grounds.take(2))
+            (ground.decoration! as BoxDecoration).color,
+        ],
+        [Colors.white, green],
+      );
     },
   );
 

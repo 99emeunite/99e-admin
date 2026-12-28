@@ -226,10 +226,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       leading: a.sentAt != null
           ? Icon(LineIcons.check, color: theme.colorScheme.secondary)
-          : AppIcon(
-              AppIcons.certificate,
-              color: stuck ? theme.colorScheme.error : null,
-            ),
+          : const AppIcon(AppIcons.certificate),
       title: Text(a.child),
       subtitle: Text.rich(
         TextSpan(

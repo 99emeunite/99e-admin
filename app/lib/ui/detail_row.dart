@@ -13,7 +13,7 @@ class DetailRow extends StatelessWidget {
     this.trailing,
   });
 
-  final AppIconData icon;
+  final AppIcons icon;
   final String text;
   final bool copy;
   final Widget? trailing;

@@ -194,7 +194,10 @@ void main() {
       await wholePage(tester);
       List<String> listed() => [
         for (final tile in tester.widgetList<ListTile>(
-          find.widgetWithIcon(ListTile, AppIcons.envelopeSimple.line),
+          find.ancestor(
+            of: findIcon(AppIcons.envelopeSimple),
+            matching: find.byType(ListTile),
+          ),
         ))
           (tile.title! as Text).data!,
       ];

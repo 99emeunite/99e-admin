@@ -201,7 +201,6 @@ class _FixedTaskDialogState extends State<_FixedTaskDialog> {
   }
 
   Widget _iconChoice(String key) {
-    final scheme = Theme.of(context).colorScheme;
     final (:name, :icon) = taskIcons[key]!;
     final chosen = key == _icon;
     final color = eventColors[_color]!.color;
@@ -220,10 +219,10 @@ class _FixedTaskDialogState extends State<_FixedTaskDialog> {
               color: chosen ? color : null,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(
-              icon.line,
-              size: 28,
-              color: chosen ? inkOn(color) : scheme.onSurface,
+            child: Center(
+              child: chosen
+                  ? TaskPatch(icon, size: 34)
+                  : AppIcon(icon, size: 28),
             ),
           ),
         ),

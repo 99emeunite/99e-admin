@@ -59,6 +59,3 @@ flutter:
     - family: Phosphor
       fonts:
         - asset: assets/fonts/Phosphor-Regular.ttf
-    - family: PhosphorDuotone
-      fonts:
-        - asset: assets/fonts/Phosphor-Duotone.ttf

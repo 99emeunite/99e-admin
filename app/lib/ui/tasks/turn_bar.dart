@@ -12,16 +12,14 @@ EventColors _colors(Task task, ColorScheme scheme) {
   return (ground: ground, ink: inkOn(ground), outline: null);
 }
 
-Icon _icon(
+Widget _icon(
   TaskTurn turn,
   Task task, {
   required double size,
   required Color color,
-}) => Icon(
-  turn.doneOn == null ? taskIcon(task.fixed).line : LineIcons.check,
-  size: size,
-  color: color,
-);
+}) => turn.doneOn == null
+    ? TaskPatch(taskIcon(task.fixed), size: size)
+    : Icon(LineIcons.check, size: size, color: color);
 
 /// A turn on the grid, in the colour of its task: the name of its section.
 MonthMark turnMark(TaskTurn turn, Task task, ColorScheme scheme) {
