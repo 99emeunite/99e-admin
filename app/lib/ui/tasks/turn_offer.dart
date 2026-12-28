@@ -16,13 +16,19 @@ import 'task_description.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
 
-/// Proposes [turn] to another section, by a QR code and by a link, and closes once an animateur of
-/// another section has taken the turn over; closed before that, the offer stands.
+/// Proposes [turn] to other sections, by a notification to those of [invitable] the member picks, by
+/// a QR code and by a link, and closes once an animateur of one has taken the turn over; closed before that, the offer stands.
 class OfferDialog extends StatefulWidget {
-  const OfferDialog({super.key, required this.turn, required this.task});
+  const OfferDialog({
+    super.key,
+    required this.turn,
+    required this.task,
+    required this.invitable,
+  });
 
   final TaskTurn turn;
   final Task task;
+  final List<Section> invitable;
 
   @override
   State<OfferDialog> createState() => _OfferDialogState();
@@ -32,6 +38,11 @@ class _OfferDialogState extends State<OfferDialog> {
   String? _link;
   String? _error;
   Timer? _asking;
+  final _picked = <int>{};
+
+  /// Those told since the dialog opened.
+  final _invited = <int>{};
+  var _inviting = false;
 
   @override
   void initState() {
@@ -68,6 +79,65 @@ class _OfferDialogState extends State<OfferDialog> {
     }
     final now = page.turns.where((t) => t.id == widget.turn.id).firstOrNull;
     if (mounted && now?.offer == null) Navigator.pop(context);
+  }
+
+  Future<void> _invite() async {
+    final picked = _picked.toList();
+    setState(() => _inviting = true);
+    try {
+      await context.readApp.inviteToTurn(widget.turn.id, picked);
+      if (!mounted) return;
+      setState(() {
+        _invited.addAll(picked);
+        _picked.clear();
+      });
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _inviting = false);
+    }
+  }
+
+  List<Widget> _invitations() {
+    final theme = Theme.of(context);
+    return [
+      Text('Proposer à d’autres sections', style: theme.textTheme.titleSmall),
+      const SizedBox(height: 4),
+      const Text(
+        'Leurs animateurs reçoivent une notification. La première section qui accepte reprend ce tour, et peut te donner un des siens en retour.',
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final s in widget.invitable)
+            FilterChip(
+              label: Text(
+                _invited.contains(s.id) ? '${s.name} · prévenue' : s.name,
+              ),
+              selected: _picked.contains(s.id),
+              onSelected: _invited.contains(s.id)
+                  ? null
+                  : (on) => setState(
+                      () => on ? _picked.add(s.id) : _picked.remove(s.id),
+                    ),
+            ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          icon: const DuoIcon(DuoIcons.bell),
+          label: const Text('Envoyer la proposition'),
+          onPressed: _picked.isEmpty || _inviting ? null : _invite,
+        ),
+      ),
+      const SizedBox(height: 24),
+      Text('Ou par un QR code', style: theme.textTheme.titleSmall),
+      const SizedBox(height: 8),
+    ];
   }
 
   Future<void> _withdraw() async {
@@ -110,6 +180,7 @@ class _OfferDialogState extends State<OfferDialog> {
             else if (link == null)
               const Center(child: CircularProgressIndicator())
             else ...[
+              if (widget.invitable.isNotEmpty) ..._invitations(),
               Center(
                 // Dark on light whatever the theme: a phone's camera reads it so.
                 child: QrImageView(

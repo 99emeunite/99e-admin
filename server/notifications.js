@@ -12,6 +12,10 @@ const decider = ({ decides }) => decides;
 /** Each kind of notification as Mon compte lists it, for those it is for. */
 const TYPES = {
   turn_reminder: { group: 'Tâches', title: 'Tour à faire', detail: 'La veille à 18 h et le jour même à 8 h, tant que le tour n’est pas coché.', concerns: leader },
+  turn_late: { group: 'Tâches', title: 'Tour en retard', detail: 'Le lendemain d’un tour qui n’est pas coché ; trois jours après, le staff d’unité le reçoit aussi.', concerns: leader },
+  turns_changed: { group: 'Tâches', title: 'Changement dans les tours', detail: 'Quand ta section reçoit des tours, ou que l’un des siens est déplacé, confié à une autre ou supprimé.', concerns: leader },
+  turn_offered: { group: 'Tâches', title: 'Tour proposé en échange', detail: 'Quand une autre section propose un de ses tours à la tienne.', concerns: leader },
+  offer_taken: { group: 'Tâches', title: 'Échange accepté', detail: 'Quand une section reprend un tour que la tienne propose, et qui l’a accepté.', concerns: leader },
   booking_request: { group: 'Locaux', title: 'Réservation à approuver', detail: 'Quand une section demande un local qui attend ton accord.', concerns: decider },
   booking_answer: { group: 'Locaux', title: 'Réponse à une réservation', detail: 'Quand une réservation de ta section est acceptée, refusée ou annulée.', concerns: leader },
   booking_reminder: { group: 'Locaux', title: 'Réservation du lendemain', detail: 'La veille à 18 h, pour les locaux que ta section a réservés.', concerns: leader },

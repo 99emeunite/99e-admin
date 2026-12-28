@@ -6,7 +6,7 @@ import { isDate } from './compta.js';
 import { leadersOf } from './desk.js';
 import { addDays, belgianNow, DAY_FROM, dayNumber, EVE_FROM, frDay, TIME_ZONE } from './calendar.js';
 import { fixedTaskJson, fixedTasks } from './fixed-tasks.js';
-import { checkPeriod, periodAsked, roomRights, sectionsByBranch } from './rooms.js';
+import { checkPeriod, periodAsked, roomRights, sectionsByBranch, unitStaffOf } from './rooms.js';
 import { readRichText, richTextJson } from './rich-text.js';
 
 const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
@@ -90,12 +90,21 @@ export function taskEvents(db) {
   };
 }
 
-/** What the notifications of a turn to do name it by, for them to be read once it is no longer to do. */
+// What the notifications of a turn to do, and of one offered, name it by (settle, notifications.js).
 const turnSubject = (id) => `turn:${id}`;
+const offerSubject = (id) => `offer:${id}`;
+
+/** « le 05/01/2099 », « du 05/01/2099 au 11/01/2099 ». */
+const whenOf = (t) => (t.from_day === t.to_day ? `le ${frDay(t.from_day)}` : `du ${frDay(t.from_day)} au ${frDay(t.to_day)}`);
+
+// Those ticked by no one for longer are left alone: the server may have been without notifications then.
+const LATE_DAYS = 7;
+const LATE_FOR_STAFF_DAYS = 3;
 
 /**
  * The notifications of the turns: a section's animateurs are told the day before and on each day
- * their turn may be done, until it is, once each. [notifications] tells them (notifications.js).
+ * their turn may be done, until it is, once each; then the day after it, and the unit staff later,
+ * if no one ticked it. [notifications] tells them (notifications.js).
  */
 export function createTaskReminders(db, notifications) {
   const toDo = db.prepare(`SELECT ${TURN} ${TURNS} AND t.done_on IS NULL AND t.from_day <= ? AND t.to_day >= ? ORDER BY t.id`);
@@ -111,6 +120,19 @@ export function createTaskReminders(db, notifications) {
     return { title: `${eve ? 'Demain' : 'Aujourd’hui'} : ${t.name}`, body: `C’est le tour de ${t.section}${hours}.${once}`, url: '/tasks', subject: turnSubject(t.id) };
   };
 
+  const over = db.prepare(`SELECT ${TURN} ${TURNS} AND t.done_on IS NULL AND t.to_day < ? AND t.to_day >= ? ORDER BY t.id`);
+  async function remindOfLate(date) {
+    for (const t of over.all(date, addDays(date, -LATE_DAYS))) {
+      const late = (audience, userIds, still) => {
+        // Moved to other days, it may be late again.
+        if (!notifications.due(`late:${t.id}:${t.to_day}:${audience}`, date)) return null;
+        return notifications.tell('turn_late', userIds, { title: `En retard : ${t.name}`, body: `Le tour de ${t.section}, ${whenOf(t)}, ${still}`, url: '/tasks', subject: turnSubject(t.id) });
+      };
+      await late('section', leadersOf(db, t.section_id), 'n’est pas coché. S’il est fait, coche « Fait ».');
+      if (t.branch !== 'staff' && addDays(t.to_day, LATE_FOR_STAFF_DAYS) <= date) await late('staff', unitStaffOf(db), 'n’est toujours pas coché.');
+    }
+  }
+
   return async function remind(now) {
     const date = now.slice(0, 10);
     const hour = now.slice(11);
@@ -121,6 +143,7 @@ export function createTaskReminders(db, notifications) {
         await notifications.tell('turn_reminder', leadersOf(db, turn.section_id), message(turn, day, eve));
       }
     }
+    if (hour >= DAY_FROM) await remindOfLate(date);
   };
 }
 
@@ -137,9 +160,9 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     if (!turn) throw new HttpError(404, 'not_found');
     return turn;
   };
+  const isToCome = (t) => t.done_on === null && t.to_day >= today();
   const turnJson = (t, { leads, decides }) => {
     const own = leads(t.section_id);
-    const toDo = t.done_on === null;
     return {
       id: t.id,
       taskId: t.task_id,
@@ -154,7 +177,7 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       doneBy: t.done_by,
       inCalendar: calendar.linked() ? t.calendar_due === 0 : null,
       canDo: own || decides,
-      canOffer: own && toDo && t.to_day >= today(),
+      canOffer: own && isToCome(t),
       // The link is its section's to pass on.
       offer: own ? t.offer : null,
     };
@@ -170,6 +193,24 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     startsAt: k.starts_at,
     endsAt: k.ends_at,
   });
+
+  /** Tells each section of what [by] changed in its own of these turns; [message] words it from them. */
+  const tellSections = (changedTurns, by, message) => {
+    for (const sectionId of new Set(changedTurns.map((t) => t.section_id))) {
+      const own = changedTurns.filter((t) => t.section_id === sectionId);
+      notifications.tell('turns_changed', leadersOf(db, sectionId), { ...message(own), url: '/tasks', by });
+    }
+  };
+  const newTurns = (own) =>
+    own.length === 1
+      ? { title: `Nouveau tour : ${own[0].name}`, body: `C’est le tour de ${own[0].section}, ${whenOf(own[0])}.` }
+      : { title: `Nouveaux tours : ${own[0].name}`, body: `${own[0].section} en a ${own.length}, le premier ${whenOf(own[0])}.` };
+  /** The turn is no longer its section's to do, nor to offer. */
+  const settleTurn = (id) => {
+    notifications.settle(turnSubject(id));
+    notifications.settle(offerSubject(id));
+  };
+
   const tasksOf = (listed) => {
     const ids = [...new Set(listed.map((t) => t.task_id))];
     return db
@@ -194,6 +235,8 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       plans: rights.decides,
       sections: led.map(sectionJson),
       everySection: rights.decides ? sections.map(sectionJson) : [],
+      // Those where someone else would be told of a turn offered to them.
+      invitable: led.length === 0 ? [] : sections.filter((s) => leadersOf(db, s.id).some((id) => id !== ctx.user.id)).map(sectionJson),
       fixedTasks: rights.decides ? fixedTasks(db) : [],
       tasks: tasksOf(listed),
       turns: listed.map((t) => turnJson(t, rights)),
@@ -292,6 +335,7 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       return task.id;
     });
     calendar.sendLater();
+    tellSections(turnsToCome(db, 't.task_id = ?', id), ctx.user.id, newTurns);
     return { status: 201, body: { id, turns: planned.length } };
   });
 
@@ -304,49 +348,74 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     planner(ctx);
     const id = readId(ctx);
     const { name, description, fixedTaskId, startsAt, endsAt } = readTask(ctx.body);
-    const changes = db
-      .prepare('UPDATE tasks SET name = ?, description = ?, fixed_task_id = ?, starts_at = ?, ends_at = ? WHERE id = ?')
-      .run(name, description, fixedTaskId, startsAt, endsAt, id).changes;
-    if (!changes) throw new HttpError(404, 'not_found');
+    const before = db.prepare('SELECT starts_at, ends_at FROM tasks WHERE id = ?').get(id);
+    if (!before) throw new HttpError(404, 'not_found');
+    db.prepare('UPDATE tasks SET name = ?, description = ?, fixed_task_id = ?, starts_at = ?, ends_at = ? WHERE id = ?').run(name, description, fixedTaskId, startsAt, endsAt, id);
     changed('task_id = ?', id);
+    if (startsAt !== before.starts_at || endsAt !== before.ends_at) {
+      const hours = startsAt === null ? 'n’a plus d’heure fixe' : `se fait maintenant de ${startsAt} à ${endsAt}`;
+      tellSections(turnsToCome(db, 't.task_id = ?', id), ctx.user.id, ([first]) => ({
+        title: `Horaire changé : ${name}`,
+        body: `Cette tâche ${hours}. Le prochain tour de ${first.section} : ${whenOf(first)}.`,
+      }));
+    }
     return { ok: true };
   });
 
   // A turn removed stays, for the calendar to lose its event; a task is gone with its last turn.
-  const remove = (where, id) => {
-    if (!db.prepare(`UPDATE task_turns SET removed = 1, offer = NULL, calendar_due = calendar_due + 1 WHERE removed = 0 AND ${where}`).run(id).changes) {
-      throw new HttpError(404, 'not_found');
-    }
+  const remove = (where, id, by) => {
+    const toCome = turnsToCome(db, where, id);
+    const removed = db.prepare(`UPDATE task_turns AS t SET removed = 1, offer = NULL, calendar_due = calendar_due + 1 WHERE t.removed = 0 AND ${where} RETURNING id`).all(id);
+    if (removed.length === 0) throw new HttpError(404, 'not_found');
     calendar.sendLater();
+    removed.forEach((t) => settleTurn(t.id));
+    tellSections(toCome, by, (own) =>
+      own.length === 1
+        ? { title: `Tour supprimé : ${own[0].name}`, body: `Le tour de ${own[0].section}, ${whenOf(own[0])}, n’est plus à faire.` }
+        : { title: `Tours supprimés : ${own[0].name}`, body: `Les ${own.length} tours à venir de ${own[0].section} ne sont plus à faire.` },
+    );
     return { ok: true };
   };
   r.add('DELETE', '/api/tasks/:id', (ctx) => {
     planner(ctx);
-    return remove('task_id = ?', readId(ctx));
+    return remove('t.task_id = ?', readId(ctx), ctx.user.id);
   });
   r.add('DELETE', '/api/tasks/turns/:id', (ctx) => {
     planner(ctx);
-    return remove('id = ?', readId(ctx));
+    return remove('t.id = ?', readId(ctx), ctx.user.id);
   });
 
   r.add('PATCH', '/api/tasks/turns/:id', (ctx) => {
     planner(ctx);
     const turn = turnOf(ctx);
-    db.prepare('UPDATE task_turns SET section_id = ?, offer = NULL WHERE id = ?').run(readSectionId(ctx.body.sectionId), turn.id);
+    const sectionId = readSectionId(ctx.body.sectionId);
+    db.prepare('UPDATE task_turns SET section_id = ?, offer = NULL WHERE id = ?').run(sectionId, turn.id);
     changed('id = ?', turn.id);
+    settleTurn(turn.id);
+    if (sectionId !== turn.section_id && isToCome(turn)) {
+      const [given] = turns('t.id = ?', turn.id);
+      tellSections([turn], ctx.user.id, () => ({ title: `Tour confié à une autre section : ${turn.name}`, body: `Le tour de ${turn.section}, ${whenOf(turn)}, est maintenant celui de ${given.section}.` }));
+      tellSections([given], ctx.user.id, newTurns);
+    }
     return { ok: true };
   });
 
   // This turn alone, on any weekday; one done was on a day of its own, which stays among its days.
   r.add('POST', '/api/tasks/turns/:id/days', (ctx) => {
     planner(ctx);
-    const { id, done_on } = turnOf(ctx);
-    if (done_on !== null) throw new HttpError(409, 'turn_done');
+    const before = turnOf(ctx);
+    const { id } = before;
+    if (before.done_on !== null) throw new HttpError(409, 'turn_done');
     const { weekday, skippedDays, days } = readDays(ctx.body);
     if (days.length === 0) throw new HttpError(400, 'task_without_day');
     const turn = turnOn(days, skippedDays);
     db.prepare('UPDATE task_turns SET from_day = ?, to_day = ?, weekday = ?, skipped_days = ? WHERE id = ?').run(turn.fromDay, turn.toDay, weekday, turn.skippedDays, id);
     changed('id = ?', id);
+    const [moved] = turns('t.id = ?', id);
+    if (daysOf(moved).join() !== daysOf(before).join()) {
+      notifications.settle(turnSubject(id));
+      tellSections([moved], ctx.user.id, () => ({ title: `Tour déplacé : ${moved.name}`, body: `Le tour de ${moved.section}, prévu ${whenOf(before)}, est maintenant ${whenOf(moved)}.` }));
+    }
     return { ok: true };
   });
 
@@ -360,7 +429,7 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       if (!isDate(doneOn) || !daysOf(turn).includes(doneOn) || doneOn > today()) throw new HttpError(400, 'invalid', { field: 'doneOn' });
     }
     db.prepare('UPDATE task_turns SET done_on = ?, done_by = ?, offer = NULL WHERE id = ?').run(doneOn, doneOn === null ? null : ctx.user.id, turn.id);
-    if (doneOn !== null) notifications.settle(turnSubject(turn.id));
+    if (doneOn !== null) settleTurn(turn.id);
     changed('id = ?', turn.id);
     return { ok: true };
   });
@@ -373,14 +442,31 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     if (!rightsOf(ctx.user).leads(turn.section_id)) throw new HttpError(403, 'forbidden');
     return turn;
   };
-  r.add('POST', '/api/tasks/turns/:id/offer', (ctx) => {
-    const turn = ownTurnToCome(ctx);
+  const offerOf = (turn) => {
     const offer = turn.offer ?? newToken();
     db.prepare('UPDATE task_turns SET offer = ? WHERE id = ?').run(offer, turn.id);
-    return { offer };
-  });
+    return offer;
+  };
+  r.add('POST', '/api/tasks/turns/:id/offer', (ctx) => ({ offer: offerOf(ownTurnToCome(ctx)) }));
   r.add('DELETE', '/api/tasks/turns/:id/offer', (ctx) => {
-    db.prepare('UPDATE task_turns SET offer = NULL WHERE id = ?').run(ownTurnToCome(ctx).id);
+    const { id } = ownTurnToCome(ctx);
+    db.prepare('UPDATE task_turns SET offer = NULL WHERE id = ?').run(id);
+    notifications.settle(offerSubject(id));
+    return { ok: true };
+  });
+  // The first of the sections told that accepts takes the turn over.
+  r.add('POST', '/api/tasks/turns/:id/invite', (ctx) => {
+    const turn = ownTurnToCome(ctx);
+    const { sectionIds } = ctx.body;
+    if (!Array.isArray(sectionIds) || sectionIds.length === 0 || sectionIds.includes(turn.section_id)) throw new HttpError(400, 'invalid', { field: 'sectionIds' });
+    sectionIds.forEach(readSectionId);
+    notifications.tell('turn_offered', sectionIds.flatMap((id) => leadersOf(db, id)), {
+      title: `Tour proposé : ${turn.name}`,
+      body: `${turn.section} propose son tour à ta section, ${whenOf(turn)}. La première section qui l’accepte le reprend.`,
+      url: `/tasks/offers/${offerOf(turn)}`,
+      subject: offerSubject(turn.id),
+      by: ctx.user.id,
+    });
     return { ok: true };
   });
 
@@ -410,19 +496,28 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
   r.add('POST', '/api/tasks/offers/:token', (ctx) => {
     const { sectionId, turnId } = ctx.body;
     const rights = rightsOf(ctx.user);
-    tx(db, () => {
+    const [turn, given] = tx(db, () => {
       const turn = offered(ctx);
       if (!rights.leads(sectionId)) throw new HttpError(403, 'forbidden');
       if (sectionId === turn.section_id) throw new HttpError(400, 'invalid', { field: 'sectionId' });
       const move = db.prepare('UPDATE task_turns SET section_id = ?, offer = NULL, calendar_due = calendar_due + 1 WHERE id = ?');
+      let given = null;
       if (turnId !== null) {
-        const [given] = Number.isInteger(turnId) ? turnsToCome(db, 't.id = ? AND t.section_id = ?', turnId, sectionId) : [];
+        [given] = Number.isInteger(turnId) ? turnsToCome(db, 't.id = ? AND t.section_id = ?', turnId, sectionId) : [];
         if (!given) throw new HttpError(400, 'invalid', { field: 'turnId' });
         move.run(turn.section_id, given.id);
       }
       move.run(sectionId, turn.id);
+      return [turn, given];
     });
     calendar.sendLater();
+    settleTurn(turn.id);
+    if (given) settleTurn(given.id);
+    const { name } = db.prepare('SELECT name FROM sections WHERE id = ?').get(sectionId);
+    const inReturn = given ? ` En retour, ${turn.section} fait « ${given.name} », ${whenOf(given)}.` : '';
+    const body = `${name} reprend le tour de ${turn.section}, ${whenOf(turn)} (accepté par ${ctx.user.name}).${inReturn}`;
+    notifications.tell('offer_taken', leadersOf(db, turn.section_id), { title: `Échange accepté : ${turn.name}`, body, url: '/tasks', by: ctx.user.id });
+    notifications.tell('turns_changed', leadersOf(db, sectionId), { title: `Nouveau tour : ${turn.name}`, body, url: '/tasks', by: ctx.user.id });
     return { ok: true };
   });
 }

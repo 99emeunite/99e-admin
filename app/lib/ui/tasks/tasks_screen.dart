@@ -187,7 +187,14 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
   Future<void> _offer(TaskTurn turn, Task task) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => OfferDialog(turn: turn, task: task),
+      builder: (_) => OfferDialog(
+        turn: turn,
+        task: task,
+        invitable: [
+          for (final s in _page!.invitable)
+            if (s.id != turn.sectionId) s,
+        ],
+      ),
     );
     if (!mounted) return;
     await _load();

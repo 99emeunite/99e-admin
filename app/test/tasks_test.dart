@@ -87,6 +87,7 @@ Map<String, dynamic> _page(
   'today': '2099-01-06',
   'sections': reads ? [plans ? _staff : _meute] : [],
   'everySection': plans ? [_meute, _troupe, _staff] : [],
+  'invitable': reads ? [_meute, _troupe, _staff] : [],
   'fixedTasks': fixedTasks,
   'tasks': turns.isEmpty ? [] : tasks,
   'turns': turns,
@@ -1475,6 +1476,43 @@ void main() {
         'toDay': '2099-01-31',
         'skippedDays': ['2099-01-15'],
       });
+    },
+  );
+
+  testWidgets(
+    'a section proposes a turn to the other sections it picks, told once each',
+    (tester) async {
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (200, _page([_turn()])),
+        'POST /api/tasks/turns/1/offer': (_) => (200, {'offer': 'tok'}),
+        'POST /api/tasks/turns/1/invite': (_) => (200, {'ok': true}),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
+      await tester.tap(_bar('Meute Fleur Rouge  Sortie des poubelles'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Échanger'));
+      await tester.pumpAndSettle();
+      expect(
+        find.widgetWithText(FilterChip, 'Meute Fleur Rouge'),
+        findsNothing,
+      );
+      await tester.tap(find.widgetWithText(FilterChip, 'Troupe'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Envoyer la proposition'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/tasks/turns/1/invite'), [
+        {
+          'sectionIds': [_troupe['id']],
+        },
+      ]);
+      final told = tester.widget<FilterChip>(
+        find.widgetWithText(FilterChip, 'Troupe · prévenue'),
+      );
+      expect(told.onSelected, isNull);
+      await tester.tap(find.text('Envoyer la proposition'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/tasks/turns/1/invite'), hasLength(1));
     },
   );
 

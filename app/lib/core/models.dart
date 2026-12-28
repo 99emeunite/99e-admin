@@ -2158,8 +2158,9 @@ class TaskTurn {
 /// The tasks of the premises and their turns, the first to start first: those not done, and those
 /// done lately. [reads] is false for whoever leads no section; [sections] are those the member
 /// leads; [plans]: whether they plan the tasks, among [everySection], from the [fixedTasks] or under
-/// a name they give. [meetingsLinked]: whether an
-/// administrator chose the calendar of the unit's meetings. [today] is the day in Belgium.
+/// a name they give. [invitable]: the sections where someone is told of a turn offered to them.
+/// [meetingsLinked]: whether an administrator chose the calendar of the unit's meetings. [today] is
+/// the day in Belgium.
 typedef TasksPage = ({
   bool reads,
   bool plans,
@@ -2169,6 +2170,7 @@ typedef TasksPage = ({
   DateTime today,
   List<Section> sections,
   List<Section> everySection,
+  List<Section> invitable,
   List<FixedTask> fixedTasks,
   List<Task> tasks,
   List<TaskTurn> turns,

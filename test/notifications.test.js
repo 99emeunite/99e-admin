@@ -192,3 +192,109 @@ describe('The notifications of the rooms', () => {
     assert.deepEqual(await told(), []);
   });
 });
+
+describe('The notifications of the tasks', () => {
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
+  const fr = (iso) => iso.split('-').reverse().join('/');
+
+  test('the sections of a task planned are told of their turns, all at once, and not whoever plans it', async () => {
+    const { plan, sections, told } = await start();
+    await plan({ weekday: 1, fromDay: '2099-01-05', toDay: '2099-01-25', turnWeeks: 1, sectionIds: [sections.louveteaux, sections.staff] });
+    const pack = 'Nouveaux tours : Poubelles | MEUTE FLEUR ROUGE en a 2, le premier le 05/01/2099. | /tasks';
+    assert.deepEqual(await told(), [`Baloo: ${pack}`, `Raksha: ${pack}`, 'Bagheera: Nouveau tour : Poubelles | C’est le tour de Staff d’unité, le 12/01/2099. | /tasks']);
+  });
+
+  test('a section is told when its turn is moved, given to another section or removed, and when the hours change; not when nothing changes for it', async () => {
+    const { as, plan, sections, told } = await start();
+    await plan(NEW_YEAR);
+    await told();
+    const { turns: [turn], tasks: [task] } = (await as('Hathi', 'GET', '/api/tasks')).data;
+    const days = { weekday: null, fromDay: '2099-01-06', toDay: '2099-01-07', skippedDays: [] };
+    await as('Hathi', 'POST', `/api/tasks/turns/${turn.id}/days`, days);
+    const one = async () => (await told()).filter((n) => !n.startsWith('Raksha'));
+    assert.deepEqual(await one(), ['Baloo: Tour déplacé : Poubelles | Le tour de MEUTE FLEUR ROUGE, prévu le 05/01/2099, est maintenant du 06/01/2099 au 07/01/2099. | /tasks']);
+    await as('Hathi', 'POST', `/api/tasks/turns/${turn.id}/days`, days);
+    assert.deepEqual(await one(), []);
+
+    const change = (body) => as('Hathi', 'PATCH', `/api/tasks/${task.id}`, { name: 'Poubelles', description: null, fixedTaskId: null, startsAt: null, endsAt: null, ...body });
+    await change({ name: 'Les poubelles' });
+    assert.deepEqual(await one(), []);
+    await change({ startsAt: '18:00', endsAt: '19:00' });
+    assert.deepEqual(await one(), ['Baloo: Horaire changé : Poubelles | Cette tâche se fait maintenant de 18:00 à 19:00. Le prochain tour de MEUTE FLEUR ROUGE : du 06/01/2099 au 07/01/2099. | /tasks']);
+
+    await as('Hathi', 'PATCH', `/api/tasks/turns/${turn.id}`, { sectionId: sections.eclaireurs });
+    assert.deepEqual(await one(), [
+      'Baloo: Tour confié à une autre section : Poubelles | Le tour de MEUTE FLEUR ROUGE, du 06/01/2099 au 07/01/2099, est maintenant celui de LA TROUPE RANGERS. | /tasks',
+      'Kaa: Nouveau tour : Poubelles | C’est le tour de LA TROUPE RANGERS, du 06/01/2099 au 07/01/2099. | /tasks',
+    ]);
+    await as('Hathi', 'DELETE', `/api/tasks/turns/${turn.id}`);
+    assert.deepEqual(await one(), ['Kaa: Tour supprimé : Poubelles | Le tour de LA TROUPE RANGERS, du 06/01/2099 au 07/01/2099, n’est plus à faire. | /tasks']);
+  });
+
+  test('a turn offered to other sections: their animateurs are told, the first to accept takes it, the others have it to read no more, and its section reads who accepted', async () => {
+    const { as, plan, sections, told, unread } = await start();
+    await plan(NEW_YEAR);
+    await told();
+    const page = (await as('Baloo', 'GET', '/api/tasks')).data;
+    const turn = page.turns[0];
+    assert.deepEqual(page.invitable.map((s) => s.id).sort(), [sections.louveteaux, sections.eclaireurs, sections.staff].sort());
+    assert.equal((await as('Baloo', 'POST', `/api/tasks/turns/${turn.id}/invite`, { sectionIds: [sections.eclaireurs, sections.staff] })).status, 200);
+    const { offer } = (await as('Baloo', 'GET', '/api/tasks')).data.turns[0];
+    const said = `Tour proposé : Poubelles | MEUTE FLEUR ROUGE propose son tour à ta section, le 05/01/2099. La première section qui l’accepte le reprend. | /tasks/offers/${offer}`;
+    assert.deepEqual(await told(), [`Kaa: ${said}`, `Hathi: ${said}`, `Bagheera: ${said}`]);
+    assert.equal(await unread('Bagheera'), 1);
+
+    await as('Kaa', 'POST', `/api/tasks/offers/${offer}`, { sectionId: sections.eclaireurs, turnId: null });
+    assert.equal(await unread('Bagheera'), 0);
+    const { name } = (await as('Kaa', 'GET', '/api/me')).data.user;
+    const taken = `LA TROUPE RANGERS reprend le tour de MEUTE FLEUR ROUGE, le 05/01/2099 (accepté par ${name}). | /tasks`;
+    assert.deepEqual(await told(), [`Baloo: Échange accepté : Poubelles | ${taken}`, `Raksha: Échange accepté : Poubelles | ${taken}`]);
+  });
+
+  test('an offer withdrawn is to read no more; only the turn’s own section offers it, to others than itself', async () => {
+    const { as, plan, sections, unread } = await start();
+    await plan(NEW_YEAR);
+    const { id } = (await as('Baloo', 'GET', '/api/tasks')).data.turns[0];
+    const invite = (name, sectionIds) => as(name, 'POST', `/api/tasks/turns/${id}/invite`, { sectionIds });
+    assert.equal((await invite('Kaa', [sections.staff])).status, 403);
+    for (const wrong of [[], [sections.louveteaux], [9999], null]) assert.deepEqual((await invite('Baloo', wrong)).status, 400);
+    await invite('Baloo', [sections.eclaireurs]);
+    assert.equal(await unread('Kaa'), 1);
+    await as('Baloo', 'DELETE', `/api/tasks/turns/${id}/offer`);
+    assert.equal(await unread('Kaa'), 0);
+  });
+
+  test('a turn no one ticked is told to its section the day after, to the unit staff three days after, once each, and never once ticked', async () => {
+    const { app, as, plan, told, unread, readAll } = await start();
+    await plan({ fromDay: day(0), toDay: day(0) });
+    await told();
+    for (const name of ['Baloo', 'Raksha']) await readAll(name);
+    await app.remind(`${day(1)}T07:55`);
+    assert.deepEqual(await told(), []);
+    await app.remind(`${day(1)}T08:00`);
+    await app.remind(`${day(2)}T08:00`);
+    const late = `En retard : Poubelles | Le tour de MEUTE FLEUR ROUGE, le ${fr(day(0))}, n’est pas coché. S’il est fait, coche « Fait ». | /tasks`;
+    assert.deepEqual(await told(), [`Baloo: ${late}`, `Raksha: ${late}`]);
+    await app.remind(`${day(3)}T08:00`);
+    await app.remind(`${day(4)}T08:00`);
+    const still = `En retard : Poubelles | Le tour de MEUTE FLEUR ROUGE, le ${fr(day(0))}, n’est toujours pas coché. | /tasks`;
+    assert.deepEqual(await told(), [`Hathi: ${still}`, `Bagheera: ${still}`]);
+    await as('Baloo', 'POST', `/api/tasks/turns/${(await as('Baloo', 'GET', '/api/tasks')).data.turns[0].id}/done`, { doneOn: day(0) });
+    assert.deepEqual([await unread('Raksha'), await unread('Hathi')], [0, 0]);
+
+    await plan({ fromDay: day(0), toDay: day(0) });
+    await told();
+    const other = (await as('Baloo', 'GET', '/api/tasks')).data.turns.find((t) => t.doneOn === null);
+    await as('Baloo', 'POST', `/api/tasks/turns/${other.id}/done`, { doneOn: day(0) });
+    await app.remind(`${day(1)}T08:00`);
+    assert.deepEqual(await told(), []);
+  });
+
+  test('a turn over for more than a week is told to no one: those never ticked before are not all told at once', async () => {
+    const { app, plan, told } = await start();
+    await plan({ fromDay: day(0), toDay: day(0) });
+    await told();
+    await app.remind(`${day(8)}T08:00`);
+    assert.deepEqual(await told(), []);
+  });
+});

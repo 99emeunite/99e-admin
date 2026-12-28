@@ -619,10 +619,11 @@ describe('The notifications of the tasks', () => {
       browsers[firstName] = push.browser(firstName);
       await unit.call('/api/push/devices', { method: 'POST', token: unit.tokens[firstName], body: browsers[firstName].subscription });
     }
-    /** What each received at [now], in Belgium: « Baloo: title | body ». */
+    /** The turns to do each was told of at [now], in Belgium: « Baloo: title | body ». */
     const told = async (now) => {
       await unit.app.remind(now);
-      return firstNames.flatMap((firstName) => browsers[firstName].received().map((n) => `${firstName}: ${n.title} | ${n.body}`));
+      const toDo = (n) => /^(Demain|Aujourd’hui) : /.test(n.title);
+      return firstNames.flatMap((firstName) => browsers[firstName].received().filter(toDo).map((n) => `${firstName}: ${n.title} | ${n.body}`));
     };
     return { ...unit, push, browsers, told };
   }

@@ -88,8 +88,9 @@ export function roomRights(db, user) {
   return { leads, decides, reads: decides || sectionsByBranch(db).some((s) => leads(s.id)) };
 }
 
+export const unitStaffOf = (db) => db.prepare(`SELECT id FROM sections WHERE branch = 'staff'`).all().flatMap((s) => leadersOf(db, s.id));
 /** The accounts [roomRights] lets decide. */
-const decidersOf = (db) => [...db.prepare(`SELECT id FROM sections WHERE branch = 'staff'`).all().flatMap((s) => leadersOf(db, s.id)), ...adminsOf(db)];
+const decidersOf = (db) => [...unitStaffOf(db), ...adminsOf(db)];
 
 /** « le 05/01/2099, de 14:00 à 16:00 ». */
 const whenOf = (b) => {

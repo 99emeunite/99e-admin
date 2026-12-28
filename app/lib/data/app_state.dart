@@ -1302,6 +1302,7 @@ class AppState extends ChangeNotifier {
       today: DateTime.parse(data['today'] as String),
       sections: _sections(data['sections']),
       everySection: _sections(data['everySection']),
+      invitable: _sections(data['invitable']),
       fixedTasks: _fixedTasks(data),
       tasks: _tasks(data),
       turns: _turns(data),
@@ -1442,6 +1443,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> withdrawOffer(int id) =>
       _call(() => api.delete('/api/tasks/turns/$id/offer'));
+
+  /// Notifies the animateurs of these sections that the turn is offered to them.
+  Future<void> inviteToTurn(int id, List<int> sectionIds) => _call(
+    () => api.post('/api/tasks/turns/$id/invite', {'sectionIds': sectionIds}),
+  );
 
   /// Where the link of the offer [token] leads: this server's own web application.
   String offerLink(String token) =>
