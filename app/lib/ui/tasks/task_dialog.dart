@@ -235,7 +235,7 @@ class _TaskDialogState extends State<TaskDialog> {
           Text('Description', style: theme.textTheme.titleSmall),
           RichTextView(fixedDescription, key: ValueKey(_fixedTaskId)),
           Text(
-            'C’est celle de la tâche fixe : un administrateur la change dans le mode admin, sous « Locaux ».',
+            'C’est celle de la tâche fixe : elle se change sous « Tâches fixes », au bas du planning.',
             style: theme.textTheme.bodySmall,
           ),
           const SizedBox(height: 8),

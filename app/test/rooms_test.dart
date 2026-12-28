@@ -445,7 +445,7 @@ void main() {
         'GET /api/auth/status': (_) =>
             (200, status(googleClientId: 'client-1', googleCode: true)),
         'GET /api/admin/rooms': (_) =>
-            (200, {'rooms': rooms, 'fixedTasks': [], 'calendar': calendar}),
+            (200, {'rooms': rooms, 'calendar': calendar}),
         'POST /api/admin/rooms': (body) {
           rooms.add({'id': 1, ...body});
           return (201, rooms.last);
@@ -520,83 +520,6 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Délier'));
       await tester.pumpAndSettle();
       expect(find.text('Aucun Google Agenda n’est relié.'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'an administrator defines the fixed tasks: a name, a logo and a colour, changes one and deletes one',
-    (tester) async {
-      final fixedTasks = <Map<String, dynamic>>[
-        {'id': 1, 'name': 'Balayer', 'icon': 'broom', 'color': 11},
-      ];
-      var refused = true;
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) =>
-            (200, {'setupNeeded': false, 'setupCodeRequired': false}),
-        'GET /api/admin/rooms': (_) =>
-            (200, {'rooms': [], 'fixedTasks': fixedTasks, 'calendar': null}),
-        'POST /api/admin/fixed-tasks': (body) {
-          if (refused) {
-            refused = false;
-            return (409, {'error': 'fixed_task_name_taken'});
-          }
-          fixedTasks.add({'id': 2, ...body});
-          return (201, fixedTasks.last);
-        },
-        'PATCH /api/admin/fixed-tasks/1': (body) =>
-            (200, fixedTasks[0] = {'id': 1, ...body}),
-        'DELETE /api/admin/fixed-tasks/1': (_) {
-          fixedTasks.removeAt(0);
-          return (200, {'ok': true});
-        },
-      });
-      await pumpApp(tester, server, user: userJson(), location: '/admin/rooms');
-      await tester.binding.setSurfaceSize(const Size(400, 2400));
-      await tester.pumpAndSettle();
-      Future<void> tap(Finder finder) async {
-        await tester.tap(finder);
-        await tester.pumpAndSettle();
-      }
-
-      await tap(find.text('Nouvelle tâche fixe'));
-      expect(find.text('Couleur : Sauge'), findsOneWidget);
-      expect(find.byTooltip('Tomate, déjà celle de Balayer'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'Poubelles');
-      await tap(find.byTooltip('Banane'));
-      await tap(find.byTooltip('Poubelle'));
-      await typeRichText(tester, 'Le bac bleu');
-      expect(find.text('Logo : Poubelle'), findsOneWidget);
-      await tap(find.text('Enregistrer'));
-      expect(find.text('Une tâche fixe porte déjà ce nom.'), findsOneWidget);
-      await tap(find.text('Enregistrer'));
-      expect(server.bodiesOf('POST /api/admin/fixed-tasks').last, {
-        'name': 'Poubelles',
-        'icon': 'trash',
-        'color': 5,
-        'description': [
-          {'insert': 'Le bac bleu\n'},
-        ],
-      });
-      expect(find.text('Poubelles'), findsOneWidget);
-
-      await tap(find.byTooltip('Modifier Balayer'));
-      expect(find.text('Logo : Balai'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'Balayer la cour');
-      await tap(find.text('Enregistrer'));
-      expect(server.bodiesOf('PATCH /api/admin/fixed-tasks/1'), [
-        {
-          'name': 'Balayer la cour',
-          'icon': 'broom',
-          'color': 11,
-          'description': null,
-        },
-      ]);
-
-      await tap(find.byTooltip('Supprimer Balayer la cour'));
-      await tap(find.widgetWithText(FilledButton, 'Supprimer'));
-      expect(find.text('Balayer la cour'), findsNothing);
-      expect(find.text('Poubelles'), findsOneWidget);
     },
   );
 

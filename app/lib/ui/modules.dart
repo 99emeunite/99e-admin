@@ -20,6 +20,7 @@ import 'members/section_screen.dart';
 import 'rooms/rooms_screen.dart';
 import 'sales/sales_screen.dart';
 import 'sales/shop_screen.dart';
+import 'tasks/fixed_tasks_screen.dart';
 import 'tasks/tasks_screen.dart';
 import 'tasks/turn_offer.dart';
 
@@ -173,6 +174,7 @@ final modules = <Module>[
     unitStaffOnly: false,
     page: const TasksScreen(),
     pages: {
+      'fixed': ModulePage((_) => const FixedTasksScreen()),
       // From the link and the QR code of an offer (app_state.dart).
       'offers/:token': ModulePage(
         (route) => OfferScreen(token: route.pathParameters['token']!),

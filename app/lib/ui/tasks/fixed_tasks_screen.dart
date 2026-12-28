@@ -4,31 +4,59 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../offline.dart';
 import '../rich_text.dart';
 import '../rooms/event_colors.dart';
 import '../scope.dart';
-import '../tasks/task_icons.dart';
+import '../shell.dart';
+import 'task_icons.dart';
 
-/// The fixed tasks, among which whoever plans the premises' tasks picks.
-class FixedTasksPart extends StatelessWidget {
-  const FixedTasksPart({
-    super.key,
-    required this.fixedTasks,
-    required this.onChanged,
-  });
+/// The fixed tasks, among which whoever plans the premises' tasks picks: the unit staff and the
+/// administrators, who define them here.
+class FixedTasksScreen extends StatefulWidget {
+  const FixedTasksScreen({super.key});
 
-  final List<FixedTask> fixedTasks;
-  final Future<void> Function() onChanged;
+  @override
+  State<FixedTasksScreen> createState() => _FixedTasksScreenState();
+}
 
-  Future<void> _edit(BuildContext context, [FixedTask? fixed]) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => _FixedTaskDialog(fixed: fixed, fixedTasks: fixedTasks),
-    );
-    if (saved == true) await onChanged();
+class _FixedTasksScreenState extends State<FixedTasksScreen>
+    with ReloadsWhenBack {
+  TasksPage? _page;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
   }
 
-  Future<void> _delete(BuildContext context, FixedTask fixed) async {
+  @override
+  void reload() => _load();
+
+  Future<void> _load() async {
+    try {
+      final page = await context.readApp.tasks();
+      if (!mounted) return;
+      setState(() {
+        _page = page;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _edit([FixedTask? fixed]) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          _FixedTaskDialog(fixed: fixed, fixedTasks: _page!.fixedTasks),
+    );
+    if (saved == true) await _load();
+  }
+
+  Future<void> _delete(FixedTask fixed) async {
     if (!await confirm(
       context,
       title: 'Supprimer « ${fixed.name} » ?',
@@ -38,57 +66,79 @@ class FixedTasksPart extends StatelessWidget {
     )) {
       return;
     }
-    if (!context.mounted) return;
+    if (!mounted) return;
     try {
       await context.readApp.deleteFixedTask(fixed.id);
-      await onChanged();
+      await _load();
     } catch (e) {
-      if (context.mounted) showError(context, e);
+      if (mounted) showError(context, e);
     }
+  }
+
+  List<Widget> _body(TasksPage page) {
+    final small = Theme.of(context).textTheme.bodySmall;
+    if (!page.plans) {
+      return [
+        Text(
+          'Le staff d’unité et les administrateurs, qui planifient les tâches des locaux, définissent les tâches fixes.',
+          style: small,
+        ),
+      ];
+    }
+    return [
+      Text(
+        'Qui planifie une tâche des locaux la choisit dans cette liste, ou en écrit une autre. Son logo et sa couleur la font reconnaître dans le planning ; sa couleur est aussi celle de Google Agenda.',
+        style: small,
+      ),
+      const SizedBox(height: 16),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: FilledButton.icon(
+          onPressed: _edit,
+          icon: const Icon(LineIcons.plus),
+          label: const Text('Nouvelle tâche fixe'),
+        ),
+      ),
+      const SizedBox(height: 16),
+      if (page.fixedTasks.isEmpty)
+        const Text('Aucune tâche fixe pour l’instant.'),
+      for (final f in page.fixedTasks)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: TaskBadge(f, size: 40),
+          title: Text(f.name),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: 'Modifier ${f.name}',
+                icon: const DuoIcon(DuoIcons.pencilSimple),
+                onPressed: () => _edit(f),
+              ),
+              IconButton(
+                tooltip: 'Supprimer ${f.name}',
+                icon: const DuoIcon(DuoIcons.trash),
+                onPressed: () => _delete(f),
+              ),
+            ],
+          ),
+        ),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Tâches fixes', style: theme.textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Text(
-          'Qui planifie une tâche des locaux la choisit dans cette liste, ou en écrit une autre. Son logo et sa couleur la font reconnaître dans le planning ; sa couleur est aussi celle de Google Agenda.',
-          style: theme.textTheme.bodySmall,
-        ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: () => _edit(context),
-          icon: const Icon(LineIcons.plus),
-          label: const Text('Nouvelle tâche fixe'),
-        ),
-        const SizedBox(height: 16),
-        if (fixedTasks.isEmpty) const Text('Aucune tâche fixe pour l’instant.'),
-        for (final f in fixedTasks)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: TaskBadge(f, size: 40),
-            title: Text(f.name),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip: 'Modifier ${f.name}',
-                  icon: const DuoIcon(DuoIcons.pencilSimple),
-                  onPressed: () => _edit(context, f),
-                ),
-                IconButton(
-                  tooltip: 'Supprimer ${f.name}',
-                  icon: const DuoIcon(DuoIcons.trash),
-                  onPressed: () => _delete(context, f),
-                ),
-              ],
+    final page = _page;
+    return Scaffold(
+      appBar: PageBar(title: const Text('Tâches fixes')),
+      body: page == null
+          ? _error == null
+                ? const Center(child: CircularProgressIndicator())
+                : PageBody(children: [Text(errorText(_error!))])
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: PageBody(children: _body(page)),
             ),
-          ),
-      ],
     );
   }
 }

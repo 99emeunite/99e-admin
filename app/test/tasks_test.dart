@@ -1569,6 +1569,110 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the unit staff opens the fixed tasks from the planning and defines them: a name, a logo and a colour, changes one and deletes one',
+    (tester) async {
+      final hathi = userJson(name: 'Hathi', isAdmin: false, unitStaff: true);
+      final fixedTasks = <Map<String, dynamic>>[
+        {'id': 1, 'name': 'Balayer', 'icon': 'broom', 'color': 11},
+      ];
+      var refused = true;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/tasks': (_) =>
+            (200, _page([], plans: true, fixedTasks: fixedTasks)),
+        'POST /api/fixed-tasks': (body) {
+          if (refused) {
+            refused = false;
+            return (409, {'error': 'fixed_task_name_taken'});
+          }
+          fixedTasks.add({'id': 2, ...body});
+          return (201, fixedTasks.last);
+        },
+        'PATCH /api/fixed-tasks/1': (body) =>
+            (200, fixedTasks[0] = {'id': 1, ...body}),
+        'DELETE /api/fixed-tasks/1': (_) {
+          fixedTasks.removeAt(0);
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 2400));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Tâches fixes'));
+      expect(find.text('Balayer'), findsOneWidget);
+      await tap(find.text('Nouvelle tâche fixe'));
+      expect(find.text('Couleur : Sauge'), findsOneWidget);
+      expect(find.byTooltip('Tomate, déjà celle de Balayer'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Poubelles');
+      await tap(find.byTooltip('Banane'));
+      await tap(find.byTooltip('Poubelle'));
+      await typeRichText(tester, 'Le bac bleu');
+      expect(find.text('Logo : Poubelle'), findsOneWidget);
+      await tap(find.text('Enregistrer'));
+      expect(find.text('Une tâche fixe porte déjà ce nom.'), findsOneWidget);
+      await tap(find.text('Enregistrer'));
+      expect(server.bodiesOf('POST /api/fixed-tasks').last, {
+        'name': 'Poubelles',
+        'icon': 'trash',
+        'color': 5,
+        'description': [
+          {'insert': 'Le bac bleu\n'},
+        ],
+      });
+      expect(find.text('Poubelles'), findsOneWidget);
+
+      await tap(find.byTooltip('Modifier Balayer'));
+      expect(find.text('Logo : Balai'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Balayer la cour');
+      await tap(find.text('Enregistrer'));
+      expect(server.bodiesOf('PATCH /api/fixed-tasks/1'), [
+        {
+          'name': 'Balayer la cour',
+          'icon': 'broom',
+          'color': 11,
+          'description': null,
+        },
+      ]);
+
+      await tap(find.byTooltip('Supprimer Balayer la cour'));
+      await tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      expect(find.text('Balayer la cour'), findsNothing);
+      expect(find.text('Poubelles'), findsOneWidget);
+
+      await tap(find.byTooltip('Retour'));
+      expect(find.text('Planifier une tâche'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'an animateur finds no way to the fixed tasks, and reads whose they are at their address',
+    (tester) async {
+      final baloo = userJson(name: 'Baloo', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': baloo}),
+        'GET /api/tasks': (_) => (200, _page([_turn()])),
+      });
+      await pumpApp(tester, server, user: baloo, location: '/tasks/fixed');
+      expect(
+        find.textContaining('Le staff d’unité et les administrateurs'),
+        findsOneWidget,
+      );
+      expect(find.text('Nouvelle tâche fixe'), findsNothing);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.binding.setSurfaceSize(const Size(400, 2400));
+      await tester.pumpAndSettle();
+      expect(find.text('Ma section'), findsOneWidget);
+      expect(find.text('Tâches fixes'), findsNothing);
+    },
+  );
+
   group('the link of an offer', () {
     final kaa = userJson(id: 3, name: 'Kaa', isAdmin: false);
     Map<String, dynamic> offered({

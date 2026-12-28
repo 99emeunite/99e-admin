@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
@@ -100,6 +101,11 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
       builder: (_) => TaskDialog(page: _page!, task: task),
     );
     if (saved == true) await _load();
+  }
+
+  Future<void> _openFixedTasks() async {
+    await context.push('/tasks/fixed');
+    await _load();
   }
 
   Future<void> _changeDays(TaskTurn turn, Task task) async {
@@ -504,6 +510,19 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
               const SizedBox(height: 24),
               Text('Tâches planifiées', style: theme.textTheme.titleLarge),
               for (final task in page.tasks) _task(task),
+            ],
+            if (page.plans) ...[
+              const SizedBox(height: 16),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const DuoIcon(DuoIcons.listBullets),
+                title: const Text('Tâches fixes'),
+                subtitle: const Text(
+                  'Celles à choisir en planifiant, avec leur logo et leur couleur',
+                ),
+                trailing: const Icon(LineIcons.caretRight),
+                onTap: _openFixedTasks,
+              ),
             ],
           ],
         ),

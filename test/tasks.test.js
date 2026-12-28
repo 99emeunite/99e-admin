@@ -40,8 +40,8 @@ async function start(config = {}) {
   const link = (code) => call('/api/admin/calendar', { method: 'POST', token: admin, body: { code } });
   // Google is written to after the answer.
   const sent = () => call('/api/admin/calendar/send', { method: 'POST', token: admin });
-  const fix = (body, id) => call(`/api/admin/fixed-tasks${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', token: admin, body });
-  const unfix = (id) => call(`/api/admin/fixed-tasks/${id}`, { method: 'DELETE', token: admin });
+  const fix = (body, id, firstName = 'Hathi') => call(`/api/fixed-tasks${id ? `/${id}` : ''}`, { method: id ? 'PATCH' : 'POST', token: tokens[firstName], body });
+  const unfix = (id, firstName = 'Hathi') => call(`/api/fixed-tasks/${id}`, { method: 'DELETE', token: tokens[firstName] });
   return { ...unit, plan, page, turns, done, offer, opened, accept, link, sent, fix, unfix };
 }
 
@@ -343,8 +343,8 @@ describe('The description of a task', () => {
 });
 
 describe('The fixed tasks', () => {
-  test('an administrator defines them, each with an icon, a colour and a name of its own; whoever plans the tasks reads them, an animateur does not', async () => {
-    const { call, admin, tokens, page, fix } = await start();
+  test('the unit staff and the administrators, who plan the tasks, define them, each with an icon, a colour and a name of its own; an animateur neither reads nor changes them', async () => {
+    const { call, admin, page, fix, unfix } = await start();
     const made = await fix(BINS);
     assert.deepEqual([made.status, made.data], [201, { id: made.data.id, ...BINS }]);
     await fix({ name: 'Balayer', icon: 'broom', color: 5, description: null });
@@ -357,9 +357,12 @@ describe('The fixed tasks', () => {
     assert.equal((await fix({ ...BINS, name: 'Autre' }, 999)).status, 404);
 
     assert.deepEqual((await page('Hathi')).fixedTasks.map((f) => f.name), ['Balayer', 'Poubelles']);
-    assert.deepEqual((await call('/api/admin/rooms', { token: admin })).data.fixedTasks.map((f) => f.name), ['Balayer', 'Poubelles']);
+    assert.equal((await call('/api/fixed-tasks', { method: 'POST', token: admin, body: { ...BINS, name: 'Vaisselle' } })).status, 201);
+    assert.deepEqual((await call('/api/tasks', { token: admin })).data.fixedTasks.map((f) => f.name), ['Balayer', 'Poubelles', 'Vaisselle']);
+
     assert.deepEqual((await page('Baloo')).fixedTasks, []);
-    assert.equal((await call('/api/admin/fixed-tasks', { method: 'POST', token: tokens.Hathi, body: BINS })).status, 403);
+    assert.deepEqual([(await fix({ ...BINS, name: 'Autre' }, undefined, 'Baloo')).status, (await fix(BINS, made.data.id, 'Baloo')).status, (await unfix(made.data.id, 'Baloo')).status], [403, 403, 403]);
+    assert.deepEqual((await page('Hathi')).fixedTasks.map((f) => f.name), ['Balayer', 'Poubelles', 'Vaisselle']);
   });
 
   test('a task planned from a fixed one has its name, its icon and its colour, and follows it when it changes; once it is deleted, the task keeps its name alone', async () => {

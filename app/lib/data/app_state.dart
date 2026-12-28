@@ -1636,21 +1636,13 @@ class AppState extends ChangeNotifier {
     return data['sent'] as int;
   }
 
-  /// The rooms and the fixed tasks as an administrator keeps them, the calendar linked and that of the meetings, null
+  /// The rooms as an administrator keeps them, the calendar linked and that of the meetings, null
   /// when none is.
-  Future<
-    ({
-      List<Room> rooms,
-      List<FixedTask> fixedTasks,
-      CalendarLink? calendar,
-      MeetingsLink? meetings,
-    })
-  >
+  Future<({List<Room> rooms, CalendarLink? calendar, MeetingsLink? meetings})>
   adminRooms() async {
     final data = await _read('/api/admin/rooms') as Map;
     return (
       rooms: _roomList(data),
-      fixedTasks: _fixedTasks(data),
       calendar: _calendarLink(data),
       meetings: _meetingsLink(data),
     );
@@ -1700,13 +1692,13 @@ class AppState extends ChangeNotifier {
     };
     return _call(
       () => id == null
-          ? api.post('/api/admin/fixed-tasks', body)
-          : api.patch('/api/admin/fixed-tasks/$id', body),
+          ? api.post('/api/fixed-tasks', body)
+          : api.patch('/api/fixed-tasks/$id', body),
     );
   }
 
   Future<void> deleteFixedTask(int id) =>
-      _call(() => api.delete('/api/admin/fixed-tasks/$id'));
+      _call(() => api.delete('/api/fixed-tasks/$id'));
 
   /// Links the calendar of the account picked in Google's window; null if cancelled.
   Future<CalendarLink?> linkCalendar(String clientId) async {
