@@ -209,7 +209,7 @@ class _OfferScreenState extends State<OfferScreen> {
           ),
         ),
       );
-      context.go('/rooms/tasks');
+      context.go('/tasks');
     } catch (e) {
       if (!mounted) return;
       showError(context, e);

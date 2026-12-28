@@ -1427,7 +1427,7 @@ class AppState extends ChangeNotifier {
 
   /// Where the link of the offer [token] leads: this server's own web application.
   String offerLink(String token) =>
-      '${serverUrl.replaceAll(RegExp(r'/+$'), '')}/rooms/tasks/offers/$token';
+      '${serverUrl.replaceAll(RegExp(r'/+$'), '')}/tasks/offers/$token';
 
   Future<TurnOffer> turnOffer(String token) async {
     final data = await _call(() => api.get('/api/tasks/offers/$token')) as Map;

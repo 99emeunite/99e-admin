@@ -6,6 +6,7 @@ import { isDate } from './compta.js';
 import { LED, currentYearId } from './desk.js';
 import { addDays, belgianNow, dayNumber, TIME_ZONE } from './calendar.js';
 import { fixedTaskJson, fixedTasks } from './fixed-tasks.js';
+import { TASKS_PAGE } from './push.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 import { readRichText, richTextJson } from './rich-text.js';
 
@@ -116,7 +117,7 @@ export function createTaskReminders(db, push) {
         : day === t.to_day
           ? ' C’est le dernier jour pour la faire.'
           : ` À faire une seule fois, d’ici le ${frDay(t.to_day)} : coche « Fait » pour ne plus recevoir de rappel.`;
-    return { title: `${eve ? 'Demain' : 'Aujourd’hui'} : ${t.name}`, body: `C’est le tour de ${t.section}${hours}.${once}`, url: '/rooms/tasks' };
+    return { title: `${eve ? 'Demain' : 'Aujourd’hui'} : ${t.name}`, body: `C’est le tour de ${t.section}${hours}.${once}`, url: TASKS_PAGE };
   };
 
   /** Sends what is due at [now] (« 2027-01-16T18:00 », in Belgium) and was not sent yet. */

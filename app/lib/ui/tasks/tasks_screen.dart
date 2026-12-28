@@ -619,16 +619,37 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
           ),
         );
 
+  Widget _viewButtons() {
+    final scheme = Theme.of(context).colorScheme;
+    return ToggleButtons(
+      isSelected: [_grid, !_grid],
+      onPressed: (i) => setState(() => _grid = i == 0),
+      constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
+      borderRadius: BorderRadius.circular(18),
+      borderWidth: 1.5,
+      borderColor: scheme.outline,
+      selectedBorderColor: scheme.outline,
+      fillColor: scheme.primaryContainer,
+      children: const [
+        Tooltip(
+          message: 'Grille du mois',
+          child: DuoIcon(DuoIcons.calendarDots),
+        ),
+        Tooltip(message: 'Liste du mois', child: DuoIcon(DuoIcons.listBullets)),
+      ],
+    );
+  }
+
   List<Widget> _body(TasksPage page) {
     final theme = Theme.of(context);
     if (!page.reads) {
       return [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
             page.linked
                 ? 'Les tâches des locaux sont celles des sections : leurs animateurs et le staff d’unité les lisent ici.'
-                : 'Ton compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
+                : 'Ton compte n’est relié à aucun membre de l’unité, les Tâches ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
           ),
         ),
       ];
@@ -638,6 +659,27 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     bool shows(TaskTurn turn) =>
         !mine || page.sections.any((s) => s.id == turn.sectionId);
     return [
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: page.plans
+                    ? FilledButton.icon(
+                        onPressed: _edit,
+                        icon: const Icon(LineIcons.plus),
+                        label: const Text('Planifier une tâche'),
+                      )
+                    : null,
+              ),
+            ),
+            _viewButtons(),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
         child: LayoutBuilder(
@@ -733,77 +775,23 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
   @override
   Widget build(BuildContext context) {
     final page = _page;
-    final scheme = Theme.of(context).colorScheme;
-    return LayoutBuilder(
-      builder: (context, box) => Scaffold(
-        appBar: PageBar(
-          title: const Text('Tâches des locaux'),
-          actions: [
-            if (page != null && page.reads)
-              // Narrower than the buttons of a choice in words: a phone's bar holds the title too.
-              ToggleButtons(
-                isSelected: [_grid, !_grid],
-                onPressed: (i) => setState(() => _grid = i == 0),
-                constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
-                borderRadius: BorderRadius.circular(18),
-                borderWidth: 1.5,
-                borderColor: scheme.outline,
-                selectedBorderColor: scheme.outline,
-                fillColor: scheme.primaryContainer,
-                children: const [
-                  Tooltip(
-                    message: 'Grille du mois',
-                    child: DuoIcon(DuoIcons.calendarDots),
-                  ),
-                  Tooltip(
-                    message: 'Liste du mois',
-                    child: DuoIcon(DuoIcons.listBullets),
-                  ),
-                ],
-              ),
-            if (page != null && page.plans) ...[
-              // A phone's bar has no room for the words beside the title.
-              if (box.maxWidth < 600)
-                IconButton.filled(
-                  tooltip: 'Planifier une tâche',
-                  // The bar gives its buttons its own ink, a filled one's too.
-                  style: IconButton.styleFrom(
-                    foregroundColor: scheme.onPrimary,
-                  ),
-                  icon: const Icon(LineIcons.plus),
-                  onPressed: _edit,
-                )
-              else
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: FilledButton.icon(
-                    onPressed: _edit,
-                    icon: const Icon(LineIcons.plus),
-                    label: const Text('Planifier une tâche'),
-                  ),
-                ),
-            ],
-            const SizedBox(width: 4),
-          ],
+    if (page == null) {
+      return _error == null
+          ? const Center(child: CircularProgressIndicator())
+          : PageBody(children: [Text(errorText(_error!))]);
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      // Not a list: every row is built, for a tap on the grid to bring any into view.
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: PageWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _body(page),
+          ),
         ),
-        body: page == null
-            ? _error == null
-                  ? const Center(child: CircularProgressIndicator())
-                  : PageBody(children: [Text(errorText(_error!))])
-            : RefreshIndicator(
-                onRefresh: _load,
-                // Not a list: every row is built, for a tap on the grid to bring any into view.
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: PageWidth(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: _body(page),
-                    ),
-                  ),
-                ),
-              ),
       ),
     );
   }

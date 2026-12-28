@@ -94,6 +94,12 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           token: route.uri.queryParameters['token'] ?? '',
         ),
       ),
+      // The links of offers already sent, and the notifications (server/push.js), lead there.
+      for (final path in ['/rooms/tasks', '/rooms/tasks/offers/:token'])
+        GoRoute(
+          path: path,
+          redirect: (_, route) => route.uri.path.substring('/rooms'.length),
+        ),
       ShellRoute(
         builder: (_, route, child) => Shell(
           location: route.matchedLocation,

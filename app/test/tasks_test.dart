@@ -133,22 +133,10 @@ Finder _planning(Finder finder) =>
 
 void main() {
   testWidgets(
-    'an animateur opens the tasks from the Locaux, and reads the month’s turns of their section, the one late first, then every section’s; a turn opens on its days and its buttons',
+    'an animateur opens the Tâches from the home page, and reads the month’s turns of their section, the one late first, then every section’s; a turn opens on its days and its buttons',
     (tester) async {
       final server = _server({
         'GET /api/me': (_) => (200, {'user': _baloo}),
-        'GET /api/rooms': (_) => (
-          200,
-          {
-            'reads': true,
-            'decides': false,
-            'linked': true,
-            'calendarLinked': true,
-            'sections': [_meute],
-            'rooms': [],
-            'bookings': [],
-          },
-        ),
         'GET /api/tasks': (_) => (
           200,
           _page([
@@ -171,8 +159,8 @@ void main() {
           ]),
         ),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms');
-      await tester.tap(find.text('Tâches des locaux'));
+      await pumpApp(tester, server, user: _baloo);
+      await tester.tap(find.text('Tâches'));
       await tester.pumpAndSettle();
       await tester.binding.setSurfaceSize(const Size(400, 2400));
       await tester.pumpAndSettle();
@@ -194,7 +182,7 @@ void main() {
       expect(find.text('→ 1 févr.'), findsOneWidget);
       expect(_bar('Troupe  Sortie des poubelles'), findsNothing);
       expect(find.text('Troupe'), findsNothing);
-      expect(find.byTooltip('Planifier une tâche'), findsNothing);
+      expect(find.text('Planifier une tâche'), findsNothing);
       expect(find.text('Fait'), findsNothing);
 
       await tap(_bar(bins).first);
@@ -247,7 +235,7 @@ void main() {
           },
         ),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.pumpAndSettle();
       const green = Color(0xff33b679);
       final bar = _bar('Meute Fleur Rouge  Poubelles');
@@ -278,7 +266,7 @@ void main() {
         tester,
         server,
         user: _baloo,
-        location: '/rooms/tasks/offers/tok',
+        location: '/tasks/offers/tok',
       );
       await tester.pumpAndSettle();
       expect(find.text('Poubelles'), findsOneWidget);
@@ -337,7 +325,7 @@ void main() {
                   },
                 ),
         });
-        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await pumpApp(tester, server, user: _baloo, location: '/tasks');
         await tester.binding.setSurfaceSize(const Size(400, 1800));
         await tester.pumpAndSettle();
         Future<void> tap(Finder finder) async {
@@ -458,7 +446,7 @@ void main() {
             },
           ),
         });
-        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await pumpApp(tester, server, user: _baloo, location: '/tasks');
         await tester.binding.setSurfaceSize(const Size(400, 1800));
         await tester.pumpAndSettle();
         Color? ground(String text) =>
@@ -554,7 +542,7 @@ void main() {
             return (200, {'ok': true});
           },
         });
-        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await pumpApp(tester, server, user: _baloo, location: '/tasks');
         await tester.binding.setSurfaceSize(const Size(400, 1800));
         await tester.pumpAndSettle();
         Future<void> tap(Finder finder) async {
@@ -609,7 +597,7 @@ void main() {
         'POST /api/tasks/turns/1/done': (body) => (200, tick(1, body)),
         'POST /api/tasks/turns/4/done': (body) => (200, tick(4, body)),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1200));
       await tester.pumpAndSettle();
       Future<void> tap(Finder finder) async {
@@ -667,12 +655,12 @@ void main() {
         'GET /api/tasks': (_) => (200, _page([], plans: true)),
         'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 6}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
       expect(find.textContaining('Aucune tâche planifiée'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Planifier une tâche'));
+      await tester.tap(find.text('Planifier une tâche'));
       await tester.pumpAndSettle();
       expect(find.text('06/01/2099'), findsOneWidget);
       expect(find.text('30/03/2099'), findsOneWidget);
@@ -736,7 +724,7 @@ void main() {
         'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 12}),
         'PATCH /api/tasks/1': (_) => (200, {'ok': true}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
       Future<void> tap(Finder finder) async {
@@ -752,7 +740,7 @@ void main() {
         matching: find.text('Meute Fleur Rouge'),
       );
 
-      await tap(find.byTooltip('Planifier une tâche'));
+      await tap(find.text('Planifier une tâche'));
       await tap(sections);
       expect(find.byType(TextField), findsNothing);
       expect(save().onPressed, isNull);
@@ -763,7 +751,7 @@ void main() {
       final picked = server.bodiesOf('POST /api/tasks').single;
       expect([picked['name'], picked['fixedTaskId']], [null, 4]);
 
-      await tap(find.byTooltip('Planifier une tâche'));
+      await tap(find.text('Planifier une tâche'));
       await tap(sections);
       await tap(find.text('Tâche'));
       await tap(find.text('Autre').last);
@@ -832,7 +820,7 @@ void main() {
           'POST /api/tasks': (_) => (201, {'id': 2, 'turns': 12}),
           'PATCH /api/tasks/1': (_) => (200, {'ok': true}),
         });
-        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await pumpApp(tester, server, user: _baloo, location: '/tasks');
         await tester.binding.setSurfaceSize(const Size(400, 1800));
         await tester.pumpAndSettle();
         Future<void> tap(Finder finder) async {
@@ -841,7 +829,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        await tap(find.byTooltip('Planifier une tâche'));
+        await tap(find.text('Planifier une tâche'));
         await tester.enterText(find.byType(TextField), 'Poubelles');
         await tap(
           find.descendant(
@@ -894,7 +882,7 @@ void main() {
           ),
           'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 12}),
         });
-        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await pumpApp(tester, server, user: _baloo, location: '/tasks');
         await tester.binding.setSurfaceSize(const Size(400, 1600));
         await tester.pumpAndSettle();
         Future<void> tap(Finder finder) async {
@@ -903,7 +891,7 @@ void main() {
           await tester.pumpAndSettle();
         }
 
-        await tap(find.byTooltip('Planifier une tâche'));
+        await tap(find.text('Planifier une tâche'));
         await tap(find.text('Tâche'));
         await tap(find.text('Balayer').last);
         expect(find.text('Description'), findsNothing);
@@ -945,7 +933,7 @@ void main() {
             },
           ),
         });
-        await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+        await pumpApp(tester, server, user: _baloo, location: '/tasks');
         expect(read('bac bleu'), findsNothing);
         await tester.tap(_bar('Meute Fleur Rouge  Nettoyage des communs'));
         await tester.pumpAndSettle();
@@ -966,7 +954,7 @@ void main() {
           tester,
           server,
           user: _baloo,
-          location: '/rooms/tasks/offers/tok',
+          location: '/tasks/offers/tok',
         );
         await tester.tap(find.text('Description'));
         await tester.pumpAndSettle();
@@ -983,7 +971,7 @@ void main() {
         'GET /api/tasks': (_) => (200, _page([], plans: true)),
         'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 10}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
       Future<void> tap(Finder finder) async {
@@ -992,7 +980,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.byTooltip('Planifier une tâche'));
+      await tap(find.text('Planifier une tâche'));
       await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
       await tap(find.text('Meute Fleur Rouge'));
       expect(_planning(find.text('janvier 2099')), findsOneWidget);
@@ -1036,7 +1024,7 @@ void main() {
         ),
         'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 4}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
       Future<void> tap(Finder finder) async {
@@ -1045,7 +1033,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.byTooltip('Planifier une tâche'));
+      await tap(find.text('Planifier une tâche'));
       await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
       expect(find.text('Réunions'), findsNothing);
       await tap(find.text('Troupe'));
@@ -1109,7 +1097,7 @@ void main() {
         'GET /api/tasks': (_) => (200, _page([], plans: true)),
         'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 2}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
       Future<void> tap(Finder finder) async {
@@ -1118,7 +1106,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.byTooltip('Planifier une tâche'));
+      await tap(find.text('Planifier une tâche'));
       await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
       await tap(find.text('Troupe'));
       await tap(find.text('1 semaine'));
@@ -1168,10 +1156,10 @@ void main() {
                 },
               ),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Planifier une tâche'));
+      await tester.tap(find.text('Planifier une tâche'));
       await tester.pumpAndSettle();
       expect(_planning(find.text('Réunion 14-17')), findsOneWidget);
       expect(_planning(find.text('Réunion sans titre')), findsOneWidget);
@@ -1206,7 +1194,7 @@ void main() {
       await tester.tap(find.byTooltip('Annuler'));
       await tester.pumpAndSettle();
       down = true;
-      await tester.tap(find.byTooltip('Planifier une tâche'));
+      await tester.tap(find.text('Planifier une tâche'));
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -1226,7 +1214,7 @@ void main() {
         'GET /api/tasks': (_) => (200, _page([], plans: true)),
         'POST /api/tasks': (_) => (201, {'id': 1, 'turns': 12}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
       Future<void> tap(Finder finder) async {
@@ -1235,7 +1223,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.byTooltip('Planifier une tâche'));
+      await tap(find.text('Planifier une tâche'));
       await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
       await tap(find.text('Meute Fleur Rouge'));
       await tap(_planning(find.text('12')));
@@ -1257,10 +1245,10 @@ void main() {
         'GET /api/tasks': (_) => (200, _page([], plans: true)),
         'POST /api/tasks': (_) => (400, {'error': 'task_without_day'}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Planifier une tâche'));
+      await tester.tap(find.text('Planifier une tâche'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Nettoyage');
       await tester.tap(find.text('Le lundi'));
@@ -1317,7 +1305,7 @@ void main() {
         'PATCH /api/tasks/2': (_) => (200, {'ok': true}),
         'DELETE /api/tasks/1': (_) => (200, {'ok': true}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
       expect(find.text('Le lundi'), findsOneWidget);
@@ -1406,7 +1394,7 @@ void main() {
         'POST /api/tasks/turns/3/days': (_) =>
             refused ? (409, {'error': 'turn_done'}) : (200, {'ok': true}),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
       Future<void> tap(Finder finder) async {
@@ -1511,16 +1499,13 @@ void main() {
           return (200, {'ok': true});
         },
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await tester.tap(_bar('Meute Fleur Rouge  Sortie des poubelles'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Échanger'));
       await tester.pumpAndSettle();
       expect(find.byType(QrImageView), findsOneWidget);
-      expect(
-        find.text('http://server.test/rooms/tasks/offers/tok'),
-        findsOneWidget,
-      );
+      expect(find.text('http://server.test/tasks/offers/tok'), findsOneWidget);
       await tester.ensureVisible(find.text('Retirer la proposition'));
       await tester.tap(find.text('Retirer la proposition'));
       await tester.pumpAndSettle();
@@ -1573,12 +1558,7 @@ void main() {
           'GET /api/tasks/offers/tok': (_) => (200, offered()),
           'POST /api/tasks/offers/tok': (_) => (200, {'ok': true}),
         });
-        await pumpApp(
-          tester,
-          server,
-          user: kaa,
-          location: '/rooms/tasks/offers/tok',
-        );
+        await pumpApp(tester, server, user: kaa, location: '/tasks/offers/tok');
         expect(find.text('Meute Fleur Rouge propose ce tour :'), findsOne);
         expect(find.text('Lundi 05/01/2099'), findsOneWidget);
         expect(find.text('Troupe le reprend.'), findsOneWidget);
@@ -1597,7 +1577,37 @@ void main() {
           {'sectionId': 8, 'turnId': 2},
         ]);
         expect(find.text('Les deux tours sont échangés.'), findsOneWidget);
-        expect(find.text('Tâches des locaux'), findsOneWidget);
+        expect(find.text('Tâches'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a link sent while the tasks were in the Locaux still opens the offer, once signed in',
+      (tester) async {
+        final server = _server({
+          'GET /api/auth/status': (_) => (200, status()),
+          'POST /api/auth/login': (_) =>
+              (200, {'token': 't' * 43, 'user': kaa}),
+          'GET /api/me': (_) => (200, {'user': kaa}),
+          'GET /api/tasks': (_) => (200, _page([])),
+          'GET /api/tasks/offers/tok': (_) => (200, offered()),
+        });
+        await pumpApp(tester, server, location: '/rooms/tasks/offers/tok');
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Adresse e-mail'),
+          'kaa@example.be',
+        );
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Mot de passe'),
+          'un long mot de passe',
+        );
+        await tester.tap(find.text('Se connecter'));
+        await tester.pumpAndSettle();
+        expect(find.text('Meute Fleur Rouge propose ce tour :'), findsOne);
+
+        await tester.tap(find.byTooltip('Retour'));
+        await tester.pumpAndSettle();
+        expect(find.text('janvier 2099'), findsOneWidget);
       },
     );
 
@@ -1610,12 +1620,7 @@ void main() {
         'GET /api/tasks/offers/tok': (_) => (200, offered()),
         'POST /api/tasks/offers/tok': (_) => (200, {'ok': true}),
       });
-      await pumpApp(
-        tester,
-        server,
-        user: kaa,
-        location: '/rooms/tasks/offers/tok',
-      );
+      await pumpApp(tester, server, user: kaa, location: '/tasks/offers/tok');
       await tester.tap(find.text('Reprendre ce tour'));
       await tester.pumpAndSettle();
       expect(server.bodiesOf('POST /api/tasks/offers/tok'), [
@@ -1641,7 +1646,7 @@ void main() {
             tester,
             server,
             user: _baloo,
-            location: '/rooms/tasks/offers/tok',
+            location: '/tasks/offers/tok',
           );
         }
 
@@ -1697,7 +1702,7 @@ void main() {
           server,
           user: _baloo,
           push: device,
-          location: '/rooms/tasks',
+          location: '/tasks',
         );
         expect(
           find.textContaining('La veille à 18 h et le jour même à 8 h'),
@@ -1746,7 +1751,7 @@ void main() {
           serverOf(asked),
           user: _baloo,
           push: FakePushDevice(granted: false),
-          location: '/rooms/tasks',
+          location: '/tasks',
         );
         await tester.ensureVisible(find.text('Notifications sur cet appareil'));
         await tester.tap(find.text('Notifications sur cet appareil'));
@@ -1770,12 +1775,12 @@ void main() {
           serverOf(asked),
           user: _baloo,
           push: device,
-          location: '/rooms/tasks',
+          location: '/tasks',
         );
         expect(asked, ['https://push.test/9']);
         expect(find.text('Envoyer une notification d’essai'), findsOneWidget);
 
-        await tester.tap(find.byTooltip('Retour'));
+        await tester.tap(find.byTooltip('Modules'));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Mon compte'));
         await tester.pumpAndSettle();
@@ -1802,7 +1807,7 @@ void main() {
           opened: true,
         ));
         await tester.pumpAndSettle();
-        expect(find.text('Tâches des locaux'), findsOneWidget);
+        expect(find.text('Tâches'), findsOneWidget);
 
         await tester.ensureVisible(find.text('Notifications sur cet appareil'));
         await tester.tap(find.text('Notifications sur cet appareil'));
@@ -1841,7 +1846,7 @@ void main() {
           serverOf([]),
           user: _baloo,
           push: FakePushDevice(throughFirebase: true),
-          location: '/rooms/tasks',
+          location: '/tasks',
         );
         expect(find.textContaining('otification'), findsNothing);
       },
@@ -1855,18 +1860,13 @@ void main() {
           serverOf([]),
           user: _baloo,
           push: FakePushDevice(supported: false),
-          location: '/rooms/tasks',
+          location: '/tasks',
         );
         expect(find.textContaining('à l’écran d’accueil'), findsOneWidget);
         expect(find.text('Notifications sur cet appareil'), findsNothing);
 
         await tester.pumpWidget(const SizedBox());
-        await pumpApp(
-          tester,
-          serverOf([]),
-          user: _baloo,
-          location: '/rooms/tasks',
-        );
+        await pumpApp(tester, serverOf([]), user: _baloo, location: '/tasks');
         expect(find.textContaining('otification'), findsNothing);
       },
     );
@@ -1879,7 +1879,7 @@ void main() {
         'GET /api/me': (_) => (200, {'user': _baloo}),
         'GET /api/tasks': (_) => (200, _page([_turn()])),
       });
-      await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
       await expectWheelScrollsAnywhere(tester, find.text('janvier 2099'));
     },
   );
@@ -1891,7 +1891,7 @@ void main() {
       'GET /api/me': (_) => (200, {'user': _baloo}),
       'GET /api/tasks': (_) => (200, _page([], reads: false)),
     });
-    await pumpApp(tester, server, user: _baloo, location: '/rooms/tasks');
+    await pumpApp(tester, server, user: _baloo, location: '/tasks');
     expect(find.textContaining('sont celles des sections'), findsOneWidget);
     expect(find.text('Toutes les sections'), findsNothing);
   });

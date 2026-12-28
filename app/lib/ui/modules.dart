@@ -156,15 +156,17 @@ final modules = <Module>[
     icon: DuoIcons.house,
     name: 'Locaux',
     page: const RoomsScreen(),
+    pages: {},
+  ),
+  (
+    path: '/tasks',
+    icon: DuoIcons.calendarCheck,
+    name: 'Tâches',
+    page: const TasksScreen(),
     pages: {
-      'tasks': ModulePage(
-        (_) => const TasksScreen(),
-        pages: {
-          // From the link and the QR code of an offer (app_state.dart).
-          'offers/:token': ModulePage(
-            (route) => OfferScreen(token: route.pathParameters['token']!),
-          ),
-        },
+      // From the link and the QR code of an offer (app_state.dart).
+      'offers/:token': ModulePage(
+        (route) => OfferScreen(token: route.pathParameters['token']!),
       ),
     },
   ),
