@@ -225,7 +225,6 @@ export function addBankLineRoutes(r, db, notifications) {
         // Once paid and matched with another line of the account, then noted unpaid.
         db.prepare('DELETE FROM bank_line_operations WHERE entry_id = ? AND line_id IN (SELECT id FROM bank_lines WHERE bank_account_id = ?)').run(entryId, account.id);
         db.prepare('UPDATE entries SET repaid_on = ?, bank_account_id = ? WHERE id = ?').run(line.date, account.id, entryId);
-        // Settled by this line already, it was only taken back above to be settled again.
         settled.push(entryId);
       }
       link.run(line.id, entryId, transferId, operation.outstanding || settledBefore.has(entryId) ? 1 : 0);

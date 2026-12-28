@@ -30,6 +30,13 @@ const TYPES = {
   account_created: { group: 'Administration', title: 'Nouveau compte', detail: 'Quand une personne invitée a créé son compte.', concerns: admin },
 };
 
+const LISTED = 3;
+/** The first of [items], and how many more: a push service refuses a message over 4 kB. */
+export const someOf = (items, separator) => {
+  const more = items.length - LISTED;
+  return `${items.slice(0, LISTED).join(separator)}${more > 0 ? ` et ${more} ${more === 1 ? 'autre' : 'autres'}` : ''}`;
+};
+
 /**
  * What the app tells its members. Each notification is kept for the app's own list, which no
  * setting turns off; [push] (push.js) shows it on the devices too, unless the member turned its

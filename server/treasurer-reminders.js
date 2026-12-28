@@ -1,5 +1,6 @@
 import { addDays, DAY_FROM, frDay, weekdayOf } from './calendar.js';
 import { treasurersOf } from './desk.js';
+import { someOf } from './notifications.js';
 import { salesCount } from './sales.js';
 
 const SOON_DAYS = 3;
@@ -18,7 +19,7 @@ export function createInvoiceReminders(db, notifications) {
     const due = unpaid.all({ today, soon: addDays(today, SOON_DAYS) }).filter((e) => notifications.due(`invoice:${e.id}:${e.due_on}:${e.late ? 'late' : 'soon'}`, today));
     for (const group of Map.groupBy(due, (e) => `${e.section_id}:${e.scout_year_id}:${e.late}`).values()) {
       const [{ section_id: sectionId, scout_year_id: yearId, section, late }] = group;
-      const listed = group.map((e) => `${e.supplier}, pour le ${frDay(e.due_on)}`).join(' ; ');
+      const listed = someOf(group.map((e) => `${e.supplier}, pour le ${frDay(e.due_on)}`), ' ; ');
       await notifications.tell('invoice', treasurersOf(db, sectionId), {
         title: late ? (group.length === 1 ? 'Facture en retard' : `${group.length} factures en retard`) : group.length === 1 ? 'Facture à payer' : `${group.length} factures à payer`,
         body: `${section} : ${listed}.`,

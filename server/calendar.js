@@ -92,7 +92,8 @@ export const belgianNow = () => belgianTime(new Date());
 
 const DAY_MS = 86_400_000;
 export const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
-export const addDays = (day, n) => new Date((dayNumber(day) + n) * DAY_MS).toISOString().slice(0, 10);/** 1 for a Monday, 7 for a Sunday. */
+export const addDays = (day, n) => new Date((dayNumber(day) + n) * DAY_MS).toISOString().slice(0, 10);
+/** 1 for a Monday, 7 for a Sunday. */
 export const weekdayOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 
 // When members are told of what is to come, in Belgium: the day before in the evening, the day itself in the morning.

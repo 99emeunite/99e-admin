@@ -413,6 +413,9 @@ describe('The notifications of the money', () => {
     assert.deepEqual(await at('2099-02-12T09:00'), [`Baloo: Facture en retard | MEUTE FLEUR ROUGE : Boulangerie, pour le 11/02/2099. | ${url}`]);
     assert.deepEqual(await at('2099-02-13T09:00'), []);
     await repaid(cakes, '2026-11-20');
+
+    for (const supplier of ['Colruyt', 'Delhaize', 'Aldi', 'Lidl', 'Spar']) await enter('expense', 4000, 'Courses', await party('expense', supplier), { dueOn: '2099-03-01' });
+    assert.deepEqual(await at('2099-03-01T09:00'), [`Baloo: 5 factures à payer | MEUTE FLEUR ROUGE : Colruyt, pour le 01/03/2099 ; Delhaize, pour le 01/03/2099 ; Aldi, pour le 01/03/2099 et 2 autres. | ${url}`]);
   });
 
   test('on Mondays, a section’s treasurers are told of its paid sales still to validate', async () => {

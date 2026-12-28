@@ -3,6 +3,7 @@ import { belgianTime, addDays, DAY_FROM } from './calendar.js';
 import { accountToPay } from './compta.js';
 import { epc, sepa } from './epc.js';
 import { euros } from './letter.js';
+import { someOf } from './notifications.js';
 
 const REMIND_DAYS = 14;
 
@@ -82,7 +83,7 @@ export function tellRepaid(db, notifications, entryIds, by) {
   for (const entries of Map.groupBy(repaid, (e) => `${e.user_id}:${e.section_id}`).values()) {
     const [{ user_id: userId, section }] = entries;
     const done = entries.every((e) => e.due_on === null) ? 'remboursé' : 'payé';
-    const what = entries.map((e) => `« ${e.description} »`).join(', ');
+    const what = someOf(entries.map((e) => `« ${e.description} »`), ', ');
     notifications.tell('repaid', [userId], {
       title: `${section} t’a ${done}`,
       body: `${euros(sumOf(entries))} pour ${what}.`,
