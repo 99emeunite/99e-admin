@@ -92,6 +92,7 @@ class _AdminAppState extends State<AdminApp> {
   /// A notification touched opens its page; one that comes with the app in front is said here.
   void _notified(PushMessage message) {
     if (message.opened) return _router.go(message.url);
+    unawaited(widget.state.countUnread());
     _messenger.currentState?.showSnackBar(
       SnackBar(
         content: Text('${message.title}\n${message.body}'),

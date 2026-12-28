@@ -1,0 +1,83 @@
+import { refuseImpersonated } from './auth.js';
+import { HttpError, int } from './http.js';
+import { sectionsLed } from './desk.js';
+
+const DAYS_KEPT = 90;
+const SHOWN = 200;
+
+const leader = ({ led }) => led.length > 0;
+
+/** Each kind of notification as Mon compte lists it, for those it is for. */
+const TYPES = {
+  turn_reminder: { group: 'Tâches', title: 'Tour à faire', detail: 'La veille à 18 h et le jour même à 8 h, tant que le tour n’est pas coché.', concerns: leader },
+};
+
+/**
+ * What the app tells its members. Each notification is kept for the app's own list, which no
+ * setting turns off; [push] (push.js) shows it on the devices too, unless the member turned its
+ * type off in Mon compte.
+ */
+export function createNotifications(db, push) {
+  const keep = db.prepare('INSERT INTO notifications (user_id, type, title, body, url, subject, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const muted = db.prepare('SELECT user_id FROM notification_mutes WHERE type = ?');
+
+  /**
+   * Tells the accounts [userIds], but the one [by] whom it comes. [url] is the page it opens,
+   * [subject] what [settle] names it by, and [pushed] what a locked screen may show in place of
+   * [body]. Resolves once the devices were told, for whoever waits for them.
+   */
+  function tell(type, userIds, { title, body, url, subject = null, pushed = body, by = null }) {
+    const told = [...new Set(userIds)].filter((id) => id !== by);
+    for (const id of told) keep.run(id, type, title, body, url, subject, Date.now());
+    const off = new Set(muted.all(type).map((m) => m.user_id));
+    return push.notify(told.filter((id) => !off.has(id)), { title, body: pushed, url });
+  }
+
+  /** What [subject] asked for is done: no one has it to read any more. */
+  const settle = (subject) => db.prepare('UPDATE notifications SET read_at = ? WHERE subject = ? AND read_at IS NULL').run(Date.now(), subject);
+
+  const forget = () => db.prepare('DELETE FROM notifications WHERE created_at < ?').run(Date.now() - DAYS_KEPT * 86_400_000);
+
+  return { tell, settle, forget };
+}
+
+export function addNotificationRoutes(r, db) {
+  const typesOf = (user) => {
+    const who = { led: sectionsLed(db, user.id) };
+    return Object.entries(TYPES).filter(([, type]) => type.concerns(who));
+  };
+  const unreadOf = (user) => db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(user.id).n;
+
+  r.add('GET', '/api/notifications', (ctx) => ({
+    notifications: db
+      .prepare('SELECT id, title, body, url, created_at, read_at FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?')
+      .all(ctx.user.id, SHOWN)
+      .map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, at: n.created_at, read: n.read_at !== null })),
+  }));
+  r.add('GET', '/api/notifications/unread', (ctx) => ({ unread: unreadOf(ctx.user) }));
+  // Up to the last one the member was shown: another may have come since.
+  r.add('POST', '/api/notifications/read', (ctx) => {
+    refuseImpersonated(ctx.user);
+    db.prepare('UPDATE notifications SET read_at = ? WHERE user_id = ? AND id <= ? AND read_at IS NULL').run(
+      Date.now(),
+      ctx.user.id,
+      int(ctx.body.upTo, 1, Number.MAX_SAFE_INTEGER, 'upTo'),
+    );
+    return { unread: unreadOf(ctx.user) };
+  });
+
+  r.add('GET', '/api/notifications/types', (ctx) => {
+    const off = new Set(db.prepare('SELECT type FROM notification_mutes WHERE user_id = ?').all(ctx.user.id).map((m) => m.type));
+    return { types: typesOf(ctx.user).map(([id, { group, title, detail }]) => ({ id, group, title, detail, on: !off.has(id) })) };
+  });
+  r.add('PATCH', '/api/notifications/types/:type', (ctx) => {
+    refuseImpersonated(ctx.user);
+    const { type } = ctx.params;
+    const { on } = ctx.body;
+    if (!Object.hasOwn(TYPES, type)) throw new HttpError(404, 'not_found');
+    if (typeof on !== 'boolean') throw new HttpError(400, 'invalid', { field: 'on' });
+    if (on) db.prepare('DELETE FROM notification_mutes WHERE user_id = ? AND type = ?').run(ctx.user.id, type);
+    else db.prepare('INSERT OR IGNORE INTO notification_mutes (user_id, type) VALUES (?, ?)').run(ctx.user.id, type);
+    return { ok: true };
+  });
+}

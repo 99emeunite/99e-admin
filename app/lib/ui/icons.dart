@@ -35,6 +35,10 @@ abstract final class DuoIcons {
     IconData(0xe7b1, fontFamily: _font),
     IconData(0xe7b0, fontFamily: _font),
   );
+  static const bell = DuoIconData(
+    IconData(0xe0cf, fontFamily: _font),
+    IconData(0xe0ce, fontFamily: _font),
+  );
   static const broom = DuoIconData(
     IconData(0xec55, fontFamily: _font),
     IconData(0xec54, fontFamily: _font),

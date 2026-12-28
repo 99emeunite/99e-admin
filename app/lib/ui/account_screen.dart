@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'icons.dart';
 import 'messages.dart';
+import 'notification_settings.dart';
 import 'scope.dart';
 import 'shell.dart';
 import 'sign_out.dart';
@@ -82,9 +83,11 @@ class _AccountScreenState extends State<AccountScreen> {
         const SizedBox(height: 32),
         if (app.impersonating)
           const Text(
-            'Tu as ouvert ce compte en tant qu’administrateur : son mot de passe et son compte Google ne changent que quand cette personne se connecte elle-même.',
+            'Tu as ouvert ce compte en tant qu’administrateur : son mot de passe, son compte Google et ses notifications ne changent que quand cette personne se connecte elle-même.',
           )
         else ...[
+          const NotificationSettings(),
+          const SizedBox(height: 32),
           Text('Mot de passe', style: theme.textTheme.titleMedium),
           const SizedBox(height: 12),
           if (user.hasPassword) ...[

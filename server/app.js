@@ -13,12 +13,13 @@ import { createDrive, addDriveRoutes } from './drive.js';
 import { createBackups } from './backup.js';
 import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
-import { createCalendar } from './calendar.js';
+import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addRoomRoutes, bookingEvents } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
 import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
 import { addPushRoutes, createPush } from './push.js';
+import { addNotificationRoutes, createNotifications } from './notifications.js';
 import { addDuesRoutes } from './dues.js';
 import { addAttestationRoutes } from './attestations.js';
 import { createMailer, addMailRoutes } from './mail.js';
@@ -454,6 +455,14 @@ export function createApp({ db, config = {} }) {
     return { user: publicUser(ctx.user, db) };
   });
 
+  const push = createPush(db, {
+    fetchPush: cfg.pushService,
+    firebase: cfg.firebaseAccount && { account: cfg.firebaseAccount, fetchFirebase: cfg.firebase },
+  });
+  addPushRoutes(r, push);
+  const notifications = createNotifications(db, push);
+  addNotificationRoutes(r, db);
+
   addAdminRoutes(r, db, { mailer, https: cfg.trustProxy });
   addDeskRoutes(r, db);
   addComptaRoutes(r, db, mailer);
@@ -471,14 +480,8 @@ export function createApp({ db, config = {} }) {
   const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar });
   addMeetingRoutes(r, meetings);
   addRoomRoutes(r, db, calendar, meetings);
-  addTaskRoutes(r, db, calendar, meetings);
+  addTaskRoutes(r, db, calendar, meetings, notifications);
   addFixedTaskRoutes(r, db, calendar);
-  const push = createPush(db, {
-    fetchPush: cfg.pushService,
-    firebase: cfg.firebaseAccount && { account: cfg.firebaseAccount, fetchFirebase: cfg.firebase },
-  });
-  addPushRoutes(r, push);
-  const remindOfTasks = createTaskReminders(db, push);
   addDuesRoutes(r, db, mailer);
   addAttestationRoutes(r, db, mailer, drive);
   addMailRoutes(r, mailer);
@@ -590,7 +593,12 @@ export function createApp({ db, config = {} }) {
   /** Every API route with who may call it ('none', 'user' or 'admin'): read by the security tests. */
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
   handle.sendToCalendar = calendar.sendLater;
-  handle.remindOfTasks = remindOfTasks;
+  const reminders = [createTaskReminders(db, notifications)];
+  /** Tells what is due at [now] (« 2027-01-16T18:00 », in Belgium) and was not told yet. */
+  handle.remind = async (now = belgianNow()) => {
+    notifications.forget();
+    for (const remind of reminders) await remind(now).catch((err) => console.error(`Some notifications were not sent: ${err.message}`));
+  };
   handle.backUp = createBackups(db, { key: cfg.backupKey, drive });
   return handle;
 }

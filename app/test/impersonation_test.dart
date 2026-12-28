@@ -112,8 +112,10 @@ void main() {
       // The device stays the administrator's to be notified on.
       expect(push.subscribed, 'https://push.test/akela');
       expect(
-        server.requests.where((r) => r.route.contains('/api/push')),
-        isEmpty,
+        server.requests
+            .where((r) => r.route.contains('/api/push'))
+            .map((r) => r.token),
+        everyElement('own-token'),
       );
     },
   );
@@ -134,10 +136,12 @@ void main() {
       expect(find.text(banner), findsNothing);
       // The administrator's own account is read behind the page.
       await tester.runAsync(pumpEventQueue);
-      expect(server.requests.map((r) => r.token), [
-        'session-token',
-        'own-token',
-      ]);
+      expect(
+        server.requests
+            .where((r) => r.route == 'GET /api/me')
+            .map((r) => r.token),
+        ['session-token', 'own-token'],
+      );
     },
   );
 

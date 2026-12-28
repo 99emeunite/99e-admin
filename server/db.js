@@ -956,6 +956,29 @@ const MIGRATIONS = [
   CREATE INDEX bank_line_operations_entry ON bank_line_operations(entry_id);
   CREATE INDEX bank_line_operations_transfer ON bank_line_operations(transfer_id);
   `,
+  // v64. What the app told each account (notifications.js): subject is what it asks for, if anything,
+  // for the notification to be read once someone has done it. notification_mutes: the types an
+  // account does not want on its devices; every other one is shown there.
+  `
+  CREATE TABLE notifications (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    url TEXT NOT NULL,
+    subject TEXT,
+    created_at INTEGER NOT NULL,
+    read_at INTEGER
+  );
+  CREATE INDEX notifications_user ON notifications(user_id);
+  CREATE INDEX notifications_subject ON notifications(subject) WHERE subject IS NOT NULL;
+  CREATE TABLE notification_mutes (
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    type TEXT NOT NULL,
+    PRIMARY KEY (user_id, type)
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

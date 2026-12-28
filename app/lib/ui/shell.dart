@@ -7,6 +7,7 @@ import '../core/app_info.dart';
 import 'branch_logo.dart';
 import 'icons.dart';
 import 'modules.dart';
+import 'notifications_screen.dart';
 import 'scope.dart';
 
 typedef _Destination = ({String path, DuoIconData icon, String label});
@@ -17,7 +18,7 @@ class ModeMemory {
   String? admin;
 }
 
-/// The usual frame: the modules, from the home page, and the member's account.
+/// The usual frame: the modules, from the home page, the notifications and the member's account.
 class Shell extends StatelessWidget {
   const Shell({
     super.key,
@@ -46,11 +47,17 @@ class Shell extends StatelessWidget {
                 onPressed: () => context.go('/'),
               ),
         title: Text(
-          module?.name ?? (location == '/account' ? 'Mon compte' : appName),
+          module?.name ??
+              switch (location) {
+                '/account' => 'Mon compte',
+                notificationsPath => 'Notifications',
+                _ => appName,
+              },
         ),
         actions: [
           if (context.app.user?.isAdmin ?? false)
             _AdminModeButton(memory: memory),
+          NotificationsButton(location: location),
           IconButton(
             tooltip: 'Mon compte',
             isSelected: location == '/account',
@@ -111,7 +118,10 @@ class AdminShell extends StatelessWidget {
         foregroundColor: scheme.onPrimaryContainer,
         beside: wide ? _railWidth + _railLine : 0,
         title: const Text('Administration'),
-        actions: [_AdminModeButton(memory: memory, on: true)],
+        actions: [
+          NotificationsButton(location: location),
+          _AdminModeButton(memory: memory, on: true),
+        ],
       ),
       body: wide
           ? Row(

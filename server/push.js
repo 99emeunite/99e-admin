@@ -204,6 +204,6 @@ export function addPushRoutes(r, push) {
   });
   // For a member to see that their device receives them.
   r.add('POST', '/api/push/test', async (ctx) => ({
-    sent: await push.notify([ctx.user.id], { title: '99e Admin', body: 'Les notifications arrivent bien sur cet appareil.', url: '/tasks' }),
+    sent: await push.notify([ctx.user.id], { title: '99e Admin', body: 'Les notifications arrivent bien sur cet appareil.', url: '/account' }),
   }));
 }

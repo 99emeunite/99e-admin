@@ -93,3 +93,5 @@ export const belgianNow = () => belgianTime(new Date());
 const DAY_MS = 86_400_000;
 export const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
 export const addDays = (day, n) => new Date((dayNumber(day) + n) * DAY_MS).toISOString().slice(0, 10);
+/** « 05/01/2099 ». */
+export const frDay = (day) => day.split('-').reverse().join('/');

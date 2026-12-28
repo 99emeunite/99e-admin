@@ -3,8 +3,8 @@ import { tx } from './db.js';
 import { newToken } from './auth.js';
 import { sectionJson } from './admin.js';
 import { isDate } from './compta.js';
-import { LED, currentYearId } from './desk.js';
-import { addDays, belgianNow, dayNumber, TIME_ZONE } from './calendar.js';
+import { leadersOf } from './desk.js';
+import { addDays, belgianNow, dayNumber, frDay, TIME_ZONE } from './calendar.js';
 import { fixedTaskJson, fixedTasks } from './fixed-tasks.js';
 import { checkPeriod, periodAsked, roomRights, sectionsByBranch } from './rooms.js';
 import { readRichText, richTextJson } from './rich-text.js';
@@ -15,7 +15,6 @@ const MAX_TURN_WEEKS = 52;
 const isHour = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 /** 1 for a Monday, 7 for a Sunday. */
 const weekdayOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
-const frDay = (day) => day.split('-').reverse().join('/');
 const today = () => belgianNow().slice(0, 10);
 
 /** The days from [from] to [to] that fall on [weekday]; every one for a task of any day. */
@@ -91,21 +90,20 @@ export function taskEvents(db) {
   };
 }
 
+/** What the notifications of a turn to do name it by, for them to be read once it is no longer to do. */
+const turnSubject = (id) => `turn:${id}`;
+
 // When the animateurs are told, in Belgium: the day before in the evening, the day itself in the morning.
 const EVE_FROM = '18:00';
 const DAY_FROM = '08:00';
 
 /**
  * The notifications of the turns: a section's animateurs are told the day before and on each day
- * their turn may be done, until it is, once each. [push] sends them (push.js).
+ * their turn may be done, until it is, once each. [notifications] tells them (notifications.js).
  */
-export function createTaskReminders(db, push) {
+export function createTaskReminders(db, notifications) {
   const toDo = db.prepare(`SELECT ${TURN} ${TURNS} AND t.done_on IS NULL AND t.from_day <= ? AND t.to_day >= ? ORDER BY t.id`);
   const told = db.prepare('INSERT INTO task_reminders (turn_id, section_id, day, eve, sent_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING');
-  const animateurs = db.prepare(
-    `SELECT DISTINCT p.user_id FROM people p JOIN memberships m ON m.person_id = p.id
-     WHERE m.section_id = ? AND m.function <> ? AND m.scout_year_id = ? AND p.user_id IS NOT NULL`,
-  );
   const message = (t, day, eve) => {
     const hours = t.starts_at === null ? '' : `, de ${t.starts_at} à ${t.ends_at}`;
     const once =
@@ -114,24 +112,23 @@ export function createTaskReminders(db, push) {
         : day === t.to_day
           ? ' C’est le dernier jour pour la faire.'
           : ` À faire une seule fois, d’ici le ${frDay(t.to_day)} : coche « Fait » pour ne plus recevoir de rappel.`;
-    return { title: `${eve ? 'Demain' : 'Aujourd’hui'} : ${t.name}`, body: `C’est le tour de ${t.section}${hours}.${once}`, url: '/tasks' };
+    return { title: `${eve ? 'Demain' : 'Aujourd’hui'} : ${t.name}`, body: `C’est le tour de ${t.section}${hours}.${once}`, url: '/tasks', subject: turnSubject(t.id) };
   };
 
-  /** Sends what is due at [now] (« 2027-01-16T18:00 », in Belgium) and was not sent yet. */
-  return async function remind(now = belgianNow()) {
+  return async function remind(now) {
     const date = now.slice(0, 10);
     const hour = now.slice(11);
     const due = [...(hour >= DAY_FROM ? [{ day: date, eve: 0 }] : []), ...(hour >= EVE_FROM ? [{ day: addDays(date, 1), eve: 1 }] : [])];
     for (const { day, eve } of due) {
       for (const turn of toDo.all(day, day).filter((t) => daysOf(t).includes(day))) {
         if (!told.run(turn.id, turn.section_id, day, eve, Date.now()).changes) continue;
-        await push.notify(animateurs.all(turn.section_id, LED, currentYearId(db)).map((a) => a.user_id), message(turn, day, eve));
+        await notifications.tell('turn_reminder', leadersOf(db, turn.section_id), message(turn, day, eve));
       }
     }
   };
 }
 
-export function addTaskRoutes(r, db, calendar, meetings) {
+export function addTaskRoutes(r, db, calendar, meetings, notifications) {
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const rightsOf = (user) => roomRights(db, user);
   const planner = (ctx) => {
@@ -367,6 +364,7 @@ export function addTaskRoutes(r, db, calendar, meetings) {
       if (!isDate(doneOn) || !daysOf(turn).includes(doneOn) || doneOn > today()) throw new HttpError(400, 'invalid', { field: 'doneOn' });
     }
     db.prepare('UPDATE task_turns SET done_on = ?, done_by = ?, offer = NULL WHERE id = ?').run(doneOn, doneOn === null ? null : ctx.user.id, turn.id);
+    if (doneOn !== null) notifications.settle(turnSubject(turn.id));
     changed('id = ?', turn.id);
     return { ok: true };
   });

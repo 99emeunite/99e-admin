@@ -12,6 +12,7 @@ import 'admin/users_screen.dart';
 import 'admin/years_screen.dart';
 import 'home_screen.dart';
 import 'modules.dart';
+import 'notifications_screen.dart';
 import 'shell.dart';
 import 'reset_password_screens.dart';
 import 'sign_in_screen.dart';
@@ -114,6 +115,10 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
             ],
           ),
           GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
+          GoRoute(
+            path: notificationsPath,
+            builder: (_, _) => const NotificationsScreen(),
+          ),
           for (final m in modules)
             GoRoute(
               path: m.path,

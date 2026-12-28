@@ -2377,3 +2377,22 @@ typedef AttestationEmail = ({
   /// The name of the attestation's file in it.
   String attachment,
 });
+
+/// What the server told the member, and the page it opens.
+typedef AppNotification = ({
+  int id,
+  String title,
+  String body,
+  String url,
+  DateTime at,
+  bool read,
+});
+
+/// A kind of notification, as the server words it, and whether the member's devices show it.
+typedef NotificationType = ({
+  String id,
+  String group,
+  String title,
+  String detail,
+  bool on,
+});

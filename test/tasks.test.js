@@ -621,7 +621,7 @@ describe('The notifications of the tasks', () => {
     }
     /** What each received at [now], in Belgium: « Baloo: title | body ». */
     const told = async (now) => {
-      await unit.app.remindOfTasks(now);
+      await unit.app.remind(now);
       return firstNames.flatMap((firstName) => browsers[firstName].received().map((n) => `${firstName}: ${n.title} | ${n.body}`));
     };
     return { ...unit, push, browsers, told };
@@ -640,7 +640,7 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual(await told('2099-01-05T12:00'), []);
     assert.deepEqual(await told('2099-01-11T23:55'), ['Kaa: Demain : Sortie des poubelles | C’est le tour de LA TROUPE RANGERS.']);
 
-    await app.remindOfTasks('2099-01-12T09:00');
+    await app.remind('2099-01-12T09:00');
     assert.deepEqual(browsers.Kaa.received(), [{ title: 'Aujourd’hui : Sortie des poubelles', body: 'C’est le tour de LA TROUPE RANGERS.', url: '/tasks' }]);
   });
 

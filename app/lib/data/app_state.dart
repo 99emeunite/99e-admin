@@ -1470,7 +1470,73 @@ class AppState extends ChangeNotifier {
     }),
   );
 
-  /// Whether this device receives the notifications of the member's tasks; null where it shows
+  /// How many notifications the member has not read.
+  int get unread => _unread;
+  var _unread = 0;
+
+  /// Not without a connection: they are counted once the server answers again.
+  Future<void> countUnread() async {
+    if (_offline) return;
+    try {
+      _setUnread(await _call(() => api.get('/api/notifications/unread')));
+    } on ApiException {
+      // Counted again on the next page.
+    }
+  }
+
+  void _setUnread(dynamic data) {
+    _unread = (data as Map)['unread'] as int;
+    notifyListeners();
+  }
+
+  /// The last first.
+  Future<List<AppNotification>> notifications() async {
+    final data = await _read('/api/notifications') as Map;
+    return [
+      for (final n in (data['notifications'] as List).cast<Map>())
+        (
+          id: n['id'] as int,
+          title: n['title'] as String,
+          body: n['body'] as String,
+          url: n['url'] as String,
+          at: DateTime.fromMillisecondsSinceEpoch(n['at'] as int),
+          read: n['read'] as bool,
+        ),
+    ];
+  }
+
+  /// The member has read their notifications, up to [upTo], the last they were shown; an
+  /// administrator signed in as them leaves them unread.
+  Future<void> readNotifications({required int upTo}) async {
+    if (impersonating) return;
+    try {
+      _setUnread(
+        await _call(() => api.post('/api/notifications/read', {'upTo': upTo})),
+      );
+    } on ApiException {
+      // Read the next time the member opens them.
+    }
+  }
+
+  /// Those that concern the member.
+  Future<List<NotificationType>> notificationTypes() async {
+    final data = await _read('/api/notifications/types') as Map;
+    return [
+      for (final t in (data['types'] as List).cast<Map>())
+        (
+          id: t['id'] as String,
+          group: t['group'] as String,
+          title: t['title'] as String,
+          detail: t['detail'] as String,
+          on: t['on'] as bool,
+        ),
+    ];
+  }
+
+  Future<void> setNotificationType(String id, bool on) =>
+      _call(() => api.patch('/api/notifications/types/$id', {'on': on}));
+
+  /// Whether this device receives the member's notifications; null where it shows
   /// none. A device that does is the member's from now on, whoever asked for them on it: an
   /// administrator signed in as a member keeps theirs.
   Future<bool?> notified() async {
@@ -1491,7 +1557,7 @@ class AppState extends ChangeNotifier {
     try {
       await notified();
     } catch (_) {
-      // Told at the next start, or on the page of the tasks.
+      // Told at the next start, or in Mon compte.
     }
   }
 
@@ -2453,6 +2519,7 @@ class AppState extends ChangeNotifier {
     await _loadWaiting();
     _offline = false;
     _keptSince = null;
+    _unread = 0;
     notifyListeners();
     unawaited(_sendWaiting());
   }

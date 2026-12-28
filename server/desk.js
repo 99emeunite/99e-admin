@@ -256,6 +256,16 @@ export const sectionsLed = (db, userId) =>
     )
     .all(userId, LED, currentYearId(db));
 
+/** The accounts of the animateurs of the section, in the current scout year. */
+export const leadersOf = (db, sectionId) =>
+  db
+    .prepare(
+      `SELECT DISTINCT p.user_id FROM people p JOIN memberships m ON m.person_id = p.id
+       WHERE m.section_id = ? AND m.function <> ? AND m.scout_year_id = ? AND p.user_id IS NOT NULL`,
+    )
+    .all(sectionId, LED, currentYearId(db))
+    .map((p) => p.user_id);
+
 /**
  * The name a meute's animateur goes by there, from the functions held in louveteaux sections:
  * null for a cub or anyone outside the meutes.

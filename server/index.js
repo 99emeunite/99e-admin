@@ -54,10 +54,9 @@ server.listen(port, host, () => {
 handler.sendToCalendar();
 setInterval(handler.sendToCalendar, 10 * 60_000).unref();
 
-// The notifications of the tasks, within minutes of their hour, or of the server's start after it.
-const remindOfTasks = () => handler.remindOfTasks().catch((err) => console.error(`The tasks' notifications were not sent: ${err.message}`));
-remindOfTasks();
-setInterval(remindOfTasks, 5 * 60_000).unref();
+// The notifications due at an hour, within minutes of it, or of the server's start after it.
+handler.remind();
+setInterval(() => handler.remind(), 5 * 60_000).unref();
 
 // Soon after midnight, or once Google answers again: a copy made that day is not made twice.
 const backUp = () => handler.backUp().catch((err) => console.error(`The database was not backed up: ${err.message}`));
