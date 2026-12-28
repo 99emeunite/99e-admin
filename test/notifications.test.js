@@ -30,7 +30,8 @@ async function start(config = {}) {
     for (const name of names) {
       const news = (await list(name)).filter((n) => n.id > seen[name]).reverse();
       if (news.length) seen[name] = news.at(-1).id;
-      fresh.push(...news.map((n) => `${name}: ${n.title} | ${n.body} | ${n.url}`));
+      // An amount's no-break space as a plain one.
+      fresh.push(...news.map((n) => `${name}: ${n.title} | ${n.body} | ${n.url}`.replaceAll('\u00a0', ' ')));
     }
     return fresh;
   };
@@ -296,5 +297,131 @@ describe('The notifications of the tasks', () => {
     await told();
     await app.remind(`${day(8)}T08:00`);
     assert.deepEqual(await told(), []);
+  });
+});
+
+describe('The notifications of the money', () => {
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
+  const IBAN = 'BE68539007547034';
+
+  /** The meute, Baloo its treasurer, with its account, an activity, and what its treasurer enters as the app sends it. */
+  async function withBooks() {
+    const unit = await start();
+    const { as, sections, year, designate, people, told, app } = unit;
+    await designate('louveteaux', 'Baloo');
+    await designate('staff', 'Hathi');
+    const section = `/api/compta/sections/${sections.louveteaux}`;
+    const account = (await as('Hathi', 'POST', `${section}/bank-accounts`, { name: 'Compte courant', holder: 'Meute', iban: IBAN, openingBalance: 0 })).data;
+    const activity = (await as('Baloo', 'POST', `${section}/activities`, { yearId: year.id, name: 'Camp' })).data;
+    const personOf = async (branch, firstName) => (await people(branch)).find((p) => p.firstName === firstName).id;
+    const party = async (kind, name, personId = null) => (await as('Baloo', 'POST', '/api/compta/counterparties', { kind, personId, name, email: null, iban: null })).data;
+    const enter = async (kind, amount, description, counterparty, cells = {}) =>
+      (await as('Baloo', 'POST', `${section}/entries`, { kind, date: '2026-11-02', amount, activityId: activity.id, categories: [{ categoryId: null, amount }], description, counterpartyId: counterparty.id, repaidOn: null, bankAccountId: null, ...cells })).data;
+    const repaid = (entry, repaidOn) => as('Baloo', 'PATCH', `/api/compta/entries/${entry.id}/repaid`, { repaidOn });
+    const at = async (now) => {
+      await app.remind(now);
+      return told();
+    };
+    const raksha = await personOf('louveteaux', 'Raksha');
+    return { ...unit, section, account, activity, party, enter, repaid, at, raksha };
+  }
+
+  test('a member is told what they owe a section the day after it is entered, then every two weeks until they pay it; the amount stays off their locked screen', async () => {
+    const { enter, party, repaid, at, raksha, phones } = await withBooks();
+    const entry = await enter('income', 3500, 'Week-end', await party('income', 'Raksha Louve', raksha));
+    assert.deepEqual(await at(`${day(0)}T09:00`), []);
+    assert.deepEqual(await at(`${day(1)}T07:55`), []);
+    phones.Raksha.received();
+    const said = 'Raksha: Tu dois de l’argent à MEUTE FLEUR ROUGE | Il te reste 35,00 € à payer. Le détail et le QR code de paiement sont ici. | /account/debts';
+    assert.deepEqual(await at(`${day(1)}T08:00`), [said]);
+    assert.deepEqual(phones.Raksha.received(), [{ title: 'Tu dois de l’argent à MEUTE FLEUR ROUGE', body: 'Le détail et le QR code de paiement sont dans 99e Admin.', url: '/account/debts' }]);
+    assert.deepEqual(await at(`${day(14)}T08:00`), []);
+    assert.deepEqual(await at(`${day(15)}T08:00`), [said]);
+    await repaid(entry, '2026-11-20');
+    assert.deepEqual(await at(`${day(29)}T08:00`), []);
+  });
+
+  test('a sum entered since is told the next day; what the section owes them makes up for it', async () => {
+    const { db, enter, party, at, raksha } = await withBooks();
+    const debtor = await party('income', 'Raksha Louve', raksha);
+    await enter('income', 3500, 'Week-end', debtor);
+    assert.equal((await at(`${day(1)}T08:00`)).length, 1);
+    const later = await enter('income', 1000, 'Tee-shirt', debtor);
+    db.prepare('UPDATE entries SET created_at = ? WHERE id = ?').run(Date.now() + 2 * 86_400_000, later.id);
+    assert.deepEqual(await at(`${day(2)}T08:00`), []);
+    assert.match((await at(`${day(3)}T08:00`))[0], /45,00 €/);
+    await enter('expense', 4500, 'Bois', await party('expense', 'Raksha Louve', raksha));
+    assert.deepEqual(await at(`${day(30)}T08:00`), []);
+  });
+
+  test('« Ce que je dois »: each section with what it is owed and owes over the years, the balance and the QR code that pays it; another’s is never shown', async () => {
+    const { as, enter, party, raksha } = await withBooks();
+    await enter('income', 3500, 'Week-end', await party('income', 'Raksha Louve', raksha));
+    await enter('expense', 1000, 'Bois', await party('expense', 'Raksha Louve', raksha));
+    const [mine, ...others] = (await as('Raksha', 'GET', '/api/me/debts')).data.sections;
+    assert.deepEqual(others, []);
+    assert.equal(mine.section.name, 'MEUTE FLEUR ROUGE');
+    assert.deepEqual([mine.due, mine.owed, mine.balance, mine.account], [
+      [{ date: '2026-11-02', amount: 3500, description: 'Week-end', activity: 'Camp' }],
+      [{ date: '2026-11-02', amount: 1000, description: 'Bois', activity: 'Camp' }],
+      2500,
+      { holder: 'Meute', iban: IBAN },
+    ]);
+    assert.deepEqual(mine.qr.split('\n').slice(5), ['Meute', IBAN, 'EUR25.00', '', '', 'Raksha Louve']);
+    assert.deepEqual((await as('Kaa', 'GET', '/api/me/debts')).data.sections, []);
+    assert.deepEqual((await as('Akela', 'GET', '/api/me/debts')).data.sections, []);
+  });
+
+  test('a member is told once the expense they advanced is repaid, by hand or matched with the bank’s line, several at once in one; not of its day corrected', async () => {
+    const { as, account, enter, party, repaid, told, raksha } = await withBooks();
+    const creditor = await party('expense', 'Raksha Louve', raksha);
+    const [wood, rope, food] = [await enter('expense', 1000, 'Bois', creditor), await enter('expense', 2000, 'Corde', creditor), await enter('expense', 500, 'Pain', creditor)];
+    await told();
+    await repaid(food, '2026-11-20');
+    assert.deepEqual(await told(), ['Raksha: MEUTE FLEUR ROUGE t’a remboursé | 5,00 € pour « Pain ». | /account/debts']);
+    await repaid(food, '2026-11-21');
+    await repaid(food, null);
+    assert.deepEqual(await told(), []);
+
+    const path = `/api/compta/bank-accounts/${account.id}`;
+    await as('Baloo', 'POST', `${path}/lines`, {
+      iban: IBAN,
+      lines: [{ reference: 'C6H13AG0AT00021B', date: '2026-11-22', amount: -3000, label: 'Virement', counterpartyName: null, counterpartyIban: null, communication: null }],
+    });
+    const { lines } = (await as('Baloo', 'GET', `${path}/years/1/lines`)).data;
+    const matched = await as('Baloo', 'POST', `${path}/matches`, { matches: [{ lineId: lines[0].id, entryIds: [wood.id, rope.id], transferIds: [], ignored: false }] });
+    assert.equal(matched.status, 200);
+    assert.deepEqual(await told(), ['Raksha: MEUTE FLEUR ROUGE t’a remboursé | 30,00 € pour « Bois », « Corde ». | /account/debts']);
+  });
+
+  test('a section’s treasurers are told of an invoice three days before it is due and once it is over, once each, and no one else', async () => {
+    const { sections, year, enter, party, repaid, at } = await withBooks();
+    const bakery = await party('expense', 'Boulangerie');
+    const bread = await enter('expense', 4000, 'Pain', bakery, { dueOn: '2099-02-10' });
+    const cakes = await enter('expense', 4000, 'Gâteaux', bakery, { dueOn: '2099-02-11' });
+    const url = `/compta/sections/${sections.louveteaux}/years/${year.id}`;
+    assert.deepEqual(await at('2099-02-06T09:00'), []);
+    assert.deepEqual(await at('2099-02-07T09:00'), [`Baloo: Facture à payer | MEUTE FLEUR ROUGE : Boulangerie, pour le 10/02/2099. | ${url}`]);
+    await repaid(bread, '2026-11-20');
+    assert.deepEqual((await at('2099-02-08T09:00')).length, 1);
+    assert.deepEqual(await at('2099-02-11T09:00'), []);
+    assert.deepEqual(await at('2099-02-12T09:00'), [`Baloo: Facture en retard | MEUTE FLEUR ROUGE : Boulangerie, pour le 11/02/2099. | ${url}`]);
+    assert.deepEqual(await at('2099-02-13T09:00'), []);
+    await repaid(cakes, '2026-11-20');
+  });
+
+  test('on Mondays, a section’s treasurers are told of its paid sales still to validate', async () => {
+    const { as, sections, at } = await withBooks();
+    const shop = `/api/sales/sections/${sections.louveteaux}`;
+    const article = (await as('Raksha', 'POST', `${shop}/articles`, { name: 'Gaufres', price: 350, activityId: null, categoryId: null })).data;
+    const sale = (await as('Raksha', 'POST', `${shop}/sales`, { date: '2026-12-12', lines: [{ articleId: article.id, quantity: 1 }] })).data;
+    assert.ok(sale.id);
+    assert.deepEqual(await at('2099-01-05T09:00'), []);
+    await as('Raksha', 'POST', `/api/sales/${sale.id}/paid`, { cash: true });
+    const said = `Baloo: Une vente à valider | MEUTE FLEUR ROUGE : elle est payée, et pas encore dans la Compta. | /sales/sections/${sections.louveteaux}`;
+    assert.deepEqual(await at('2099-01-06T09:00'), []);
+    assert.deepEqual(await at('2099-01-12T09:00'), [said]);
+    assert.deepEqual(await at('2099-01-12T10:00'), []);
+    assert.deepEqual(await at('2099-01-19T09:00'), [said]);
   });
 });

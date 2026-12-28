@@ -256,15 +256,19 @@ export const sectionsLed = (db, userId) =>
     )
     .all(userId, LED, currentYearId(db));
 
-/** The accounts of the animateurs of the section, in the current scout year. */
-export const leadersOf = (db, sectionId) =>
+const accountsLeading = (db, sectionId, where = '1') =>
   db
     .prepare(
       `SELECT DISTINCT p.user_id FROM people p JOIN memberships m ON m.person_id = p.id
-       WHERE m.section_id = ? AND m.function <> ? AND m.scout_year_id = ? AND p.user_id IS NOT NULL`,
+       WHERE m.section_id = ? AND m.function <> ? AND m.scout_year_id = ? AND p.user_id IS NOT NULL AND ${where}`,
     )
     .all(sectionId, LED, currentYearId(db))
     .map((p) => p.user_id);
+/** The accounts of the animateurs of the section, in the current scout year. */
+export const leadersOf = (db, sectionId) => accountsLeading(db, sectionId);
+/** Those of them who keep its books. */
+export const treasurersOf = (db, sectionId) =>
+  accountsLeading(db, sectionId, 'EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id)');
 
 /**
  * The name a meute's animateur goes by there, from the functions held in louveteaux sections:

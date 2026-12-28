@@ -1524,6 +1524,38 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Those the member owes most first.
+  Future<List<Debt>> debts() async {
+    final data = await _read('/api/me/debts') as Map;
+    List<DebtLine> lines(dynamic list) => [
+      for (final l in (list as List).cast<Map>())
+        (
+          date: DateTime.parse(l['date'] as String),
+          amount: l['amount'] as int,
+          description: l['description'] as String,
+          activity: l['activity'] as String,
+        ),
+    ];
+    return [
+      for (final d in (data['sections'] as List).cast<Map>())
+        (
+          section: Section.fromJson(d['section'] as Map<String, dynamic>),
+          name: d['name'] as String,
+          due: lines(d['due']),
+          owed: lines(d['owed']),
+          balance: d['balance'] as int,
+          account: switch (d['account']) {
+            final Map a => (
+              holder: a['holder'] as String,
+              iban: a['iban'] as String,
+            ),
+            _ => null,
+          },
+          qr: d['qr'] as String?,
+        ),
+    ];
+  }
+
   /// Those that concern the member.
   Future<List<NotificationType>> notificationTypes() async {
     final data = await _read('/api/notifications/types') as Map;

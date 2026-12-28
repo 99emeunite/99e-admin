@@ -2390,6 +2390,27 @@ typedef AppNotification = ({
   bool read,
 });
 
+typedef DebtLine = ({
+  DateTime date,
+  int amount,
+  String description,
+  String activity,
+});
+
+/// Where the member stands with a section, over the scout years: what they still owe it ([due]) and
+/// what it still owes them ([owed]). [balance]: what they owe, once each makes up for the other, or
+/// below zero what they are owed. To pay it into [account] in the name of [name], [qr] is the text of
+/// the payment QR code; both null when they owe nothing or the section has no such account.
+typedef Debt = ({
+  Section section,
+  String name,
+  List<DebtLine> due,
+  List<DebtLine> owed,
+  int balance,
+  ({String holder, String iban})? account,
+  String? qr,
+});
+
 /// A kind of notification, as the server words it, and whether the member's devices show it.
 typedef NotificationType = ({
   String id,

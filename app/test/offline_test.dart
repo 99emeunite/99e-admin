@@ -276,7 +276,12 @@ void main() {
         );
 
         await reopen(tester, server, store, location: '/account');
-        await tester.ensureVisible(find.text('Se déconnecter'));
+        await tester.scrollUntilVisible(
+          find.text('Se déconnecter'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
         await tester.tap(find.text('Se déconnecter'));
         await tester.pumpAndSettle();
         expect(

@@ -10,6 +10,7 @@ import 'admin/rooms_screen.dart';
 import 'admin/user_screen.dart';
 import 'admin/users_screen.dart';
 import 'admin/years_screen.dart';
+import 'debts_screen.dart';
 import 'home_screen.dart';
 import 'modules.dart';
 import 'notifications_screen.dart';
@@ -114,7 +115,13 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
               ),
             ],
           ),
-          GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
+          GoRoute(
+            path: '/account',
+            builder: (_, _) => const AccountScreen(),
+            routes: overModule({
+              'debts': ModulePage((_) => const DebtsScreen()),
+            }),
+          ),
           GoRoute(
             path: notificationsPath,
             builder: (_, _) => const NotificationsScreen(),

@@ -4,6 +4,7 @@ import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
 import { IN_ROUTE, LED, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
 import { ADDRESS } from './smtp.js';
 import { reminderEmail } from './reminder.js';
+import { tellRepaid } from './debts.js';
 
 export function comptaRights(db, userId) {
   const led = sectionsLed(db, userId);
@@ -123,7 +124,7 @@ export function insertMemberIncomes(db, sectionId, incomes) {
 export const accountToPay = (db, sectionId) =>
   db.prepare('SELECT holder, iban FROM bank_accounts WHERE section_id = ? AND is_default AND holder IS NOT NULL').get(sectionId);
 
-export function addComptaRoutes(r, db, mailer) {
+export function addComptaRoutes(r, db, mailer, notifications) {
   const admin = { auth: 'admin' };
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
 
@@ -770,6 +771,7 @@ export function addComptaRoutes(r, db, mailer) {
       db.prepare('DELETE FROM entry_categories WHERE entry_id = ?').run(entry.id);
       splitInto(db, entry.id, e.categories);
     });
+    if (entry.repaidOn === null) tellRepaid(db, notifications, [entry.id], ctx.user.id);
     return entries('e.id = ?', entry.id)[0];
   });
   // The day a debtor or a creditor is repaid, all an entry of a closed activity may still change.
@@ -778,6 +780,7 @@ export function addComptaRoutes(r, db, mailer) {
     const { repaidOn } = ctx.body ?? {};
     if (repaidOn !== null && !(entry.counterpartyId !== null && isDate(repaidOn))) throw new HttpError(400, 'invalid', { field: 'repaidOn' });
     db.prepare('UPDATE entries SET repaid_on = ? WHERE id = ?').run(repaidOn, entry.id);
+    if (entry.repaidOn === null) tellRepaid(db, notifications, [entry.id], ctx.user.id);
     return entries('e.id = ?', entry.id)[0];
   });
   r.add('DELETE', '/api/compta/entries/:id', (ctx) => {

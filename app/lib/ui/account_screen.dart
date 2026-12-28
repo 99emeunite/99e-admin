@@ -1,3 +1,4 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'icons.dart';
@@ -86,6 +87,12 @@ class _AccountScreenState extends State<AccountScreen> {
             'Tu as ouvert ce compte en tant qu’administrateur : son mot de passe, son compte Google et ses notifications ne changent que quand cette personne se connecte elle-même.',
           )
         else ...[
+          OutlinedButton.icon(
+            onPressed: () => context.go('/account/debts'),
+            icon: const DuoIcon(DuoIcons.wallet),
+            label: const Text('Ce que je dois'),
+          ),
+          const SizedBox(height: 32),
           const NotificationSettings(),
           const SizedBox(height: 32),
           Text('Mot de passe', style: theme.textTheme.titleMedium),

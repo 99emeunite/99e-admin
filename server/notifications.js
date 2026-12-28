@@ -7,6 +7,8 @@ const DAYS_KEPT = 90;
 const SHOWN = 200;
 
 const leader = ({ led }) => led.length > 0;
+const treasurer = ({ led }) => led.some((l) => l.treasurer);
+const linked = ({ person }) => person;
 const decider = ({ decides }) => decides;
 
 /** Each kind of notification as Mon compte lists it, for those it is for. */
@@ -19,6 +21,10 @@ const TYPES = {
   booking_request: { group: 'Locaux', title: 'Réservation à approuver', detail: 'Quand une section demande un local qui attend ton accord.', concerns: decider },
   booking_answer: { group: 'Locaux', title: 'Réponse à une réservation', detail: 'Quand une réservation de ta section est acceptée, refusée ou annulée.', concerns: leader },
   booking_reminder: { group: 'Locaux', title: 'Réservation du lendemain', detail: 'La veille à 18 h, pour les locaux que ta section a réservés.', concerns: leader },
+  debt: { group: 'Argent', title: 'Argent à payer', detail: 'Quand tu dois de l’argent à une section : le lendemain, puis toutes les deux semaines jusqu’au paiement. Le montant ne s’affiche que dans l’application.', concerns: linked },
+  repaid: { group: 'Argent', title: 'Dépense remboursée', detail: 'Quand une section te rembourse une dépense que tu as avancée.', concerns: linked },
+  invoice: { group: 'Argent', title: 'Facture à payer', detail: 'Trois jours avant l’échéance d’une facture de ta section, puis si elle est dépassée.', concerns: treasurer },
+  sales_to_validate: { group: 'Argent', title: 'Ventes à valider', detail: 'Le lundi, s’il reste des ventes payées à mettre dans la Compta de ta section.', concerns: treasurer },
 };
 
 /**
@@ -48,14 +54,18 @@ export function createNotifications(db, push) {
   /** Whether [key] is still to be told, on [day]; it then counts as told. */
   const due = (key, day) => db.prepare('INSERT INTO notices (key, day) VALUES (?, ?) ON CONFLICT DO NOTHING').run(key, day).changes > 0;
 
+  /** The last day [key], to be told again some days later, was; null before the first. */
+  const lastTold = (key) => db.prepare('SELECT day FROM notices WHERE key = ?').get(key)?.day ?? null;
+  const toldOn = (key, day) => db.prepare('INSERT INTO notices (key, day) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET day = excluded.day').run(key, day);
+
   const forget = () => db.prepare('DELETE FROM notifications WHERE created_at < ?').run(Date.now() - DAYS_KEPT * 86_400_000);
 
-  return { tell, settle, due, forget };
+  return { tell, settle, due, lastTold, toldOn, forget };
 }
 
 export function addNotificationRoutes(r, db) {
   const typesOf = (user) => {
-    const who = { led: sectionsLed(db, user.id), decides: roomRights(db, user).decides };
+    const who = { led: sectionsLed(db, user.id), decides: roomRights(db, user).decides, person: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(user.id) };
     return Object.entries(TYPES).filter(([, type]) => type.concerns(who));
   };
   const unreadOf = (user) => db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(user.id).n;

@@ -1,6 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { MOVES, bankAccountJson, comptaRights, isAmount, isDate } from './compta.js';
+import { tellRepaid } from './debts.js';
 import { plain } from './desk.js';
 
 const MAX_LINES = 5000;
@@ -70,7 +71,7 @@ const keyOf = (o) => (o.entry_id !== null ? `entry ${o.entry_id}` : `transfer ${
  * The statements of a section's bank accounts, which its treasurers match with its books and the unit
  * staff's read; no one else, since they name who pays it, and from which account.
  */
-export function addBankLineRoutes(r, db) {
+export function addBankLineRoutes(r, db, notifications) {
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
   const accountOf = (ctx) => {
     const account = db.prepare('SELECT * FROM bank_accounts WHERE id = ?').get(readId(ctx));
@@ -196,6 +197,7 @@ export function addBankLineRoutes(r, db) {
 
   // What each line is, in place of what it was matched with: operations of the books, some still to
   // pay, which are then paid that day through the account, or nothing the books should know of.
+  /** The ids of the entries it settles. */
   const matchOne = (account, match) => {
     const { lineId, entryIds, transferIds, ignored } = match ?? {};
     const line = Number.isInteger(lineId) && db.prepare('SELECT id, date FROM bank_lines WHERE id = ? AND bank_account_id = ?').get(lineId, account.id);
@@ -213,6 +215,7 @@ export function addBankLineRoutes(r, db) {
     db.prepare('UPDATE bank_lines SET ignored = ? WHERE id = ?').run(ignored ? 1 : 0, line.id);
 
     const operations = new Map(operationsOf(account).map((o) => [keyOf({ entry_id: o.entryId, transfer_id: o.transferId }), o]));
+    const settled = [];
     const link = db.prepare('INSERT INTO bank_line_operations (line_id, entry_id, transfer_id, settled) VALUES (?, ?, ?, ?)');
     for (const [field, entryId, transferId] of [...entryIds.map((id) => ['entryIds', id, null]), ...transferIds.map((id) => ['transferIds', null, id])]) {
       const operation = operations.get(keyOf({ entry_id: entryId, transfer_id: transferId }));
@@ -222,15 +225,19 @@ export function addBankLineRoutes(r, db) {
         // Once paid and matched with another line of the account, then noted unpaid.
         db.prepare('DELETE FROM bank_line_operations WHERE entry_id = ? AND line_id IN (SELECT id FROM bank_lines WHERE bank_account_id = ?)').run(entryId, account.id);
         db.prepare('UPDATE entries SET repaid_on = ?, bank_account_id = ? WHERE id = ?').run(line.date, account.id, entryId);
+        // Settled by this line already, it was only taken back above to be settled again.
+        settled.push(entryId);
       }
       link.run(line.id, entryId, transferId, operation.outstanding || settledBefore.has(entryId) ? 1 : 0);
     }
+    return settled;
   };
   r.add('POST', '/api/compta/bank-accounts/:id/matches', (ctx) => {
     const account = writableAccount(ctx);
     const { matches } = ctx.body;
     if (!Array.isArray(matches) || matches.length === 0 || matches.length > MAX_LINES) throw new HttpError(400, 'invalid', { field: 'matches' });
-    tx(db, () => matches.forEach((m) => matchOne(account, m)));
+    const settled = tx(db, () => matches.flatMap((m) => matchOne(account, m)));
+    tellRepaid(db, notifications, settled, ctx.user.id);
     return { ok: true };
   });
 }

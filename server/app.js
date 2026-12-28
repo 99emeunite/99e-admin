@@ -18,6 +18,8 @@ import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addRoomRoutes, bookingEvents, createRoomReminders } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
 import { addTaskRoutes, createTaskReminders, taskEvents } from './tasks.js';
+import { addDebtRoutes, createDebtReminders } from './debts.js';
+import { createInvoiceReminders, createSalesReminders } from './treasurer-reminders.js';
 import { addPushRoutes, createPush } from './push.js';
 import { addNotificationRoutes, createNotifications } from './notifications.js';
 import { addDuesRoutes } from './dues.js';
@@ -465,8 +467,9 @@ export function createApp({ db, config = {} }) {
 
   addAdminRoutes(r, db, { mailer, https: cfg.trustProxy });
   addDeskRoutes(r, db);
-  addComptaRoutes(r, db, mailer);
-  addBankLineRoutes(r, db);
+  addComptaRoutes(r, db, mailer, notifications);
+  addDebtRoutes(r, db);
+  addBankLineRoutes(r, db, notifications);
   const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive, folderName: cfg.driveFolder });
   addDriveRoutes(r, drive, { backsUp: !!cfg.backupKey });
   addReceiptRoutes(r, db, drive);
@@ -593,7 +596,7 @@ export function createApp({ db, config = {} }) {
   /** Every API route with who may call it ('none', 'user' or 'admin'): read by the security tests. */
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
   handle.sendToCalendar = calendar.sendLater;
-  const reminders = [createTaskReminders(db, notifications), createRoomReminders(db, notifications)];
+  const reminders = [createTaskReminders, createRoomReminders, createDebtReminders, createInvoiceReminders, createSalesReminders].map((create) => create(db, notifications));
   /** Tells what is due at [now] (« 2027-01-16T18:00 », in Belgium) and was not told yet. */
   handle.remind = async (now = belgianNow()) => {
     notifications.forget();

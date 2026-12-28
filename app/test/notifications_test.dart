@@ -1,5 +1,7 @@
+import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
+import 'package:qr_flutter/qr_flutter.dart';
 
 import 'support.dart';
 
@@ -193,6 +195,77 @@ void main() {
       await tester.tap(find.text('Tour en retard'));
       await tester.pumpAndSettle();
       expect(on('Tour en retard'), isFalse);
+    },
+  );
+
+  testWidgets(
+    'from Mon compte, « Ce que je dois » shows what the member owes each section and how to pay it, and what one owes them',
+    (tester) async {
+      Map<String, dynamic> debt(
+        String name, {
+        required int balance,
+        List<Object> due = const [],
+        List<Object> owed = const [],
+        bool account = false,
+      }) => {
+        'section': {'id': 1, 'name': name, 'branch': 'louveteaux'},
+        'name': 'Baloo Ours',
+        'due': due,
+        'owed': owed,
+        'balance': balance,
+        'account': account
+            ? {'holder': 'Meute', 'iban': 'BE68539007547034'}
+            : null,
+        'qr': account ? 'BCD' : null,
+      };
+      Map<String, dynamic> line(String description, int amount) => {
+        'date': '2026-11-02',
+        'amount': amount,
+        'description': description,
+        'activity': 'Camp',
+      };
+      var sections = [
+        debt(
+          'Meute',
+          balance: 2500,
+          due: [line('Week-end', 3500)],
+          owed: [line('Bois', 1000)],
+          account: true,
+        ),
+        debt('Troupe', balance: 700, due: [line('Gaufres', 700)]),
+        debt('Staff', balance: -1200, owed: [line('Peinture', 1200)]),
+      ];
+      final server = _serverOf(
+        [],
+        routes: {
+          'GET /api/notifications/types': (_) => (200, {'types': <Object>[]}),
+          'GET /api/me/debts': (_) => (200, {'sections': sections}),
+        },
+      );
+      await pumpApp(tester, server, user: _baloo, location: '/account');
+      await tester.tap(find.text('Ce que je dois'));
+      await tester.pumpAndSettle();
+      expect(find.text('Tu dois ${euros(2500)}'), findsOneWidget);
+      expect(find.text('02/11/2026 · Camp · Week-end'), findsOneWidget);
+      expect(find.byType(QrImageView), findsOneWidget);
+      expect(
+        find.text('BE68 5390 0754 7034\nMeute\nCommunication : Baloo Ours'),
+        findsOneWidget,
+      );
+      await tester.scrollUntilVisible(
+        find.text('La section te doit ${euros(1200)}'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(
+        find.textContaining('Demande au comptable de la section'),
+        findsOneWidget,
+      );
+
+      sections = [];
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(tester, server, user: _baloo, location: '/account/debts');
+      expect(find.textContaining('Tu ne dois rien'), findsOneWidget);
     },
   );
 
