@@ -320,7 +320,7 @@ describe('The notifications of the tasks', () => {
     await plan({ weekday: 1, fromDay: '2099-01-05', toDay: '2099-01-25', turnWeeks: 1, sectionIds: [sections.louveteaux, sections.staff] });
     await settled();
     const pack = 'Nouveaux tours : Poubelles | MEUTE FLEUR ROUGE en a 2, le premier le 05/01/2099. | /tasks';
-    assert.deepEqual(await told(), [`Baloo: ${pack}`, `Raksha: ${pack}`, 'Bagheera: Nouveau tour : Poubelles | C’est le tour de Staff d’unité, le 12/01/2099. | /tasks']);
+    assert.deepEqual(await told(), [`Baloo: ${pack}`, `Raksha: ${pack}`, 'Bagheera: Nouveau tour : Poubelles | C’est le tour du SU, le 12/01/2099. | /tasks']);
   });
 
   test('a section is told when its turn is moved, given to another section or removed, and when the hours change; not when nothing changes for it', async () => {
@@ -335,7 +335,7 @@ describe('The notifications of the tasks', () => {
       await settled();
       return (await told()).filter((n) => !n.startsWith('Raksha'));
     };
-    assert.deepEqual(await one(), ['Baloo: Tour déplacé : Poubelles | Le tour de MEUTE FLEUR ROUGE, prévu le 05/01/2099, est maintenant du 06/01/2099 au 07/01/2099. | /tasks']);
+    assert.deepEqual(await one(), ['Baloo: Tour déplacé : Poubelles | Le tour de la section MEUTE FLEUR ROUGE, prévu le 05/01/2099, est maintenant du 06/01/2099 au 07/01/2099. | /tasks']);
     await as('Hathi', 'POST', `/api/tasks/turns/${turn.id}/days`, days);
     assert.deepEqual(await one(), []);
 
@@ -343,22 +343,39 @@ describe('The notifications of the tasks', () => {
     await change({ name: 'Les poubelles' });
     assert.deepEqual(await one(), []);
     await change({ startsAt: '18:00', endsAt: '19:00' });
-    assert.deepEqual(await one(), ['Baloo: Horaire changé : Poubelles | Cette tâche se fait maintenant de 18:00 à 19:00. Le prochain tour de MEUTE FLEUR ROUGE : du 06/01/2099 au 07/01/2099. | /tasks']);
+    assert.deepEqual(await one(), ['Baloo: Horaire changé : Poubelles | Cette tâche se fait maintenant de 18:00 à 19:00. Le prochain tour de la section MEUTE FLEUR ROUGE : du 06/01/2099 au 07/01/2099. | /tasks']);
 
     await as('Hathi', 'PATCH', `/api/tasks/turns/${turn.id}`, { sectionId: sections.eclaireurs });
     assert.deepEqual(await one(), [
-      'Baloo: Tour confié à une autre section : Poubelles | Le tour de MEUTE FLEUR ROUGE, du 06/01/2099 au 07/01/2099, est maintenant celui de LA TROUPE RANGERS. | /tasks',
-      'Kaa: Nouveau tour : Poubelles | C’est le tour de LA TROUPE RANGERS, du 06/01/2099 au 07/01/2099. | /tasks',
+      'Baloo: Tour confié à une autre section : Poubelles | Le tour de la section MEUTE FLEUR ROUGE, du 06/01/2099 au 07/01/2099, est maintenant celui de la section LA TROUPE RANGERS. | /tasks',
+      'Kaa: Nouveau tour : Poubelles | C’est le tour de la section LA TROUPE RANGERS, du 06/01/2099 au 07/01/2099. | /tasks',
     ]);
     await as('Hathi', 'DELETE', `/api/tasks/turns/${turn.id}`);
-    assert.deepEqual(await one(), ['Kaa: Tour supprimé : Poubelles | Le tour de LA TROUPE RANGERS, du 06/01/2099 au 07/01/2099, n’est plus à faire. | /tasks']);
+    assert.deepEqual(await one(), ['Kaa: Tour supprimé : Poubelles | Le tour de la section LA TROUPE RANGERS, du 06/01/2099 au 07/01/2099, n’est plus à faire. | /tasks']);
+  });
+
+  test('the turn is « du SU » for the unit staff and « de la Route » for the Route, whatever their sections are named', async () => {
+    const { app, as, plan, sections, told, settled } = await start();
+    await as('Akela', 'PATCH', `/api/admin/sections/${sections.staff}`, { name: 'SU', branch: 'staff' });
+    const route = (await as('Akela', 'POST', '/api/admin/sections', { name: 'ROUTE', branch: 'route' })).data;
+    await plan({ ...NEW_YEAR, sectionIds: [sections.staff] });
+    await settled();
+    await told();
+    await app.remind('2099-01-04T18:00');
+    const eve = 'Demain : Poubelles | C’est le tour du SU. | /tasks';
+    assert.deepEqual(await told(), [`Hathi: ${eve}`, `Bagheera: ${eve}`]);
+
+    const [turn] = (await as('Hathi', 'GET', '/api/tasks')).data.turns;
+    await as('Hathi', 'PATCH', `/api/tasks/turns/${turn.id}`, { sectionId: route.id });
+    await settled();
+    assert.deepEqual(await told(), ['Bagheera: Tour confié à une autre section : Poubelles | Le tour du SU, le 05/01/2099, est maintenant celui de la Route. | /tasks']);
   });
 
   test('a task to do once is told to each section it is given to', async () => {
     const { plan, sections, told, settled } = await start();
     await plan({ ...NEW_YEAR, sectionIds: [sections.louveteaux, sections.eclaireurs] });
     await settled();
-    const of = (section) => `Nouveau tour : Poubelles | C’est le tour de ${section}, le 05/01/2099. | /tasks`;
+    const of = (section) => `Nouveau tour : Poubelles | C’est le tour de la section ${section}, le 05/01/2099. | /tasks`;
     assert.deepEqual(await told(), [`Baloo: ${of('MEUTE FLEUR ROUGE')}`, `Raksha: ${of('MEUTE FLEUR ROUGE')}`, `Kaa: ${of('LA TROUPE RANGERS')}`]);
   });
 
@@ -376,8 +393,8 @@ describe('The notifications of the tasks', () => {
     // The other turn of the task waits for the correction too.
     assert.deepEqual(await later(20), []);
     assert.deepEqual(await later(10), [
-      'Baloo: Nouveau tour : Poubelles | C’est le tour de MEUTE FLEUR ROUGE, le 06/01/2099. | /tasks',
-      'Kaa: Nouveau tour : Poubelles | C’est le tour de LA TROUPE RANGERS, le 12/01/2099. | /tasks',
+      'Baloo: Nouveau tour : Poubelles | C’est le tour de la section MEUTE FLEUR ROUGE, le 06/01/2099. | /tasks',
+      'Kaa: Nouveau tour : Poubelles | C’est le tour de la section LA TROUPE RANGERS, le 12/01/2099. | /tasks',
     ]);
     assert.deepEqual(await later(60), []);
 
@@ -391,7 +408,7 @@ describe('The notifications of the tasks', () => {
     await give(second.id, 'louveteaux');
     await as('Hathi', 'POST', `/api/tasks/turns/${second.id}/days`, { weekday: null, fromDay: '2099-01-13', toDay: '2099-01-13', skippedDays: [] });
     await as('Hathi', 'DELETE', `/api/tasks/turns/${second.id}`);
-    assert.deepEqual(await later(30), ['Kaa: Tour supprimé : Poubelles | Le tour de LA TROUPE RANGERS, le 12/01/2099, n’est plus à faire. | /tasks']);
+    assert.deepEqual(await later(30), ['Kaa: Tour supprimé : Poubelles | Le tour de la section LA TROUPE RANGERS, le 12/01/2099, n’est plus à faire. | /tasks']);
   });
 
   test('a task planned then removed within the half hour is told to no one', async () => {
@@ -447,7 +464,7 @@ describe('The notifications of the tasks', () => {
     await as('Kaa', 'POST', `/api/tasks/offers/${offer}`, { sectionId: sections.eclaireurs, turnId: null });
     assert.equal(await unread('Bagheera'), 0);
     const { name } = (await as('Kaa', 'GET', '/api/me')).data.user;
-    const taken = `LA TROUPE RANGERS reprend le tour de MEUTE FLEUR ROUGE, le 05/01/2099 (accepté par ${name}). | /tasks`;
+    const taken = `LA TROUPE RANGERS reprend le tour de la section MEUTE FLEUR ROUGE, le 05/01/2099 (accepté par ${name}). | /tasks`;
     assert.deepEqual(await told(), [`Baloo: Échange accepté : Poubelles | ${taken}`, `Raksha: Échange accepté : Poubelles | ${taken}`]);
   });
 
@@ -474,11 +491,11 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual(await told(), []);
     await app.remind(`${day(1)}T08:00`);
     await app.remind(`${day(2)}T08:00`);
-    const late = `En retard : Poubelles | Le tour de MEUTE FLEUR ROUGE, le ${fr(day(0))}, n’est pas coché. S’il est fait, coche « Fait ». | /tasks`;
+    const late = `En retard : Poubelles | Le tour de la section MEUTE FLEUR ROUGE, le ${fr(day(0))}, n’est pas coché. S’il est fait, coche « Fait ». | /tasks`;
     assert.deepEqual(await told(), [`Baloo: ${late}`, `Raksha: ${late}`]);
     await app.remind(`${day(3)}T08:00`);
     await app.remind(`${day(4)}T08:00`);
-    const still = `En retard : Poubelles | Le tour de MEUTE FLEUR ROUGE, le ${fr(day(0))}, n’est toujours pas coché. | /tasks`;
+    const still = `En retard : Poubelles | Le tour de la section MEUTE FLEUR ROUGE, le ${fr(day(0))}, n’est toujours pas coché. | /tasks`;
     assert.deepEqual(await told(), [`Hathi: ${still}`, `Bagheera: ${still}`]);
     await as('Baloo', 'POST', `/api/tasks/turns/${(await as('Baloo', 'GET', '/api/tasks')).data.turns[0].id}/done`, { doneOn: day(0) });
     assert.deepEqual([await unread('Raksha'), await unread('Hathi')], [0, 0]);

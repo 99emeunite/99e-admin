@@ -651,17 +651,17 @@ describe('The notifications of the tasks', () => {
     const { plan, told, browsers, app } = await notified('Baloo', 'Raksha', 'Kaa', 'Mowgli');
     await plan('Hathi', { ...MONDAYS, turnWeeks: 1, branches: ['louveteaux', 'eclaireurs'] });
     assert.deepEqual(await told('2099-01-04T17:59'), []);
-    const eve = 'Demain : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE.';
+    const eve = 'Demain : Sortie des poubelles | C’est le tour de la section MEUTE FLEUR ROUGE.';
     assert.deepEqual(await told('2099-01-04T18:00'), [`Baloo: ${eve}`, `Raksha: ${eve}`]);
     assert.deepEqual(await told('2099-01-04T18:05'), []);
     assert.deepEqual(await told('2099-01-05T07:55'), []);
-    const day = 'Aujourd’hui : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE.';
+    const day = 'Aujourd’hui : Sortie des poubelles | C’est le tour de la section MEUTE FLEUR ROUGE.';
     assert.deepEqual(await told('2099-01-05T08:00'), [`Baloo: ${day}`, `Raksha: ${day}`]);
     assert.deepEqual(await told('2099-01-05T12:00'), []);
-    assert.deepEqual(await told('2099-01-11T23:55'), ['Kaa: Demain : Sortie des poubelles | C’est le tour de LA TROUPE RANGERS.']);
+    assert.deepEqual(await told('2099-01-11T23:55'), ['Kaa: Demain : Sortie des poubelles | C’est le tour de la section LA TROUPE RANGERS.']);
 
     await app.remind('2099-01-12T09:00');
-    assert.deepEqual(browsers.Kaa.received(), [{ title: 'Aujourd’hui : Sortie des poubelles', body: 'C’est le tour de LA TROUPE RANGERS.', url: '/tasks' }]);
+    assert.deepEqual(browsers.Kaa.received(), [{ title: 'Aujourd’hui : Sortie des poubelles', body: 'C’est le tour de la section LA TROUPE RANGERS.', url: '/tasks' }]);
   });
 
   test('a turn to do once is told on each of its days, with its hours and its last day, until it is ticked done', async () => {
@@ -670,12 +670,12 @@ describe('The notifications of the tasks', () => {
     const [turn] = (await page('Baloo')).turns;
     const last = day(1).split('-').reverse().join('/');
     assert.deepEqual(await told(`${day(0)}T08:00`), [
-      `Baloo: Aujourd’hui : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE, de 18:00 à 20:00. À faire une seule fois, d’ici le ${last} : coche « Fait » pour ne plus recevoir de rappel.`,
+      `Baloo: Aujourd’hui : Sortie des poubelles | C’est le tour de la section MEUTE FLEUR ROUGE, de 18:00 à 20:00. À faire une seule fois, d’ici le ${last} : coche « Fait » pour ne plus recevoir de rappel.`,
     ]);
     await done('Baloo', turn.id, day(0));
     assert.deepEqual(await told(`${day(0)}T18:00`), []);
     await done('Baloo', turn.id, null);
-    assert.deepEqual(await told(`${day(0)}T18:10`), ['Baloo: Demain : Sortie des poubelles | C’est le tour de MEUTE FLEUR ROUGE, de 18:00 à 20:00. C’est le dernier jour pour la faire.']);
+    assert.deepEqual(await told(`${day(0)}T18:10`), ['Baloo: Demain : Sortie des poubelles | C’est le tour de la section MEUTE FLEUR ROUGE, de 18:00 à 20:00. C’est le dernier jour pour la faire.']);
     assert.deepEqual((await told(`${day(1)}T08:00`)).length, 1);
     assert.deepEqual(await told(`${day(2)}T08:00`), []);
   });
