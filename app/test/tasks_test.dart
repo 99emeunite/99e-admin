@@ -1581,36 +1581,6 @@ void main() {
       },
     );
 
-    testWidgets(
-      'a link sent while the tasks were in the Locaux still opens the offer, once signed in',
-      (tester) async {
-        final server = _server({
-          'GET /api/auth/status': (_) => (200, status()),
-          'POST /api/auth/login': (_) =>
-              (200, {'token': 't' * 43, 'user': kaa}),
-          'GET /api/me': (_) => (200, {'user': kaa}),
-          'GET /api/tasks': (_) => (200, _page([])),
-          'GET /api/tasks/offers/tok': (_) => (200, offered()),
-        });
-        await pumpApp(tester, server, location: '/rooms/tasks/offers/tok');
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Adresse e-mail'),
-          'kaa@example.be',
-        );
-        await tester.enterText(
-          find.widgetWithText(TextField, 'Mot de passe'),
-          'un long mot de passe',
-        );
-        await tester.tap(find.text('Se connecter'));
-        await tester.pumpAndSettle();
-        expect(find.text('Meute Fleur Rouge propose ce tour :'), findsOne);
-
-        await tester.tap(find.byTooltip('Retour'));
-        await tester.pumpAndSettle();
-        expect(find.text('janvier 2099'), findsOneWidget);
-      },
-    );
-
     testWidgets('taking the turn over without giving one sends no turn', (
       tester,
     ) async {
@@ -1803,7 +1773,7 @@ void main() {
         device.received.add((
           title: 'Demain : Sortie des poubelles',
           body: 'C’est le tour de Meute Fleur Rouge.',
-          url: '/rooms/tasks',
+          url: '/tasks',
           opened: true,
         ));
         await tester.pumpAndSettle();
@@ -1819,7 +1789,7 @@ void main() {
         device.received.add((
           title: '99e Admin',
           body: 'Les notifications arrivent bien sur cet appareil.',
-          url: '/rooms/tasks',
+          url: '/tasks',
           opened: false,
         ));
         await tester.pumpAndSettle();

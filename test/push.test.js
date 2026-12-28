@@ -31,7 +31,7 @@ describe('The notifications on a member’s devices', () => {
     const [{ headers, body }] = push.posted;
     assert.deepEqual([headers['Content-Encoding'], headers.TTL], ['aes128gcm', '43200']);
     assert.doesNotMatch(body.toString('latin1'), /notifications/);
-    const said = { title: '99e Admin', body: 'Les notifications arrivent bien sur cet appareil.', url: '/rooms/tasks' };
+    const said = { title: '99e Admin', body: 'Les notifications arrivent bien sur cet appareil.', url: '/tasks' };
     assert.deepEqual(phone.received(), [said]);
     assert.deepEqual(laptop.received(), [said]);
 
@@ -120,7 +120,7 @@ describe('The notifications in the Android app', () => {
     assert.deepEqual(firebase.sent[0], {
       token: TOKEN,
       notification: { title: '99e Admin', body: 'Les notifications arrivent bien sur cet appareil.' },
-      data: { url: '/rooms/tasks' },
+      data: { url: '/tasks' },
       android: { ttl: '43200s' },
     });
 

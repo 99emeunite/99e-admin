@@ -641,7 +641,7 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual(await told('2099-01-11T23:55'), ['Kaa: Demain : Sortie des poubelles | C’est le tour de LA TROUPE RANGERS.']);
 
     await app.remindOfTasks('2099-01-12T09:00');
-    assert.deepEqual(browsers.Kaa.received(), [{ title: 'Aujourd’hui : Sortie des poubelles', body: 'C’est le tour de LA TROUPE RANGERS.', url: '/rooms/tasks' }]);
+    assert.deepEqual(browsers.Kaa.received(), [{ title: 'Aujourd’hui : Sortie des poubelles', body: 'C’est le tour de LA TROUPE RANGERS.', url: '/tasks' }]);
   });
 
   test('a turn to do once is told on each of its days, with its hours and its last day, until it is ticked done', async () => {

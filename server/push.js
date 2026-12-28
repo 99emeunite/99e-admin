@@ -11,10 +11,6 @@ const bytesOf = (text) => (typeof text === 'string' && /^[\w-]+$/.test(text) ? B
 const isPushService = (host) =>
   host === 'fcm.googleapis.com' || ['.push.services.mozilla.com', '.notify.windows.com', '.push.apple.com'].some((service) => host.endsWith(service));
 
-// Where the tasks were before their own module: the only address of theirs that an Android app
-// installed then knows. Those since lead it to /tasks (app/lib/ui/router.dart).
-export const TASKS_PAGE = '/rooms/tasks';
-
 const VAPID_HOURS = 12;
 // A notification a phone did not receive within half a day is about a day gone by.
 const KEPT_SECONDS = 12 * 3600;
@@ -208,6 +204,6 @@ export function addPushRoutes(r, push) {
   });
   // For a member to see that their device receives them.
   r.add('POST', '/api/push/test', async (ctx) => ({
-    sent: await push.notify([ctx.user.id], { title: '99e Admin', body: 'Les notifications arrivent bien sur cet appareil.', url: TASKS_PAGE }),
+    sent: await push.notify([ctx.user.id], { title: '99e Admin', body: 'Les notifications arrivent bien sur cet appareil.', url: '/tasks' }),
   }));
 }

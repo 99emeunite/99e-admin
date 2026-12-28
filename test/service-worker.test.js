@@ -195,15 +195,15 @@ test('what the API answers, and what the app sends, is left to the app', async (
 
 test('a notification of the server is shown with the app closed; touched, it opens its page of the app, in the app’s window if one is open', async () => {
   const page = browser(app(1));
-  await page.pushed({ title: 'Demain : Sortie des poubelles', body: 'C’est le tour de la meute.', url: '/rooms/tasks' });
+  await page.pushed({ title: 'Demain : Sortie des poubelles', body: 'C’est le tour de la meute.', url: '/tasks' });
   assert.deepEqual(page.shown.map((n) => [n.title, n.body, n.icon]), [['Demain : Sortie des poubelles', 'C’est le tour de la meute.', 'icons/Icon-192.png']]);
 
   assert.equal(await page.touched(), true);
-  assert.deepEqual(page.windows.map((w) => w.address), [`${ORIGIN}/rooms/tasks`]);
+  assert.deepEqual(page.windows.map((w) => w.address), [`${ORIGIN}/tasks`]);
 
   const other = browser(app(1));
   other.open('/compta');
-  await other.pushed({ title: 'Aujourd’hui : Nettoyage', body: 'C’est le tour de la troupe.', url: '/rooms/tasks' });
+  await other.pushed({ title: 'Aujourd’hui : Nettoyage', body: 'C’est le tour de la troupe.', url: '/tasks' });
   await other.touched();
-  assert.deepEqual(other.windows.map((w) => [w.address, w.focused]), [[`${ORIGIN}/rooms/tasks`, true]]);
+  assert.deepEqual(other.windows.map((w) => [w.address, w.focused]), [[`${ORIGIN}/tasks`, true]]);
 });
