@@ -137,6 +137,13 @@ class AppState extends ChangeNotifier {
   var _next = 1;
   final _random = Random.secure();
 
+  /// The appearance the member chose for this device, whoever signs in on it; null follows the
+  /// device's own.
+  ValueListenable<Brightness?> get brightness => _brightness;
+  final _brightness = ValueNotifier<Brightness?>(null);
+
+  /// Read by web/theme.js too, for the page shown while the app loads.
+  static const _brightnessKey = 'brightness';
   static const _tokenKey = 'token';
   static const _userKey = 'user';
   static const _ownSessionKey = 'own-session';
@@ -153,12 +160,15 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _back.dispose();
+    _brightness.dispose();
     super.dispose();
   }
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     _store = _givenStore ?? await openDeviceStore();
+    _brightness.value = Brightness.values
+        .asNameMap()[_prefs.getString(_brightnessKey)];
     final token = _prefs.getString(_tokenKey);
     final saved = _prefs.getString(_userKey);
     if (token == null || saved == null) return;
@@ -175,6 +185,13 @@ class AppState extends ChangeNotifier {
     } on ApiException {
       // Offline, the account last seen stays; a session the server no longer knows has ended.
     }
+  }
+
+  Future<void> setBrightness(Brightness? brightness) async {
+    _brightness.value = brightness;
+    brightness == null
+        ? await _prefs.remove(_brightnessKey)
+        : await _prefs.setString(_brightnessKey, brightness.name);
   }
 
   /// [AuthStatus.googleClientId] is null when the server does not offer Google sign-in, or, where

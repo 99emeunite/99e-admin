@@ -107,31 +107,39 @@ class _AdminAppState extends State<AdminApp> {
   @override
   Widget build(BuildContext context) => AppScope(
     state: widget.state,
-    child: MaterialApp.router(
-      title: appName,
-      scaffoldMessengerKey: _messenger,
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(Brightness.light),
-      darkTheme: buildTheme(Brightness.dark),
-      locale: const Locale('fr'),
-      // Flutter's own texts (« Fermer », « Coller », the calendar) in French.
-      localizationsDelegates: const [
-        ...GlobalMaterialLocalizations.delegates,
-        FleatherLocalizations.delegate,
-      ],
-      supportedLocales: const [Locale('fr')],
-      routerConfig: _router,
-      builder: (_, child) => OfflineBanner(
-        onWaiting: () {
-          if (_router.state.matchedLocation != waitingPath) {
-            _router.push(waitingPath);
-          }
+    child: ValueListenableBuilder(
+      valueListenable: widget.state.brightness,
+      builder: (_, brightness, _) => MaterialApp.router(
+        title: appName,
+        scaffoldMessengerKey: _messenger,
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(Brightness.light),
+        darkTheme: buildTheme(Brightness.dark),
+        themeMode: switch (brightness) {
+          Brightness.light => ThemeMode.light,
+          Brightness.dark => ThemeMode.dark,
+          null => ThemeMode.system,
         },
-        child: NewVersionBanner(
-          child: ImpersonationBanner(
-            onLeave: () =>
-                signOut(_router.routerDelegate.navigatorKey.currentContext!),
-            child: child!,
+        locale: const Locale('fr'),
+        // Flutter's own texts (« Fermer », « Coller », the calendar) in French.
+        localizationsDelegates: const [
+          ...GlobalMaterialLocalizations.delegates,
+          FleatherLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('fr')],
+        routerConfig: _router,
+        builder: (_, child) => OfflineBanner(
+          onWaiting: () {
+            if (_router.state.matchedLocation != waitingPath) {
+              _router.push(waitingPath);
+            }
+          },
+          child: NewVersionBanner(
+            child: ImpersonationBanner(
+              onLeave: () =>
+                  signOut(_router.routerDelegate.navigatorKey.currentContext!),
+              child: child!,
+            ),
           ),
         ),
       ),

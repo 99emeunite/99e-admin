@@ -1,6 +1,9 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:admin_scouts/data/app_state.dart';
+import 'package:admin_scouts/data/device_store.dart';
+import 'package:admin_scouts/main.dart';
 import 'package:admin_scouts/ui/shell.dart';
 
 import 'support.dart';
@@ -208,11 +211,65 @@ void main() {
     await tester.tap(find.byTooltip('Mon compte'));
     await tester.pumpAndSettle();
     expect(find.text('Mon compte'), findsOneWidget);
+    await wholePage(tester);
     expect(find.text('Se déconnecter'), findsOneWidget);
     await tester.tap(find.byTooltip('Modules'));
     await tester.pumpAndSettle();
     expect(find.text('Bonjour Akela'), findsOneWidget);
   });
+
+  testWidgets(
+    'the app is light or dark as the device is, until the member chooses in Mon compte: the choice holds at the next opening, signed out too, until « Automatique »',
+    (tester) async {
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/auth/status': (_) => (200, status()),
+        'POST /api/auth/logout': (_) => (200, {'ok': true}),
+      });
+      Brightness shown() =>
+          Theme.of(tester.element(find.byType(Scaffold).first)).brightness;
+      Future<void> tap(String label) async {
+        await tester.tap(find.text(label));
+        await tester.pumpAndSettle();
+      }
+
+      await pumpApp(tester, server, user: userJson(), location: '/account');
+      await wholePage(tester);
+      expect(shown(), Brightness.dark);
+      await tap('Clair');
+      expect(shown(), Brightness.light);
+
+      final reopened = AppState(
+        serverUrl: 'http://server.test',
+        filePick: FakeFilePick([]),
+        store: MemoryStore(),
+        httpClient: server.client,
+      );
+      await tester.runAsync(reopened.init);
+      await tester.pumpWidget(
+        AdminApp(
+          key: UniqueKey(),
+          state: reopened,
+          initialLocation: '/account',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(shown(), Brightness.light);
+
+      await tap('Automatique');
+      expect(shown(), Brightness.dark);
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      await tester.pumpAndSettle();
+      expect(shown(), Brightness.light);
+
+      await tap('Sombre');
+      await tap('Se déconnecter');
+      expect(find.text('Se connecter'), findsWidgets);
+      expect(shown(), Brightness.dark);
+    },
+  );
 
   testWidgets('signing out from Mon compte leads to the sign-in page', (
     tester,
@@ -223,7 +280,7 @@ void main() {
       'POST /api/auth/logout': (_) => (200, {'ok': true}),
     });
     await pumpApp(tester, server, user: userJson(), location: '/account');
-    await tester.ensureVisible(find.text('Se déconnecter'));
+    await wholePage(tester);
     await tester.tap(find.text('Se déconnecter'));
     await tester.pumpAndSettle();
     expect(find.text('Se déconnecter'), findsNothing);

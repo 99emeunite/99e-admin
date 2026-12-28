@@ -169,6 +169,26 @@ class _AccountScreenState extends State<AccountScreen> {
             const Text('La connexion avec Google n’est pas proposée ici.'),
         ],
         const SizedBox(height: 32),
+        Text('Apparence', style: theme.textTheme.titleMedium),
+        const SizedBox(height: 12),
+        ValueListenableBuilder(
+          valueListenable: app.brightness,
+          builder: (_, brightness, _) => SegmentedButton<Brightness?>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: null, label: Text('Automatique')),
+              ButtonSegment(value: Brightness.light, label: Text('Clair')),
+              ButtonSegment(value: Brightness.dark, label: Text('Sombre')),
+            ],
+            selected: {brightness},
+            onSelectionChanged: (to) => app.setBrightness(to.single),
+          ),
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Sur cet appareil seulement. « Automatique » suit son mode, clair ou sombre.',
+        ),
+        const SizedBox(height: 32),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import vm from 'node:vm';
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
 
@@ -90,5 +91,19 @@ test('the qa web app has its « TEST » icons, and prod the plain ones', async (
     } finally {
       env.close();
     }
+  }
+});
+
+test('the loading page is light or dark as the member chose on the device, as the device is without a choice', () => {
+  const source = fs.readFileSync(new URL('../app/web/theme.js', import.meta.url), 'utf8');
+  const asDevice = '(prefers-color-scheme: dark)';
+  // What shared_preferences writes in the browser: its own prefix, the value in JSON.
+  for (const [kept, media] of [[null, asDevice], ['"dark"', 'all'], ['"light"', 'not all']]) {
+    const dark = { media: asDevice };
+    vm.runInNewContext(source, {
+      localStorage: { getItem: (key) => (key === 'flutter.brightness' ? kept : null) },
+      document: { getElementById: (id) => (id === 'dark' ? dark : null) },
+    });
+    assert.equal(dark.media, media, `kept: ${kept}`);
   }
 });

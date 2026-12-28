@@ -34,9 +34,6 @@
   <link rel="manifest" href="manifest.json">
   <style>
     :root { --marble: #FFFFFF; --paper: #FFFFFF; --ink: #011831; --stone: #4A5870; --cell: #CFE0FA; --accent: #2456C8; }
-    @media (prefers-color-scheme: dark) {
-      :root { --marble: #011831; --paper: #0A2545; --ink: #E8EEF7; --stone: #9DB2CF; --cell: #17365E; --accent: #8DB8FF; }
-    }
     html, body { margin: 0; height: 100%; background: var(--marble); }
     #loading {
       position: fixed; inset: 0; z-index: 10;
@@ -57,6 +54,11 @@
       padding: 10px 24px; min-height: 44px; cursor: pointer;
     }
   </style>
+  <style id="dark" media="(prefers-color-scheme: dark)">
+    :root { --marble: #011831; --paper: #0A2545; --ink: #E8EEF7; --stone: #9DB2CF; --cell: #17365E; --accent: #8DB8FF; }
+  </style>
+  <!-- Not deferred: the page is not to be drawn in the other appearance first. -->
+  <script src="theme.js"></script>
 </head>
 <body>
   <!-- Shown while the app downloads, which takes several seconds on a phone; removed at its first frame (flutter_bootstrap.js). -->

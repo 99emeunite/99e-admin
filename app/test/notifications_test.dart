@@ -315,7 +315,7 @@ void main() {
         expect(find.text('Envoyer une notification d’essai'), findsNothing);
         expect(asked, isEmpty);
 
-        await tester.ensureVisible(find.text('Notifications sur cet appareil'));
+        await wholePage(tester);
         await tester.tap(find.text('Notifications sur cet appareil'));
         await tester.pumpAndSettle();
         expect(device.keys, ['server-key']);
@@ -327,9 +327,6 @@ void main() {
           },
         ]);
 
-        await tester.ensureVisible(
-          find.text('Envoyer une notification d’essai'),
-        );
         await tester.tap(find.text('Envoyer une notification d’essai'));
         await tester.pumpAndSettle();
         expect(
@@ -337,7 +334,6 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.ensureVisible(find.text('Notifications sur cet appareil'));
         await tester.tap(find.text('Notifications sur cet appareil'));
         await tester.pumpAndSettle();
         expect(device.subscribed, isNull);
