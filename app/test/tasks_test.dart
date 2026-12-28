@@ -1,6 +1,6 @@
 import 'package:admin_scouts/ui/icons.dart';
-import 'package:admin_scouts/ui/rooms/task_dialog.dart';
-import 'package:admin_scouts/ui/rooms/turn_dialog.dart';
+import 'package:admin_scouts/ui/tasks/task_dialog.dart';
+import 'package:admin_scouts/ui/tasks/turn_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
 import 'package:qr_flutter/qr_flutter.dart';

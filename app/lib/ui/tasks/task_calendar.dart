@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../icons.dart';
-import 'event_colors.dart';
+import '../rooms/event_colors.dart';
 import 'month_loader.dart';
 import 'planning_grid.dart';
 import 'task_icons.dart';

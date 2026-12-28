@@ -3,7 +3,7 @@ import { tx } from './db.js';
 import { belgianNow, EVENT_COLORS } from './calendar.js';
 import { readRichText, richTextJson } from './rich-text.js';
 
-// The app draws them (app/lib/ui/rooms/task_icons.dart).
+// The app draws them (app/lib/ui/tasks/task_icons.dart).
 const ICONS = [
   'broom', 'trash', 'recycle', 'sprayBottle', 'toilet', 'toiletPaper', 'shower', 'washingMachine', 'forkKnife', 'cookingPot', 'beerBottle', 'shoppingCart',
   'package', 'tent', 'campfire', 'axe', 'tree', 'plant', 'shovel', 'wrench', 'hammer', 'paintBrush', 'lightbulb', 'thermometer', 'drop', 'key', 'door',

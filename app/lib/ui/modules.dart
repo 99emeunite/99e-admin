@@ -18,10 +18,10 @@ import 'members/members_year.dart';
 import 'members/person_screen.dart';
 import 'members/section_screen.dart';
 import 'rooms/rooms_screen.dart';
-import 'rooms/tasks_screen.dart';
-import 'rooms/turn_offer.dart';
 import 'sales/sales_screen.dart';
 import 'sales/shop_screen.dart';
+import 'tasks/tasks_screen.dart';
+import 'tasks/turn_offer.dart';
 
 /// A page opened over its module with a back button, under the address of the page it opens from.
 class ModulePage {

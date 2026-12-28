@@ -6,7 +6,7 @@ import '../../core/models.dart';
 import '../dashed_border.dart';
 import '../icons.dart';
 import '../messages.dart';
-import 'event_colors.dart';
+import '../rooms/event_colors.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
 

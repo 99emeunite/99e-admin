@@ -6,8 +6,8 @@ import '../icons.dart';
 import '../messages.dart';
 import '../rich_text.dart';
 import '../rooms/event_colors.dart';
-import '../rooms/task_icons.dart';
 import '../scope.dart';
+import '../tasks/task_icons.dart';
 
 /// The fixed tasks, among which whoever plans the premises' tasks picks.
 class FixedTasksPart extends StatelessWidget {

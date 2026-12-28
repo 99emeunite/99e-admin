@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../icons.dart';
-import 'event_colors.dart';
+import '../rooms/event_colors.dart';
 
 /// The icons a fixed task may have, by the names the server knows (server/fixed-tasks.js).
 const taskIcons = <String, ({String name, DuoIconData icon})>{
