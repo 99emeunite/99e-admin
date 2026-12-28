@@ -997,6 +997,10 @@ const MIGRATIONS = [
   );
   CREATE INDEX turn_changes_changed_by ON turn_changes(changed_by);
   `,
+  // v67. An article may be prepared, or kept, without being on sale.
+  `
+  ALTER TABLE articles ADD COLUMN on_sale INTEGER NOT NULL DEFAULT 1 CHECK (on_sale IN (0, 1));
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -61,6 +61,7 @@ class _ArticleDialogState extends State<ArticleDialog> {
     _ => _none,
   };
   late var _categoryId = widget.article?.categoryId ?? _none;
+  late var _onSale = widget.article?.onSale ?? true;
   var _busy = false;
   String? _error;
 
@@ -82,6 +83,7 @@ class _ArticleDialogState extends State<ArticleDialog> {
         price: parseCents(_price.text)!,
         activityId: _activityId == _none ? null : _activityId,
         categoryId: _categoryId == _none ? null : _categoryId,
+        onSale: _onSale,
       ));
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -133,6 +135,15 @@ class _ArticleDialogState extends State<ArticleDialog> {
             ),
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => ready ? _save() : null,
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('En vente'),
+            subtitle: const Text(
+              'Sinon, l’article reste ici, mais on ne peut pas le vendre.',
+            ),
+            value: _onSale,
+            onChanged: (onSale) => setState(() => _onSale = onSale),
           ),
           const SizedBox(height: 8),
           if (article?.activityIssue != null) ...[

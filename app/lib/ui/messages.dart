@@ -104,6 +104,7 @@ String errorText(Object error) {
       'Cette section a des tickets : elle ne peut pas être supprimée.',
     'section_has_sales' =>
       'Cette section a des ventes : elle ne peut pas être supprimée.',
+    'article_off_sale' => 'Un article de cette vente n’est plus en vente.',
     'article_name_taken' => 'La section a déjà un article de ce nom.',
     'sale_paid' => 'Cette vente est déjà payée.',
     'sale_validated' =>

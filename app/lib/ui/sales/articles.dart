@@ -9,7 +9,7 @@ import '../scope.dart';
 import '../shell.dart';
 import 'article_dialog.dart';
 
-/// The articles the section sells, at their price, with the activity and the category their sales
+/// The section's articles, on sale or not, at their price, with the activity and the category their sales
 /// go into by default, which its animateurs add, change and delete.
 class ArticlesTab extends StatelessWidget {
   const ArticlesTab({super.key, required this.shop, required this.onChanged});
@@ -83,6 +83,7 @@ class ArticlesTab extends StatelessWidget {
                       categoryName(shop, a.categoryId),
                     ].join(' · '),
                   ),
+                  if (!a.onSale) const Text('Pas en vente'),
                   if (a.activityIssue != null)
                     Text(
                       'À éditer : ${activityIssueText(shop, a)}',

@@ -22,9 +22,9 @@ async function withShop() {
   })).data;
   // As the app sends it: an article without an activity, in « Autre ».
   const article = async (body, who = 'Raksha', branch = 'louveteaux') =>
-    call(`/api/sales/sections/${sections[branch]}/articles`, { method: 'POST', token: tokens[who], body: { activityId: null, categoryId: null, ...body } });
+    call(`/api/sales/sections/${sections[branch]}/articles`, { method: 'POST', token: tokens[who], body: { activityId: null, categoryId: null, onSale: true, ...body } });
   const editArticle = async (id, body, who = 'Raksha') =>
-    call(`/api/sales/articles/${id}`, { method: 'PATCH', token: tokens[who], body: { activityId: null, categoryId: null, ...body } });
+    call(`/api/sales/articles/${id}`, { method: 'PATCH', token: tokens[who], body: { activityId: null, categoryId: null, onSale: true, ...body } });
   const calendar = (await article({ name: 'Calendrier', price: 1000 })).data;
   const waffles = (await article({ name: 'Gaufres', price: 350 })).data;
   const shop = async (who, branch = 'louveteaux') => call(`/api/sales/sections/${sections[branch]}`, { token: tokens[who] });
@@ -58,7 +58,7 @@ async function withBooks(s) {
 describe('Ventes: articles', () => {
   test('a section’s animateurs list the articles it sells, by name; the unit staff reads them, and cannot change them', async () => {
     const { call, article, editArticle, shop, calendar, waffles, tokens } = await withShop();
-    assert.deepEqual(calendar, { id: calendar.id, name: 'Calendrier', price: 1000, activityId: null, categoryId: null, activityIssue: null });
+    assert.deepEqual(calendar, { id: calendar.id, name: 'Calendrier', price: 1000, activityId: null, categoryId: null, onSale: true, activityIssue: null });
     for (const who of ['Raksha', 'Baloo', 'Bagheera']) {
       const { status, data } = await shop(who);
       assert.equal(status, 200, who);
@@ -88,6 +88,35 @@ describe('Ventes: articles', () => {
       const tried = await article(body);
       assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field }], JSON.stringify(body));
     }
+  });
+
+  test('an article is prepared without being on sale, put on sale, then withdrawn without being deleted: it cannot be sold meanwhile, and its sales stay', async () => {
+    const { call, sections, tokens, article, editArticle, sell, shop, calendar } = await withShop();
+    const candles = (await article({ name: 'Bougies', price: 500, onSale: false })).data;
+    assert.equal(candles.onSale, false);
+    const lines = [{ articleId: calendar.id, quantity: 1 }, { articleId: candles.id, quantity: 2 }];
+    const early = await sell(lines);
+    assert.deepEqual([early.status, early.data.error], [409, 'article_off_sale']);
+    assert.deepEqual((await shop('Raksha')).data.sales, []);
+
+    assert.equal((await editArticle(candles.id, { name: 'Bougies', price: 500, onSale: true })).data.onSale, true);
+    const sale = (await sell(lines)).data;
+    await editArticle(candles.id, { name: 'Bougies', price: 500, onSale: false });
+    assert.equal((await sell(lines)).status, 409);
+    const { articles, sales } = (await shop('Raksha')).data;
+    assert.deepEqual(articles[0], candles);
+    assert.deepEqual(sales, [sale]);
+
+    // As the app sends a sale made without a connection, before the article was withdrawn.
+    const offline = await call(`/api/sales/sections/${sections.louveteaux}/sales`, {
+      method: 'POST',
+      token: tokens.Raksha,
+      body: { date: '2026-12-12', lines, reference: 'K7Q2MX' },
+    });
+    assert.deepEqual([offline.status, offline.data.amount], [201, 2000]);
+
+    const unsaid = await article({ name: 'Savons', price: 500, onSale: 'no' });
+    assert.deepEqual([unsaid.status, unsaid.data], [400, { error: 'invalid', field: 'onSale' }]);
   });
 });
 

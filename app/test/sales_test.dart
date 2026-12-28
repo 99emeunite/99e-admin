@@ -22,6 +22,7 @@ const calendar = <String, Object?>{
   'price': 1000,
   'activityId': null,
   'categoryId': null,
+  'onSale': true,
   'activityIssue': null,
 };
 const waffles = <String, Object?>{
@@ -30,6 +31,7 @@ const waffles = <String, Object?>{
   'price': 350,
   'activityId': null,
   'categoryId': null,
+  'onSale': true,
   'activityIssue': null,
 };
 const meuteAccount = {
@@ -402,6 +404,7 @@ void main() {
             'price': 350,
             'activityId': null,
             'categoryId': null,
+            'onSale': true,
           },
         ]);
         expect(
@@ -427,6 +430,7 @@ void main() {
             'price': 400,
             'activityId': null,
             'categoryId': null,
+            'onSale': true,
           },
         ]);
 
@@ -436,6 +440,61 @@ void main() {
         await tester.pumpAndSettle();
         expect(server.bodiesOf('DELETE /api/sales/articles/5'), hasLength(1));
         expect(find.text('Aucun article pour l’instant.'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'an article withdrawn from sale stays among the articles, and is no longer offered in « Vendre » until it is on sale again',
+      (tester) async {
+        var articles = <Map<String, Object?>>[calendar];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(articles: articles)),
+          'PATCH /api/sales/articles/5': (body) {
+            articles = [
+              {...calendar, ...body},
+            ];
+            return (200, articles.single);
+          },
+        });
+        Future<void> switchSale() async {
+          await tester.tap(find.widgetWithText(Tab, 'Articles'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.byTooltip('Modifier Calendrier'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('En vente'));
+          await tester.pump();
+          await tester.tap(find.text('Enregistrer'));
+          await tester.pumpAndSettle();
+        }
+
+        await openShop(tester, server);
+        await tester.tap(find.byTooltip('Un de plus : Calendrier'));
+        await tester.pump();
+        await switchSale();
+        expect(find.text('Calendrier'), findsOneWidget);
+        expect(find.text('Pas en vente'), findsOneWidget);
+        await tester.tap(find.widgetWithText(Tab, 'Vendre'));
+        await tester.pumpAndSettle();
+        expect(find.text('Calendrier'), findsNothing);
+        expect(find.textContaining('Encaisser'), findsNothing);
+        expect(
+          find.textContaining('Aucun article en vente pour l’instant'),
+          findsOneWidget,
+        );
+
+        await switchSale();
+        expect(find.text('Pas en vente'), findsNothing);
+        await tester.tap(find.widgetWithText(Tab, 'Vendre'));
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Un de plus : Calendrier'), findsOneWidget);
+        expect(
+          [
+            for (final body in server.bodiesOf('PATCH /api/sales/articles/5'))
+              body['onSale'],
+          ],
+          [false, true],
+        );
       },
     );
 
@@ -518,6 +577,7 @@ void main() {
             'price': 1000,
             'activityId': 34,
             'categoryId': 20,
+            'onSale': true,
           },
         ]);
         expect(
@@ -542,6 +602,7 @@ void main() {
           'price': 500,
           'activityId': null,
           'categoryId': null,
+          'onSale': true,
           'activityIssue': null,
         };
         var articles = [

@@ -84,9 +84,10 @@ export function addSalesRoutes(r, db) {
     price: a.price,
     activityId: a.activity_id,
     categoryId: a.category_id,
+    onSale: a.on_sale === 1,
     activityIssue: a.activity_id === null ? null : activityIssue(a.activity_id, a.section_id),
   });
-  const ARTICLE = 'id, section_id, name, price, activity_id, category_id';
+  const ARTICLE = 'id, section_id, name, price, activity_id, category_id, on_sale';
   const articles = (sectionId) =>
     db.prepare(`SELECT ${ARTICLE} FROM articles WHERE section_id = ? ORDER BY name COLLATE NOCASE, id`).all(sectionId).map(articleJson);
 
@@ -148,13 +149,15 @@ export function addSalesRoutes(r, db) {
   });
 
   const readArticle = (body, sectionId, id = 0) => {
-    const { name, price, activityId, categoryId } = body ?? {};
+    const { name, price, activityId, categoryId, onSale } = body ?? {};
     const article = {
       name: str(name, { min: 1, max: 60, field: 'name' }),
       price,
       activityId: activityId === null ? null : readArticleActivityId(activityId, sectionId),
       categoryId: readIncomeCategoryId(db, categoryId),
+      onSale: onSale ? 1 : 0,
     };
+    if (typeof onSale !== 'boolean') throw new HttpError(400, 'invalid', { field: 'onSale' });
     if (!isAmount(price)) throw new HttpError(400, 'invalid', { field: 'price' });
     if (db.prepare('SELECT 1 FROM articles WHERE section_id = ? AND name = ? AND id <> ?').get(sectionId, article.name, id)) {
       throw new HttpError(409, 'article_name_taken');
@@ -170,20 +173,20 @@ export function addSalesRoutes(r, db) {
   r.add('POST', '/api/sales/sections/:id/articles', (ctx) => {
     const { id: sectionId } = sectionOf(ctx);
     leader(ctx, sectionId);
-    const { name, price, activityId, categoryId } = readArticle(ctx.body, sectionId);
+    const { name, price, activityId, categoryId, onSale } = readArticle(ctx.body, sectionId);
     const row = db
-      .prepare(`INSERT INTO articles (section_id, name, price, activity_id, category_id, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING ${ARTICLE}`)
-      .get(sectionId, name, price, activityId, categoryId, Date.now());
+      .prepare(`INSERT INTO articles (section_id, name, price, activity_id, category_id, on_sale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING ${ARTICLE}`)
+      .get(sectionId, name, price, activityId, categoryId, onSale, Date.now());
     return { status: 201, body: articleJson(row) };
   });
   // The sales made keep the name, the price, the activity and the category the article had then.
   r.add('PATCH', '/api/sales/articles/:id', (ctx) => {
     const article = articleOf(ctx);
-    const { name, price, activityId, categoryId } = readArticle(ctx.body, article.section_id, article.id);
+    const { name, price, activityId, categoryId, onSale } = readArticle(ctx.body, article.section_id, article.id);
     return articleJson(
       db
-        .prepare(`UPDATE articles SET name = ?, price = ?, activity_id = ?, category_id = ? WHERE id = ? RETURNING ${ARTICLE}`)
-        .get(name, price, activityId, categoryId, article.id),
+        .prepare(`UPDATE articles SET name = ?, price = ?, activity_id = ?, category_id = ?, on_sale = ? WHERE id = ? RETURNING ${ARTICLE}`)
+        .get(name, price, activityId, categoryId, onSale, article.id),
     );
   });
   // Several articles into another activity at once, those of a year gone into the new one's.
@@ -220,7 +223,7 @@ export function addSalesRoutes(r, db) {
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
     if (reference !== undefined && !(typeof reference === 'string' && REFERENCE.test(reference))) throw new HttpError(400, 'invalid', { field: 'reference' });
     if (reference !== undefined && db.prepare('SELECT 1 FROM sales WHERE reference = ?').get(reference)) throw new HttpError(409, 'sale_reference_taken');
-    const article = db.prepare('SELECT id, name, price, activity_id, category_id FROM articles WHERE id = ? AND section_id = ?');
+    const article = db.prepare('SELECT id, name, price, activity_id, category_id, on_sale FROM articles WHERE id = ? AND section_id = ?');
     const sold =
       Array.isArray(lines) &&
       lines.length > 0 &&
@@ -230,6 +233,8 @@ export function addSalesRoutes(r, db) {
     if (!sold) throw new HttpError(400, 'invalid', { field: 'lines' });
     const priced = lines.map((l) => ({ ...article.get(l.articleId, sectionId), quantity: l.quantity }));
     if (!isAmount(total(priced))) throw new HttpError(400, 'invalid', { field: 'lines' });
+    // Made without a connection, the sale is over: its buyer has left with the article.
+    if (reference === undefined && priced.some((l) => !l.on_sale)) throw new HttpError(409, 'article_off_sale');
     const id = tx(db, () => {
       const { id } = db
         .prepare(

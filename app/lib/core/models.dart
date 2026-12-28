@@ -1520,6 +1520,7 @@ class Article {
     required this.price,
     required this.activityId,
     required this.categoryId,
+    required this.onSale,
     required this.activityIssue,
   });
 
@@ -1529,6 +1530,8 @@ class Article {
     price: j['price'] as int,
     activityId: j['activityId'] as int?,
     categoryId: j['categoryId'] as int?,
+    // Absent from a page the device kept when every article was on sale.
+    onSale: j['onSale'] != false,
     activityIssue: ActivityIssue.parse(j['activityIssue'] as String?),
   );
 
@@ -1542,6 +1545,8 @@ class Article {
   /// An income category; null for « Autre ».
   final int? categoryId;
 
+  final bool onSale;
+
   /// Its activity is no longer one it may have: the article is to edit.
   final ActivityIssue? activityIssue;
 }
@@ -1553,6 +1558,7 @@ typedef ArticleFields = ({
   int price,
   int? activityId,
   int? categoryId,
+  bool onSale,
 });
 
 /// What a sale sold of one article, at its name and price then; [articleId] null once the article

@@ -11,7 +11,7 @@ import '../shell.dart';
 /// « 3 × Calendrier ».
 String lineText(SaleLine l) => '${l.quantity} × ${l.name}';
 
-/// The articles of the section, each with how many the buyer takes, and the button that sells them;
+/// The section's articles on sale, each with how many the buyer takes, and the button that sells them;
 /// then the sales still waiting to be paid. [onChanged] once a sale is made, paid or cancelled.
 class SellTab extends StatefulWidget {
   const SellTab({super.key, required this.shop, required this.onChanged});
@@ -28,6 +28,11 @@ class _SellTabState extends State<SellTab> {
   final _quantities = <int, int>{};
   var _busy = false;
 
+  List<Article> get _onSale => [
+    for (final a in widget.shop.articles)
+      if (a.onSale) a,
+  ];
+
   void _change(Article a, int by) => setState(() {
     final n = (_quantities[a.id] ?? 0) + by;
     n > 0 ? _quantities[a.id] = n : _quantities.remove(a.id);
@@ -37,7 +42,7 @@ class _SellTabState extends State<SellTab> {
     setState(() => _busy = true);
     try {
       final sale = await context.readApp.sell(widget.shop, {
-        for (final a in widget.shop.articles) a.id: ?_quantities[a.id],
+        for (final a in _onSale) a.id: ?_quantities[a.id],
       });
       if (!mounted) return;
       setState(() {
@@ -58,7 +63,8 @@ class _SellTabState extends State<SellTab> {
     final theme = Theme.of(context);
     final shop = widget.shop;
     final account = shop.account;
-    final total = shop.articles.fold(
+    final articles = _onSale;
+    final total = articles.fold(
       0,
       (sum, a) => sum + a.price * (_quantities[a.id] ?? 0),
     );
@@ -78,14 +84,16 @@ class _SellTabState extends State<SellTab> {
             Text(
               'Le compte « ${account.name} » n’a pas encore de titulaire : sans lui, pas de QR code, et les ventes se paient en espèces. Un comptable du staff d’unité l’indique dans la Compta, onglet « Banque ».',
             ),
-          if (shop.articles.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
+          if (articles.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
               child: Text(
-                'Aucun article pour l’instant : ajoute ceux que la section vend dans l’onglet « Articles ».',
+                shop.articles.isEmpty
+                    ? 'Aucun article pour l’instant : ajoute ceux que la section vend dans l’onglet « Articles ».'
+                    : 'Aucun article en vente pour l’instant : mets en vente, dans l’onglet « Articles », ceux que la section vend.',
               ),
             ),
-          for (final a in shop.articles)
+          for (final a in articles)
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(a.name),
@@ -116,7 +124,7 @@ class _SellTabState extends State<SellTab> {
                 ],
               ),
             ),
-          if (shop.articles.isNotEmpty) ...[
+          if (articles.isNotEmpty) ...[
             const SizedBox(height: 8),
             FilledButton.icon(
               icon: const AppIcon(AppIcons.qrCode),

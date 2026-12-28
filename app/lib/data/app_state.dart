@@ -1860,6 +1860,7 @@ class AppState extends ChangeNotifier {
     'price': f.price,
     'activityId': f.activityId,
     'categoryId': f.categoryId,
+    'onSale': f.onSale,
   };
 
   Future<void> addArticle(int sectionId, ArticleFields f) => _call(
