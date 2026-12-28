@@ -7,6 +7,7 @@ import '../rich_text.dart';
 import '../scope.dart';
 import 'task_days.dart';
 import 'task_icons.dart';
+import 'task_texts.dart';
 
 /// Plans a task among the sections of [page], one of its fixed tasks or another under a name and
 /// with a description given here, or, for [task], changes what it is and its hours: its day and its
@@ -371,6 +372,8 @@ class _TaskDialogState extends State<TaskDialog> {
             style: theme.textTheme.bodySmall,
           ),
         ],
+        const SizedBox(height: 8),
+        Text(toldLater, style: theme.textTheme.bodySmall),
       ],
     );
   }

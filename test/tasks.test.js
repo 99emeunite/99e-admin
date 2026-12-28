@@ -624,6 +624,8 @@ describe('The notifications of the tasks', () => {
     }
     /** The turns to do each was told of at [now], in Belgium: « Baloo: title | body ». */
     const told = async (now) => {
+      // Their half hour to be corrected in is over.
+      unit.db.prepare('UPDATE turn_changes SET changed_at = 0').run();
       await unit.app.remind(now);
       const toDo = (n) => /^(Demain|Aujourd’hui) : /.test(n.title);
       return firstNames.flatMap((firstName) => browsers[firstName].received().filter(toDo).map((n) => `${firstName}: ${n.title} | ${n.body}`));

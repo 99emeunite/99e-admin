@@ -4,7 +4,7 @@ import { newToken } from './auth.js';
 import { sectionJson } from './admin.js';
 import { isDate } from './compta.js';
 import { leadersOf } from './desk.js';
-import { addDays, belgianNow, DAY_FROM, dayNumber, EVE_FROM, frDay, TIME_ZONE, weekdayOf } from './calendar.js';
+import { addDays, belgianNow, belgianTime, DAY_FROM, dayNumber, EVE_FROM, frDay, TIME_ZONE, weekdayOf } from './calendar.js';
 import { fixedTaskJson, fixedTasks } from './fixed-tasks.js';
 import { checkPeriod, periodAsked, roomRights, sectionsByBranch, unitStaffOf } from './rooms.js';
 import { readRichText, richTextJson } from './rich-text.js';
@@ -26,9 +26,10 @@ const daysOf = (t) => {
 
 const TURN = `t.id, t.task_id, t.section_id, t.from_day, t.to_day, t.weekday, t.skipped_days, t.done_on, t.offer, t.calendar_due,
               k.name, k.starts_at, k.ends_at, s.name AS section, s.branch, u.name AS done_by`;
-const TURNS = `FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id LEFT JOIN users u ON u.id = t.done_by
-               WHERE t.removed = 0`;
+const EVERY_TURN = 'FROM task_turns t JOIN tasks k ON k.id = t.task_id JOIN sections s ON s.id = t.section_id LEFT JOIN users u ON u.id = t.done_by';
+const TURNS = `${EVERY_TURN} WHERE t.removed = 0`;
 
+const isToCome = (t) => t.done_on === null && t.to_day >= today();
 /** The turns still to do, that end today at the earliest; [where] on t, a turn. */
 export const turnsToCome = (db, where, ...args) =>
   db.prepare(`SELECT ${TURN} ${TURNS} AND t.done_on IS NULL AND t.to_day >= ? AND ${where} ORDER BY t.from_day, t.id`).all(today(), ...args);
@@ -105,6 +106,75 @@ export function taskRequests(db) {
 /** « le 05/01/2099 », « du 05/01/2099 au 11/01/2099 ». */
 const whenOf = (t) => (t.from_day === t.to_day ? `le ${frDay(t.from_day)}` : `du ${frDay(t.from_day)} au ${frDay(t.to_day)}`);
 
+// Time to correct what was planned before anyone is told of it.
+const CORRECTING_MS = 30 * 60_000;
+
+/**
+ * What the unit staff changes in the turns, told to their sections once a task was left as it is
+ * for a while: only what differs then from what each section knew.
+ */
+function createTurnChanges(db, notifications) {
+  const add = db.prepare(
+    `INSERT INTO turn_changes (turn_id, known, changed_by, changed_at) VALUES (?, ?, ?, ?)
+     ON CONFLICT (turn_id) DO UPDATE SET changed_by = excluded.changed_by, changed_at = excluded.changed_at`,
+  );
+  /** [by] is about to change these turns. */
+  const note = (turns, by) => turns.forEach((t) => add.run(t.id, JSON.stringify(t), by, Date.now()));
+  const noteNew = (ids, by) => ids.forEach((id) => add.run(id, null, by, Date.now()));
+
+  /** Tells what the turns [where], on t, have become; resolves once the devices were told. */
+  function tell(where, ...args) {
+    const changed = db
+      .prepare(`SELECT ${TURN}, t.removed, c.known, c.changed_by, c.changed_at ${EVERY_TURN} JOIN turn_changes c ON c.turn_id = t.id WHERE ${where} ORDER BY t.from_day, t.id`)
+      .all(...args)
+      .map((t) => ({ ...t, known: JSON.parse(t.known) }));
+    const forget = db.prepare('DELETE FROM turn_changes WHERE turn_id = ?');
+    changed.forEach((t) => forget.run(t.id));
+
+    const isNew = (t) => t.known === null;
+    const isGiven = (t) => !isNew(t) && t.known.section_id !== t.section_id;
+    const isMoved = (t) => !isNew(t) && daysOf(t.known).join() !== daysOf(t).join();
+    changed.filter((t) => !isNew(t) && (t.removed || isGiven(t) || isMoved(t))).forEach((t) => notifications.settle(turnSubject(t.id)));
+
+    const by = changed.toSorted((a, b) => a.changed_at - b.changed_at).at(-1)?.changed_by;
+    const told = [];
+    const say = (sectionId, title, body) => told.push(notifications.tell('turns_changed', leadersOf(db, sectionId), { title, body, url: '/tasks', by }));
+    const bySection = (turns) => Object.values(Object.groupBy(turns, (t) => t.section_id));
+
+    // One removed, as its section knew it: it may have been moved or given first.
+    const removed = changed.filter((t) => t.removed && !isNew(t) && t.done_on === null && isToCome(t.known)).map((t) => ({ ...t.known, name: t.name }));
+    for (const own of bySection(removed)) {
+      const [{ section_id, section, name }] = own;
+      if (own.length === 1) say(section_id, `Tour supprimé : ${name}`, `Le tour de ${section}, ${whenOf(own[0])}, n’est plus à faire.`);
+      else say(section_id, `Tours supprimés : ${name}`, `Les ${own.length} tours à venir de ${section} ne sont plus à faire.`);
+    }
+    const kept = changed.filter((t) => !t.removed && isToCome(t));
+    for (const { name, section, known } of kept.filter((t) => isGiven(t) && isToCome(t.known))) {
+      say(known.section_id, `Tour confié à une autre section : ${name}`, `Le tour de ${known.section}, ${whenOf(known)}, est maintenant celui de ${section}.`);
+    }
+    for (const own of bySection(kept.filter((t) => isNew(t) || isGiven(t)))) {
+      const [{ section_id, section, name }] = own;
+      if (own.length === 1) say(section_id, `Nouveau tour : ${name}`, `C’est le tour de ${section}, ${whenOf(own[0])}.`);
+      else say(section_id, `Nouveaux tours : ${name}`, `${section} en a ${own.length}, le premier ${whenOf(own[0])}.`);
+    }
+    const same = kept.filter((t) => !isNew(t) && !isGiven(t));
+    for (const t of same.filter(isMoved)) say(t.section_id, `Tour déplacé : ${t.name}`, `Le tour de ${t.section}, prévu ${whenOf(t.known)}, est maintenant ${whenOf(t)}.`);
+    for (const [first] of bySection(same.filter((t) => t.starts_at !== t.known.starts_at || t.ends_at !== t.known.ends_at))) {
+      const hours = first.starts_at === null ? 'n’a plus d’heure fixe' : `se fait maintenant de ${first.starts_at} à ${first.ends_at}`;
+      say(first.section_id, `Horaire changé : ${first.name}`, `Cette tâche ${hours}. Le prochain tour de ${first.section} : ${whenOf(first)}.`);
+    }
+    return Promise.all(told);
+  }
+
+  /** Tells of the tasks no one has changed for CORRECTING_MS at [now], in Belgium. */
+  async function tellDue(now) {
+    const tasks = db.prepare('SELECT t.task_id, MAX(c.changed_at) AS changed_at FROM turn_changes c JOIN task_turns t ON t.id = c.turn_id GROUP BY t.task_id').all();
+    for (const task of tasks) if (belgianTime(new Date(task.changed_at + CORRECTING_MS)) <= now) await tell('t.task_id = ?', task.task_id);
+  }
+
+  return { note, noteNew, tell, tellDue };
+}
+
 // Those ticked by no one for longer are left alone: the server may have been without notifications then.
 const LATE_DAYS = 7;
 const LATE_FOR_STAFF_DAYS = 3;
@@ -115,7 +185,10 @@ const LATE_FOR_STAFF_DAYS = 3;
  * if no one ticked it. [notifications] tells them (notifications.js).
  */
 export function createTaskReminders(db, notifications) {
-  const toDo = db.prepare(`SELECT ${TURN} ${TURNS} AND t.done_on IS NULL AND t.from_day <= ? AND t.to_day >= ? ORDER BY t.id`);
+  const changes = createTurnChanges(db, notifications);
+  // A turn whose section is yet to be told of a change is not due a reminder: it may be corrected.
+  const SETTLED = 'NOT EXISTS (SELECT 1 FROM turn_changes c WHERE c.turn_id = t.id)';
+  const toDo = db.prepare(`SELECT ${TURN} ${TURNS} AND ${SETTLED} AND t.done_on IS NULL AND t.from_day <= ? AND t.to_day >= ? ORDER BY t.id`);
   const told = db.prepare('INSERT INTO task_reminders (turn_id, section_id, day, eve, sent_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING');
   const message = (t, day, eve) => {
     const hours = t.starts_at === null ? '' : `, de ${t.starts_at} à ${t.ends_at}`;
@@ -128,7 +201,7 @@ export function createTaskReminders(db, notifications) {
     return { title: `${eve ? 'Demain' : 'Aujourd’hui'} : ${t.name}`, body: `C’est le tour de ${t.section}${hours}.${once}`, url: '/tasks', subject: turnSubject(t.id) };
   };
 
-  const over = db.prepare(`SELECT ${TURN} ${TURNS} AND t.done_on IS NULL AND t.to_day < ? AND t.to_day >= ? ORDER BY t.id`);
+  const over = db.prepare(`SELECT ${TURN} ${TURNS} AND ${SETTLED} AND t.done_on IS NULL AND t.to_day < ? AND t.to_day >= ? ORDER BY t.id`);
   async function remindOfLate(date) {
     for (const t of over.all(date, addDays(date, -LATE_DAYS))) {
       const late = (audience, userIds, still) => {
@@ -142,6 +215,7 @@ export function createTaskReminders(db, notifications) {
   }
 
   return async function remind(now) {
+    await changes.tellDue(now);
     const date = now.slice(0, 10);
     const hour = now.slice(11);
     const due = [...(hour >= DAY_FROM ? [{ day: date, eve: 0 }] : []), ...(hour >= EVE_FROM ? [{ day: addDays(date, 1), eve: 1 }] : [])];
@@ -156,6 +230,7 @@ export function createTaskReminders(db, notifications) {
 }
 
 export function addTaskRoutes(r, db, calendar, meetings, notifications) {
+  const changes = createTurnChanges(db, notifications);
   const readId = (ctx) => int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
   const rightsOf = (user) => roomRights(db, user);
   const planner = (ctx) => {
@@ -168,7 +243,6 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     if (!turn) throw new HttpError(404, 'not_found');
     return turn;
   };
-  const isToCome = (t) => t.done_on === null && t.to_day >= today();
   const turnJson = (t, { leads, decides }) => {
     const own = leads(t.section_id);
     return {
@@ -202,17 +276,6 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     endsAt: k.ends_at,
   });
 
-  /** Tells each section of what [by] changed in its own of these turns; [message] words it from them. */
-  const tellSections = (changedTurns, by, message) => {
-    for (const sectionId of new Set(changedTurns.map((t) => t.section_id))) {
-      const own = changedTurns.filter((t) => t.section_id === sectionId);
-      notifications.tell('turns_changed', leadersOf(db, sectionId), { ...message(own), url: '/tasks', by });
-    }
-  };
-  const newTurns = (own) =>
-    own.length === 1
-      ? { title: `Nouveau tour : ${own[0].name}`, body: `C’est le tour de ${own[0].section}, ${whenOf(own[0])}.` }
-      : { title: `Nouveaux tours : ${own[0].name}`, body: `${own[0].section} en a ${own.length}, le premier ${whenOf(own[0])}.` };
   /** The turn is no longer its section's to do, nor to offer. */
   const settleTurn = (id) => {
     notifications.settle(turnSubject(id));
@@ -338,12 +401,12 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       const task = db
         .prepare('INSERT INTO tasks (name, description, fixed_task_id, weekday, skipped_days, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
         .get(name, description, fixedTaskId, weekday, JSON.stringify(skippedDays), startsAt, endsAt, Date.now());
-      const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, weekday, skipped_days, calendar_due) VALUES (?, ?, ?, ?, ?, ?, 1)');
-      planned.forEach((turn, i) => add.run(task.id, sectionIds[i % sectionIds.length], turn.fromDay, turn.toDay, weekday, turn.skippedDays));
+      const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, weekday, skipped_days, calendar_due) VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id');
+      const ids = planned.map((turn, i) => add.get(task.id, sectionIds[i % sectionIds.length], turn.fromDay, turn.toDay, weekday, turn.skippedDays).id);
+      changes.noteNew(ids, ctx.user.id);
       return task.id;
     });
     calendar.sendLater();
-    tellSections(turnsToCome(db, 't.task_id = ?', id), ctx.user.id, newTurns);
     return { status: 201, body: { id, turns: planned.length } };
   });
 
@@ -356,32 +419,21 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     planner(ctx);
     const id = readId(ctx);
     const { name, description, fixedTaskId, startsAt, endsAt } = readTask(ctx.body);
-    const before = db.prepare('SELECT starts_at, ends_at FROM tasks WHERE id = ?').get(id);
-    if (!before) throw new HttpError(404, 'not_found');
+    if (!db.prepare('SELECT 1 FROM tasks WHERE id = ?').get(id)) throw new HttpError(404, 'not_found');
+    changes.note(turns('t.task_id = ?', id), ctx.user.id);
     db.prepare('UPDATE tasks SET name = ?, description = ?, fixed_task_id = ?, starts_at = ?, ends_at = ? WHERE id = ?').run(name, description, fixedTaskId, startsAt, endsAt, id);
     changed('task_id = ?', id);
-    if (startsAt !== before.starts_at || endsAt !== before.ends_at) {
-      const hours = startsAt === null ? 'n’a plus d’heure fixe' : `se fait maintenant de ${startsAt} à ${endsAt}`;
-      tellSections(turnsToCome(db, 't.task_id = ?', id), ctx.user.id, ([first]) => ({
-        title: `Horaire changé : ${name}`,
-        body: `Cette tâche ${hours}. Le prochain tour de ${first.section} : ${whenOf(first)}.`,
-      }));
-    }
     return { ok: true };
   });
 
   // A turn removed stays, for the calendar to lose its event; a task is gone with its last turn.
   const remove = (where, id, by) => {
-    const toCome = turnsToCome(db, where, id);
-    const removed = db.prepare(`UPDATE task_turns AS t SET removed = 1, offer = NULL, calendar_due = calendar_due + 1 WHERE t.removed = 0 AND ${where} RETURNING id`).all(id);
+    const removed = turns(where, id);
     if (removed.length === 0) throw new HttpError(404, 'not_found');
+    changes.note(removed, by);
+    db.prepare(`UPDATE task_turns AS t SET removed = 1, offer = NULL, calendar_due = calendar_due + 1 WHERE t.removed = 0 AND ${where}`).run(id);
     calendar.sendLater();
-    removed.forEach((t) => settleTurn(t.id));
-    tellSections(toCome, by, (own) =>
-      own.length === 1
-        ? { title: `Tour supprimé : ${own[0].name}`, body: `Le tour de ${own[0].section}, ${whenOf(own[0])}, n’est plus à faire.` }
-        : { title: `Tours supprimés : ${own[0].name}`, body: `Les ${own.length} tours à venir de ${own[0].section} ne sont plus à faire.` },
-    );
+    removed.forEach((t) => notifications.settle(offerSubject(t.id)));
     return { ok: true };
   };
   r.add('DELETE', '/api/tasks/:id', (ctx) => {
@@ -397,14 +449,10 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     planner(ctx);
     const turn = turnOf(ctx);
     const sectionId = readSectionId(ctx.body.sectionId);
+    changes.note([turn], ctx.user.id);
     db.prepare('UPDATE task_turns SET section_id = ?, offer = NULL WHERE id = ?').run(sectionId, turn.id);
     changed('id = ?', turn.id);
-    settleTurn(turn.id);
-    if (sectionId !== turn.section_id && isToCome(turn)) {
-      const [given] = turns('t.id = ?', turn.id);
-      tellSections([turn], ctx.user.id, () => ({ title: `Tour confié à une autre section : ${turn.name}`, body: `Le tour de ${turn.section}, ${whenOf(turn)}, est maintenant celui de ${given.section}.` }));
-      tellSections([given], ctx.user.id, newTurns);
-    }
+    notifications.settle(offerSubject(turn.id));
     return { ok: true };
   });
 
@@ -417,13 +465,9 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     const { weekday, skippedDays, days } = readDays(ctx.body);
     if (days.length === 0) throw new HttpError(400, 'task_without_day');
     const turn = turnOn(days, skippedDays);
+    changes.note([before], ctx.user.id);
     db.prepare('UPDATE task_turns SET from_day = ?, to_day = ?, weekday = ?, skipped_days = ? WHERE id = ?').run(turn.fromDay, turn.toDay, weekday, turn.skippedDays, id);
     changed('id = ?', id);
-    const [moved] = turns('t.id = ?', id);
-    if (daysOf(moved).join() !== daysOf(before).join()) {
-      notifications.settle(turnSubject(id));
-      tellSections([moved], ctx.user.id, () => ({ title: `Tour déplacé : ${moved.name}`, body: `Le tour de ${moved.section}, prévu ${whenOf(before)}, est maintenant ${whenOf(moved)}.` }));
-    }
     return { ok: true };
   });
 
@@ -516,8 +560,10 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       if (turnId !== null) {
         [given] = Number.isInteger(turnId) ? turnsToCome(db, 't.id = ? AND t.section_id = ?', turnId, sectionId) : [];
         if (!given) throw new HttpError(400, 'invalid', { field: 'turnId' });
-        move.run(turn.section_id, given.id);
       }
+      // What the unit staff had just changed in them is told first: the exchange starts from there.
+      changes.tell('t.id IN (?, ?)', turn.id, given && given.id);
+      if (given) move.run(turn.section_id, given.id);
       move.run(sectionId, turn.id);
       return [turn, given];
     });

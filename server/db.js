@@ -986,6 +986,17 @@ const MIGRATIONS = [
     day TEXT NOT NULL
   );
   `,
+  // v66. The turns changed since their sections were last told of them (tasks.js): known is the turn
+  // as its section knows it, a JSON object; null for a new one. changed_by: who changed it last.
+  `
+  CREATE TABLE turn_changes (
+    turn_id INTEGER PRIMARY KEY REFERENCES task_turns(id) ON DELETE CASCADE,
+    known TEXT,
+    changed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    changed_at INTEGER NOT NULL
+  );
+  CREATE INDEX turn_changes_changed_by ON turn_changes(changed_by);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

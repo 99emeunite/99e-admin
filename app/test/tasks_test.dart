@@ -675,6 +675,7 @@ void main() {
       expect(find.text('06/01/2099'), findsOneWidget);
       expect(find.text('30/03/2099'), findsOneWidget);
       expect(find.textContaining('Chaque lundi, une section'), findsOneWidget);
+      expect(find.textContaining('une demi-heure après'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Sortie des poubelles');
       await tester.tap(find.text('À une heure précise'));
       await tester.pumpAndSettle();

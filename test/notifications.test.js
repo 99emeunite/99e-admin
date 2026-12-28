@@ -51,15 +51,21 @@ async function start(config = {}) {
   // As the app sends a task.
   const plan = (task) =>
     as('Hathi', 'POST', '/api/tasks', { name: 'Poubelles', description: null, fixedTaskId: null, weekday: null, startsAt: null, endsAt: null, skippedDays: [], turnWeeks: null, turnStarts: null, sectionIds: [sections.louveteaux], ...task });
-  return { ...unit, push, phones, as, list, unread, toDo, readAll, told, types, turn, plan };
+  /** The half hour left to correct the tasks goes by, at midnight, when no reminder is due. */
+  const settled = async () => {
+    unit.db.prepare('UPDATE turn_changes SET changed_at = changed_at - ?').run(2 * 86_400_000);
+    await unit.app.remind(`${new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' })}T00:00`);
+  };
+  return { ...unit, push, phones, as, list, unread, toDo, readAll, told, types, turn, plan, settled };
 }
 
 const NEW_YEAR = { fromDay: '2099-01-05', toDay: '2099-01-05' };
 
 describe('The notifications in the app', () => {
   test('each is in the list of whom it is for, the last first, unread until they open the list; another’s is not theirs', async () => {
-    const { app, plan, as, list, unread } = await start();
+    const { app, plan, as, list, unread, settled } = await start();
     await plan(NEW_YEAR);
+    await settled();
     const before = await unread('Baloo');
     await app.remind('2099-01-04T18:00');
     await app.remind('2099-01-05T08:00');
@@ -75,10 +81,11 @@ describe('The notifications in the app', () => {
   });
 
   test('once its turn is ticked, the reminder is no longer to read by anyone', async () => {
-    const { db, app, plan, as, list, unread, readAll } = await start();
+    const { db, app, plan, as, unread, readAll, settled } = await start();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
     await plan({ fromDay: today, toDay: today });
-    for (const name of ['Baloo', 'Raksha']) if ((await list(name)).length) await readAll(name);
+    await settled();
+    for (const name of ['Baloo', 'Raksha']) await readAll(name);
     await app.remind(`${today}T08:00`);
     assert.deepEqual([await unread('Baloo'), await unread('Raksha')], [1, 1]);
     const { id } = db.prepare('SELECT id FROM task_turns').get();
@@ -101,8 +108,9 @@ describe('The notifications still to do', () => {
   const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
 
   test('a turn’s reminders count for one, read or not, until it is ticked by anyone; the tick taken back, it is to do again; what only informs never counts', async () => {
-    const { app, as, plan, toDo, unread, readAll } = await start();
+    const { app, as, plan, toDo, unread, readAll, settled } = await start();
     await plan({ fromDay: day(0), toDay: day(0) });
+    await settled();
     assert.equal(await unread('Baloo'), 1);
     assert.deepEqual(await toDo('Baloo'), []);
     await app.remind(`${day(0)}T08:00`);
@@ -120,16 +128,18 @@ describe('The notifications still to do', () => {
   });
 
   test('a turn given to another section, or moved, is no longer to do by those reminded of it', async () => {
-    const { app, as, plan, sections, toDo } = await start();
+    const { app, as, plan, sections, toDo, settled } = await start();
     await plan(NEW_YEAR);
     await app.remind('2099-01-04T18:00');
     assert.deepEqual(await toDo('Baloo'), ['Demain : Poubelles']);
     const [{ id }] = (await as('Hathi', 'GET', '/api/tasks')).data.turns;
     await as('Hathi', 'POST', `/api/tasks/turns/${id}/days`, { weekday: null, fromDay: '2099-02-05', toDay: '2099-02-05', skippedDays: [] });
+    await settled();
     assert.deepEqual(await toDo('Baloo'), []);
     await app.remind('2099-02-04T18:00');
     assert.deepEqual(await toDo('Baloo'), ['Demain : Poubelles']);
     await as('Hathi', 'PATCH', `/api/tasks/turns/${id}`, { sectionId: sections.eclaireurs });
+    await settled();
     assert.deepEqual(await toDo('Baloo'), []);
   });
 
@@ -178,8 +188,9 @@ describe('The notifications still to do', () => {
 
 describe('The settings of the notifications, in Mon compte', () => {
   test('every type is on at first; turned off, it no longer reaches the devices, and stays in the app; turned on again, it does', async () => {
-    const { app, plan, phones, list, types, turn } = await start();
+    const { app, plan, phones, list, types, turn, settled } = await start();
     await plan(NEW_YEAR);
+    await settled();
     assert.ok((await types('Baloo')).every((t) => t.on));
     assert.equal((await turn('Baloo', 'turn_reminder', false)).status, 200);
     assert.equal((await types('Baloo')).find((t) => t.id === 'turn_reminder').on, false);
@@ -305,20 +316,25 @@ describe('The notifications of the tasks', () => {
   const fr = (iso) => iso.split('-').reverse().join('/');
 
   test('the sections of a task planned are told of their turns, all at once, and not whoever plans it', async () => {
-    const { plan, sections, told } = await start();
+    const { plan, sections, told, settled } = await start();
     await plan({ weekday: 1, fromDay: '2099-01-05', toDay: '2099-01-25', turnWeeks: 1, sectionIds: [sections.louveteaux, sections.staff] });
+    await settled();
     const pack = 'Nouveaux tours : Poubelles | MEUTE FLEUR ROUGE en a 2, le premier le 05/01/2099. | /tasks';
     assert.deepEqual(await told(), [`Baloo: ${pack}`, `Raksha: ${pack}`, 'Bagheera: Nouveau tour : Poubelles | C’est le tour de Staff d’unité, le 12/01/2099. | /tasks']);
   });
 
   test('a section is told when its turn is moved, given to another section or removed, and when the hours change; not when nothing changes for it', async () => {
-    const { as, plan, sections, told } = await start();
+    const { as, plan, sections, told, settled } = await start();
     await plan(NEW_YEAR);
+    await settled();
     await told();
     const { turns: [turn], tasks: [task] } = (await as('Hathi', 'GET', '/api/tasks')).data;
     const days = { weekday: null, fromDay: '2099-01-06', toDay: '2099-01-07', skippedDays: [] };
     await as('Hathi', 'POST', `/api/tasks/turns/${turn.id}/days`, days);
-    const one = async () => (await told()).filter((n) => !n.startsWith('Raksha'));
+    const one = async () => {
+      await settled();
+      return (await told()).filter((n) => !n.startsWith('Raksha'));
+    };
     assert.deepEqual(await one(), ['Baloo: Tour déplacé : Poubelles | Le tour de MEUTE FLEUR ROUGE, prévu le 05/01/2099, est maintenant du 06/01/2099 au 07/01/2099. | /tasks']);
     await as('Hathi', 'POST', `/api/tasks/turns/${turn.id}/days`, days);
     assert.deepEqual(await one(), []);
@@ -338,9 +354,78 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual(await one(), ['Kaa: Tour supprimé : Poubelles | Le tour de LA TROUPE RANGERS, du 06/01/2099 au 07/01/2099, n’est plus à faire. | /tasks']);
   });
 
-  test('a turn offered to other sections: their animateurs are told, the first to accept takes it, the others have it to read no more, and its section reads who accepted', async () => {
-    const { as, plan, sections, told, unread } = await start();
+  test('what the unit staff corrects is told half an hour after the last change of the task, once, as it is by then', async () => {
+    const { app, as, db, plan, sections, told } = await start();
+    const later = async (minutes) => {
+      db.prepare('UPDATE turn_changes SET changed_at = changed_at - ?').run(minutes * 60_000);
+      await app.remind();
+      return (await told()).filter((n) => !n.startsWith('Raksha'));
+    };
+    await plan({ weekday: 1, fromDay: '2099-01-05', toDay: '2099-01-12', turnWeeks: 1, sectionIds: [sections.louveteaux, sections.eclaireurs] });
+    assert.deepEqual([await told(), await later(20)], [[], []]);
+    const [first, second] = (await as('Hathi', 'GET', '/api/tasks')).data.turns;
+    await as('Hathi', 'POST', `/api/tasks/turns/${first.id}/days`, { weekday: null, fromDay: '2099-01-06', toDay: '2099-01-06', skippedDays: [] });
+    // The other turn of the task waits for the correction too.
+    assert.deepEqual(await later(20), []);
+    assert.deepEqual(await later(10), [
+      'Baloo: Nouveau tour : Poubelles | C’est le tour de MEUTE FLEUR ROUGE, le 06/01/2099. | /tasks',
+      'Kaa: Nouveau tour : Poubelles | C’est le tour de LA TROUPE RANGERS, le 12/01/2099. | /tasks',
+    ]);
+    assert.deepEqual(await later(60), []);
+
+    // Given by mistake, then back: nothing changed for either section.
+    const give = (id, branch) => as('Hathi', 'PATCH', `/api/tasks/turns/${id}`, { sectionId: sections[branch] });
+    await give(first.id, 'eclaireurs');
+    await give(first.id, 'louveteaux');
+    assert.deepEqual(await later(30), []);
+
+    // Given, then moved, then removed: its section alone had it, on the day it knew.
+    await give(second.id, 'louveteaux');
+    await as('Hathi', 'POST', `/api/tasks/turns/${second.id}/days`, { weekday: null, fromDay: '2099-01-13', toDay: '2099-01-13', skippedDays: [] });
+    await as('Hathi', 'DELETE', `/api/tasks/turns/${second.id}`);
+    assert.deepEqual(await later(30), ['Kaa: Tour supprimé : Poubelles | Le tour de LA TROUPE RANGERS, le 12/01/2099, n’est plus à faire. | /tasks']);
+  });
+
+  test('a task planned then removed within the half hour is told to no one', async () => {
+    const { as, plan, told, settled } = await start();
+    const { id } = (await plan(NEW_YEAR)).data;
+    await as('Hathi', 'DELETE', `/api/tasks/${id}`);
+    await settled();
+    assert.deepEqual(await told(), []);
+  });
+
+  test('a turn of today just planned is told with its reminder after the half hour, not by the reminder before it', async () => {
+    const { app, db, plan, told } = await start();
+    await plan({ fromDay: day(0), toDay: day(0) });
+    // This very morning, for the change to be of less than half an hour ago whatever the time.
+    db.prepare('UPDATE turn_changes SET changed_at = ?').run(Date.parse(`${day(0)}T23:00:00Z`));
+    await app.remind(`${day(0)}T09:00`);
+    assert.deepEqual(await told(), []);
+    db.prepare('UPDATE turn_changes SET changed_at = ?').run(Date.parse(`${day(0)}T00:00:00Z`));
+    await app.remind(`${day(0)}T09:00`);
+    assert.deepEqual((await told()).filter((n) => n.startsWith('Baloo')).map((n) => n.split(' | ')[0]), ['Baloo: Nouveau tour : Poubelles', 'Baloo: Aujourd’hui : Poubelles']);
+  });
+
+  test('a turn just given to a section, which another takes over at once: each is told of it before the exchange', async () => {
+    const { as, plan, sections, told, settled } = await start();
     await plan(NEW_YEAR);
+    await settled();
+    await told();
+    const [{ id }] = (await as('Hathi', 'GET', '/api/tasks')).data.turns;
+    await as('Hathi', 'PATCH', `/api/tasks/turns/${id}`, { sectionId: sections.eclaireurs });
+    const { offer } = (await as('Kaa', 'POST', `/api/tasks/turns/${id}/offer`)).data;
+    await as('Bagheera', 'POST', `/api/tasks/offers/${offer}`, { sectionId: sections.staff, turnId: null });
+    const titles = (await told()).map((n) => n.split(' | ')[0]);
+    const given = 'Tour confié à une autre section : Poubelles';
+    assert.deepEqual(titles, [`Baloo: ${given}`, `Raksha: ${given}`, 'Kaa: Nouveau tour : Poubelles', 'Kaa: Échange accepté : Poubelles', 'Hathi: Nouveau tour : Poubelles']);
+    await settled();
+    assert.deepEqual(await told(), []);
+  });
+
+  test('a turn offered to other sections: their animateurs are told, the first to accept takes it, the others have it to read no more, and its section reads who accepted', async () => {
+    const { as, plan, sections, told, unread, settled } = await start();
+    await plan(NEW_YEAR);
+    await settled();
     await told();
     const page = (await as('Baloo', 'GET', '/api/tasks')).data;
     const turn = page.turns[0];
@@ -372,8 +457,9 @@ describe('The notifications of the tasks', () => {
   });
 
   test('a turn no one ticked is told to its section the day after, to the unit staff three days after, once each, and never once ticked', async () => {
-    const { app, as, plan, told, unread, readAll } = await start();
+    const { app, as, plan, told, unread, readAll, settled } = await start();
     await plan({ fromDay: day(0), toDay: day(0) });
+    await settled();
     await told();
     for (const name of ['Baloo', 'Raksha']) await readAll(name);
     await app.remind(`${day(1)}T07:55`);
@@ -390,6 +476,7 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual([await unread('Raksha'), await unread('Hathi')], [0, 0]);
 
     await plan({ fromDay: day(0), toDay: day(0) });
+    await settled();
     await told();
     const other = (await as('Baloo', 'GET', '/api/tasks')).data.turns.find((t) => t.doneOn === null);
     await as('Baloo', 'POST', `/api/tasks/turns/${other.id}/done`, { doneOn: day(0) });
@@ -398,8 +485,9 @@ describe('The notifications of the tasks', () => {
   });
 
   test('a turn over for more than a week is told to no one: those never ticked before are not all told at once', async () => {
-    const { app, plan, told } = await start();
+    const { app, plan, told, settled } = await start();
     await plan({ fromDay: day(0), toDay: day(0) });
+    await settled();
     await told();
     await app.remind(`${day(8)}T08:00`);
     assert.deepEqual(await told(), []);

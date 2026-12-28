@@ -5,6 +5,7 @@ import '../dialogs.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'task_days.dart';
+import 'task_texts.dart';
 
 /// Changes the days [turn] may be done on, on another weekday than its [task]'s too. Pops true
 /// once saved.
@@ -112,6 +113,8 @@ class _TurnDaysDialogState extends State<TurnDaysDialog> {
           '${_oneDay ? '' : 'La section fait la tâche une seule fois, un des jours encadrés. '}Les autres tours de la tâche ne changent pas.',
           style: theme.textTheme.bodySmall,
         ),
+        const SizedBox(height: 8),
+        Text(toldLater, style: theme.textTheme.bodySmall),
       ],
     );
   }

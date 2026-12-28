@@ -3,6 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 import '../messages.dart';
 
+/// What whoever plans a task or changes it reads of the notifications (`CORRECTING_MS`,
+/// server/tasks.js).
+const toldLater =
+    'Les sections concernées reçoivent une notification une demi-heure après ton dernier changement de la tâche : d’ici là, tu peux encore corriger.';
+
 String _hours(Task task) =>
     task.startsAt == null ? '' : ', de ${task.startsAt} à ${task.endsAt}';
 
