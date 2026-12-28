@@ -7,6 +7,8 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 
+const calendarTitle = 'Agenda des locaux';
+
 /// The Google Calendar that shows the rooms' bookings and the tasks: an administrator links an
 /// account, in which the app makes a calendar of its own.
 class CalendarPart extends StatefulWidget {
@@ -72,7 +74,7 @@ class _CalendarPartState extends State<CalendarPart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Google Agenda', style: theme.textTheme.titleLarge),
+        Text(calendarTitle, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
           'Les réservations confirmées s’affichent dans un nouveau calendrier, à part des autres, que $appName crée dans le compte Google relié ici, et tient à jour. Partage-le depuis Google Agenda, dans ses paramètres. Ce qui y est ajouté à la main ne réserve pas le local.',
@@ -90,11 +92,16 @@ class _CalendarPartState extends State<CalendarPart> {
               'Agenda de ${link.email}, relié le ${frDate(link.linkedAt)}',
             ),
             trailing: IconButton(
-              tooltip: 'Délier',
+              tooltip: 'Délier l’agenda des locaux',
               icon: const DuoIcon(DuoIcons.linkBreak),
               onPressed: _unlink,
             ),
           ),
+          if (link.accessLost)
+            Text(
+              accessLostText,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           if (link.due > 0) ...[
             Text(
               link.due == 1

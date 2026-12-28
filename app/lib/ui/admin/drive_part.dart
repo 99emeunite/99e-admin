@@ -7,6 +7,14 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 
+const driveTitle = 'Google Drive';
+
+/// One copy a day: past two days, at least one was missed.
+bool backupLate(DriveLink drive) =>
+    drive.backsUp &&
+    drive.backedUpAt != null &&
+    DateTime.now().difference(drive.backedUpAt!) >= const Duration(days: 2);
+
 /// The Google Drive where the receipts and the attestations go: the one of the Google account an administrator links.
 class DrivePart extends StatefulWidget {
   const DrivePart({
@@ -70,7 +78,8 @@ class _DrivePartState extends State<DrivePart> {
     final drive = widget.drive;
     final clientId = widget.clientId;
     final apiKey = widget.apiKey;
-    final small = Theme.of(context).textTheme.bodySmall;
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall;
     final app = context.readApp;
     final canLink =
         clientId != null && (app.googleAuth?.givesServerCode ?? false);
@@ -78,6 +87,8 @@ class _DrivePartState extends State<DrivePart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Text(driveTitle, style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
         Text(
           'Les tickets et les factures de la Compta et les attestations fiscales vont dans le Google Drive du compte relié ici, dans le dossier de $appName ou celui que tu choisis, sous « Compta » et « Attestations ». Qui a accès à ce dossier voit les deux.',
           style: small,
@@ -92,16 +103,21 @@ class _DrivePartState extends State<DrivePart> {
             title: Text('Drive de ${drive.email}'),
             subtitle: Text('Relié le ${frDate(drive.linkedAt)}'),
             trailing: IconButton(
-              tooltip: 'Délier',
+              tooltip: 'Délier le Drive',
               icon: const DuoIcon(DuoIcons.linkBreak),
               onPressed: _unlink,
             ),
           ),
+          if (drive.accessLost)
+            Text(
+              accessLostText,
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
           Text('Dossier « ${drive.folderName} »'),
           SelectableText(drive.folderUrl, style: small),
           if (drive.backsUp) ...[
             const SizedBox(height: 8),
-            _BackupState(drive.backedUpAt),
+            _BackupState(drive),
           ],
           if (canChoose) ...[
             const SizedBox(height: 8),
@@ -148,25 +164,24 @@ class _DrivePartState extends State<DrivePart> {
 }
 
 class _BackupState extends StatelessWidget {
-  const _BackupState(this.at);
+  const _BackupState(this.drive);
 
-  final DateTime? at;
+  final DriveLink drive;
 
   @override
   Widget build(BuildContext context) {
-    final at = this.at;
+    final at = drive.backedUpAt;
     if (at == null) {
       return const Text(
         'La base de données n’est pas encore sauvegardée dans ce Drive.',
       );
     }
     final when = '${frDate(at)} à ${frTime(at)}';
-    // One copy a day: past two days, at least one was missed.
-    return DateTime.now().difference(at) < const Duration(days: 2)
-        ? Text('Dernière sauvegarde de la base de données : $when')
-        : Text(
+    return backupLate(drive)
+        ? Text(
             'La base de données n’est plus sauvegardée depuis le $when : relie à nouveau ce compte Google.',
             style: TextStyle(color: Theme.of(context).colorScheme.error),
-          );
+          )
+        : Text('Dernière sauvegarde de la base de données : $when');
   }
 }

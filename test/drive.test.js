@@ -36,6 +36,16 @@ async function start(google, config = {}) {
 }
 
 describe('The Google Drive of the receipts', () => {
+  test('the page says of a linked account that Google refuses its access, until it is linked again', async () => {
+    const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' }, 'code-2': { email: 'unite@gmail.com', refreshToken: 'lasting-2' } });
+    const { link, drive } = await start(google);
+    await link('code-1');
+    google.revoked.push('lasting-1');
+    assert.equal((await drive()).accessLost, true);
+    assert.equal((await link('code-2')).data.drive.accessLost, false);
+    assert.equal((await drive()).accessLost, false);
+  });
+
   test('an administrator links a Google account: the app’s folder is made in its Drive, and the page names the account', async () => {
     const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' } });
     const { link, drive } = await start(google);
@@ -45,7 +55,7 @@ describe('The Google Drive of the receipts', () => {
     assert.equal(linked.status, 200);
     assert.deepEqual([...google.files.values()], [{ email: 'unite@gmail.com', name: '99e Admin', mimeType: 'application/vnd.google-apps.folder', trashed: false }]);
     const { linkedAt, ...shown } = await drive();
-    assert.deepEqual(shown, { email: 'unite@gmail.com', folderId: 'file-1', folderName: '99e Admin', backup: null });
+    assert.deepEqual(shown, { email: 'unite@gmail.com', folderId: 'file-1', folderName: '99e Admin', backup: null, accessLost: false });
     assert.ok(Date.now() - linkedAt < 60_000);
     assert.deepEqual(linked.data.drive, { ...shown, linkedAt });
   });

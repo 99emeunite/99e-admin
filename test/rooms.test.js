@@ -255,6 +255,19 @@ describe('The Google Calendar of the rooms', () => {
     assert.equal(events(google).length, 2);
   });
 
+  test('the administrator reads of the linked account that Google refuses its access', async () => {
+    const google = linkedGoogle();
+    const { link, calendarLink } = await start(googleConfig(google));
+    assert.equal((await link('code-1')).data.calendar.accessLost, false);
+    assert.equal((await calendarLink()).accessLost, false);
+
+    const other = linkedGoogle();
+    const refused = await start(googleConfig(other));
+    await refused.link('code-1');
+    other.revoked.push('lasting-1');
+    assert.equal((await refused.calendarLink()).accessLost, true);
+  });
+
   test('without the Calendar’s access granted, nothing is linked', async () => {
     const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1', scope: DRIVE } });
     const { link, calendarLink } = await start(googleConfig(google));

@@ -108,16 +108,19 @@ export function createMeetings(db, { google, fetchCalendar }) {
   return { linked, accessLost, link, unlink, calendars, choose, between };
 }
 
-/** The calendar of the meetings as an administrator reads it; its name is null until it is chosen. */
-export const meetingsLinkJson = (meetings) => {
+/**
+ * The calendar of the meetings as an administrator reads it; its name is null until it is chosen.
+ * [accessLost] is asked of Google by the page alone: an account just linked, or read, gives access.
+ */
+const meetingsLinkJson = (meetings, accessLost = false) => {
   const m = meetings.linked();
-  return m ? { email: m.email, calendarId: m.calendar_id, calendarName: m.calendar_name, linkedAt: m.linked_at } : null;
+  return m ? { email: m.email, calendarId: m.calendar_id, calendarName: m.calendar_name, linkedAt: m.linked_at, accessLost } : null;
 };
 
 export function addMeetingRoutes(r, meetings) {
   const admin = { auth: 'admin' };
   const answer = () => ({ meetings: meetingsLinkJson(meetings) });
-  r.add('GET', '/api/admin/meetings', answer, admin);
+  r.add('GET', '/api/admin/meetings', async () => ({ meetings: meetingsLinkJson(meetings, await meetings.accessLost()) }), admin);
   r.add(
     'POST',
     '/api/admin/meetings',

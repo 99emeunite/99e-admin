@@ -421,7 +421,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
             ),
             if (!module.driveLinked)
               Text(
-                'Les attestations vont dans le Google Drive de l’unité, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
+                'Les attestations vont dans le Google Drive de l’unité, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous « Connexions ».',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             if (module.years.isEmpty)

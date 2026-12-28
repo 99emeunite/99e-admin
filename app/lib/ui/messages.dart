@@ -85,7 +85,7 @@ String errorText(Object error) {
     'drive_api_disabled' =>
       'L’API Google Drive n’est pas activée dans le projet Google Cloud de ce serveur : active-la (API et services › Bibliothèque › Google Drive API), puis réessaie.',
     'drive_not_linked' =>
-      'Aucun Google Drive n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
+      'Aucun Google Drive n’est relié : un administrateur en relie un dans le mode admin, sous « Connexions ».',
     'drive_access_lost' =>
       'L’accès au Google Drive a été retiré : un administrateur doit le relier à nouveau.',
     'drive_folder_gone' =>
@@ -204,6 +204,10 @@ void showError(BuildContext context, Object error) {
     context,
   ).showSnackBar(SnackBar(content: Text(errorText(error))));
 }
+
+/// Under a linked Google account whose access Google refuses.
+const accessLostText =
+    'Google refuse l’accès à ce compte : relie-le à nouveau.';
 
 /// 13/12/2026.
 String frDate(DateTime d) =>

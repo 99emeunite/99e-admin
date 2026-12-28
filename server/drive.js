@@ -191,24 +191,28 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
 /** [backsUp]: whether this server copies its database to the Drive. */
 export function addDriveRoutes(r, drive, { backsUp }) {
   const admin = { auth: 'admin' };
-  const driveJson = (d) =>
-    d
+  // [accessLost] is asked of Google by the page alone: an account just linked, or written to, gives access.
+  const driveJson = (accessLost = false) => {
+    const d = drive.linked();
+    return d
       ? {
           email: d.email,
           folderId: d.folder_id,
           folderName: d.folder_name,
           linkedAt: d.linked_at,
           backup: backsUp ? { at: d.backed_up_at } : null,
+          accessLost,
         }
       : null;
+  };
 
-  r.add('GET', '/api/admin/drive', () => ({ drive: driveJson(drive.linked()) }), admin);
+  r.add('GET', '/api/admin/drive', async () => ({ drive: driveJson(await drive.accessLost()) }), admin);
   r.add(
     'POST',
     '/api/admin/drive',
     async (ctx) => {
       await drive.link(ctx.body.code);
-      return { drive: driveJson(drive.linked()) };
+      return { drive: driveJson() };
     },
     admin,
   );
@@ -217,7 +221,7 @@ export function addDriveRoutes(r, drive, { backsUp }) {
     '/api/admin/drive',
     async (ctx) => {
       await drive.choose(ctx.body.folderId);
-      return { drive: driveJson(drive.linked()) };
+      return { drive: driveJson() };
     },
     admin,
   );

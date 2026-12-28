@@ -130,6 +130,13 @@ describe('The unit’s meetings, read from a Google Calendar', () => {
     assert.equal(await linked(), null);
   });
 
+  test('the administrator reads of the linked account that Google refuses its access', async () => {
+    const { google, link, linked } = await start();
+    assert.equal((await link('code-1')).data.meetings.accessLost, false);
+    google.revoked.push('lasting-1');
+    assert.equal((await linked()).accessLost, true);
+  });
+
   test('unlinked, the meetings leave the rooms’ calendar its access when both are of the same account', async () => {
     const { call, admin, google, link, linked } = await start({
       'code-rooms': { email: 'unite@gmail.com', refreshToken: 'lasting-rooms', scope: 'openid email https://www.googleapis.com/auth/calendar.app.created' },

@@ -791,7 +791,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Aucun Google Drive n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
+          'Aucun Google Drive n’est relié : un administrateur en relie un dans le mode admin, sous « Connexions ».',
         ),
         findsOneWidget,
       );

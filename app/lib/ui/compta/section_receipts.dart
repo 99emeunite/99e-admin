@@ -128,7 +128,7 @@ class _SectionReceiptsState extends State<SectionReceipts>
         children: [
           if (!got.driveLinked)
             const Text(
-              'Les tickets vont dans un Google Drive, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous « Drive ».',
+              'Les tickets vont dans un Google Drive, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous « Connexions ».',
             )
           else if (got.canWrite)
             Align(

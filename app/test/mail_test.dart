@@ -1,4 +1,6 @@
+import 'package:admin_scouts/ui/icons.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'support.dart';
 
@@ -26,16 +28,24 @@ void main() {
     'an administrator reads where the e-mails go, sends themself a test e-mail and finds it in the list',
     (tester) async {
       var emails = <Map<String, dynamic>>[];
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/mail': (_) =>
-            (200, {'mail': setup(), 'emails': emails}),
-        'POST /api/admin/mail/test': (_) {
-          emails = [email()];
-          return (201, emails.single);
-        },
-      });
-      await pumpApp(tester, server, user: userJson(), location: '/admin/mail');
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/mail': (_) =>
+              (200, {'mail': setup(), 'emails': emails}),
+          'POST /api/admin/mail/test': (_) {
+            emails = [email()];
+            return (201, emails.single);
+          },
+        }),
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/connections',
+      );
+      await wholePage(tester);
       expect(find.text('Envoi par mailpit:1025'), findsOneWidget);
       expect(find.text('Sans identifiant'), findsOneWidget);
       expect(
@@ -73,11 +83,19 @@ void main() {
   testWidgets(
     'a server that sends no e-mail says so, and offers no test e-mail',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/mail': (_) => (200, {'mail': null, 'emails': []}),
-      });
-      await pumpApp(tester, server, user: userJson(), location: '/admin/mail');
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/mail': (_) => (200, {'mail': null, 'emails': []}),
+        }),
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/connections',
+      );
+      await wholePage(tester);
       expect(
         find.text(
           'Ce serveur n’envoie aucun e-mail : sa configuration ne lui donne pas de serveur d’envoi.',
@@ -92,26 +110,34 @@ void main() {
     'a test server names its test addresses, and an e-mail that did not leave is listed with the SMTP server’s answer',
     (tester) async {
       var emails = <Map<String, dynamic>>[];
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/mail': (_) => (
-          200,
-          {
-            'mail': setup(
-              user: 'scouts',
-              onlyTo: ['akela@example.be', '@tests.example'],
-            ),
-            'emails': emails,
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/mail': (_) => (
+            200,
+            {
+              'mail': setup(
+                user: 'scouts',
+                onlyTo: ['akela@example.be', '@tests.example'],
+              ),
+              'emails': emails,
+            },
+          ),
+          'POST /api/admin/mail/test': (_) {
+            emails = [
+              email(error: 'SMTP: « 535 Authentication failed » to AUTH PLAIN'),
+            ];
+            return (503, {'error': 'mail_unavailable'});
           },
-        ),
-        'POST /api/admin/mail/test': (_) {
-          emails = [
-            email(error: 'SMTP: « 535 Authentication failed » to AUTH PLAIN'),
-          ];
-          return (503, {'error': 'mail_unavailable'});
-        },
-      });
-      await pumpApp(tester, server, user: userJson(), location: '/admin/mail');
+        }),
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/connections',
+      );
+      await wholePage(tester);
       expect(find.text('Sous l’identifiant scouts'), findsOneWidget);
       expect(
         find.text(
@@ -138,26 +164,82 @@ void main() {
   );
 
   testWidgets(
+    'of the latest e-mails ten are listed, those that did not leave first; « Afficher plus » lists the others',
+    (tester) async {
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/mail': (_) => (
+            200,
+            {
+              'mail': setup(),
+              'emails': [
+                for (var n = 12; n >= 1; n--)
+                  {
+                    ...email(error: n == 2 ? 'SMTP: « 550 » to RCPT TO' : null),
+                    'id': n,
+                    'subject': 'E-mail $n',
+                  },
+              ],
+            },
+          ),
+        }),
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/connections',
+      );
+      await wholePage(tester);
+      List<String> listed() => [
+        for (final tile in tester.widgetList<ListTile>(
+          find.widgetWithIcon(ListTile, DuoIcons.envelopeSimple.line),
+        ))
+          (tile.title! as Text).data!,
+      ];
+      expect(listed(), ['E-mail 2', for (var n = 12; n >= 4; n--) 'E-mail $n']);
+
+      await tester.tap(find.text('Afficher plus'));
+      await tester.pumpAndSettle();
+      expect(listed(), [
+        'E-mail 2',
+        for (var n = 12; n >= 1; n--)
+          if (n != 2) 'E-mail $n',
+      ]);
+      expect(find.text('Afficher plus'), findsNothing);
+    },
+  );
+
+  testWidgets(
     'a server for tests refuses an e-mail to another address, and the page says whose',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/admin/mail': (_) => (
-          200,
-          {
-            'mail': setup(onlyTo: ['@tests.example']),
-            'emails': [],
-          },
-        ),
-        'POST /api/admin/mail/test': (_) => (
-          409,
-          {
-            'error': 'mail_tests_only',
-            'emails': ['akela@example.be'],
-          },
-        ),
-      });
-      await pumpApp(tester, server, user: userJson(), location: '/admin/mail');
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/mail': (_) => (
+            200,
+            {
+              'mail': setup(onlyTo: ['@tests.example']),
+              'emails': [],
+            },
+          ),
+          'POST /api/admin/mail/test': (_) => (
+            409,
+            {
+              'error': 'mail_tests_only',
+              'emails': ['akela@example.be'],
+            },
+          ),
+        }),
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/connections',
+      );
+      await wholePage(tester);
       await tester.tap(find.text('Envoyer un e-mail d’essai'));
       await tester.pumpAndSettle();
       expect(

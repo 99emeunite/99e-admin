@@ -3,10 +3,8 @@ import 'package:go_router/go_router.dart';
 
 import '../data/app_state.dart';
 import 'account_screen.dart';
-import 'admin/drive_screen.dart';
+import 'admin/connections_screen.dart';
 import 'admin/invites_screen.dart';
-import 'admin/mail_screen.dart';
-import 'admin/rooms_screen.dart';
 import 'admin/user_screen.dart';
 import 'admin/users_screen.dart';
 import 'debts_screen.dart';
@@ -155,11 +153,9 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
             builder: (_, _) => const InvitesScreen(),
           ),
           GoRoute(
-            path: '/admin/rooms',
-            builder: (_, _) => const AdminRoomsScreen(),
+            path: '/admin/connections',
+            builder: (_, _) => const ConnectionsScreen(),
           ),
-          GoRoute(path: '/admin/drive', builder: (_, _) => const DriveScreen()),
-          GoRoute(path: '/admin/mail', builder: (_, _) => const MailScreen()),
         ],
       ),
     ],

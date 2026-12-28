@@ -305,11 +305,12 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     return { ok: true };
   });
 
-  const calendarJson = () => {
+  // [accessLost] is asked of Google by the page alone: an account just linked, or written to, gives access.
+  const calendarJson = (accessLost = false) => {
     const c = calendar.linked();
-    return c ? { email: c.email, calendarId: c.calendar_id, calendarName: calendar.name, linkedAt: c.linked_at, due: calendar.due() } : null;
+    return c ? { email: c.email, calendarId: c.calendar_id, calendarName: calendar.name, linkedAt: c.linked_at, due: calendar.due(), accessLost } : null;
   };
-  r.add('GET', '/api/admin/calendar', () => ({ calendar: calendarJson() }), admin);
+  r.add('GET', '/api/admin/calendar', async () => ({ calendar: calendarJson(await calendar.accessLost()) }), admin);
   r.add(
     'POST',
     '/api/admin/calendar',

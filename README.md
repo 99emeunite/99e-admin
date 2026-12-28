@@ -13,7 +13,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, ou celui que le comptable fixe pour un membre en particulier, même 0 €, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement et par des rappels ; qui a payé, qui n'a pas payé, et ce qui est reçu en solidarité. Pour le staff d'unité ; l'accueil ne le montre qu'à lui et aux administrateurs. |
 | **Locaux** | Les locaux de l'unité, que le staff d'unité définit et que les animateurs réservent pour leur section, d'une heure à une autre, sur un ou plusieurs jours ; selon le local, la réservation est confirmée d'office ou attend l'accord du staff d'unité. Un calendrier les montre mois par mois, parmi les réunions de l'unité. Les réservations confirmées s'affichent dans un Google Agenda. |
 | **Tâches** | Les [tâches des locaux](#tâches) (sortie des poubelles, nettoyage des communs), que le staff d'unité définit et planifie à tour de rôle entre les sections, qui les cochent une fois faites et se les échangent par un QR code ou par un lien. |
-| **Mode admin** | Utilisateurs (avec une recherche, et un filtre de ceux qui ne sont plus ni animateur, ni de la Route, ni du staff d'unité d'après le dernier import Desk), invitations, le Google Agenda des locaux et celui des réunions, le Google Drive des tickets et des attestations, et les e-mails envoyés. |
+| **Mode admin** | Utilisateurs (avec une recherche, et un filtre de ceux qui ne sont plus ni animateur, ni de la Route, ni du staff d'unité d'après le dernier import Desk), invitations, et **Connexions** : le Google Agenda des locaux, celui des réunions, le Google Drive des tickets et des attestations et le serveur d'envoi des e-mails, avec en tête de page ce qui marche, ce qui n'est pas relié et ce qui est en panne, puis les dix derniers e-mails, ceux qui ne sont pas partis d'abord. |
 
 **Import Desk** : dans [Desk](https://desk.lesscouts.be), « Export des membres avec contacts » (CSV), puis **Membres › Importer de Desk**. L'import va dans l'année scoute choisie en haut de la page. L'application montre avant de l'appliquer qui arrive, qui change de section et qui part, par rapport à cette année si elle est déjà importée, sinon à la dernière importée avant elle ; le registre de l'année devient celui du fichier, les autres années gardent le leur.
 
@@ -45,7 +45,7 @@ Chaque printemps, les Scouts envoient à l’unité un PDF de toutes les attesta
 - Chaque attestation va au membre de son nom né le même jour, sinon au seul membre de son nom, sinon au seul de son nom de famille né ce jour-là ; les accents et les majuscules ne comptent pas. Le membre se choisit aussi à la main, pour un enfant que son nom ne trouve pas.
 - Une attestation importée à nouveau, du même numéro, remplace l’ancienne, en gardant le membre choisi, les adresses encodées à la main et la date de son envoi.
 - L’e-mail part au nom du staff d’unité (réponses à admin@99eme.be), aux parents que Desk donne pour l’enfant, ou à l’enfant lui-même s’il n’y en a pas, avec l’attestation en pièce jointe. Pour une attestation sans membre, ou dont Desk ne donne aucune adresse, le staff d’unité encode une ou plusieurs adresses à la main ; elles ne servent que pour cette attestation, et tant que Desk n’en donne aucune. La page dit quand et à qui chacune a été envoyée.
-- Les PDF vont dans le Google Drive relié (mode admin › **Drive**), sous « Attestations », puis l’année des dépenses, à côté du dossier « Compta » des tickets ; sans Drive relié, rien ne s’importe. Ceux importés avant ce rangement restent dans la base jusqu’à ce qu’ils soient importés à nouveau.
+- Les PDF vont dans le Google Drive relié (mode admin › **Connexions**), sous « Attestations », puis l’année des dépenses, à côté du dossier « Compta » des tickets ; sans Drive relié, rien ne s’importe. Ceux importés avant ce rangement restent dans la base jusqu’à ce qu’ils soient importés à nouveau.
 - Les attestations restent dans l’application jusqu’à ce que le staff d’unité les supprime, une à une ou toutes celles d’une année : leurs PDF vont alors à la corbeille du Drive.
 
 ## Factures
@@ -66,10 +66,10 @@ Dans l'onglet **Banque** de sa section, un comptable ouvre les extraits d'un com
 
 ## Locaux et Google Agenda
 
-Le staff d'unité (ou un administrateur) définit les locaux dans le module, sous « Liste des locaux », au bas du planning : leur nom, leur couleur, et ceux dont les réservations sont à approuver. Un administrateur relie le compte Google de l'unité dans mode admin › **Locaux** (depuis l'application web). L'application y crée un seul calendrier, « 99e Admin – Locaux » (« 99e Admin Test - Locaux » en qa, d'après `ROOMS_CALENDAR`), à partager ensuite depuis Google Agenda.
+Le staff d'unité (ou un administrateur) définit les locaux dans le module, sous « Liste des locaux », au bas du planning : leur nom, leur couleur, et ceux dont les réservations sont à approuver. Un administrateur relie le compte Google de l'unité dans mode admin › **Connexions**, sous « Agenda des locaux » (depuis l'application web). L'application y crée un seul calendrier, « 99e Admin – Locaux » (« 99e Admin Test - Locaux » en qa, d'après `ROOMS_CALENDAR`), à partager ensuite depuis Google Agenda.
 
 - Les réservations vont de l'application vers l'agenda, jamais l'inverse : un événement ajouté ou changé à la main dans Google ne réserve ni ne libère un local.
-- Une réservation est faite même si Google ne répond pas : l'agenda la reçoit au changement suivant, au redémarrage du serveur ou dans les 10 minutes. La page **Locaux** du mode admin dit combien de changements attendent.
+- Une réservation est faite même si Google ne répond pas : l'agenda la reçoit au changement suivant, au redémarrage du serveur ou dans les 10 minutes. La page **Connexions** du mode admin dit combien de changements attendent.
 - Une réservation à approuver retient sa plage en attendant la réponse, et n'entre dans l'agenda qu'une fois acceptée.
 - Chaque local a une couleur, la même dans l'application et dans l'agenda : sept, choisies parmi celles des événements de Google Agenda pour rester distinctes, même pour un daltonien (`app/lib/ui/rooms/event_colors.dart`).
 - La page du module montre un mois à la fois, comme celle des [tâches](#tâches) : une grille, puis une liste, avec les réunions de l'unité (voir [Réunions](#réunions)) et les réservations de tous les locaux ou d'un seul, passées comprises. Une réservation y a la couleur de son local, pleine une fois confirmée, en contour tant qu'elle est à approuver. Au-dessus de la liste viennent, quel que soit leur mois, celles que le staff d'unité doit approuver et, pour la section qui les a demandées, celles qu'il a refusées. Une demande restée sans réponse jusqu'à sa fin disparaît du calendrier.
@@ -78,7 +78,7 @@ Le staff d'unité (ou un administrateur) définit les locaux dans le module, sou
 
 ### Réunions
 
-Les réunions de l'unité se tiennent à jour dans Google Agenda. Dans mode admin › **Locaux**, sous « Réunions », un administrateur relie (depuis l'application web) un compte Google qui lit leur calendrier, le même que celui des locaux ou un autre, puis choisit ce calendrier parmi ceux du compte. Qui planifie une tâche des locaux voit alors, sur la grille de ses jours, les événements de chaque mois : un repère pour retirer un jour, ou pour choisir les jours de réunion d'une tâche dont les tours vont d'une réunion à la suivante. L'application les demande à Google à chaque fois, n'en garde pas de copie et ne change rien dans ce calendrier ; si Google ne répond pas, la tâche se planifie sans elles. La page des tâches et celle des locaux les montrent aussi, mois par mois, aux animateurs comme au staff d'unité : tout ce que contient l'agenda choisi y est donc lisible par eux.
+Les réunions de l'unité se tiennent à jour dans Google Agenda. Dans mode admin › **Connexions**, sous « Agenda des réunions », un administrateur relie (depuis l'application web) un compte Google qui lit leur calendrier, le même que celui des locaux ou un autre, puis choisit ce calendrier parmi ceux du compte. Qui planifie une tâche des locaux voit alors, sur la grille de ses jours, les événements de chaque mois : un repère pour retirer un jour, ou pour choisir les jours de réunion d'une tâche dont les tours vont d'une réunion à la suivante. L'application les demande à Google à chaque fois, n'en garde pas de copie et ne change rien dans ce calendrier ; si Google ne répond pas, la tâche se planifie sans elles. La page des tâches et celle des locaux les montrent aussi, mois par mois, aux animateurs comme au staff d'unité : tout ce que contient l'agenda choisi y est donc lisible par eux.
 
 ## Tâches
 
@@ -255,7 +255,7 @@ docker run --rm -p 127.0.0.1:1025:1025 -p 127.0.0.1:8025:8025 axllent/mailpit
 SMTP_HOST=localhost SMTP_PORT=1025 MAIL_FROM="99e Admin <99e-admin@example.be>" APP_URL=http://localhost:3000 npm start
 ```
 
-Les e-mails se lisent sur `http://localhost:8025` ; mode admin › **E-mails** en envoie un d'essai.
+Les e-mails se lisent sur `http://localhost:8025` ; mode admin › **Connexions** en envoie un d'essai, sous « E-mails ».
 
 **qa** envoie les siens à son propre Mailpit, l'application Fly `99eme-admin-mail` (`fly.mail.toml`), et les montre sur `https://admin-test-mail.99eme.be` et `https://99eme-admin-mail.fly.dev`, sous mot de passe. Trois choses l'empêchent d'écrire à un membre :
 
@@ -425,9 +425,9 @@ La base de prod est copiée à deux endroits :
 | Instantanés du volume | chez Fly | 14 jours (voir [Restaurer la base de prod](#restaurer-la-base-de-prod)) |
 | Copie chiffrée, chaque jour peu après minuit (`server/backup.js`) | le Google Drive relié, dossier « Sauvegardes » | 30 jours, et la première de chaque mois pendant un an ; une copie retirée passe encore 30 jours dans la corbeille du Drive |
 
-La page mode admin › **Drive** dit de quand date la dernière copie, en rouge après deux jours sans copie. Les tickets et les attestations, déjà dans le Drive, ne sont pas dans la copie.
+La page mode admin › **Connexions** dit de quand date la dernière copie, en rouge après deux jours sans copie. Les tickets et les attestations, déjà dans le Drive, ne sont pas dans la copie.
 
-**Mise en place**, une fois. Sans la clé, les copies sont illisibles : gardez-la dans un gestionnaire de mots de passe, hors de Fly et de ce Drive, avant de la donner à Fly. Reliez ensuite le Drive de l'unité (mode admin › **Drive**) : sans Drive relié, rien n'est copié.
+**Mise en place**, une fois. Sans la clé, les copies sont illisibles : gardez-la dans un gestionnaire de mots de passe, hors de Fly et de ce Drive, avant de la donner à Fly. Reliez ensuite le Drive de l'unité (mode admin › **Connexions**) : sans Drive relié, rien n'est copié.
 
 ```sh
 openssl rand -base64 32                                    # la clé, à garder

@@ -7,6 +7,8 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 
+const meetingsTitle = 'Agenda des réunions';
+
 /// The Google Calendar of the unit's meetings: an administrator links an account, then chooses one
 /// of its calendars.
 class MeetingsPart extends StatefulWidget {
@@ -95,7 +97,7 @@ class _MeetingsPartState extends State<MeetingsPart> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Réunions', style: theme.textTheme.titleLarge),
+        Text(meetingsTitle, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
           'Les réunions d’un calendrier Google de l’unité s’affichent dans le calendrier des tâches des locaux, que lisent les animateurs et le staff d’unité, et dans celui des jours d’une tâche à planifier. $appName les lit sans rien y changer.',
@@ -115,6 +117,11 @@ class _MeetingsPartState extends State<MeetingsPart> {
               icon: const DuoIcon(DuoIcons.linkBreak),
               onPressed: _busy ? null : () => _run(_unlink),
             ),
+          ),
+        if (link != null && link.accessLost)
+          Text(
+            accessLostText,
+            style: TextStyle(color: theme.colorScheme.error),
           ),
         const SizedBox(height: 16),
         Wrap(

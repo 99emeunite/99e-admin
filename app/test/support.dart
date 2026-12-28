@@ -144,6 +144,17 @@ Map<String, dynamic> status({
   'revision': revision,
 };
 
+/// What the page of the admin mode's connections reads: a server without Google's sign-in, nothing
+/// linked and no e-mail sent, but for what [routes] answer.
+Map<String, Route> connectionRoutes(Map<String, Route> routes) => {
+  'GET /api/auth/status': (_) => (200, status()),
+  'GET /api/admin/calendar': (_) => (200, {'calendar': null}),
+  'GET /api/admin/meetings': (_) => (200, {'meetings': null}),
+  'GET /api/admin/drive': (_) => (200, {'drive': null}),
+  'GET /api/admin/mail': (_) => (200, {'mail': null, 'emails': []}),
+  ...routes,
+};
+
 /// Google's window, answering with the next of [tokens], and of [accessCodes] when asked for an access.
 class FakeGoogleAuth implements GoogleAuth {
   FakeGoogleAuth(
@@ -304,6 +315,13 @@ Future<void> eraseRichText(WidgetTester tester) => _editRichText(
     composing: TextRange.empty,
   ),
 );
+
+/// A page longer than the screen, whole, without scrolling. Wide: a test's admin mode has its rail
+/// whatever the surface, and the page what the rail leaves.
+Future<void> wholePage(WidgetTester tester) async {
+  await tester.binding.setSurfaceSize(const Size(800, 3200));
+  await tester.pumpAndSettle();
+}
 
 /// The wheel moves [content] up on a wide screen, the mouse at either side of the page or over it.
 Future<void> expectWheelScrollsAnywhere(

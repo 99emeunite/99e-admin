@@ -8,25 +8,27 @@ void main() {
     'on the web an administrator links the Drive of the Google account picked in Google’s window, then unlinks it',
     (tester) async {
       Map<String, dynamic>? drive;
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) =>
-            (200, status(googleClientId: 'client-1', googleCode: true)),
-        'GET /api/admin/drive': (_) => (200, {'drive': drive}),
-        'POST /api/admin/drive': (body) {
-          drive = {
-            'email': 'unite@gmail.com',
-            'folderId': 'folder-1',
-            'folderName': '99e Admin',
-            'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
-          };
-          return (200, {'drive': drive});
-        },
-        'DELETE /api/admin/drive': (_) {
-          drive = null;
-          return (200, {'ok': true});
-        },
-      });
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) =>
+              (200, status(googleClientId: 'client-1', googleCode: true)),
+          'GET /api/admin/drive': (_) => (200, {'drive': drive}),
+          'POST /api/admin/drive': (body) {
+            drive = {
+              'email': 'unite@gmail.com',
+              'folderId': 'folder-1',
+              'folderName': '99e Admin',
+              'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+            };
+            return (200, {'drive': drive});
+          },
+          'DELETE /api/admin/drive': (_) {
+            drive = null;
+            return (200, {'ok': true});
+          },
+        }),
+      );
       final google = FakeGoogleAuth(
         [],
         givesServerCode: true,
@@ -37,8 +39,9 @@ void main() {
         server,
         user: userJson(),
         google: google,
-        location: '/admin/drive',
+        location: '/admin/connections',
       );
+      await wholePage(tester);
       expect(find.text('Aucun Google Drive n’est relié.'), findsOneWidget);
 
       // Google's window closed without an account picked: nothing is sent.
@@ -59,7 +62,7 @@ void main() {
       );
       expect(find.text('Relier un autre compte'), findsOneWidget);
 
-      await tester.tap(find.byTooltip('Délier'));
+      await tester.tap(find.byTooltip('Délier le Drive'));
       await tester.pumpAndSettle();
       expect(find.text('Délier le Drive de unite@gmail.com ?'), findsOneWidget);
       await tester.tap(find.widgetWithText(FilledButton, 'Délier'));
@@ -77,25 +80,27 @@ void main() {
         'folderName': '99e Admin',
         'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
       };
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) => (
-          200,
-          status(
-            googleClientId: '558783836960-abc.apps.googleusercontent.com',
-            googleCode: true,
-            googleApiKey: 'browser-key',
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) => (
+            200,
+            status(
+              googleClientId: '558783836960-abc.apps.googleusercontent.com',
+              googleCode: true,
+              googleApiKey: 'browser-key',
+            ),
           ),
-        ),
-        'GET /api/admin/drive': (_) => (200, {'drive': drive}),
-        'PATCH /api/admin/drive': (body) {
-          if (body['folderId'] == 'elsewhere') {
-            return (400, {'error': 'drive_folder_unreachable'});
-          }
-          drive = {...drive, 'folderId': 'scouts', 'folderName': 'Scouts'};
-          return (200, {'drive': drive});
-        },
-      });
+          'GET /api/admin/drive': (_) => (200, {'drive': drive}),
+          'PATCH /api/admin/drive': (body) {
+            if (body['folderId'] == 'elsewhere') {
+              return (400, {'error': 'drive_folder_unreachable'});
+            }
+            drive = {...drive, 'folderId': 'scouts', 'folderName': 'Scouts'};
+            return (200, {'drive': drive});
+          },
+        }),
+      );
       final picked = <String?>[null, 'elsewhere', 'scouts'];
       final opened = <Map<String, String>>[];
       await pumpApp(
@@ -116,8 +121,9 @@ void main() {
               });
               return picked.removeAt(0);
             },
-        location: '/admin/drive',
+        location: '/admin/connections',
       );
+      await wholePage(tester);
       expect(find.text('Dossier « 99e Admin »'), findsOneWidget);
 
       // Google's window closed before the access, then before a folder is picked: nothing is sent.
@@ -164,22 +170,24 @@ void main() {
   testWidgets(
     'without the server’s browser key the folder stays the app’s own',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) =>
-            (200, status(googleClientId: 'client-1', googleCode: true)),
-        'GET /api/admin/drive': (_) => (
-          200,
-          {
-            'drive': {
-              'email': 'unite@gmail.com',
-              'folderId': 'folder-1',
-              'folderName': '99e Admin',
-              'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) =>
+              (200, status(googleClientId: 'client-1', googleCode: true)),
+          'GET /api/admin/drive': (_) => (
+            200,
+            {
+              'drive': {
+                'email': 'unite@gmail.com',
+                'folderId': 'folder-1',
+                'folderName': '99e Admin',
+                'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+              },
             },
-          },
-        ),
-      });
+          ),
+        }),
+      );
       await pumpApp(
         tester,
         server,
@@ -188,8 +196,9 @@ void main() {
         pickDriveFolder:
             ({required accessToken, required apiKey, required appId}) async =>
                 fail('no picker without a key'),
-        location: '/admin/drive',
+        location: '/admin/connections',
       );
+      await wholePage(tester);
       expect(find.text('Dossier « 99e Admin »'), findsOneWidget);
       expect(find.text('Choisir le dossier'), findsNothing);
     },
@@ -198,22 +207,24 @@ void main() {
   testWidgets(
     'on a phone the page shows the Drive linked and sends to the web app to link one',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) =>
-            (200, status(googleClientId: 'client-1', googleCode: true)),
-        'GET /api/admin/drive': (_) => (
-          200,
-          {
-            'drive': {
-              'email': 'unite@gmail.com',
-              'folderId': 'folder-1',
-              'folderName': '99e Admin',
-              'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) =>
+              (200, status(googleClientId: 'client-1', googleCode: true)),
+          'GET /api/admin/drive': (_) => (
+            200,
+            {
+              'drive': {
+                'email': 'unite@gmail.com',
+                'folderId': 'folder-1',
+                'folderName': '99e Admin',
+                'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+              },
             },
-          },
-        ),
-      });
+          ),
+        }),
+      );
       await pumpApp(
         tester,
         server,
@@ -223,8 +234,8 @@ void main() {
       );
       await tester.tap(find.byTooltip('Passer en mode admin'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Drive'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.text('Connexions'));
+      await wholePage(tester);
       expect(find.text('Drive de unite@gmail.com'), findsOneWidget);
       expect(
         find.text('Un Google Drive se relie depuis l’application web.'),
@@ -237,13 +248,15 @@ void main() {
   testWidgets(
     'a consent without the Drive permission is told to the administrator',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) =>
-            (200, status(googleClientId: 'client-1', googleCode: true)),
-        'GET /api/admin/drive': (_) => (200, {'drive': null}),
-        'POST /api/admin/drive': (_) => (400, {'error': 'drive_not_granted'}),
-      });
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) =>
+              (200, status(googleClientId: 'client-1', googleCode: true)),
+          'GET /api/admin/drive': (_) => (200, {'drive': null}),
+          'POST /api/admin/drive': (_) => (400, {'error': 'drive_not_granted'}),
+        }),
+      );
       await pumpApp(
         tester,
         server,
@@ -253,8 +266,9 @@ void main() {
           givesServerCode: true,
           accessCodes: ['code-1'],
         ),
-        location: '/admin/drive',
+        location: '/admin/connections',
       );
+      await wholePage(tester);
       await tester.tap(find.text('Relier un Google Drive'));
       await tester.pumpAndSettle();
       expect(
@@ -270,13 +284,16 @@ void main() {
   testWidgets(
     'a Drive API the server’s Google Cloud project has not enabled is told to the administrator, with where to enable it',
     (tester) async {
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) =>
-            (200, status(googleClientId: 'client-1', googleCode: true)),
-        'GET /api/admin/drive': (_) => (200, {'drive': null}),
-        'POST /api/admin/drive': (_) => (503, {'error': 'drive_api_disabled'}),
-      });
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) =>
+              (200, status(googleClientId: 'client-1', googleCode: true)),
+          'GET /api/admin/drive': (_) => (200, {'drive': null}),
+          'POST /api/admin/drive': (_) =>
+              (503, {'error': 'drive_api_disabled'}),
+        }),
+      );
       await pumpApp(
         tester,
         server,
@@ -286,8 +303,9 @@ void main() {
           givesServerCode: true,
           accessCodes: ['code-1'],
         ),
-        location: '/admin/drive',
+        location: '/admin/connections',
       );
+      await wholePage(tester);
       await tester.tap(find.text('Relier un Google Drive'));
       await tester.pumpAndSettle();
       expect(
@@ -304,23 +322,25 @@ void main() {
     'the page tells when the database was last copied to the Drive, and in red once copies are missed',
     (tester) async {
       Map<String, dynamic>? backup;
-      final server = FakeServer({
-        'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) =>
-            (200, status(googleClientId: 'client-1', googleCode: true)),
-        'GET /api/admin/drive': (_) => (
-          200,
-          {
-            'drive': {
-              'email': 'unite@gmail.com',
-              'folderId': 'folder-1',
-              'folderName': '99e Admin',
-              'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
-              'backup': backup,
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) =>
+              (200, status(googleClientId: 'client-1', googleCode: true)),
+          'GET /api/admin/drive': (_) => (
+            200,
+            {
+              'drive': {
+                'email': 'unite@gmail.com',
+                'folderId': 'folder-1',
+                'folderName': '99e Admin',
+                'linkedAt': DateTime(2026, 12, 14).millisecondsSinceEpoch,
+                'backup': backup,
+              },
             },
-          },
-        ),
-      });
+          ),
+        }),
+      );
       Future<void> open() async {
         await tester.pumpWidget(const SizedBox());
         await pumpApp(
@@ -328,8 +348,9 @@ void main() {
           server,
           user: userJson(),
           google: FakeGoogleAuth([], givesServerCode: true),
-          location: '/admin/drive',
+          location: '/admin/connections',
         );
+        await wholePage(tester);
       }
 
       await open();

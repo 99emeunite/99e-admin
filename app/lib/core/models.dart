@@ -434,6 +434,7 @@ class DriveLink {
     required this.linkedAt,
     required this.backsUp,
     required this.backedUpAt,
+    required this.accessLost,
   });
 
   factory DriveLink.fromJson(Map<String, dynamic> j) {
@@ -446,6 +447,7 @@ class DriveLink {
       linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
       backsUp: backup != null,
       backedUpAt: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at),
+      accessLost: j['accessLost'] == true,
     );
   }
 
@@ -462,6 +464,9 @@ class DriveLink {
 
   /// Null before the first copy.
   final DateTime? backedUpAt;
+
+  /// Whether Google refuses the account's access.
+  final bool accessLost;
 
   String get folderUrl => 'https://drive.google.com/drive/folders/$folderId';
 }
@@ -2197,7 +2202,7 @@ typedef TurnOffer = ({
 });
 
 /// The Google Calendar an administrator linked, which shows the bookings and the tasks; [due]: how
-/// many changes it has yet to receive.
+/// many changes it has yet to receive; [accessLost]: whether Google refuses the account's access.
 class CalendarLink {
   const CalendarLink({
     required this.email,
@@ -2205,6 +2210,7 @@ class CalendarLink {
     required this.calendarName,
     required this.linkedAt,
     required this.due,
+    required this.accessLost,
   });
 
   factory CalendarLink.fromJson(Map<String, dynamic> j) => CalendarLink(
@@ -2213,6 +2219,7 @@ class CalendarLink {
     calendarName: j['calendarName'] as String,
     linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
     due: j['due'] as int,
+    accessLost: j['accessLost'] == true,
   );
 
   final String email;
@@ -2220,16 +2227,18 @@ class CalendarLink {
   final String calendarName;
   final DateTime linkedAt;
   final int due;
+  final bool accessLost;
 }
 
 /// The Google account an administrator linked for the unit's meetings, and the calendar they chose
-/// in it, whose name is null until they do.
+/// in it, whose name is null until they do; [accessLost]: whether Google refuses the account's access.
 class MeetingsLink {
   const MeetingsLink({
     required this.email,
     required this.calendarId,
     required this.calendarName,
     required this.linkedAt,
+    required this.accessLost,
   });
 
   factory MeetingsLink.fromJson(Map<String, dynamic> j) => MeetingsLink(
@@ -2237,12 +2246,14 @@ class MeetingsLink {
     calendarId: j['calendarId'] as String?,
     calendarName: j['calendarName'] as String?,
     linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
+    accessLost: j['accessLost'] == true,
   );
 
   final String email;
   final String? calendarId;
   final String? calendarName;
   final DateTime linkedAt;
+  final bool accessLost;
 }
 
 /// A calendar an account reads.

@@ -14,7 +14,7 @@ async function start({ linked = true } = {}) {
   const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' } });
   const unit = await startUnit(servers, googleConfig(google));
   const { call, admin, sections, designate, tokens, base } = unit;
-  if (linked) await call('/api/admin/drive', { method: 'POST', token: admin, body: { code: 'code-1' } });
+  const linkedDrive = linked ? (await call('/api/admin/drive', { method: 'POST', token: admin, body: { code: 'code-1' } })).data.drive : null;
   const yearId = unit.year.id;
   await designate('louveteaux', 'Baloo');
   const meute = sections.louveteaux;
@@ -29,7 +29,7 @@ async function start({ linked = true } = {}) {
     const res = await fetch(`${base}/api/compta/receipts/${id}/file`, { headers: { Authorization: `Bearer ${tokens[who]}` } });
     return { status: res.status, type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) };
   };
-  const root = (await call('/api/admin/drive', { token: admin })).data.drive?.folderId;
+  const root = linkedDrive?.folderId;
   // What the account's Drive shows in the folder at the end of [path], from « Compta » in the app's, by name.
   const drive = (...path) => google.listed('unite@gmail.com', google.folderAt('unite@gmail.com', root, 'Compta', ...path)).sort();
   return { ...unit, google, meute, yearId, add, list, file, root, drive };
