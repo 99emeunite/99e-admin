@@ -92,13 +92,13 @@ describe('Compta: the statements of a bank account', () => {
     assert.deepEqual((await page(undefined, 'Baloo', before.id)).lines.map((l) => l.amount), [200]);
   });
 
-  test('only the section’s treasurers read, import and match its statements: neither its animateurs, nor the unit staff, nor another section’s', async () => {
+  test('only the section’s treasurers import and match its statements, and the unit staff’s read them too: neither its animateurs, nor the rest of the unit staff, nor another section’s do', async () => {
     const { importLines, match, call, tokens, current, year, page, designate } = await withAccounts();
     await designate('eclaireurs', 'Kaa');
     await importLines([line('A', '2026-10-05', 100)]);
     const [{ id: lineId }] = (await page()).lines;
     for (const who of ['Raksha', 'Hathi', 'Bagheera', 'Kaa']) {
-      assert.equal((await call(`/api/compta/bank-accounts/${current.id}/years/${year.id}/lines`, { token: tokens[who] })).status, 403, who);
+      assert.equal((await call(`/api/compta/bank-accounts/${current.id}/years/${year.id}/lines`, { token: tokens[who] })).status, who === 'Hathi' ? 200 : 403, who);
       assert.equal((await importLines([line('B', '2026-10-05', 100)], { who })).status, 403, who);
       assert.equal((await match([{ lineId, ignored: true }], current, who)).status, 403, who);
     }

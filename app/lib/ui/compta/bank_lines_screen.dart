@@ -14,7 +14,8 @@ import 'transfers.dart';
 
 /// The statements of one of a section's bank accounts for a scout year beside its books, for its
 /// treasurers: the lines still to match, with what the server suggests for each, the operations no
-/// line shows, then the lines matched and those left out of the books.
+/// line shows, then the lines matched and those left out of the books. The unit staff's treasurers
+/// only read it.
 class BankLinesScreen extends StatefulWidget {
   const BankLinesScreen({
     super.key,
@@ -129,8 +130,10 @@ class _BankLinesScreenState extends State<BankLinesScreen>
     if (await matchBankLine(context, books, page, line)) await _load();
   }
 
-  /// Null for an operation of another scout year, which its own page changes.
+  /// Null for who only reads the books, and for an operation of another scout year, which its own
+  /// page changes.
   VoidCallback? _edit(SectionBooks books, BankOperation o) {
+    if (!books.canWrite) return null;
     final entry = books.entries.where((e) => e.id == o.entryId).firstOrNull;
     final transfer = books.transfers
         .where((t) => t.id == o.transferId)
@@ -176,7 +179,7 @@ class _BankLinesScreenState extends State<BankLinesScreen>
       ].join('\n'),
     ),
     trailing: _amount(line.amount),
-    onTap: () => _open(books, page, line),
+    onTap: books.canWrite ? () => _open(books, page, line) : null,
   );
 
   Widget _suggestion(BankLine line) => Padding(
@@ -231,31 +234,33 @@ class _BankLinesScreenState extends State<BankLinesScreen>
     return [
       Text(
         lines.isEmpty
-            ? 'Aucun extrait importé en ${books.year.label}. Dans la banque par internet d’Argenta, exporte les opérations du compte au format Excel (.xlsx), puis importe ce fichier ici.'
+            ? 'Aucun extrait importé en ${books.year.label}.${books.canWrite ? ' Dans la banque par internet d’Argenta, exporte les opérations du compte au format Excel (.xlsx), puis importe ce fichier ici.' : ''}'
             : '${bankLinesText(lines.length)} du ${frDate(lines.last.date)} au ${frDate(lines.first.date)} · ${open.isEmpty ? 'tout est rapproché' : '${open.length} à rapprocher'}',
       ),
-      const SizedBox(height: 16),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          FilledButton.tonalIcon(
-            icon: const DuoIcon(DuoIcons.fileArrowUp),
-            label: const Text('Importer un extrait'),
-            onPressed: _busy ? null : () => _import(books),
-          ),
-          if (suggested.length > 1)
+      if (books.canWrite) ...[
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
             FilledButton.tonalIcon(
-              icon: const Icon(LineIcons.check),
-              label: Text('Accepter les ${suggested.length} propositions'),
-              onPressed: _busy ? null : () => _accept(suggested),
+              icon: const DuoIcon(DuoIcons.fileArrowUp),
+              label: const Text('Importer un extrait'),
+              onPressed: _busy ? null : () => _import(books),
             ),
-        ],
-      ),
+            if (suggested.length > 1)
+              FilledButton.tonalIcon(
+                icon: const Icon(LineIcons.check),
+                label: Text('Accepter les ${suggested.length} propositions'),
+                onPressed: _busy ? null : () => _accept(suggested),
+              ),
+          ],
+        ),
+      ],
       if (open.isNotEmpty) _heading('À rapprocher'),
       for (final l in open) ...[
         _line(books, page, l),
-        if (l.suggested.isNotEmpty) _suggestion(l),
+        if (books.canWrite && l.suggested.isNotEmpty) _suggestion(l),
       ],
       if (absent.isNotEmpty) ...[
         _heading('Dans la comptabilité, pas sur les extraits'),

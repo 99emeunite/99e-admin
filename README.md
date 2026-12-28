@@ -53,7 +53,7 @@ Une facture se photographie page par page, ou s'importe (un PDF, ou les photos d
 
 ## Extraits de compte
 
-Dans l'onglet **Banque** de sa section, un comptable ouvre les extraits d'un compte, y importe ceux de la banque et dit ce qu'est chaque mouvement. Seuls les comptables de la section les voient, pas ses autres animateurs ni le staff d'unité : ils nomment qui paie la section, et depuis quel compte.
+Dans l'onglet **Banque** de sa section, un comptable ouvre les extraits d'un compte, y importe ceux de la banque et dit ce qu'est chaque mouvement. Les comptables du staff d'unité les consultent aussi, en lecture seule. Personne d'autre ne les voit, ni les autres animateurs de la section, ni le reste du staff d'unité : ils nomment qui paie la section, et depuis quel compte.
 
 - Le format connu est celui d'Argenta : le classeur Excel (`.xlsx`) que sa banque par internet exporte, aux colonnes en français ou en néerlandais. L'appareil le lit lui-même (`readArgenta`, dans `app/lib/core/bank_statement.dart`) ; une autre banque demande un autre lecteur, qui donne les mêmes lignes.
 - Un fichier s'importe autant de fois qu'on veut, même s'il recouvre le précédent : un mouvement déjà connu n'entre pas deux fois. L'extrait d'un autre compte est refusé.

@@ -290,7 +290,7 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
                       balancesOn: books.balancesOn,
                       cashOpeningBalance: books.cashOpeningBalance,
                       unitTreasurer: books.unitTreasurer,
-                      openStatements: books.canWrite
+                      openStatements: books.canWrite || books.unitTreasurer
                           ? (account) => context.push(
                               '/compta/sections/${widget.sectionId}/years/${widget.yearId}/bank-accounts/${account.id}',
                             )

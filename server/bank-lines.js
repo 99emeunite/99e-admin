@@ -66,13 +66,25 @@ const byLikelihood = (a, b) => b.common - a.common || a.days - b.days;
 
 const keyOf = (o) => (o.entry_id !== null ? `entry ${o.entry_id}` : `transfer ${o.transfer_id}`);
 
-/** The statements of a section's bank accounts, which its treasurers alone read: they name who pays it, and from which account. */
+/**
+ * The statements of a section's bank accounts, which its treasurers match with its books and the unit
+ * staff's read; no one else, since they name who pays it, and from which account.
+ */
 export function addBankLineRoutes(r, db) {
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
   const accountOf = (ctx) => {
     const account = db.prepare('SELECT * FROM bank_accounts WHERE id = ?').get(readId(ctx));
     if (!account) throw new HttpError(404, 'not_found');
-    if (!comptaRights(db, ctx.user.id).writes(account.section_id)) throw new HttpError(403, 'forbidden');
+    return { account, rights: comptaRights(db, ctx.user.id) };
+  };
+  const readableAccount = (ctx) => {
+    const { account, rights } = accountOf(ctx);
+    if (!rights.writes(account.section_id) && !rights.unitTreasurer) throw new HttpError(403, 'forbidden');
+    return account;
+  };
+  const writableAccount = (ctx) => {
+    const { account, rights } = accountOf(ctx);
+    if (!rights.writes(account.section_id)) throw new HttpError(403, 'forbidden');
     return account;
   };
 
@@ -118,7 +130,7 @@ export function addBankLineRoutes(r, db) {
   const operationJson = ({ personId, iban, yearId, lineId, ...o }) => o;
 
   r.add('GET', '/api/compta/bank-accounts/:id/years/:yearId/lines', (ctx) => {
-    const account = accountOf(ctx);
+    const account = readableAccount(ctx);
     const year = db.prepare('SELECT start_year FROM scout_years WHERE id = ?').get(readId(ctx, 'yearId'));
     if (!year) throw new HttpError(404, 'not_found');
     const from = `${year.start_year}-09-01`;
@@ -163,7 +175,7 @@ export function addBankLineRoutes(r, db) {
     };
   };
   r.add('POST', '/api/compta/bank-accounts/:id/lines', (ctx) => {
-    const account = accountOf(ctx);
+    const account = writableAccount(ctx);
     const { iban, lines } = ctx.body;
     if (!Array.isArray(lines) || lines.length === 0 || lines.length > MAX_LINES) throw new HttpError(400, 'invalid', { field: 'lines' });
     const read = lines.map(readLine);
@@ -215,7 +227,7 @@ export function addBankLineRoutes(r, db) {
     }
   };
   r.add('POST', '/api/compta/bank-accounts/:id/matches', (ctx) => {
-    const account = accountOf(ctx);
+    const account = writableAccount(ctx);
     const { matches } = ctx.body;
     if (!Array.isArray(matches) || matches.length === 0 || matches.length > MAX_LINES) throw new HttpError(400, 'invalid', { field: 'matches' });
     tx(db, () => matches.forEach((m) => matchOne(account, m)));

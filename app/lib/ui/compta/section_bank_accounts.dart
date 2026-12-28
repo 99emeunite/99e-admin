@@ -16,8 +16,8 @@ String accountName(BankAccount a) =>
 String accountChoice(BankAccount a) => '${accountName(a)} (${a.spacedIban})';
 
 /// A section's cash and bank accounts, each with what it holds on [balancesOn]; the unit staff's
-/// treasurers record the accounts, and what each and the cash held at first. The section's own open
-/// the statements of each with [openStatements], null for anyone else.
+/// treasurers record the accounts, and what each and the cash held at first. They and the
+/// section's own open the statements of each with [openStatements], null for anyone else.
 class SectionBankAccounts extends StatelessWidget {
   const SectionBankAccounts({
     super.key,

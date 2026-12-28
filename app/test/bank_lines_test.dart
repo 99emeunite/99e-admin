@@ -3,7 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
 
 import 'bank_statement_test.dart' show movement, workbook;
-import 'books_test.dart' show accounts, baloo, books, entry, openTab;
+import 'books_test.dart' show accounts, baloo, books, entry, openTab, page;
+import 'compta_test.dart' show hathi;
 import 'support.dart';
 
 const pageOf7 = '/compta/sections/1/years/1/bank-accounts/7';
@@ -460,6 +461,50 @@ void main() {
         ],
         [true, false],
       );
+    },
+  );
+
+  testWidgets(
+    'a treasurer of the unit staff reads a section’s statements, and how far they are matched, without changing anything',
+    (tester) async {
+      var lines = <Map<String, dynamic>>[];
+      final server = statements(
+        () => lines,
+        operations: [bus],
+        more: {
+          'GET /api/compta/sections/1/years/1/entries': (_) => (
+            200,
+            page(
+              unitStaff: true,
+              unitTreasurer: true,
+              bankAccounts: accounts,
+              entries: [entry(21, 'expense', '2026-10-04', 4000, 'Bus')],
+            ),
+          ),
+        },
+      );
+      await openTab(tester, server, hathi, 'Banque');
+      await tap(tester, find.text('Extraits de compte').first);
+      expect(find.text('Aucun extrait importé en 2026-2027.'), findsOneWidget);
+      lines = [
+        line(3, '2026-10-06', -7132, name: 'LIDL', operations: [food]),
+        line(2, '2026-10-05', 13500, name: 'Jungle', suggested: [dues]),
+        line(1, '2026-10-03', -500, name: 'Argenta', suggested: [bus]),
+      ];
+      await tester.fling(
+        find.text('Aucun extrait importé en 2026-2027.'),
+        const Offset(0, 400),
+        1000,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('2 à rapprocher'), findsOneWidget);
+      expect(find.textContaining('→ Courses'), findsOneWidget);
+      expect(find.byType(FilledButton), findsNothing);
+      expect(find.textContaining('Proposé'), findsNothing);
+      await tap(tester, find.text('Jungle'));
+      expect(find.text('Mouvement bancaire'), findsNothing);
+      await tap(tester, find.text('Bus'));
+      expect(find.text('Enregistrer'), findsNothing);
     },
   );
 
