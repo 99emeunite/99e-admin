@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models.dart';
-import '../admin/invites_screen.dart';
+import '../admin/invites_part.dart';
 import '../branch_logo.dart';
 import '../detail_row.dart';
 import '../icons.dart';
