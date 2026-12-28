@@ -4,6 +4,7 @@ import '../../core/models.dart';
 import '../icons.dart';
 import '../planning/month_grid.dart';
 import '../planning/month_loader.dart';
+import '../planning/month_swipe.dart';
 import '../rooms/event_colors.dart';
 import '../scope.dart';
 import 'task_icons.dart';
@@ -63,8 +64,9 @@ class _TaskCalendarState extends State<TaskCalendar> {
     }
   }
 
-  void _turn(int months) =>
-      setState(() => _month = DateTime(_month.year, _month.month + months));
+  void _show(DateTime month) => setState(() => _month = month);
+
+  void _turn(int months) => _show(DateTime(_month.year, _month.month + months));
 
   bool _inPeriod(DateTime day) =>
       !day.isBefore(widget.from) && !day.isAfter(widget.to);
@@ -159,83 +161,97 @@ class _TaskCalendarState extends State<TaskCalendar> {
         final tasks = {
           for (final t in data.planned?.tasks ?? const <Task>[]) t.id: t,
         };
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (widget.meetingDays != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: const [
-                    ButtonSegment(value: true, label: Text('Réunions')),
-                    ButtonSegment(
-                      value: false,
-                      label: Text('Jours de la tâche'),
-                    ),
-                  ],
-                  selected: {_choosingMeetings},
-                  onSelectionChanged: (to) =>
-                      setState(() => _choosingMeetings = to.single),
-                ),
-              ),
-            Row(
-              children: [
-                IconButton(
-                  tooltip: 'Mois précédent',
-                  icon: const Icon(LineIcons.caretLeft),
-                  onPressed: _month.isAfter(_first) ? () => _turn(-1) : null,
-                ),
-                Expanded(
-                  child: Text(
-                    MaterialLocalizations.of(context).formatMonthYear(_month),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleSmall,
+        return MonthSwipe(
+          month: _month,
+          onShow: _show,
+          first: _first,
+          last: _last,
+          builder: (_, slide) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.meetingDays != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SegmentedButton<bool>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: true, label: Text('Réunions')),
+                      ButtonSegment(
+                        value: false,
+                        label: Text('Jours de la tâche'),
+                      ),
+                    ],
+                    selected: {_choosingMeetings},
+                    onSelectionChanged: (to) =>
+                        setState(() => _choosingMeetings = to.single),
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Mois suivant',
-                  icon: const Icon(LineIcons.caretRight),
-                  onPressed: _month.isBefore(_last) ? () => _turn(1) : null,
+              Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Mois précédent',
+                    icon: const Icon(LineIcons.caretLeft),
+                    onPressed: _month.isAfter(_first) ? () => _turn(-1) : null,
+                  ),
+                  Expanded(
+                    child: Text(
+                      MaterialLocalizations.of(context).formatMonthYear(_month),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Mois suivant',
+                    icon: const Icon(LineIcons.caretRight),
+                    onPressed: _month.isBefore(_last) ? () => _turn(1) : null,
+                  ),
+                ],
+              ),
+              if (data.error case final message?) Text(message, style: error),
+              if (data.meetingsError case final message?)
+                Text('Les réunions ne s’affichent pas. $message', style: error),
+              slide(
+                MonthGrid(
+                  month: _month,
+                  today: widget.today,
+                  marks: [
+                    for (final turn
+                        in data.planned?.turns ?? const <TaskTurn>[])
+                      turnMark(turn, tasks[turn.taskId]!, theme.colorScheme),
+                  ],
+                  meetings: data.meetings,
+                  onDay: (day) => _choosingMeetings
+                      ? (_inPeriod(day)
+                            ? () => widget.onMeetingDay!(day)
+                            : null)
+                      : (days.contains(day)
+                            ? () => widget.onToggle(day)
+                            : null),
+                  look: (day) {
+                    final possible = days.contains(day);
+                    final kept = possible && !widget.skipped.contains(day);
+                    return DayLook(
+                      kept: kept,
+                      removed: possible && !kept,
+                      ringed: chosen.contains(day),
+                      faint:
+                          !possible && !(_choosingMeetings && _inPeriod(day)),
+                      checked: _choosingMeetings ? chosen.contains(day) : kept,
+                    );
+                  },
                 ),
-              ],
-            ),
-            if (data.error case final message?) Text(message, style: error),
-            if (data.meetingsError case final message?)
-              Text('Les réunions ne s’affichent pas. $message', style: error),
-            MonthGrid(
-              month: _month,
-              today: widget.today,
-              marks: [
-                for (final turn in data.planned?.turns ?? const <TaskTurn>[])
-                  turnMark(turn, tasks[turn.taskId]!, theme.colorScheme),
-              ],
-              meetings: data.meetings,
-              onDay: (day) => _choosingMeetings
-                  ? (_inPeriod(day) ? () => widget.onMeetingDay!(day) : null)
-                  : (days.contains(day) ? () => widget.onToggle(day) : null),
-              look: (day) {
-                final possible = days.contains(day);
-                final kept = possible && !widget.skipped.contains(day);
-                return DayLook(
-                  kept: kept,
-                  removed: possible && !kept,
-                  ringed: chosen.contains(day),
-                  faint: !possible && !(_choosingMeetings && _inPeriod(day)),
-                  checked: _choosingMeetings ? chosen.contains(day) : kept,
-                );
-              },
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _choosingMeetings
-                  ? '$_meetingCount. Touche les jours où l’unité se réunit : un tour finit à chacun.'
-                  : '$_count. Touche un jour pour le retirer ou le remettre.',
-              style: theme.textTheme.bodySmall,
-            ),
-            const SizedBox(height: 8),
-            _legend(data),
-          ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _choosingMeetings
+                    ? '$_meetingCount. Touche les jours où l’unité se réunit : un tour finit à chacun.'
+                    : '$_count. Touche un jour pour le retirer ou le remettre.',
+                style: theme.textTheme.bodySmall,
+              ),
+              const SizedBox(height: 8),
+              _legend(data),
+            ],
+          ),
         );
       },
     );

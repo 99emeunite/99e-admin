@@ -1,4 +1,5 @@
 import 'package:admin_scouts/ui/icons.dart';
+import 'package:admin_scouts/ui/planning/month_grid.dart';
 import 'package:admin_scouts/ui/tasks/task_dialog.dart';
 import 'package:admin_scouts/ui/tasks/turn_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -1013,6 +1014,49 @@ void main() {
         '2099-01-12',
         '2099-02-09',
       ]);
+    },
+  );
+
+  testWidgets(
+    'a thumb that slides across the Tâches turns the month, and across the days of a task being planned too, within its period',
+    (tester) async {
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/tasks': (_) => (200, _page([], plans: true)),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/tasks');
+      await tester.binding.setSurfaceSize(const Size(400, 1600));
+      await tester.pumpAndSettle();
+      Future<void> slide(Finder finder, double by) async {
+        await tester.fling(finder, Offset(by, 0), 900);
+        await tester.pumpAndSettle();
+      }
+
+      await slide(find.byType(MonthGrid), -150);
+      expect(find.text('février 2099'), findsOne);
+      await slide(find.byType(MonthGrid), 150);
+      expect(find.text('janvier 2099'), findsOne);
+
+      await tester.tap(find.text('Planifier une tâche'));
+      await tester.pumpAndSettle();
+      final grid = _planning(find.byType(MonthGrid));
+      await tester.ensureVisible(grid);
+      await slide(grid, 150);
+      expect(_planning(find.text('janvier 2099')), findsOne);
+      await slide(grid, -150);
+      expect(_planning(find.text('février 2099')), findsOne);
+      expect(find.text('janvier 2099'), findsOne);
+      for (var i = 0; i < 6; i++) {
+        await slide(grid, -150);
+      }
+      expect(
+        tester
+            .widget<IconButton>(
+              _planning(find.widgetWithIcon(IconButton, LineIcons.caretRight)),
+            )
+            .onPressed,
+        isNull,
+      );
     },
   );
 

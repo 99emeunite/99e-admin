@@ -12,6 +12,7 @@ import '../planning/month_bar.dart';
 import '../planning/month_list.dart';
 import '../planning/month_loader.dart';
 import '../planning/month_planning.dart';
+import '../planning/month_swipe.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'booking_bar.dart';
@@ -80,6 +81,8 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
       if (mounted) setState(() => _error = e);
     }
   }
+
+  void _show(DateTime month) => setState(() => _month = month);
 
   Future<void> _openList() async {
     await context.push('/rooms/list');
@@ -329,98 +332,100 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
       padding: EdgeInsets.symmetric(horizontal: side),
       child: child,
     );
-    return PlanningPage(
-      onRefresh: _load,
-      children: [
-        padded(
-          Row(
-            children: [
-              Expanded(
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: page.sections.isEmpty
-                      ? null
-                      : FilledButton.icon(
-                          onPressed: _book,
-                          icon: const Icon(LineIcons.plus),
-                          label: const Text('Réserver un local'),
-                        ),
-                ),
-              ),
-              MonthViewButtons(
-                grid: _grid,
-                onChanged: (grid) => setState(() => _grid = grid),
-              ),
-            ],
-          ),
-        ),
-        if (page.rooms.length > 1) ...[
-          const SizedBox(height: 12),
+    return MonthSwipe(
+      month: _month!,
+      onShow: _show,
+      builder: (context, slide) => PlanningPage(
+        onRefresh: _load,
+        children: [
           padded(
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
+            Row(
               children: [
-                ChoiceChip(
-                  label: const Text('Tous'),
-                  selected: _roomId == null,
-                  onSelected: (_) => setState(() => _roomId = null),
-                ),
-                for (final r in page.rooms)
-                  ChoiceChip(
-                    avatar: ColorDot(r.color),
-                    showCheckmark: false,
-                    label: Text(r.name),
-                    selected: _roomId == r.id,
-                    onSelected: (_) => setState(() => _roomId = r.id),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: page.sections.isEmpty
+                        ? null
+                        : FilledButton.icon(
+                            onPressed: _book,
+                            icon: const Icon(LineIcons.plus),
+                            label: const Text('Réserver un local'),
+                          ),
                   ),
+                ),
+                MonthViewButtons(
+                  grid: _grid,
+                  onChanged: (grid) => setState(() => _grid = grid),
+                ),
               ],
             ),
           ),
-        ],
-        const SizedBox(height: 8),
-        padded(
-          MonthBar(
-            month: _month!,
-            today: page.today,
-            onShow: (month) => setState(() => _month = month),
-          ),
-          side: 8,
-        ),
-        MonthLoader(
-          month: _month!,
-          read: context.readApp.bookingsBetween,
-          meetings: page.meetingsLinked,
-          stamp: page,
-          builder: (_, data) => _monthPart(page, data),
-        ),
-        if (page.decides && !page.calendarLinked)
-          padded(
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                'Aucun Google Agenda n’est relié : les réservations ne sont pas synchronisées.',
-                style: Theme.of(context).textTheme.bodySmall,
+          if (page.rooms.length > 1) ...[
+            const SizedBox(height: 12),
+            padded(
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  ChoiceChip(
+                    label: const Text('Tous'),
+                    selected: _roomId == null,
+                    onSelected: (_) => setState(() => _roomId = null),
+                  ),
+                  for (final r in page.rooms)
+                    ChoiceChip(
+                      avatar: ColorDot(r.color),
+                      showCheckmark: false,
+                      label: Text(r.name),
+                      selected: _roomId == r.id,
+                      onSelected: (_) => setState(() => _roomId = r.id),
+                    ),
+                ],
               ),
             ),
-          ),
-        if (page.decides)
+          ],
+          const SizedBox(height: 8),
           padded(
-            Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const AppIcon(AppIcons.listBullets),
-                title: const Text('Liste des locaux'),
-                subtitle: const Text(
-                  'Leur nom, leur couleur, et ceux dont les réservations sont à approuver',
+            MonthBar(month: _month!, today: page.today, onShow: _show),
+            side: 8,
+          ),
+          slide(
+            MonthLoader(
+              month: _month!,
+              read: context.readApp.bookingsBetween,
+              meetings: page.meetingsLinked,
+              stamp: page,
+              builder: (_, data) => _monthPart(page, data),
+            ),
+          ),
+          if (page.decides && !page.calendarLinked)
+            padded(
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  'Aucun Google Agenda n’est relié : les réservations ne sont pas synchronisées.',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-                trailing: const Icon(LineIcons.caretRight),
-                onTap: _openList,
               ),
             ),
-          ),
-      ],
+          if (page.decides)
+            padded(
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const AppIcon(AppIcons.listBullets),
+                  title: const Text('Liste des locaux'),
+                  subtitle: const Text(
+                    'Leur nom, leur couleur, et ceux dont les réservations sont à approuver',
+                  ),
+                  trailing: const Icon(LineIcons.caretRight),
+                  onTap: _openList,
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }

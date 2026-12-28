@@ -1,3 +1,4 @@
+import 'package:admin_scouts/ui/planning/month_grid.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
 
@@ -406,6 +407,75 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Synchronisée avec Google Agenda'), findsOneWidget);
       expect(find.textContaining('Pas encore synchronisée'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a thumb that slides across the Locaux turns the month: to the next one leftwards, to the one before rightwards; one that hardly moves leaves it, and one that goes up scrolls the page',
+    (tester) async {
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/rooms': (_) => (
+          200,
+          _page([
+            _booking(),
+            for (var id = 2; id < 20; id++)
+              _booking(
+                id: id,
+                startsAt: '2099-01-${id + 10}T14:00',
+                endsAt: '2099-01-${id + 10}T17:00',
+              ),
+          ]),
+        ),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms');
+      await tester.binding.setSurfaceSize(const Size(400, 800));
+      await tester.pumpAndSettle();
+      Future<void> slide(Offset by) async {
+        await tester.timedDragFrom(
+          const Offset(200, 500),
+          by,
+          const Duration(milliseconds: 600),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      final finger = await tester.startGesture(const Offset(200, 500));
+      await finger.moveBy(const Offset(-30, 0));
+      await finger.moveBy(const Offset(-50, 0));
+      await tester.pump();
+      expect(tester.getCenter(find.byType(MonthGrid)).dx, lessThan(151));
+      await finger.moveBy(const Offset(80, 0));
+      await finger.up();
+      await tester.pumpAndSettle();
+      await slide(const Offset(-60, 0));
+      expect(find.text('janvier 2099'), findsOne);
+      await slide(const Offset(-180, 10));
+      expect(find.text('février 2099'), findsOne);
+      expect(
+        server.requests
+            .lastWhere((r) => r.route == 'GET /api/rooms/bookings')
+            .query,
+        {'fromDay': '2099-02-01', 'toDay': '2099-02-28'},
+      );
+      expect(tester.getCenter(find.byType(MonthGrid)).dx, 200);
+
+      await slide(const Offset(180, 0));
+      await tester.flingFrom(const Offset(200, 500), const Offset(60, 0), 900);
+      await tester.pumpAndSettle();
+      expect(find.text('décembre 2098'), findsOne);
+
+      // Below what an empty month holds, too.
+      await tester.tap(find.byTooltip('Liste du mois'));
+      await tester.pumpAndSettle();
+      await tester.flingFrom(const Offset(200, 700), const Offset(-60, 0), 900);
+      await tester.pumpAndSettle();
+      expect(find.text('janvier 2099'), findsOne);
+
+      final top = tester.getTopLeft(find.text('janvier 2099')).dy;
+      await slide(const Offset(20, -200));
+      expect(find.text('janvier 2099'), findsOne);
+      expect(tester.getTopLeft(find.text('janvier 2099')).dy, lessThan(top));
     },
   );
 

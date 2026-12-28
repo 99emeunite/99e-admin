@@ -12,6 +12,7 @@ import '../planning/month_bar.dart';
 import '../planning/month_list.dart';
 import '../planning/month_loader.dart';
 import '../planning/month_planning.dart';
+import '../planning/month_swipe.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'task_description.dart';
@@ -85,6 +86,8 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
       if (mounted) setState(() => _error = e);
     }
   }
+
+  void _show(DateTime month) => setState(() => _month = month);
 
   Future<void> _change(Future<void> Function() change) async {
     try {
@@ -414,7 +417,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     );
   }
 
-  List<Widget> _body(TasksPage page) {
+  List<Widget> _body(TasksPage page, Widget Function(Widget) slide) {
     final theme = Theme.of(context);
     if (!page.reads) {
       return [
@@ -462,7 +465,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         child: MonthBar(
           month: month,
           today: page.today,
-          onShow: (month) => setState(() => _month = month),
+          onShow: _show,
           trailing: page.sections.isEmpty
               ? null
               : InkWell(
@@ -487,12 +490,14 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
                 ),
         ),
       ),
-      MonthLoader(
-        month: month,
-        read: context.readApp.turnsBetween,
-        meetings: page.meetingsLinked,
-        stamp: page,
-        builder: (_, data) => _monthPart(page, data, shows),
+      slide(
+        MonthLoader(
+          month: month,
+          read: context.readApp.turnsBetween,
+          meetings: page.meetingsLinked,
+          stamp: page,
+          builder: (_, data) => _monthPart(page, data, shows),
+        ),
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -538,6 +543,11 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
-    return PlanningPage(onRefresh: _load, children: _body(page));
+    return MonthSwipe(
+      month: _month!,
+      onShow: _show,
+      builder: (_, slide) =>
+          PlanningPage(onRefresh: _load, children: _body(page, slide)),
+    );
   }
 }
