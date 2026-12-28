@@ -231,10 +231,10 @@ export function addSalesRoutes(r, db, drive) {
     return articlesWhere('a.id = ?', article.id)[0];
   });
   r.add('GET', '/api/sales/images/:id', async (ctx) => {
-    const image = db.prepare('SELECT a.section_id, i.jpeg, i.drive_file_id FROM article_images i JOIN articles a ON a.id = i.article_id WHERE i.id = ?').get(readId(ctx));
+    const image = db.prepare('SELECT a.section_id, i.drive_file_id FROM article_images i JOIN articles a ON a.id = i.article_id WHERE i.id = ?').get(readId(ctx));
     if (!image) throw new HttpError(404, 'not_found');
     if (!comptaRights(db, ctx.user.id).reads(image.section_id)) throw new HttpError(403, 'forbidden');
-    const bytes = image.drive_file_id === null ? image.jpeg : await drive.read(image.drive_file_id);
+    const bytes = await drive.read(image.drive_file_id);
     if (!bytes) throw new HttpError(404, 'not_found');
     return { bytes, type: 'image/jpeg' };
   });

@@ -1028,6 +1028,21 @@ const MIGRATIONS = [
   DROP TABLE article_images;
   ALTER TABLE article_images_v69 RENAME TO article_images;
   `,
+  // v70. No article's image is kept here any more: those imported before v69 are deleted. The ids go
+  // on, as in v69.
+  `
+  CREATE TABLE article_images_v70 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    article_id INTEGER NOT NULL UNIQUE REFERENCES articles(id) ON DELETE CASCADE,
+    drive_file_id TEXT NOT NULL
+  );
+  INSERT INTO article_images_v70 (id, article_id, drive_file_id)
+    SELECT id, article_id, drive_file_id FROM article_images WHERE drive_file_id IS NOT NULL;
+  DELETE FROM sqlite_sequence WHERE name = 'article_images_v70';
+  INSERT INTO sqlite_sequence (name, seq) SELECT 'article_images_v70', seq FROM sqlite_sequence WHERE name = 'article_images';
+  DROP TABLE article_images;
+  ALTER TABLE article_images_v70 RENAME TO article_images;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

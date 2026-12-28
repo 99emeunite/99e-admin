@@ -214,16 +214,6 @@ describe('Ventes: articles', () => {
       assert.equal((await article({ name: 'Savons', price: 500, image: sent('x'.repeat(512 * 1024)) })).status, 413);
       assert.deepEqual(drive(), []);
     });
-
-    test('one imported before the images went to the Drive is still shown, until it is replaced', async () => {
-      const { db, calendar, editArticle, drive, image } = await withDrive();
-      db.prepare('INSERT INTO article_images (id, article_id, jpeg) VALUES (5, ?, ?)').run(calendar.id, jpeg('before'));
-      assert.deepEqual((await image(5)).bytes, jpeg('before'));
-      assert.equal((await editArticle(calendar.id, { name: 'Calendrier 2027', price: 1000 })).data.imageId, 5);
-      assert.deepEqual(drive(), []);
-      assert.equal((await editArticle(calendar.id, { name: 'Calendrier 2027', price: 1000, image: sent('after') })).data.imageId, 6);
-      assert.deepEqual(drive('articles', SECTION), ['Calendrier 2027.jpg']);
-    });
   });
 });
 
@@ -756,15 +746,17 @@ describe('Ventes: a write sent again', () => {
   });
 });
 
-test('the articles’ images imported before the Drive stay, and the ids go on from the last one given', () => {
+test('the articles’ images kept in the database are deleted, those in the Drive stay, and the ids go on from the last one given', () => {
   const db = new DatabaseSync(':memory:');
   db.exec('PRAGMA foreign_keys = ON');
   migrate(db, 68);
   db.exec(`INSERT INTO sections (id, name, branch, created_at) VALUES (1, 'Meute', 'louveteaux', 0);
     INSERT INTO articles (id, section_id, name, price, created_at) VALUES (1, 1, 'Gaufres', 350, 0), (2, 1, 'Bougies', 500, 0);
-    INSERT INTO article_images (id, article_id, jpeg) VALUES (3, 1, x'ffd8ff'), (8, 2, x'ffd8ff');
-    DELETE FROM article_images WHERE id = 8;`);
+    INSERT INTO article_images (id, article_id, jpeg) VALUES (8, 1, x'ffd8ff');`);
+  migrate(db, 69);
+  db.exec(`INSERT INTO article_images (id, article_id, drive_file_id) VALUES (3, 2, 'file-1')`);
   migrate(db);
-  assert.deepEqual(db.prepare('SELECT id, article_id, hex(jpeg) AS jpeg, drive_file_id FROM article_images').all().map((i) => ({ ...i })), [{ id: 3, article_id: 1, jpeg: 'FFD8FF', drive_file_id: null }]);
-  assert.equal(db.prepare(`INSERT INTO article_images (article_id, drive_file_id) VALUES (2, 'file-1') RETURNING id`).get().id, 9);
+  assert.deepEqual(db.prepare('SELECT * FROM article_images').all().map((i) => ({ ...i })), [{ id: 3, article_id: 2, drive_file_id: 'file-1' }]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM articles').get().n, 2);
+  assert.equal(db.prepare(`INSERT INTO article_images (article_id, drive_file_id) VALUES (1, 'file-2') RETURNING id`).get().id, 9);
 });

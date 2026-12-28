@@ -34,7 +34,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const account = await accept(code);
     const before = linked();
     // Their files are in the Drive linked: another account's would not show them.
-    if (before && !account.same && db.prepare('SELECT 1 FROM receipts UNION ALL SELECT 1 FROM attestations WHERE drive_file_id IS NOT NULL UNION ALL SELECT 1 FROM article_images WHERE drive_file_id IS NOT NULL').get()) throw new HttpError(409, 'drive_in_use');
+    if (before && !account.same && db.prepare('SELECT 1 FROM receipts UNION ALL SELECT 1 FROM attestations WHERE drive_file_id IS NOT NULL UNION ALL SELECT 1 FROM article_images').get()) throw new HttpError(409, 'drive_in_use');
     const kept = account.same ? await standing(account.accessToken, before.folder_id, 'name') : null;
     const folder = kept ? { id: before.folder_id, name: kept.name } : { id: await createFolder(account.accessToken, { name: folderName }), name: folderName };
     db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, folder_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
