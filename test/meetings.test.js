@@ -38,7 +38,7 @@ async function start(codes = {}) {
   const calendars = () => call('/api/admin/meetings/calendars', { token: admin });
   const meetings = (firstName, fromDay = '2099-01-01', toDay = '2099-01-31') =>
     call(`/api/tasks/meetings?fromDay=${fromDay}&toDay=${toDay}`, { token: tokens[firstName] });
-  const linked = async () => (await call('/api/admin/rooms', { token: admin })).data.meetings;
+  const linked = async () => (await call('/api/admin/meetings', { token: admin })).data.meetings;
   return { ...unit, google, link, choose, calendars, meetings, linked };
 }
 

@@ -427,11 +427,123 @@ void main() {
   });
 
   testWidgets(
-    'an administrator adds a room to approve, links a Google Agenda, and sends it what it misses',
+    'the unit staff opens the list of rooms from the planning, adds a room to approve and deletes one',
     (tester) async {
+      final hathi = userJson(name: 'Hathi', isAdmin: false, unitStaff: true);
       final rooms = <Map<String, dynamic>>[
         {..._hall, 'id': 9, 'color': 11},
       ];
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/rooms': (_) =>
+            (200, {..._page([], decides: true), 'rooms': rooms}),
+        'POST /api/rooms': (body) {
+          rooms.add({'id': 1, ...body});
+          return (201, rooms.last);
+        },
+        'DELETE /api/rooms/9': (_) {
+          rooms.removeAt(0);
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/rooms');
+      // The whole page, without scrolling.
+      await tester.binding.setSurfaceSize(const Size(400, 2400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Liste des locaux'));
+      await tester.pumpAndSettle();
+      expect(find.text('Réservation confirmée d’office'), findsOneWidget);
+
+      await tester.tap(find.text('Nouveau local'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Chalet');
+      // A colour no other room has, until one is chosen.
+      expect(find.text('Couleur : Sauge'), findsOneWidget);
+      await tester.tap(find.byTooltip('Tomate, déjà celle de Grand local'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Couleur : Tomate, déjà celle de Grand local'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Sauge'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Réservations à approuver'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Enregistrer'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/rooms'), [
+        {'name': 'Chalet', 'needsApproval': true, 'color': 2},
+      ]);
+      expect(find.text('À approuver par le staff d’unité'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Supprimer Grand local'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+      await tester.pumpAndSettle();
+      expect(find.text('Grand local'), findsNothing);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(find.text('Réserver un local'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'without a room yet, the unit staff is led to add them, and an animateur reads who does',
+    (tester) async {
+      var decides = true;
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/rooms': (_) =>
+            (200, {..._page([], decides: decides), 'rooms': []}),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms');
+      await tester.tap(find.text('Ajouter les locaux'));
+      await tester.pumpAndSettle();
+      expect(find.text('Nouveau local'), findsOneWidget);
+
+      decides = false;
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Aucun local pour l’instant : le staff d’unité les ajoute ici.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Ajouter les locaux'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'an animateur finds no way to the list of rooms, and reads it without changing it at its address',
+    (tester) async {
+      final server = _server({
+        'GET /api/me': (_) => (200, {'user': _baloo}),
+        'GET /api/rooms': (_) => (200, _page([])),
+      });
+      await pumpApp(tester, server, user: _baloo, location: '/rooms/list');
+      expect(
+        find.text(
+          'Le staff d’unité et les administrateurs définissent les locaux.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Chalet'), findsOneWidget);
+      expect(find.text('Nouveau local'), findsNothing);
+      expect(find.byTooltip('Modifier Chalet'), findsNothing);
+
+      await tester.tap(find.byTooltip('Retour'));
+      await tester.binding.setSurfaceSize(const Size(400, 2400));
+      await tester.pumpAndSettle();
+      expect(find.text('Réserver un local'), findsOneWidget);
+      expect(find.text('Liste des locaux'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'an administrator links a Google Agenda, and sends it what it misses',
+    (tester) async {
       Map<String, dynamic>? calendar;
       Map<String, dynamic> linked(int due) => {
         'email': 'unite@gmail.com',
@@ -444,12 +556,8 @@ void main() {
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/auth/status': (_) =>
             (200, status(googleClientId: 'client-1', googleCode: true)),
-        'GET /api/admin/rooms': (_) =>
-            (200, {'rooms': rooms, 'calendar': calendar}),
-        'POST /api/admin/rooms': (body) {
-          rooms.add({'id': 1, ...body});
-          return (201, rooms.last);
-        },
+        'GET /api/admin/calendar': (_) => (200, {'calendar': calendar}),
+        'GET /api/admin/meetings': (_) => (200, {'meetings': null}),
         'POST /api/admin/calendar': (_) =>
             (200, {'calendar': calendar = linked(2)}),
         'POST /api/admin/calendar/send': (_) =>
@@ -474,27 +582,6 @@ void main() {
       // The whole page, without scrolling.
       await tester.binding.setSurfaceSize(const Size(400, 2400));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Nouveau local'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'Chalet');
-      // A colour no other room has, until one is chosen.
-      expect(find.text('Couleur : Sauge'), findsOneWidget);
-      await tester.tap(find.byTooltip('Tomate, déjà celle de Grand local'));
-      await tester.pumpAndSettle();
-      expect(
-        find.text('Couleur : Tomate, déjà celle de Grand local'),
-        findsOneWidget,
-      );
-      await tester.tap(find.byTooltip('Sauge'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Réservations à approuver'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Enregistrer'));
-      await tester.pumpAndSettle();
-      expect(server.bodiesOf('POST /api/admin/rooms'), [
-        {'name': 'Chalet', 'needsApproval': true, 'color': 2},
-      ]);
-      expect(find.text('À approuver par le staff d’unité'), findsOneWidget);
 
       await tester.tap(find.text('Relier un Google Agenda'));
       await tester.pumpAndSettle();
@@ -538,15 +625,8 @@ void main() {
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/auth/status': (_) =>
             (200, status(googleClientId: 'client-1', googleCode: true)),
-        'GET /api/admin/rooms': (_) => (
-          200,
-          {
-            'rooms': [],
-            'fixedTasks': [],
-            'calendar': null,
-            'meetings': meetings,
-          },
-        ),
+        'GET /api/admin/calendar': (_) => (200, {'calendar': null}),
+        'GET /api/admin/meetings': (_) => (200, {'meetings': meetings}),
         'POST /api/admin/meetings': (_) =>
             (200, {'meetings': meetings = linked(null, null)}),
         'GET /api/admin/meetings/calendars': (_) => (

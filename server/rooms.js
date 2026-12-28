@@ -4,7 +4,6 @@ import { adminsOf, BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
 import { leadersOf } from './desk.js';
 import { addDays, belgianNow, belgianTime, dayNumber, EVE_FROM, EVENT_COLORS, frDay, TIME_ZONE } from './calendar.js';
-import { meetingsLinkJson } from './meetings.js';
 
 const isTime = (v) => typeof v === 'string' && /T([01]\d|2[0-3]):[0-5]\d$/.test(v) && isDate(v.slice(0, -6));
 
@@ -79,7 +78,8 @@ export function bookingEvents(db) {
 
 /**
  * The animateurs book, and do the tasks, for the sections they lead; the unit staff and the
- * administrators decide on the bookings to approve, and plan the tasks. They all read both.
+ * administrators define the rooms, decide on the bookings to approve, and plan the tasks. They all
+ * read both.
  */
 export function roomRights(db, user) {
   const { leads, unitStaff } = comptaRights(db, user.id);
@@ -265,12 +265,9 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     return { ok: true };
   });
 
-  const calendarJson = () => {
-    const c = calendar.linked();
-    return c ? { email: c.email, calendarId: c.calendar_id, calendarName: calendar.name, linkedAt: c.linked_at, due: calendar.due() } : null;
+  const mustDecide = (ctx) => {
+    if (!rightsOf(ctx.user).decides) throw new HttpError(403, 'forbidden');
   };
-  r.add('GET', '/api/admin/rooms', () => ({ rooms: rooms(), calendar: calendarJson(), meetings: meetingsLinkJson(meetings) }), admin);
-
   const readRoom = (body, id = 0) => {
     const { name: given, needsApproval, color } = body ?? {};
     const name = str(given, { min: 1, max: 60, field: 'name' });
@@ -279,47 +276,40 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     if (db.prepare('SELECT 1 FROM rooms WHERE name = ? AND id <> ?').get(name, id)) throw new HttpError(409, 'room_name_taken');
     return { name, needsApproval: needsApproval ? 1 : 0, color };
   };
-  r.add(
-    'POST',
-    '/api/admin/rooms',
-    (ctx) => {
-      const { name, needsApproval, color } = readRoom(ctx.body);
-      const room = db.prepare('INSERT INTO rooms (name, needs_approval, color, created_at) VALUES (?, ?, ?, ?) RETURNING id, name, needs_approval, color').get(name, needsApproval, color, Date.now());
-      return { status: 201, body: roomJson(room) };
-    },
-    admin,
-  );
-  r.add(
-    'PATCH',
-    '/api/admin/rooms/:id',
-    (ctx) => {
-      const id = readId(ctx);
-      const { name, needsApproval, color } = readRoom(ctx.body, id);
-      const before = db.prepare('SELECT name, color FROM rooms WHERE id = ?').get(id);
-      if (!before) throw new HttpError(404, 'not_found');
-      const room = db.prepare('UPDATE rooms SET name = ?, needs_approval = ?, color = ? WHERE id = ? RETURNING id, name, needs_approval, color').get(name, needsApproval, color, id);
-      if (name !== before.name || color !== before.color) {
-        db.prepare(`UPDATE bookings SET calendar_due = calendar_due + 1 WHERE room_id = ? AND status = 'confirmed' AND ends_at > ?`).run(id, belgianNow());
-        calendar.sendLater();
-      }
-      return roomJson(room);
-    },
-    admin,
-  );
-  r.add(
-    'DELETE',
-    '/api/admin/rooms/:id',
-    async (ctx) => {
-      const id = readId(ctx);
-      if (upcomingBookings(db, 'b.room_id = ?', id).length) throw new HttpError(409, 'room_has_bookings');
-      // The bookings go with the room: one cancelled a moment ago leaves the calendar first.
-      if (calendar.linked()) await calendar.send();
-      if (!db.prepare('DELETE FROM rooms WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
-      return { ok: true };
-    },
-    admin,
-  );
+  r.add('POST', '/api/rooms', (ctx) => {
+    mustDecide(ctx);
+    const { name, needsApproval, color } = readRoom(ctx.body);
+    const room = db.prepare('INSERT INTO rooms (name, needs_approval, color, created_at) VALUES (?, ?, ?, ?) RETURNING id, name, needs_approval, color').get(name, needsApproval, color, Date.now());
+    return { status: 201, body: roomJson(room) };
+  });
+  r.add('PATCH', '/api/rooms/:id', (ctx) => {
+    mustDecide(ctx);
+    const id = readId(ctx);
+    const { name, needsApproval, color } = readRoom(ctx.body, id);
+    const before = db.prepare('SELECT name, color FROM rooms WHERE id = ?').get(id);
+    if (!before) throw new HttpError(404, 'not_found');
+    const room = db.prepare('UPDATE rooms SET name = ?, needs_approval = ?, color = ? WHERE id = ? RETURNING id, name, needs_approval, color').get(name, needsApproval, color, id);
+    if (name !== before.name || color !== before.color) {
+      db.prepare(`UPDATE bookings SET calendar_due = calendar_due + 1 WHERE room_id = ? AND status = 'confirmed' AND ends_at > ?`).run(id, belgianNow());
+      calendar.sendLater();
+    }
+    return roomJson(room);
+  });
+  r.add('DELETE', '/api/rooms/:id', async (ctx) => {
+    mustDecide(ctx);
+    const id = readId(ctx);
+    if (upcomingBookings(db, 'b.room_id = ?', id).length) throw new HttpError(409, 'room_has_bookings');
+    // The bookings go with the room: one cancelled a moment ago leaves the calendar first.
+    if (calendar.linked()) await calendar.send();
+    if (!db.prepare('DELETE FROM rooms WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
+    return { ok: true };
+  });
 
+  const calendarJson = () => {
+    const c = calendar.linked();
+    return c ? { email: c.email, calendarId: c.calendar_id, calendarName: calendar.name, linkedAt: c.linked_at, due: calendar.due() } : null;
+  };
+  r.add('GET', '/api/admin/calendar', () => ({ calendar: calendarJson() }), admin);
   r.add(
     'POST',
     '/api/admin/calendar',

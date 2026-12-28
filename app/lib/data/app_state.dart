@@ -1636,17 +1636,13 @@ class AppState extends ChangeNotifier {
     return data['sent'] as int;
   }
 
-  /// The rooms as an administrator keeps them, the calendar linked and that of the meetings, null
-  /// when none is.
-  Future<({List<Room> rooms, CalendarLink? calendar, MeetingsLink? meetings})>
-  adminRooms() async {
-    final data = await _read('/api/admin/rooms') as Map;
-    return (
-      rooms: _roomList(data),
-      calendar: _calendarLink(data),
-      meetings: _meetingsLink(data),
-    );
-  }
+  /// The Google Calendar of the rooms an administrator linked, null when none is.
+  Future<CalendarLink?> calendarLink() async =>
+      _calendarLink(await _read('/api/admin/calendar'));
+
+  /// The account an administrator linked for the meetings, null when none is.
+  Future<MeetingsLink?> meetingsLink() async =>
+      _meetingsLink(await _read('/api/admin/meetings'));
 
   MeetingsLink? _meetingsLink(dynamic data) {
     final meetings = (data as Map)['meetings'] as Map<String, dynamic>?;
@@ -1668,13 +1664,12 @@ class AppState extends ChangeNotifier {
     final body = {'name': name, 'needsApproval': needsApproval, 'color': color};
     return _call(
       () => id == null
-          ? api.post('/api/admin/rooms', body)
-          : api.patch('/api/admin/rooms/$id', body),
+          ? api.post('/api/rooms', body)
+          : api.patch('/api/rooms/$id', body),
     );
   }
 
-  Future<void> deleteRoom(int id) =>
-      _call(() => api.delete('/api/admin/rooms/$id'));
+  Future<void> deleteRoom(int id) => _call(() => api.delete('/api/rooms/$id'));
 
   /// A new fixed task with [id] null.
   Future<void> saveFixedTask(

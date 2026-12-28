@@ -15,7 +15,7 @@ const DRIVE = 'openid email https://www.googleapis.com/auth/drive.file';
 async function start(config = {}) {
   const unit = await startUnit(servers, config);
   const { call, admin, tokens, sections } = unit;
-  const addRoom = async (name, needsApproval, color) => (await call('/api/admin/rooms', { method: 'POST', token: admin, body: { name, needsApproval, color } })).data.id;
+  const addRoom = async (name, needsApproval, color) => (await call('/api/rooms', { method: 'POST', token: tokens.Hathi, body: { name, needsApproval, color } })).data.id;
   const hall = await addRoom('Grand local', false, 2);
   const chalet = await addRoom('Chalet', true, 11);
   const book = (firstName, branch, roomId, startsAt, endsAt, title = 'Réunion') =>
@@ -24,10 +24,10 @@ async function start(config = {}) {
   const decide = (firstName, id, accept) => call(`/api/rooms/bookings/${id}/decision`, { method: 'POST', token: tokens[firstName], body: { accept } });
   const cancel = (firstName, id) => call(`/api/rooms/bookings/${id}`, { method: 'DELETE', token: tokens[firstName] });
   const link = (code) => call('/api/admin/calendar', { method: 'POST', token: admin, body: { code } });
-  const adminPage = async () => (await call('/api/admin/rooms', { token: admin })).data;
+  const calendarLink = async () => (await call('/api/admin/calendar', { token: admin })).data.calendar;
   // Google is written to after the answer.
   const sent = () => call('/api/admin/calendar/send', { method: 'POST', token: admin });
-  return { ...unit, hall, chalet, book, page, decide, cancel, link, adminPage, sent };
+  return { ...unit, hall, chalet, book, page, decide, cancel, link, calendarLink, sent };
 }
 
 const linkedGoogle = () => fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1', scope: CALENDAR } });
@@ -145,26 +145,34 @@ describe('The rooms the sections book', () => {
     assert.equal((await cancel('Hathi', second.data.id)).status, 200);
   });
 
-  test('an administrator renames a room and deletes one without bookings to come; two rooms do not share a name, and a section with bookings to come is kept', async () => {
-    const { call, admin, hall, chalet, book, cancel, adminPage, sections } = await start();
-    const edit = (id, name) => call(`/api/admin/rooms/${id}`, { method: 'PATCH', token: admin, body: { name, needsApproval: false, color: 11 } });
+  test('the unit staff and the administrators define the rooms: they add one, rename one and delete one without bookings to come; two rooms do not share a name, a section with bookings to come is kept, and an animateur changes none', async () => {
+    const { call, admin, tokens, hall, chalet, book, cancel, page, sections } = await start();
+    const edit = (id, name, firstName = 'Hathi') => call(`/api/rooms/${id}`, { method: 'PATCH', token: tokens[firstName], body: { name, needsApproval: false, color: 11 } });
     assert.equal((await edit(chalet, 'grand LOCAL')).data.error, 'room_name_taken');
     assert.deepEqual((await edit(chalet, 'Cabane')).data, { id: chalet, name: 'Cabane', needsApproval: false, color: 11 });
 
     const { id } = (await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00')).data;
-    const remove = () => call(`/api/admin/rooms/${hall}`, { method: 'DELETE', token: admin });
+    const remove = (firstName = 'Hathi') => call(`/api/rooms/${hall}`, { method: 'DELETE', token: tokens[firstName] });
     assert.equal((await remove()).data.error, 'room_has_bookings');
     assert.equal((await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin })).data.error, 'section_has_bookings');
     await cancel('Baloo', id);
+    const cellar = { name: 'Cave', needsApproval: true, color: 5 };
+    assert.deepEqual(
+      [(await call('/api/rooms', { method: 'POST', token: tokens.Baloo, body: cellar })).status, (await edit(chalet, 'Tanière', 'Baloo')).status, (await remove('Baloo')).status],
+      [403, 403, 403],
+    );
     assert.equal((await remove()).status, 200);
-    assert.deepEqual((await adminPage()).rooms.map((r) => r.name), ['Cabane']);
+    assert.equal((await remove()).status, 404);
+    const made = await call('/api/rooms', { method: 'POST', token: admin, body: cellar });
+    assert.deepEqual([made.status, made.data], [201, { id: made.data.id, ...cellar }]);
+    assert.deepEqual((await page('Baloo')).rooms.map((r) => r.name), ['Cabane', 'Cave']);
   });
 });
 
 describe('The Google Calendar of the rooms', () => {
   test('an administrator links a Google account: one calendar is made in it, with the bookings confirmed until then and those after, each at Belgium’s time', async () => {
     const google = linkedGoogle();
-    const { hall, chalet, book, decide, cancel, link, adminPage, sent } = await start(googleConfig(google));
+    const { hall, chalet, book, decide, cancel, link, calendarLink, sent } = await start(googleConfig(google));
     const kept = (await book('Baloo', 'louveteaux', hall, '2099-07-18T14:00', '2099-07-18T17:00')).data.id;
     const waiting = (await book('Kaa', 'eclaireurs', chalet, '2099-07-18T14:00', '2099-07-19T10:00', 'Hike')).data.id;
 
@@ -183,7 +191,7 @@ describe('The Google Calendar of the rooms', () => {
     await cancel('Baloo', kept);
     await sent();
     assert.equal(events(google).length, 1);
-    assert.equal((await adminPage()).calendar.due, 0);
+    assert.equal((await calendarLink()).due, 0);
   });
 
   test('the calendar made in the account, and the one the administrator reads, have the name of the environment', async () => {
@@ -199,24 +207,24 @@ describe('The Google Calendar of the rooms', () => {
     await link('code-1');
     await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00');
     await sent();
-    await call(`/api/admin/rooms/${hall}`, { method: 'PATCH', token: admin, body: { name: 'Salle', needsApproval: false, color: 5 } });
+    await call(`/api/rooms/${hall}`, { method: 'PATCH', token: admin, body: { name: 'Salle', needsApproval: false, color: 5 } });
     await sent();
     assert.deepEqual(events(google), ['Salle · MEUTE FLEUR ROUGE : Réunion 2099-01-18T14:00:00 2099-01-18T17:00:00']);
     const [event] = [...google.calendars.values()][0].events.values();
     assert.equal(event.colorId, '5');
-    assert.equal((await call('/api/admin/rooms', { method: 'POST', token: admin, body: { name: 'Cave', needsApproval: false, color: 9 } })).data.field, 'color');
+    assert.equal((await call('/api/rooms', { method: 'POST', token: admin, body: { name: 'Cave', needsApproval: false, color: 9 } })).data.field, 'color');
   });
 
   test('with Google not answering, a section books and cancels all the same; the calendar receives it later, and the administrator reads what it misses', async () => {
     const google = linkedGoogle();
-    const { hall, chalet, book, page, cancel, link, adminPage, sent } = await start(googleConfig(google));
+    const { hall, chalet, book, page, cancel, link, calendarLink, sent } = await start(googleConfig(google));
     await link('code-1');
     const first = (await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00')).data.id;
     await sent();
     google.down = true;
     assert.equal((await cancel('Baloo', first)).status, 200);
     assert.equal((await book('Kaa', 'eclaireurs', hall, '2099-01-18T14:00', '2099-01-18T17:00')).status, 201);
-    assert.deepEqual([(await sent()).data.error, (await adminPage()).calendar.due], ['calendar_unavailable', 2]);
+    assert.deepEqual([(await sent()).data.error, (await calendarLink()).due], ['calendar_unavailable', 2]);
     await book('Baloo', 'louveteaux', chalet, '2099-01-18T14:00', '2099-01-18T17:00');
     const shown = async () => {
       const { calendarLinked, bookings } = await page('Baloo');
@@ -249,9 +257,9 @@ describe('The Google Calendar of the rooms', () => {
 
   test('without the Calendar’s access granted, nothing is linked', async () => {
     const google = fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1', scope: DRIVE } });
-    const { link, adminPage } = await start(googleConfig(google));
+    const { link, calendarLink } = await start(googleConfig(google));
     assert.equal((await link('code-1')).data.error, 'calendar_not_granted');
-    assert.equal((await adminPage()).calendar, null);
+    assert.equal(await calendarLink(), null);
   });
 
   test('unlinked, the calendar leaves the receipts’ Drive its access when both are of the same account; the last one unlinked takes it back', async () => {
@@ -259,11 +267,11 @@ describe('The Google Calendar of the rooms', () => {
       'code-drive': { email: 'unite@gmail.com', refreshToken: 'lasting-drive', scope: DRIVE },
       'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-calendar', scope: CALENDAR },
     });
-    const { call, admin, link, adminPage } = await start(googleConfig(google));
+    const { call, admin, link, calendarLink } = await start(googleConfig(google));
     await call('/api/admin/drive', { method: 'POST', token: admin, body: { code: 'code-drive' } });
     await link('code-1');
     await call('/api/admin/calendar', { method: 'DELETE', token: admin });
-    assert.equal((await adminPage()).calendar, null);
+    assert.equal(await calendarLink(), null);
     assert.deepEqual(google.revoked, []);
     await call('/api/admin/drive', { method: 'DELETE', token: admin });
     assert.deepEqual(google.revoked, ['lasting-drive']);

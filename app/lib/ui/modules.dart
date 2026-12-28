@@ -17,6 +17,7 @@ import 'members/members_screen.dart';
 import 'members/members_year.dart';
 import 'members/person_screen.dart';
 import 'members/section_screen.dart';
+import 'rooms/room_list_screen.dart';
 import 'rooms/rooms_screen.dart';
 import 'sales/sales_screen.dart';
 import 'sales/shop_screen.dart';
@@ -165,7 +166,7 @@ final modules = <Module>[
     name: 'Locaux',
     unitStaffOnly: false,
     page: const RoomsScreen(),
-    pages: {},
+    pages: {'list': ModulePage((_) => const RoomListScreen())},
   ),
   (
     path: '/tasks',

@@ -81,6 +81,11 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _openList() async {
+    await context.push('/rooms/list');
+    await _load();
+  }
+
   Future<void> _book() async {
     final startsAt = await showDialog<DateTime>(
       context: context,
@@ -299,17 +304,19 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
                     : 'Ton compte n’est relié à aucun membre de l’unité, les Locaux ne savent donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
               )
             else ...[
-              const Text(
-                'Aucun local pour l’instant : un administrateur les ajoute dans le mode admin, sous « Locaux ».',
+              Text(
+                page.decides
+                    ? 'Aucun local pour l’instant.'
+                    : 'Aucun local pour l’instant : le staff d’unité les ajoute ici.',
               ),
-              if (context.app.user!.isAdmin) ...[
+              if (page.decides) ...[
                 const SizedBox(height: 16),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: FilledButton.icon(
                     icon: const Icon(LineIcons.plus),
                     label: const Text('Ajouter les locaux'),
-                    onPressed: () => context.go('/admin/rooms'),
+                    onPressed: _openList,
                   ),
                 ),
               ],
@@ -394,6 +401,22 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
               child: Text(
                 'Aucun Google Agenda n’est relié : les réservations ne sont pas synchronisées.',
                 style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          ),
+        if (page.decides)
+          padded(
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const DuoIcon(DuoIcons.listBullets),
+                title: const Text('Liste des locaux'),
+                subtitle: const Text(
+                  'Leur nom, leur couleur, et ceux dont les réservations sont à approuver',
+                ),
+                trailing: const Icon(LineIcons.caretRight),
+                onTap: _openList,
               ),
             ),
           ),

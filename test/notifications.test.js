@@ -147,7 +147,7 @@ describe('The notifications of the rooms', () => {
   async function withRoom({ needsApproval = true } = {}) {
     const unit = await start();
     const { as, sections, told } = unit;
-    const { id: roomId } = (await as('Akela', 'POST', '/api/admin/rooms', { name: 'Grande salle', needsApproval, color: 11 })).data;
+    const { id: roomId } = (await as('Akela', 'POST', '/api/rooms', { name: 'Grande salle', needsApproval, color: 11 })).data;
     const book = async (name, branch, startsAt, endsAt) => (await as(name, 'POST', `/api/rooms/${roomId}/bookings`, { sectionId: sections[branch], title: 'Réunion', startsAt, endsAt })).data;
     await told();
     return { ...unit, roomId, book };

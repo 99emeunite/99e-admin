@@ -117,6 +117,7 @@ export const meetingsLinkJson = (meetings) => {
 export function addMeetingRoutes(r, meetings) {
   const admin = { auth: 'admin' };
   const answer = () => ({ meetings: meetingsLinkJson(meetings) });
+  r.add('GET', '/api/admin/meetings', answer, admin);
   r.add(
     'POST',
     '/api/admin/meetings',
