@@ -1011,6 +1011,23 @@ const MIGRATIONS = [
     jpeg BLOB NOT NULL
   );
   `,
+  // v69. An article's image is a file of the linked Drive, as a receipt's photo is; those imported
+  // before stay here until they are replaced. The ids go on from the last one given: the app keeps
+  // the image of each.
+  `
+  CREATE TABLE article_images_v69 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    article_id INTEGER NOT NULL UNIQUE REFERENCES articles(id) ON DELETE CASCADE,
+    jpeg BLOB,
+    drive_file_id TEXT,
+    CHECK ((jpeg IS NULL) <> (drive_file_id IS NULL))
+  );
+  INSERT INTO article_images_v69 (id, article_id, jpeg) SELECT id, article_id, jpeg FROM article_images;
+  DELETE FROM sqlite_sequence WHERE name = 'article_images_v69';
+  INSERT INTO sqlite_sequence (name, seq) SELECT 'article_images_v69', seq FROM sqlite_sequence WHERE name = 'article_images';
+  DROP TABLE article_images;
+  ALTER TABLE article_images_v69 RENAME TO article_images;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -34,7 +34,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const account = await accept(code);
     const before = linked();
     // Their files are in the Drive linked: another account's would not show them.
-    if (before && !account.same && db.prepare('SELECT 1 FROM receipts UNION ALL SELECT 1 FROM attestations WHERE drive_file_id IS NOT NULL').get()) throw new HttpError(409, 'drive_in_use');
+    if (before && !account.same && db.prepare('SELECT 1 FROM receipts UNION ALL SELECT 1 FROM attestations WHERE drive_file_id IS NOT NULL UNION ALL SELECT 1 FROM article_images WHERE drive_file_id IS NOT NULL').get()) throw new HttpError(409, 'drive_in_use');
     const kept = account.same ? await standing(account.accessToken, before.folder_id, 'name') : null;
     const folder = kept ? { id: before.folder_id, name: kept.name } : { id: await createFolder(account.accessToken, { name: folderName }), name: folderName };
     db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, folder_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
@@ -124,6 +124,12 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const attestations = await folderIn(token, linked().folder_id, 'module', 'attestations', 'Attestations');
     return upload(token, await folderIn(token, attestations, 'year', String(year), String(year)), file);
   }
+  /** Puts [file], as putReceipt() does, in the folder of the articles of [section] ({ id, name }); its id in the Drive. */
+  async function putArticleImage(section, file) {
+    const token = await accessToken();
+    const articles = await folderIn(token, linked().folder_id, 'module', 'articles', 'articles');
+    return upload(token, await folderIn(token, articles, 'section', String(section.id), section.name), file);
+  }
   // Their folder rather than each file: a hundred calls or more would outlast the app's wait.
   async function trashAttestations(year) {
     const attestations = await findFolder(await accessToken(), linked().folder_id, 'module', 'attestations');
@@ -174,6 +180,10 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const moves = file.parents.length === 1 && file.parents[0] === parent ? {} : { addParents: parent, removeParents: file.parents.join(',') };
     await call(token, fileUrl(id, moves), json('PATCH', { name }));
   }
+  // One someone removed has no name to change.
+  const rename = async (id, name) => {
+    await call(await accessToken(), fileUrl(id), json('PATCH', { name }));
+  };
   // One someone removed is in no need of the bin.
   const trash = async (id) => {
     await call(await accessToken(), fileUrl(id), json('PATCH', { trashed: true }));
@@ -185,7 +195,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     return file && Buffer.from(await file.arrayBuffer());
   }
 
-  return { linked, accessLost, link, unlink, choose, putReceipt, putAttestation, putBackup, backups, place, trash, trashAttestations, read };
+  return { linked, accessLost, link, unlink, choose, putReceipt, putAttestation, putArticleImage, putBackup, backups, place, rename, trash, trashAttestations, read };
 }
 
 /** [backsUp]: whether this server copies its database to the Drive. */

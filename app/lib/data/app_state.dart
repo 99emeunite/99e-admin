@@ -1822,6 +1822,7 @@ class AppState extends ChangeNotifier {
       section: Section.fromJson(data['section'] as Map<String, dynamic>),
       canSell: data['canSell'] == true,
       canValidate: data['canValidate'] == true,
+      driveLinked: data['driveLinked'] == true,
       articles: [
         for (final a in data['articles'] as List)
           Article.fromJson(a as Map<String, dynamic>),
@@ -1879,11 +1880,20 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> addArticle(int sectionId, ArticleFields f) => _call(
-    () => api.post('/api/sales/sections/$sectionId/articles', _articleBody(f)),
+    () => api.post(
+      '/api/sales/sections/$sectionId/articles',
+      _articleBody(f),
+      Api.uploadTimeout,
+    ),
   );
 
-  Future<void> updateArticle(int id, ArticleFields f) =>
-      _call(() => api.patch('/api/sales/articles/$id', _articleBody(f)));
+  Future<void> updateArticle(int id, ArticleFields f) => _call(
+    () => api.patch(
+      '/api/sales/articles/$id',
+      _articleBody(f),
+      Api.uploadTimeout,
+    ),
+  );
 
   /// Each of [articleIds] into the activity [activityId].
   Future<void> moveArticles(

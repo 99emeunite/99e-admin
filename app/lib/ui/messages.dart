@@ -95,7 +95,7 @@ String errorText(Object error) {
     'drive_folder_inside' =>
       'Ce dossier est un de ceux que 99e Admin range dans le sien : choisis un autre dossier.',
     'drive_in_use' =>
-      'Des tickets ou des attestations sont dans le Drive relié : relie ce même compte Google.',
+      'Des tickets, des attestations ou des images d’articles sont dans le Drive relié : relie ce même compte Google.',
     'receipt_file_gone' =>
       'La photo de ce ticket n’est plus dans le Google Drive.',
     'attestation_file_gone' =>

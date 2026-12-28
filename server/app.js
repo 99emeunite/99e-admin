@@ -490,7 +490,7 @@ export function createApp({ db, config = {} }) {
   const drive = createDrive(db, { google: cfg.googleClientSecret ? google : null, fetchDrive: cfg.googleDrive, folderName: cfg.driveFolder });
   addDriveRoutes(r, drive, { backsUp: !!cfg.backupKey });
   addReceiptRoutes(r, db, drive);
-  addSalesRoutes(r, db);
+  addSalesRoutes(r, db, drive);
   const calendar = createCalendar(db, {
     google: cfg.googleClientSecret ? google : null,
     fetchCalendar: cfg.googleCalendar,

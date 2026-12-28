@@ -4,14 +4,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { migrate } from '../server/db.js';
 import { startUnit, UNIT } from './unit.js';
 import { csv } from './desk-file.js';
+import { fakeGoogle, googleConfig } from './fake-google.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
 
 // The meute sells calendars and waffles: Raksha and Baloo lead it, Baloo keeps its books; its
 // account is the unit's.
-async function withShop() {
-  const s = await startUnit(servers);
+async function withShop(config) {
+  const s = await startUnit(servers, config);
   const { call, sections, tokens, designate } = s;
   await designate('louveteaux', 'Baloo');
   await designate('staff', 'Hathi');
@@ -119,40 +120,110 @@ describe('Ventes: articles', () => {
     assert.deepEqual([unsaid.status, unsaid.data], [400, { error: 'invalid', field: 'onSale' }]);
   });
 
-  test('an article has an image, which whoever reads the section’s sales sees: kept when the article is edited, replaced by another, taken away, gone with the article', async () => {
-    const { db, base, call, tokens, article, editArticle, shop, calendar } = await withShop();
+  describe('with an image', () => {
     const jpeg = (text) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(text)]);
-    const image = async (id, who = 'Raksha') => {
-      const res = await fetch(`${base}/api/sales/images/${id}`, { headers: { Authorization: `Bearer ${tokens[who]}` } });
-      return { status: res.status, type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) };
-    };
-    const candles = (await article({ name: 'Bougies', price: 500, image: jpeg('candles').toString('base64') })).data;
-    for (const who of ['Raksha', 'Baloo', 'Bagheera']) {
-      assert.equal((await shop(who)).data.articles[0].imageId, candles.imageId, who);
-      assert.deepEqual(await image(candles.imageId, who), { status: 200, type: 'image/jpeg', bytes: jpeg('candles') }, who);
+    const sent = (text) => jpeg(text).toString('base64');
+    const SECTION = 'MEUTE FLEUR ROUGE';
+
+    async function withDrive() {
+      const google = fakeGoogle({
+        'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1' },
+        'code-2': { email: 'tresorier@gmail.com', refreshToken: 'lasting-2' },
+      });
+      const s = await withShop(googleConfig(google));
+      const link = (code) => s.call('/api/admin/drive', { method: 'POST', token: s.admin, body: { code } });
+      const root = (await link('code-1')).data.drive.folderId;
+      // What the account's Drive shows in the folder at the end of [path], from the app's.
+      const drive = (...path) => google.listed('unite@gmail.com', google.folderAt('unite@gmail.com', root, ...path)).sort();
+      const image = async (id, who = 'Raksha') => {
+        const res = await fetch(`${s.base}/api/sales/images/${id}`, { headers: { Authorization: `Bearer ${s.tokens[who]}` } });
+        return { status: res.status, type: res.headers.get('content-type'), bytes: Buffer.from(await res.arrayBuffer()) };
+      };
+      return { ...s, google, link, drive, image };
     }
-    for (const who of ['Kaa', 'Mowgli']) assert.equal((await image(candles.imageId, who)).status, 403, who);
 
-    const edited = (await editArticle(candles.id, { name: 'Bougies', price: 600 })).data;
-    assert.deepEqual(edited, { ...candles, price: 600 });
-    const replaced = (await editArticle(candles.id, { name: 'Bougies', price: 600, image: jpeg('new candles').toString('base64') })).data;
-    assert.notEqual(replaced.imageId, candles.imageId);
-    assert.equal((await image(candles.imageId)).status, 404);
-    assert.deepEqual((await image(replaced.imageId)).bytes, jpeg('new candles'));
-    assert.equal((await editArticle(candles.id, { name: 'Bougies', price: 600, image: null })).data.imageId, null);
-    assert.equal((await image(replaced.imageId)).status, 404);
+    test('it goes to « articles » in the linked Drive, in the folder of its section, under the article’s name, and whoever reads the section’s sales sees it', async () => {
+      const { call, tokens, article, editArticle, shop, drive, image } = await withDrive();
+      const candles = (await article({ name: 'Bougies 1/2', price: 500, image: sent('candles') })).data;
+      assert.deepEqual(drive(), ['articles/']);
+      assert.deepEqual(drive('articles'), [`${SECTION}/`]);
+      assert.deepEqual(drive('articles', SECTION), ['Bougies 1 2.jpg']);
+      assert.equal((await shop('Raksha')).data.driveLinked, true);
+      for (const who of ['Raksha', 'Baloo', 'Bagheera']) {
+        assert.equal((await shop(who)).data.articles[0].imageId, candles.imageId, who);
+        assert.deepEqual(await image(candles.imageId, who), { status: 200, type: 'image/jpeg', bytes: jpeg('candles') }, who);
+      }
+      for (const who of ['Kaa', 'Mowgli']) assert.equal((await image(candles.imageId, who)).status, 403, who);
 
-    const last = (await editArticle(calendar.id, { name: 'Calendrier', price: 1000, image: jpeg('calendar').toString('base64') })).data;
-    // The app keeps an image under its id for good.
-    assert.ok(last.imageId > replaced.imageId);
-    await call(`/api/sales/articles/${calendar.id}`, { method: 'DELETE', token: tokens.Raksha });
-    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM article_images').get().n, 0);
+      const edited = (await editArticle(candles.id, { name: 'Bougies', price: 600 })).data;
+      assert.deepEqual(edited, { ...candles, name: 'Bougies', price: 600 });
+      assert.deepEqual(drive('articles', SECTION), ['Bougies.jpg']);
+      assert.deepEqual((await image(candles.imageId)).bytes, jpeg('candles'));
 
-    const text = await article({ name: 'Savons', price: 500, image: Buffer.from('GIF89a').toString('base64') });
-    assert.deepEqual([text.status, text.data], [400, { error: 'invalid', field: 'image' }]);
-    const large = await article({ name: 'Savons', price: 500, image: jpeg('x'.repeat(512 * 1024)).toString('base64') });
-    assert.equal(large.status, 413);
-    assert.deepEqual((await shop('Raksha')).data.articles.map((a) => a.name), ['Bougies', 'Gaufres']);
+      const kaas = (await article({ name: 'Savons', price: 300, image: sent('soap') }, 'Kaa', 'eclaireurs')).data;
+      assert.equal((await image(kaas.imageId, 'Raksha')).status, 403);
+      assert.equal(drive('articles').length, 2);
+      assert.equal((await call(`/api/sales/articles/${candles.id}`, { method: 'DELETE', token: tokens.Raksha })).status, 200);
+      assert.deepEqual(drive('articles', SECTION), []);
+    });
+
+    test('replaced or taken away, the file before goes to the Drive’s bin; the app, which keeps an image under its id for good, never sees an id twice', async () => {
+      const { article, editArticle, drive, image, google } = await withDrive();
+      const candles = (await article({ name: 'Bougies', price: 500, image: sent('candles') })).data;
+      const replaced = (await editArticle(candles.id, { name: 'Bougies', price: 500, image: sent('new candles') })).data;
+      assert.ok(replaced.imageId > candles.imageId);
+      assert.deepEqual(drive('articles', SECTION), ['Bougies.jpg']);
+      assert.equal((await image(candles.imageId)).status, 404);
+      assert.deepEqual((await image(replaced.imageId)).bytes, jpeg('new candles'));
+
+      assert.equal((await editArticle(candles.id, { name: 'Bougies', price: 500, image: null })).data.imageId, null);
+      assert.deepEqual(drive('articles', SECTION), []);
+      const again = (await editArticle(candles.id, { name: 'Bougies', price: 500, image: sent('candles') })).data;
+      assert.ok(again.imageId > replaced.imageId);
+
+      google.files.delete([...google.files.keys()].at(-1));
+      assert.equal((await image(again.imageId)).status, 404);
+    });
+
+    test('while the Drive does not answer, an article is still withdrawn from sale, and one is not saved without the image it was given', async () => {
+      const { article, editArticle, shop, google } = await withDrive();
+      const candles = (await article({ name: 'Bougies', price: 500, image: sent('candles') })).data;
+      google.down = true;
+      assert.equal((await editArticle(candles.id, { name: 'Bougies', price: 500, onSale: false })).data.onSale, false);
+      const refused = await article({ name: 'Savons', price: 300, image: sent('soap') });
+      assert.deepEqual([refused.status, refused.data.error], [503, 'drive_unavailable']);
+      assert.deepEqual((await shop('Raksha')).data.articles.map((a) => a.name), ['Bougies', 'Calendrier', 'Gaufres']);
+    });
+
+    test('without a linked Drive, an article has no image to be given; with images in it, the Drive is not changed for another account’s', async () => {
+      const unlinked = await withShop();
+      assert.equal((await unlinked.shop('Raksha')).data.driveLinked, false);
+      const refused = await unlinked.article({ name: 'Bougies', price: 500, image: sent('candles') });
+      assert.deepEqual([refused.status, refused.data.error], [409, 'drive_not_linked']);
+
+      const { article, link } = await withDrive();
+      await article({ name: 'Bougies', price: 500, image: sent('candles') });
+      const other = await link('code-2');
+      assert.deepEqual([other.status, other.data.error], [409, 'drive_in_use']);
+    });
+
+    test('it is a JPEG of 512 kB at most', async () => {
+      const { article, drive } = await withDrive();
+      const text = await article({ name: 'Savons', price: 500, image: Buffer.from('GIF89a').toString('base64') });
+      assert.deepEqual([text.status, text.data], [400, { error: 'invalid', field: 'image' }]);
+      assert.equal((await article({ name: 'Savons', price: 500, image: sent('x'.repeat(512 * 1024)) })).status, 413);
+      assert.deepEqual(drive(), []);
+    });
+
+    test('one imported before the images went to the Drive is still shown, until it is replaced', async () => {
+      const { db, calendar, editArticle, drive, image } = await withDrive();
+      db.prepare('INSERT INTO article_images (id, article_id, jpeg) VALUES (5, ?, ?)').run(calendar.id, jpeg('before'));
+      assert.deepEqual((await image(5)).bytes, jpeg('before'));
+      assert.equal((await editArticle(calendar.id, { name: 'Calendrier 2027', price: 1000 })).data.imageId, 5);
+      assert.deepEqual(drive(), []);
+      assert.equal((await editArticle(calendar.id, { name: 'Calendrier 2027', price: 1000, image: sent('after') })).data.imageId, 6);
+      assert.deepEqual(drive('articles', SECTION), ['Calendrier 2027.jpg']);
+    });
   });
 });
 
@@ -683,4 +754,17 @@ describe('Ventes: a write sent again', () => {
       assert.deepEqual([refused.status, refused.data.field], [400, 'Idempotency-Key'], key);
     }
   });
+});
+
+test('the articles’ images imported before the Drive stay, and the ids go on from the last one given', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 68);
+  db.exec(`INSERT INTO sections (id, name, branch, created_at) VALUES (1, 'Meute', 'louveteaux', 0);
+    INSERT INTO articles (id, section_id, name, price, created_at) VALUES (1, 1, 'Gaufres', 350, 0), (2, 1, 'Bougies', 500, 0);
+    INSERT INTO article_images (id, article_id, jpeg) VALUES (3, 1, x'ffd8ff'), (8, 2, x'ffd8ff');
+    DELETE FROM article_images WHERE id = 8;`);
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT id, article_id, hex(jpeg) AS jpeg, drive_file_id FROM article_images').all().map((i) => ({ ...i })), [{ id: 3, article_id: 1, jpeg: 'FFD8FF', drive_file_id: null }]);
+  assert.equal(db.prepare(`INSERT INTO article_images (article_id, drive_file_id) VALUES (2, 'file-1') RETURNING id`).get().id, 9);
 });

@@ -106,6 +106,7 @@ Map<String, dynamic> sale(
 Map<String, dynamic> shop({
   bool canSell = true,
   bool canValidate = false,
+  bool driveLinked = true,
   List<Map<String, Object?>> articles = const [calendar, waffles],
   Map<String, Object?>? account = meuteAccount,
   List<Map<String, dynamic>> sales = const [],
@@ -121,6 +122,7 @@ Map<String, dynamic> shop({
   },
   'canSell': canSell,
   'canValidate': canValidate,
+  'driveLinked': driveLinked,
   'articles': articles,
   'account': account,
   'sales': sales,
@@ -585,6 +587,31 @@ void main() {
         final sent = server.bodiesOf('PATCH /api/sales/articles/5').last;
         expect((sent.containsKey('image'), sent['image']), (true, null));
         expect(imagesShown(tester), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'without a linked Drive, no image is imported, and the animateur is told why',
+      (tester) async {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(driveLinked: false)),
+        });
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ajouter un article'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(
+            'Les images vont dans le Google Drive de l’unité',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Importer une image'));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.text('Changer l’image'), findsNothing);
       },
     );
 

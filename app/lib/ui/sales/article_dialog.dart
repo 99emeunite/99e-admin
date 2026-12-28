@@ -124,7 +124,9 @@ class _ArticleDialogState extends State<ArticleDialog> {
               TextButton.icon(
                 icon: const AppIcon(AppIcons.fileArrowUp),
                 label: Text(has ? 'Changer l’image' : 'Importer une image'),
-                onPressed: _busy ? null : _chooseImage,
+                onPressed: _busy || !widget.shop.driveLinked
+                    ? null
+                    : _chooseImage,
               ),
               if (has)
                 TextButton.icon(
@@ -208,6 +210,11 @@ class _ArticleDialogState extends State<ArticleDialog> {
           ),
           const SizedBox(height: 16),
           _imageField(),
+          if (!widget.shop.driveLinked)
+            Text(
+              'Les images vont dans le Google Drive de l’unité, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous « Connexions ».',
+              style: theme.textTheme.bodySmall,
+            ),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('En vente'),

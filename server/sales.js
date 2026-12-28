@@ -2,6 +2,7 @@ import { HttpError, JPEG_START, fileBytes, int, startsWith, str } from './http.j
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
 import { comptaRights, insertEntry, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
+import { inFileName } from './drive.js';
 import { epc, sepa } from './epc.js';
 
 // An entry's description holds 200 characters.
@@ -52,7 +53,7 @@ export const salesCount = (db, sectionId) =>
     )
     .get(sectionId);
 
-export function addSalesRoutes(r, db) {
+export function addSalesRoutes(r, db, drive) {
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
   const sectionOf = (ctx) => {
     const section = db.prepare('SELECT id, name, branch, desk_code, desk_name FROM sections WHERE id = ?').get(readId(ctx));
@@ -142,6 +143,7 @@ export function addSalesRoutes(r, db) {
       section: sectionJson(section),
       canSell: rights.leads(section.id),
       canValidate: rights.writes(section.id),
+      driveLinked: !!drive.linked(),
       articles: articles(section.id),
       account: account ?? null,
       sales: sales('s.section_id = ?', section.id),
@@ -181,47 +183,60 @@ export function addSalesRoutes(r, db) {
     if (!startsWith(jpeg, JPEG_START)) throw new HttpError(400, 'invalid', { field: 'image' });
     return jpeg;
   };
-  const setImage = (articleId, jpeg) => {
-    if (jpeg === undefined) return;
+  const fileName = (name) => `${inFileName(name)}.jpg`;
+  // The image's id in the Drive; [jpeg] as readImage() gives it, none to put there passes through.
+  const putImage = (sectionId, name, jpeg) =>
+    jpeg ? drive.putArticleImage(db.prepare('SELECT id, name FROM sections WHERE id = ?').get(sectionId), { name: fileName(name), type: 'image/jpeg', bytes: jpeg }) : jpeg;
+  const setImage = (articleId, fileId) => {
+    if (fileId === undefined) return;
     db.prepare('DELETE FROM article_images WHERE article_id = ?').run(articleId);
-    if (jpeg !== null) db.prepare('INSERT INTO article_images (article_id, jpeg) VALUES (?, ?)').run(articleId, jpeg);
+    if (fileId !== null) db.prepare('INSERT INTO article_images (article_id, drive_file_id) VALUES (?, ?)').run(articleId, fileId);
   };
   const articleOf = (ctx) => {
-    const article = db.prepare('SELECT id, section_id FROM articles WHERE id = ?').get(readId(ctx));
+    const article = db
+      .prepare('SELECT a.id, a.section_id, a.name, i.drive_file_id FROM articles a LEFT JOIN article_images i ON i.article_id = a.id WHERE a.id = ?')
+      .get(readId(ctx));
     if (!article) throw new HttpError(404, 'not_found');
     leader(ctx, article.section_id);
     return article;
   };
-  r.add('POST', '/api/sales/sections/:id/articles', (ctx) => {
+  r.add('POST', '/api/sales/sections/:id/articles', async (ctx) => {
     const { id: sectionId } = sectionOf(ctx);
     leader(ctx, sectionId);
     const { name, price, activityId, categoryId, onSale } = readArticle(ctx.body, sectionId);
-    const image = readImage(ctx.body);
+    const fileId = await putImage(sectionId, name, readImage(ctx.body));
     const id = tx(db, () => {
       const { id } = db
         .prepare('INSERT INTO articles (section_id, name, price, activity_id, category_id, on_sale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
         .get(sectionId, name, price, activityId, categoryId, onSale, Date.now());
-      setImage(id, image);
+      setImage(id, fileId);
       return id;
     });
     return { status: 201, body: articlesWhere('a.id = ?', id)[0] };
   });
   // The sales made keep the name, the price, the activity and the category the article had then.
-  r.add('PATCH', '/api/sales/articles/:id', (ctx) => {
+  r.add('PATCH', '/api/sales/articles/:id', async (ctx) => {
     const article = articleOf(ctx);
     const { name, price, activityId, categoryId, onSale } = readArticle(ctx.body, article.section_id, article.id);
     const image = readImage(ctx.body);
+    const fileId = await putImage(article.section_id, name, image);
+    if (article.drive_file_id !== null) {
+      if (image !== undefined) await drive.trash(article.drive_file_id);
+      else if (name !== article.name) await drive.rename(article.drive_file_id, fileName(name));
+    }
     tx(db, () => {
       db.prepare('UPDATE articles SET name = ?, price = ?, activity_id = ?, category_id = ?, on_sale = ? WHERE id = ?').run(name, price, activityId, categoryId, onSale, article.id);
-      setImage(article.id, image);
+      setImage(article.id, fileId);
     });
     return articlesWhere('a.id = ?', article.id)[0];
   });
-  r.add('GET', '/api/sales/images/:id', (ctx) => {
-    const image = db.prepare('SELECT a.section_id, i.jpeg FROM article_images i JOIN articles a ON a.id = i.article_id WHERE i.id = ?').get(readId(ctx));
+  r.add('GET', '/api/sales/images/:id', async (ctx) => {
+    const image = db.prepare('SELECT a.section_id, i.jpeg, i.drive_file_id FROM article_images i JOIN articles a ON a.id = i.article_id WHERE i.id = ?').get(readId(ctx));
     if (!image) throw new HttpError(404, 'not_found');
     if (!comptaRights(db, ctx.user.id).reads(image.section_id)) throw new HttpError(403, 'forbidden');
-    return { bytes: image.jpeg, type: 'image/jpeg' };
+    const bytes = image.drive_file_id === null ? image.jpeg : await drive.read(image.drive_file_id);
+    if (!bytes) throw new HttpError(404, 'not_found');
+    return { bytes, type: 'image/jpeg' };
   });
   // Several articles into another activity at once, those of a year gone into the new one's.
   r.add('POST', '/api/sales/sections/:id/articles/activity', (ctx) => {
@@ -241,8 +256,10 @@ export function addSalesRoutes(r, db) {
     db.prepare('UPDATE articles SET activity_id = ? WHERE id IN (SELECT value FROM json_each(?))').run(activityId, JSON.stringify(articleIds));
     return { articles: articles(sectionId) };
   });
-  r.add('DELETE', '/api/sales/articles/:id', (ctx) => {
-    db.prepare('DELETE FROM articles WHERE id = ?').run(articleOf(ctx).id);
+  r.add('DELETE', '/api/sales/articles/:id', async (ctx) => {
+    const article = articleOf(ctx);
+    if (article.drive_file_id !== null) await drive.trash(article.drive_file_id);
+    db.prepare('DELETE FROM articles WHERE id = ?').run(article.id);
     return { ok: true };
   });
 

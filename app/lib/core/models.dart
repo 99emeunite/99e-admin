@@ -1702,11 +1702,13 @@ typedef SalesAccount = ({int id, String name, String? holder, String iban});
 typedef SalesActivity = ({int id, int yearId, String name, bool closed});
 
 /// A section's page in the Ventes: its articles and every sale it made, the latest first; its
-/// activities of every year and the unit's income categories.
+/// activities of every year and the unit's income categories. [driveLinked] false while no Drive is
+/// linked to put an article's image in.
 typedef Shop = ({
   Section section,
   bool canSell,
   bool canValidate,
+  bool driveLinked,
   List<Article> articles,
   SalesAccount? account,
   List<Sale> sales,

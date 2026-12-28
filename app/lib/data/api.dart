@@ -96,13 +96,18 @@ class Api {
     ),
   );
 
-  Future<dynamic> patch(String path, Object body) async => _decode(
+  Future<dynamic> patch(
+    String path,
+    Object body, [
+    Duration within = timeout,
+  ]) async => _decode(
     await _send(
       () => _client.patch(
         _uri(path),
         headers: _headers(json: true),
         body: jsonEncode(body),
       ),
+      within,
     ),
   );
 

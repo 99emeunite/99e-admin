@@ -703,7 +703,7 @@ describe('The notifications of the administrators', () => {
     google.revoked.push('lasting-1');
     assert.deepEqual(await at(0), []);
     assert.deepEqual(await at(1), []);
-    assert.deepEqual(await at(2), ['Akela: Google Drive n’est plus accessible | Google refuse l’accès au compte lié : les tickets, les attestations et la sauvegarde n’y arrivent plus. Lie-le à nouveau. | /admin/connections']);
+    assert.deepEqual(await at(2), ['Akela: Google Drive n’est plus accessible | Google refuse l’accès au compte lié : les tickets, les attestations, les images des articles et la sauvegarde n’y arrivent plus. Lie-le à nouveau. | /admin/connections']);
     assert.deepEqual(await at(3), []);
     assert.deepEqual(await toDo('Akela'), ['Google Drive n’est plus accessible']);
     await link('code-2');
