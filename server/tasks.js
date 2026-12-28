@@ -4,7 +4,7 @@ import { newToken } from './auth.js';
 import { sectionJson } from './admin.js';
 import { isDate } from './compta.js';
 import { leadersOf } from './desk.js';
-import { addDays, belgianNow, DAY_FROM, dayNumber, EVE_FROM, frDay, TIME_ZONE } from './calendar.js';
+import { addDays, belgianNow, DAY_FROM, dayNumber, EVE_FROM, frDay, TIME_ZONE, weekdayOf } from './calendar.js';
 import { fixedTaskJson, fixedTasks } from './fixed-tasks.js';
 import { checkPeriod, periodAsked, roomRights, sectionsByBranch, unitStaffOf } from './rooms.js';
 import { readRichText, richTextJson } from './rich-text.js';
@@ -13,8 +13,6 @@ const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', '
 const MAX_TURN_WEEKS = 52;
 
 const isHour = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-/** 1 for a Monday, 7 for a Sunday. */
-const weekdayOf = (day) => new Date(`${day}T00:00:00Z`).getUTCDay() || 7;
 const today = () => belgianNow().slice(0, 10);
 
 /** The days from [from] to [to] that fall on [weekday]; every one for a task of any day. */

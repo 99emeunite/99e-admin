@@ -1,7 +1,7 @@
 import { HttpError, int } from './http.js';
 import { tx } from './db.js';
 import { scoutYearJson, sectionJson } from './admin.js';
-import { comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
+import { accountToPay, comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
 import { DUES_EMAILS, DUES_TEMPLATES, duesEmail, duesTemplate } from './dues-email.js';
 import { emailTemplates } from './email-template.js';
 import { IN_ROUTE, LED, byPerson, cubTotems, parentsByPerson, recipientsOf, sectionsLed } from './desk.js';
@@ -349,7 +349,7 @@ export function addDuesRoutes(r, db, mailer) {
     const member = memberOf(ctx, year, rates);
     const amount = member.dues.filter((d) => d.repaidOn === null).reduce((sum, d) => sum + d.amount, 0);
     if (!amount) throw new HttpError(409, 'dues_nothing_due');
-    const account = db.prepare('SELECT holder, iban FROM bank_accounts WHERE section_id = ? AND is_default AND holder IS NOT NULL').get(booksOf(ctx.user.id).id);
+    const account = accountToPay(db, booksOf(ctx.user.id).id);
     if (!account) throw new HttpError(409, 'dues_no_account');
     return {
       kind,

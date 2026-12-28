@@ -40,6 +40,16 @@ function saleJson(s) {
   };
 }
 
+/** How many sales of the section wait to be paid, and to be validated into its books. */
+export const salesCount = (db, sectionId) =>
+  db
+    .prepare(
+      `SELECT COUNT(*) FILTER (WHERE paid = 0) AS unpaid,
+              COUNT(*) FILTER (WHERE paid = 1 AND EXISTS (SELECT 1 FROM sale_lines l WHERE l.sale_id = s.id AND l.entry_id IS NULL)) AS toValidate
+       FROM sales s WHERE section_id = ?`,
+    )
+    .get(sectionId);
+
 export function addSalesRoutes(r, db) {
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
   const sectionOf = (ctx) => {
@@ -101,21 +111,13 @@ export function addSalesRoutes(r, db) {
 
   r.add('GET', '/api/sales', (ctx) => {
     const rights = comptaRights(db, ctx.user.id);
-    const count = db.prepare(
-      `SELECT COUNT(*) FILTER (WHERE paid = 0) AS unpaid,
-              COUNT(*) FILTER (WHERE paid = 1 AND EXISTS (SELECT 1 FROM sale_lines l WHERE l.sale_id = s.id AND l.entry_id IS NULL)) AS to_validate
-       FROM sales s WHERE section_id = ?`,
-    );
     return {
       sections: db
         .prepare('SELECT id, name, branch, desk_code, desk_name FROM sections ORDER BY name COLLATE NOCASE')
         .all()
         .filter((s) => rights.reads(s.id))
         .sort((a, b) => rights.leads(b.id) - rights.leads(a.id) || BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
-        .map((s) => {
-          const { unpaid, to_validate: toValidate } = count.get(s.id);
-          return { ...sectionJson(s), canSell: rights.leads(s.id), canValidate: rights.writes(s.id), unpaid, toValidate };
-        }),
+        .map((s) => ({ ...sectionJson(s), canSell: rights.leads(s.id), canValidate: rights.writes(s.id), ...salesCount(db, s.id) })),
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
   });

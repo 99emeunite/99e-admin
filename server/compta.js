@@ -119,6 +119,10 @@ export function insertMemberIncomes(db, sectionId, incomes) {
   return made;
 }
 
+/** The section's account its payers are asked to pay into; undefined when it has none their bank can check the holder of. */
+export const accountToPay = (db, sectionId) =>
+  db.prepare('SELECT holder, iban FROM bank_accounts WHERE section_id = ? AND is_default AND holder IS NOT NULL').get(sectionId);
+
 export function addComptaRoutes(r, db, mailer) {
   const admin = { auth: 'admin' };
   const readId = (ctx, key = 'id') => int(ctx.params[key], 1, Number.MAX_SAFE_INTEGER, key);
@@ -833,7 +837,6 @@ export function addComptaRoutes(r, db, mailer) {
     for (const c of [...party.map((c) => ({ kind: null, name: c.name, email: c.email })), ...known]) {
       if (c.email && ADDRESS.test(c.email) && !recipients.has(c.email.toLowerCase())) recipients.set(c.email.toLowerCase(), c);
     }
-    const account = bankAccountsOf(sectionId).find((a) => a.isDefault && a.holder);
     return {
       of: [sectionId, yearId, counterpartyId],
       recipients: [...recipients.values()],
@@ -845,7 +848,7 @@ export function addComptaRoutes(r, db, mailer) {
               year: `${year.start_year}-${year.start_year + 1}`,
               due,
               owed,
-              account,
+              account: accountToPay(db, sectionId),
               iban: party.find((c) => c.kind === 'expense' && c.iban)?.iban,
               treasurer: ctx.user.name,
               familiar: isFamiliar(personId, yearId),
