@@ -111,12 +111,12 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
           if (section != null && (context.app.user?.isAdmin ?? false)) ...[
             IconButton(
               tooltip: 'Modifier',
-              icon: const DuoIcon(DuoIcons.pencilSimple),
+              icon: const AppIcon(AppIcons.pencilSimple),
               onPressed: _edit,
             ),
             IconButton(
               tooltip: 'Supprimer',
-              icon: const DuoIcon(DuoIcons.trash),
+              icon: const AppIcon(AppIcons.trash),
               onPressed: _delete,
             ),
           ],
@@ -189,12 +189,12 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
                             if (p.treasurer)
                               const Tooltip(
                                 message: 'Comptable de la section',
-                                child: DuoIcon(DuoIcons.wallet),
+                                child: AppIcon(AppIcons.wallet),
                               ),
                             if (p.userName != null)
                               Tooltip(
                                 message: 'Compte : ${p.userName}',
-                                child: const DuoIcon(DuoIcons.userCircle),
+                                child: const AppIcon(AppIcons.userCircle),
                               ),
                           ],
                         ),

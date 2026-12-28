@@ -274,14 +274,14 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
           tooltip: targets.isEmpty
               ? 'Aucune autre activité ouverte où déplacer'
               : 'Déplacer vers une autre activité',
-          icon: const DuoIcon(DuoIcons.folderOpen),
+          icon: const AppIcon(AppIcons.folderOpen),
           onPressed: ready && targets.isNotEmpty
               ? () => _moveTicked(books, ticked, targets)
               : null,
         ),
         IconButton(
           tooltip: 'Supprimer',
-          icon: const DuoIcon(DuoIcons.trash),
+          icon: const AppIcon(AppIcons.trash),
           onPressed: ready ? () => _deleteTicked(books, ticked) : null,
         ),
       ],
@@ -351,7 +351,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
             if (activity.closedIn(books.section.id))
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const DuoIcon(DuoIcons.lock),
+                leading: const AppIcon(AppIcons.lock),
                 title: const Text('Activité clôturée'),
                 subtitle: const Text(
                   'Ses dépenses et recettes ne changent plus, sauf les dates de paiement de ses recettes et de ses factures, et de remboursement de ses créditeurs.',
@@ -372,7 +372,7 @@ class _ActivityScreenState extends State<ActivityScreen> with ReloadsWhenBack {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  icon: const DuoIcon(DuoIcons.lock),
+                  icon: const AppIcon(AppIcons.lock),
                   label: const Text('Clôturer l’activité'),
                   onPressed: () => _close(books, activity, closed: true),
                 ),

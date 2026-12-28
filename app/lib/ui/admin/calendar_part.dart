@@ -86,14 +86,14 @@ class _CalendarPartState extends State<CalendarPart> {
         else ...[
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.calendarCheck),
+            leading: const AppIcon(AppIcons.calendarCheck),
             title: Text(link.calendarName),
             subtitle: Text(
               'Agenda de ${link.email}, relié le ${frDate(link.linkedAt)}',
             ),
             trailing: IconButton(
               tooltip: 'Délier l’agenda des locaux',
-              icon: const DuoIcon(DuoIcons.linkBreak),
+              icon: const AppIcon(AppIcons.linkBreak),
               onPressed: _unlink,
             ),
           ),
@@ -128,7 +128,7 @@ class _CalendarPartState extends State<CalendarPart> {
               onPressed: _busy
                   ? null
                   : () => _withGoogle(() => app.linkCalendar(widget.clientId!)),
-              icon: const DuoIcon(DuoIcons.link),
+              icon: const AppIcon(AppIcons.link),
               label: Text(
                 link == null
                     ? 'Relier un Google Agenda'

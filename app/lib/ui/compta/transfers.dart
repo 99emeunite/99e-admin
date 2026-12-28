@@ -59,7 +59,7 @@ class TransferTile extends StatelessWidget {
     final label = transferLabel(transfer.kind);
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: const DuoIcon(DuoIcons.arrowsLeftRight),
+      leading: const AppIcon(AppIcons.arrowsLeftRight),
       title: Text(f.description ?? label),
       subtitle: Text(
         [

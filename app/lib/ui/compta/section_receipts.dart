@@ -88,7 +88,7 @@ class _SectionReceiptsState extends State<SectionReceipts>
     final expenses = receipt.expenses.length;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: const DuoIcon(DuoIcons.receipt),
+      leading: const AppIcon(AppIcons.receipt),
       title: Text(f.name ?? 'Ticket sans nom'),
       subtitle: Text(
         [

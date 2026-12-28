@@ -186,36 +186,36 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
     );
     return [
       OtherYear(registry.year),
-      if (p.totem != null) DetailRow(DuoIcons.pawPrint, 'Totem : ${p.totem}'),
+      if (p.totem != null) DetailRow(AppIcons.pawPrint, 'Totem : ${p.totem}'),
       if (p.cubTotem case final cub?)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.tree),
+          leading: const AppIcon(AppIcons.tree),
           title: Text('Totem louveteau : ${cub.name ?? 'à définir'}'),
           trailing: cub.fixed || !admin
               ? null
               : IconButton(
                   tooltip: 'Modifier le totem louveteau',
-                  icon: const DuoIcon(DuoIcons.pencilSimple),
+                  icon: const AppIcon(AppIcons.pencilSimple),
                   onPressed: () => _nameCub(p),
                 ),
         ),
-      if (p.birthDate != null) DetailRow(DuoIcons.cake, bornText(p.birthDate!)),
+      if (p.birthDate != null) DetailRow(AppIcons.cake, bornText(p.birthDate!)),
       if (p.email != null)
-        DetailRow(DuoIcons.envelopeSimple, p.email!, copy: true),
+        DetailRow(AppIcons.envelopeSimple, p.email!, copy: true),
       if (p.mobile != null)
-        DetailRow(DuoIcons.deviceMobile, p.mobile!, copy: true),
-      if (p.phone != null) DetailRow(DuoIcons.phone, p.phone!, copy: true),
+        DetailRow(AppIcons.deviceMobile, p.mobile!, copy: true),
+      if (p.phone != null) DetailRow(AppIcons.phone, p.phone!, copy: true),
       if (p.address != null)
-        DetailRow(DuoIcons.house, p.address!, trailing: _mapButton(p.address!)),
+        DetailRow(AppIcons.house, p.address!, trailing: _mapButton(p.address!)),
       for (final c in p.contacts) ...[
         const Divider(),
         Text(c.title, style: theme.textTheme.titleSmall),
         if (c.email != null)
-          DetailRow(DuoIcons.envelopeSimple, c.email!, copy: true),
+          DetailRow(AppIcons.envelopeSimple, c.email!, copy: true),
         if (c.mobile != null)
-          DetailRow(DuoIcons.deviceMobile, c.mobile!, copy: true),
-        if (c.phone != null) DetailRow(DuoIcons.phone, c.phone!, copy: true),
+          DetailRow(AppIcons.deviceMobile, c.mobile!, copy: true),
+        if (c.phone != null) DetailRow(AppIcons.phone, c.phone!, copy: true),
       ],
       const Divider(),
       Text(
@@ -237,7 +237,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
         if (admin && current && m.functions.any((f) => f != ledFunction))
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            secondary: const DuoIcon(DuoIcons.wallet),
+            secondary: const AppIcon(AppIcons.wallet),
             title: const Text('Comptable de la section'),
             subtitle: p.userName == null
                 ? const Text('Sans compte relié, la Compta lui reste fermée.')
@@ -248,7 +248,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
         else if (m.treasurer)
           const ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: DuoIcon(DuoIcons.wallet),
+            leading: AppIcon(AppIcons.wallet),
             title: Text('Comptable de la section'),
           ),
       ],
@@ -257,7 +257,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
         Text('De la même famille', style: theme.textTheme.titleSmall),
         for (final f in p.family)
           link(
-            leading: const DuoIcon(DuoIcons.usersFour),
+            leading: const AppIcon(AppIcons.usersFour),
             title: NameWithTotem(f.name, bothTotems(f.totem, f.cubTotem)),
             subtitle: f.sections.join(', '),
             to: registry.people.any((r) => r.person.id == f.id)
@@ -312,7 +312,7 @@ Widget _mapButton(String address) {
         );
   return IconButton(
     tooltip: 'Ouvrir dans $app',
-    icon: const DuoIcon(DuoIcons.mapPin),
+    icon: const AppIcon(AppIcons.mapPin),
     onPressed: () => launchUrl(url, mode: LaunchMode.externalApplication),
   );
 }

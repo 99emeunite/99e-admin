@@ -104,7 +104,7 @@ class _DelegatesScreenState extends State<DelegatesScreen>
                             ? null
                             : Tooltip(
                                 message: 'Compte : ${person.userName}',
-                                child: const DuoIcon(DuoIcons.userCircle),
+                                child: const AppIcon(AppIcons.userCircle),
                               ),
                         onTap: () => _show(person),
                       ),

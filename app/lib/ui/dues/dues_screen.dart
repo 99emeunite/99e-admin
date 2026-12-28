@@ -250,14 +250,14 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           spacing: 8,
           children: [
             FilledButton.icon(
-              icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+              icon: const AppIcon(AppIcons.paperPlaneTilt),
               label: const Text('Envoyer les e-mails'),
               onPressed: !dues.mail || owing.isEmpty
                   ? null
                   : () => _sendEmails(dues, DuesEmailKind.first, owing),
             ),
             TextButton.icon(
-              icon: const DuoIcon(DuoIcons.pencilSimple),
+              icon: const AppIcon(AppIcons.pencilSimple),
               label: const Text('Modifier le texte'),
               onPressed: () => _editTemplate(DuesEmailKind.first),
             ),
@@ -268,14 +268,14 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           spacing: 8,
           children: [
             OutlinedButton.icon(
-              icon: const DuoIcon(DuoIcons.clockClockwise),
+              icon: const AppIcon(AppIcons.clockClockwise),
               label: const Text('Envoyer un rappel'),
               onPressed: !dues.mail || owing.isEmpty
                   ? null
                   : () => _sendEmails(dues, DuesEmailKind.reminder, owing),
             ),
             TextButton.icon(
-              icon: const DuoIcon(DuoIcons.pencilSimple),
+              icon: const AppIcon(AppIcons.pencilSimple),
               label: const Text('Modifier le rappel'),
               onPressed: () => _editTemplate(DuesEmailKind.reminder),
             ),
@@ -334,7 +334,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const DuoIcon(DuoIcons.pencilSimple),
+              icon: const AppIcon(AppIcons.pencilSimple),
               label: const Text('Modifier les montants'),
               onPressed: () => _editRates(dues),
             ),
@@ -384,9 +384,9 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
                   : null,
             )
           : pending
-          ? const DuoIcon(DuoIcons.user)
+          ? const AppIcon(AppIcons.user)
           : m.owes
-          ? DuoIcon(DuoIcons.handCoins, color: standing)
+          ? AppIcon(AppIcons.handCoins, color: standing)
           : Icon(LineIcons.check, color: standing),
       onTap: pending || !dues.canEdit ? null : () => _pay(dues, m),
       title: NameWithTotem(m.name, totemShown(m.totem, m.cubTotem)),
@@ -420,9 +420,9 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
                       DuesEmailKind.reminder =>
                         'Envoyer un rappel pour ${m.name}',
                     },
-              icon: DuoIcon(switch (m.nextEmail) {
-                DuesEmailKind.first => DuoIcons.paperPlaneTilt,
-                DuesEmailKind.reminder => DuoIcons.clockClockwise,
+              icon: AppIcon(switch (m.nextEmail) {
+                DuesEmailKind.first => AppIcons.paperPlaneTilt,
+                DuesEmailKind.reminder => AppIcons.clockClockwise,
               }),
               onPressed: !dues.mail || m.emailTo.isEmpty
                   ? null
@@ -431,7 +431,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           if (dues.canEdit && (pending || m.owes))
             IconButton(
               tooltip: 'Modifier le montant de ${m.name}',
-              icon: const DuoIcon(DuoIcons.pencilSimple),
+              icon: const AppIcon(AppIcons.pencilSimple),
               onPressed: () => _editAmount(dues, m),
             ),
         ],
@@ -633,7 +633,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
               Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton.icon(
-                  icon: const DuoIcon(DuoIcons.link),
+                  icon: const AppIcon(AppIcons.link),
                   label: const Text('Relier mon compte à un membre'),
                   onPressed: () => context.go('/admin/users'),
                 ),

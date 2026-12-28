@@ -95,7 +95,7 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     iconTheme: IconThemeData(color: scheme.onSurface),
     actionIconTheme: ActionIconThemeData(
-      backButtonIconBuilder: (_) => const DuoIcon(DuoIcons.arrowLeft),
+      backButtonIconBuilder: (_) => const AppIcon(AppIcons.arrowLeft),
       closeButtonIconBuilder: (_) => const Icon(LineIcons.x),
     ),
     appBarTheme: AppBarThemeData(

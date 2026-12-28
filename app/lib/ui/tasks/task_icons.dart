@@ -5,39 +5,39 @@ import '../icons.dart';
 import '../rooms/event_colors.dart';
 
 /// The icons a fixed task may have, by the names the server knows (server/fixed-tasks.js).
-const taskIcons = <String, ({String name, DuoIconData icon})>{
-  'broom': (name: 'Balai', icon: DuoIcons.broom),
-  'trash': (name: 'Poubelle', icon: DuoIcons.trash),
-  'recycle': (name: 'Tri des déchets', icon: DuoIcons.recycle),
-  'sprayBottle': (name: 'Produit de nettoyage', icon: DuoIcons.sprayBottle),
-  'toilet': (name: 'Toilettes', icon: DuoIcons.toilet),
-  'toiletPaper': (name: 'Papier toilette', icon: DuoIcons.toiletPaper),
-  'shower': (name: 'Douche', icon: DuoIcons.shower),
-  'washingMachine': (name: 'Lessive', icon: DuoIcons.washingMachine),
-  'forkKnife': (name: 'Couverts', icon: DuoIcons.forkKnife),
-  'cookingPot': (name: 'Cuisine', icon: DuoIcons.cookingPot),
-  'beerBottle': (name: 'Bouteille', icon: DuoIcons.beerBottle),
-  'shoppingCart': (name: 'Courses', icon: DuoIcons.shoppingCart),
-  'package': (name: 'Caisse de matériel', icon: DuoIcons.package),
-  'tent': (name: 'Tente', icon: DuoIcons.tent),
-  'campfire': (name: 'Feu de camp', icon: DuoIcons.campfire),
-  'axe': (name: 'Hache', icon: DuoIcons.axe),
-  'tree': (name: 'Arbre', icon: DuoIcons.tree),
-  'plant': (name: 'Plante', icon: DuoIcons.plant),
-  'shovel': (name: 'Pelle', icon: DuoIcons.shovel),
-  'wrench': (name: 'Clé à molette', icon: DuoIcons.wrench),
-  'hammer': (name: 'Marteau', icon: DuoIcons.hammer),
-  'paintBrush': (name: 'Pinceau', icon: DuoIcons.paintBrush),
-  'lightbulb': (name: 'Ampoule', icon: DuoIcons.lightbulb),
-  'thermometer': (name: 'Thermomètre', icon: DuoIcons.thermometer),
-  'drop': (name: 'Goutte d’eau', icon: DuoIcons.drop),
-  'key': (name: 'Clé', icon: DuoIcons.key),
-  'door': (name: 'Porte', icon: DuoIcons.door),
+const taskIcons = <String, ({String name, AppIconData icon})>{
+  'broom': (name: 'Balai', icon: AppIcons.broom),
+  'trash': (name: 'Poubelle', icon: AppIcons.trash),
+  'recycle': (name: 'Tri des déchets', icon: AppIcons.recycle),
+  'sprayBottle': (name: 'Produit de nettoyage', icon: AppIcons.sprayBottle),
+  'toilet': (name: 'Toilettes', icon: AppIcons.toilet),
+  'toiletPaper': (name: 'Papier toilette', icon: AppIcons.toiletPaper),
+  'shower': (name: 'Douche', icon: AppIcons.shower),
+  'washingMachine': (name: 'Lessive', icon: AppIcons.washingMachine),
+  'forkKnife': (name: 'Couverts', icon: AppIcons.forkKnife),
+  'cookingPot': (name: 'Cuisine', icon: AppIcons.cookingPot),
+  'beerBottle': (name: 'Bouteille', icon: AppIcons.beerBottle),
+  'shoppingCart': (name: 'Courses', icon: AppIcons.shoppingCart),
+  'package': (name: 'Caisse de matériel', icon: AppIcons.package),
+  'tent': (name: 'Tente', icon: AppIcons.tent),
+  'campfire': (name: 'Feu de camp', icon: AppIcons.campfire),
+  'axe': (name: 'Hache', icon: AppIcons.axe),
+  'tree': (name: 'Arbre', icon: AppIcons.tree),
+  'plant': (name: 'Plante', icon: AppIcons.plant),
+  'shovel': (name: 'Pelle', icon: AppIcons.shovel),
+  'wrench': (name: 'Clé à molette', icon: AppIcons.wrench),
+  'hammer': (name: 'Marteau', icon: AppIcons.hammer),
+  'paintBrush': (name: 'Pinceau', icon: AppIcons.paintBrush),
+  'lightbulb': (name: 'Ampoule', icon: AppIcons.lightbulb),
+  'thermometer': (name: 'Thermomètre', icon: AppIcons.thermometer),
+  'drop': (name: 'Goutte d’eau', icon: AppIcons.drop),
+  'key': (name: 'Clé', icon: AppIcons.key),
+  'door': (name: 'Porte', icon: AppIcons.door),
 };
 
 /// The icon of a fixed task; the one of every other task when null.
-DuoIconData taskIcon(FixedTask? fixed) =>
-    fixed == null ? DuoIcons.calendarCheck : taskIcons[fixed.icon]!.icon;
+AppIconData taskIcon(FixedTask? fixed) =>
+    fixed == null ? AppIcons.calendarCheck : taskIcons[fixed.icon]!.icon;
 
 /// The colour of a fixed task; grey for every other task, when null.
 Color taskColor(FixedTask? fixed, ColorScheme scheme) => fixed == null

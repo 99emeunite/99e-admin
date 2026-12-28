@@ -159,13 +159,13 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         dense: true,
-        leading: const DuoIcon(DuoIcons.minusCircle),
+        leading: const AppIcon(AppIcons.minusCircle),
         title: Text(e.description),
         subtitle: Text('${frDate(e.date)} · ${euros(e.amount)}'),
         trailing: canWrite
             ? IconButton(
                 tooltip: 'Délier « ${e.description} »',
-                icon: const DuoIcon(DuoIcons.linkBreak),
+                icon: const AppIcon(AppIcons.linkBreak),
                 onPressed: _busy ? null : () => _unlink(e),
               )
             : null,
@@ -247,7 +247,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         ),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.calendarBlank),
+          leading: const AppIcon(AppIcons.calendarBlank),
           title: Text(date == null ? 'Sans date' : frDate(date)),
           subtitle: const Text('Date'),
           onTap: () async {
@@ -320,7 +320,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
                   : _createExpense,
             ),
             TextButton.icon(
-              icon: const DuoIcon(DuoIcons.link),
+              icon: const AppIcon(AppIcons.link),
               label: const Text('Lier à une dépense'),
               onPressed: _busy ? null : _linkExpense,
             ),
@@ -334,7 +334,7 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            icon: const DuoIcon(DuoIcons.trash),
+            icon: const AppIcon(AppIcons.trash),
             label: const Text('Supprimer le ticket'),
             onPressed: _busy ? null : _delete,
           ),

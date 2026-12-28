@@ -129,7 +129,7 @@ class _OfferDialogState extends State<OfferDialog> {
       Align(
         alignment: Alignment.centerLeft,
         child: FilledButton.icon(
-          icon: const DuoIcon(DuoIcons.bell),
+          icon: const AppIcon(AppIcons.bell),
           label: const Text('Envoyer la proposition'),
           onPressed: _picked.isEmpty || _inviting ? null : _invite,
         ),
@@ -203,7 +203,7 @@ class _OfferDialogState extends State<OfferDialog> {
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
-                icon: const DuoIcon(DuoIcons.copy),
+                icon: const AppIcon(AppIcons.copy),
                 label: const Text('Copier le lien'),
                 onPressed: () => Clipboard.setData(ClipboardData(text: link)),
               ),
@@ -375,7 +375,7 @@ class _OfferScreenState extends State<OfferScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
-            icon: const DuoIcon(DuoIcons.arrowsLeftRight),
+            icon: const AppIcon(AppIcons.arrowsLeftRight),
             label: Text(
               _turnId == 0 ? 'Reprendre ce tour' : 'Échanger les deux tours',
             ),

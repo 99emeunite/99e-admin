@@ -194,7 +194,7 @@ void main() {
       await wholePage(tester);
       List<String> listed() => [
         for (final tile in tester.widgetList<ListTile>(
-          find.widgetWithIcon(ListTile, DuoIcons.envelopeSimple.line),
+          find.widgetWithIcon(ListTile, AppIcons.envelopeSimple.line),
         ))
           (tile.title! as Text).data!,
       ];

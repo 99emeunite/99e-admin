@@ -124,7 +124,7 @@ class SectionBankAccounts extends StatelessWidget {
       ),
       ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: const DuoIcon(DuoIcons.money),
+        leading: const AppIcon(AppIcons.money),
         title: _title(context, 'Caisse', null),
         subtitle: Text(
           cashOpeningBalance == 0
@@ -134,7 +134,7 @@ class SectionBankAccounts extends StatelessWidget {
         trailing: unitTreasurer
             ? IconButton(
                 tooltip: 'Modifier le solde initial de la caisse',
-                icon: const DuoIcon(DuoIcons.pencilSimple),
+                icon: const AppIcon(AppIcons.pencilSimple),
                 onPressed: () => _editCash(context),
               )
             : null,
@@ -147,7 +147,7 @@ class SectionBankAccounts extends StatelessWidget {
       for (final a in accounts)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.bank),
+          leading: const AppIcon(AppIcons.bank),
           title: _title(
             context,
             a.isDefault ? '${a.name} (par défaut)' : a.name,
@@ -167,7 +167,7 @@ class SectionBankAccounts extends StatelessWidget {
               if (openStatements case final open?)
                 TextButton.icon(
                   style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  icon: const DuoIcon(DuoIcons.listBullets),
+                  icon: const AppIcon(AppIcons.listBullets),
                   label: const Text('Extraits de compte'),
                   onPressed: () => open(a),
                 ),
@@ -180,7 +180,7 @@ class SectionBankAccounts extends StatelessWidget {
                     if (!a.isDefault)
                       IconButton(
                         tooltip: 'Choisir ${a.name} par défaut',
-                        icon: const DuoIcon(DuoIcons.star),
+                        icon: const AppIcon(AppIcons.star),
                         onPressed: () => _setDefault(context, a),
                       ),
                     editButtons(

@@ -410,7 +410,7 @@ class _RoomsScreenState extends State<RoomsScreen> with ReloadsWhenBack {
               padding: const EdgeInsets.only(top: 16),
               child: ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const DuoIcon(DuoIcons.listBullets),
+                leading: const AppIcon(AppIcons.listBullets),
                 title: const Text('Liste des locaux'),
                 subtitle: const Text(
                   'Leur nom, leur couleur, et ceux dont les réservations sont à approuver',

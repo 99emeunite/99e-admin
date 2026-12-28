@@ -109,12 +109,12 @@ class _MeetingsPartState extends State<MeetingsPart> {
         else
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.calendarDots),
+            leading: const AppIcon(AppIcons.calendarDots),
             title: Text(link.calendarName ?? 'Aucun calendrier choisi'),
             subtitle: Text('Agenda de ${link.email}'),
             trailing: IconButton(
               tooltip: 'Délier les réunions',
-              icon: const DuoIcon(DuoIcons.linkBreak),
+              icon: const AppIcon(AppIcons.linkBreak),
               onPressed: _busy ? null : () => _run(_unlink),
             ),
           ),
@@ -140,7 +140,7 @@ class _MeetingsPartState extends State<MeetingsPart> {
             if (canLink)
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _run(_link),
-                icon: const DuoIcon(DuoIcons.link),
+                icon: const AppIcon(AppIcons.link),
                 label: Text(
                   link == null
                       ? 'Relier l’agenda des réunions'

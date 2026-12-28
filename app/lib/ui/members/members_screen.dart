@@ -212,7 +212,7 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                     ),
                   if (admin)
                     ActionChip(
-                      avatar: const DuoIcon(DuoIcons.pencilSimple),
+                      avatar: const AppIcon(AppIcons.pencilSimple),
                       label: const Text('Années scoutes'),
                       onPressed: _openYears,
                     ),
@@ -260,7 +260,7 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                     onPressed: _busy || year == null
                         ? null
                         : () => _importDesk(year),
-                    icon: const DuoIcon(DuoIcons.fileArrowUp),
+                    icon: const AppIcon(AppIcons.fileArrowUp),
                     label: const Text('Importer de Desk'),
                   ),
                 ],

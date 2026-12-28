@@ -187,7 +187,7 @@ class _TransferDialogState extends State<TransferDialog> {
         }, style: theme.textTheme.bodySmall),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.calendarBlank),
+          leading: const AppIcon(AppIcons.calendarBlank),
           title: Text(frDate(_date)),
           subtitle: const Text('Date'),
           onTap: () async {
@@ -248,7 +248,7 @@ class _TransferDialogState extends State<TransferDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const DuoIcon(DuoIcons.trash),
+              icon: const AppIcon(AppIcons.trash),
               label: Text('Supprimer le $label'),
               onPressed: _busy ? null : _delete,
             ),

@@ -104,12 +104,12 @@ class _RoomListScreenState extends State<RoomListScreen> with ReloadsWhenBack {
                 children: [
                   IconButton(
                     tooltip: 'Modifier ${r.name}',
-                    icon: const DuoIcon(DuoIcons.pencilSimple),
+                    icon: const AppIcon(AppIcons.pencilSimple),
                     onPressed: () => _edit(r),
                   ),
                   IconButton(
                     tooltip: 'Supprimer ${r.name}',
-                    icon: const DuoIcon(DuoIcons.trash),
+                    icon: const AppIcon(AppIcons.trash),
                     onPressed: () => _delete(r),
                   ),
                 ],

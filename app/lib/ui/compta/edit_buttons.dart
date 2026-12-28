@@ -8,12 +8,12 @@ Widget editButtons(String name, VoidCallback edit, VoidCallback delete) => Row(
   children: [
     IconButton(
       tooltip: 'Modifier $name',
-      icon: const DuoIcon(DuoIcons.pencilSimple),
+      icon: const AppIcon(AppIcons.pencilSimple),
       onPressed: edit,
     ),
     IconButton(
       tooltip: 'Supprimer $name',
-      icon: const DuoIcon(DuoIcons.trash),
+      icon: const AppIcon(AppIcons.trash),
       onPressed: delete,
     ),
   ],

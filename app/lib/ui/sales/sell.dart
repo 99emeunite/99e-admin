@@ -119,7 +119,7 @@ class _SellTabState extends State<SellTab> {
           if (shop.articles.isNotEmpty) ...[
             const SizedBox(height: 8),
             FilledButton.icon(
-              icon: const DuoIcon(DuoIcons.qrCode),
+              icon: const AppIcon(AppIcons.qrCode),
               label: Text(
                 total == 0 ? 'Encaisser' : 'Encaisser ${euros(total)}',
               ),
@@ -132,7 +132,7 @@ class _SellTabState extends State<SellTab> {
             for (final s in unpaid)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const DuoIcon(DuoIcons.qrCode),
+                leading: const AppIcon(AppIcons.qrCode),
                 title: Text(s.lines.map(lineText).join(', ')),
                 subtitle: Text(
                   '${frDate(s.date)} · Vente ${s.number}${s.seller == null ? '' : ' · ${s.seller}'}${s.waiting ? ' · En attente d’envoi' : ''}',
@@ -289,7 +289,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
               const SizedBox(height: 8),
             ],
             OutlinedButton.icon(
-              icon: const DuoIcon(DuoIcons.money),
+              icon: const AppIcon(AppIcons.money),
               label: const Text('Payé en espèces'),
               onPressed: _busy
                   ? null

@@ -89,7 +89,7 @@ class _AccountScreenState extends State<AccountScreen> {
         else ...[
           OutlinedButton.icon(
             onPressed: () => context.go('/account/debts'),
-            icon: const DuoIcon(DuoIcons.wallet),
+            icon: const AppIcon(AppIcons.wallet),
             label: const Text('Ce que je dois'),
           ),
           const SizedBox(height: 32),
@@ -193,7 +193,7 @@ class _AccountScreenState extends State<AccountScreen> {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: _busy ? null : () => signOut(context),
-            icon: const DuoIcon(DuoIcons.signOut),
+            icon: const AppIcon(AppIcons.signOut),
             label: Text(signOutLabel(app)),
           ),
         ),

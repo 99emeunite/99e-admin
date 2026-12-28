@@ -139,14 +139,14 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
             TextField(
               decoration: const InputDecoration(
                 labelText: 'Rechercher',
-                prefixIcon: DuoIcon(DuoIcons.magnifyingGlass),
+                prefixIcon: AppIcon(AppIcons.magnifyingGlass),
               ),
               onChanged: (v) => setState(() => _query = v),
             ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                icon: const DuoIcon(DuoIcons.userPlus),
+                icon: const AppIcon(AppIcons.userPlus),
                 label: Text('Nouveau $_role'),
                 onPressed: () async {
                   final added = await _edit();
@@ -180,7 +180,7 @@ class _CounterpartyPickerState extends State<CounterpartyPicker> {
                             subtitle: Text(_details(c)),
                             trailing: IconButton(
                               tooltip: 'Modifier ${c.name}',
-                              icon: const DuoIcon(DuoIcons.pencilSimple),
+                              icon: const AppIcon(AppIcons.pencilSimple),
                               onPressed: () => _edit(c),
                             ),
                             onTap: () => _choose(c),
@@ -337,7 +337,7 @@ class _CounterpartyDialogState extends State<CounterpartyDialog> {
           if (_member)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const DuoIcon(DuoIcons.userList),
+              leading: const AppIcon(AppIcons.userList),
               title: Text(_person?.name ?? 'Choisir un membre'),
               subtitle: _person == null
                   ? null

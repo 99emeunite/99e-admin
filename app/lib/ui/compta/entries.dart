@@ -166,7 +166,7 @@ class EntryButtons extends StatelessWidget {
           _button(
             compact: compact,
             filled: filled,
-            icon: const DuoIcon(DuoIcons.arrowsLeftRight),
+            icon: const AppIcon(AppIcons.arrowsLeftRight),
             text: 'Dépôt ou retrait',
             onPressed: transfer,
           ),
@@ -248,8 +248,8 @@ class _FileMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final camera = context.readApp.takePhotos != null;
-    const cameraIcon = DuoIcon(DuoIcons.camera);
-    const fileIcon = DuoIcon(DuoIcons.fileArrowUp);
+    const cameraIcon = AppIcon(AppIcons.camera);
+    const fileIcon = AppIcon(AppIcons.fileArrowUp);
     return MenuAnchor(
       menuChildren: [
         for (final source in [
@@ -428,7 +428,7 @@ class EntryTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading:
           _checkbox(selection, [entry]) ??
-          DuoIcon(expense ? DuoIcons.minusCircle : DuoIcons.plusCircle),
+          AppIcon(expense ? AppIcons.minusCircle : AppIcons.plusCircle),
       title: Text(f.description),
       subtitle: Text(
         [
@@ -442,8 +442,8 @@ class EntryTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (entry.receipts > 0)
-            DuoIcon(
-              DuoIcons.paperclip,
+            AppIcon(
+              AppIcons.paperclip,
               size: 18,
               semanticLabel: entry.invoice ? 'Avec facture' : 'Avec ticket',
             ),
@@ -562,7 +562,7 @@ class _EntryBatchState extends State<EntryBatch> {
           contentPadding: EdgeInsets.zero,
           leading:
               _checkbox(selection, entries) ??
-              const DuoIcon(DuoIcons.plusCircle),
+              const AppIcon(AppIcons.plusCircle),
           title: Text(title),
           subtitle: Text(
             [
@@ -639,7 +639,7 @@ class UnitEntryTile extends StatelessWidget {
     };
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: DuoIcon(expense ? DuoIcons.minusCircle : DuoIcons.plusCircle),
+      leading: AppIcon(expense ? AppIcons.minusCircle : AppIcons.plusCircle),
       title: Text(f.description),
       subtitle: Text(
         '${frDate(f.date)} · ${entry.activity} · ${entry.section}\n$status',

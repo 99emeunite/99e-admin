@@ -119,7 +119,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
         ],
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.calendarBlank),
+          leading: const AppIcon(AppIcons.calendarBlank),
           title: Text(frDate(_date)),
           subtitle: const Text('Date du paiement'),
           onTap: () async {
@@ -190,7 +190,7 @@ class _PaymentDialogState extends State<PaymentDialog> {
               subtitle: Text('Payé le ${frDate(p.paidOn)}'),
               trailing: IconButton(
                 tooltip: 'Supprimer le montant solidaire',
-                icon: const DuoIcon(DuoIcons.trash),
+                icon: const AppIcon(AppIcons.trash),
                 onPressed: _busy ? null : () => _deleteSolidarity(p),
               ),
             ),

@@ -244,7 +244,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
         ),
       if (turn.canOffer)
         OutlinedButton.icon(
-          icon: const DuoIcon(DuoIcons.arrowsLeftRight),
+          icon: const AppIcon(AppIcons.arrowsLeftRight),
           label: Text(turn.offer == null ? 'Échanger' : 'Revoir le QR code'),
           onPressed: () => _offer(turn, task),
         ),
@@ -334,12 +334,12 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
       children: [
         IconButton(
           tooltip: 'Modifier la tâche',
-          icon: const DuoIcon(DuoIcons.pencilSimple),
+          icon: const AppIcon(AppIcons.pencilSimple),
           onPressed: () => _edit(task),
         ),
         IconButton(
           tooltip: 'Retirer la tâche',
-          icon: const DuoIcon(DuoIcons.trash),
+          icon: const AppIcon(AppIcons.trash),
           onPressed: () => _removeTask(task),
         ),
       ],
@@ -515,7 +515,7 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
               const SizedBox(height: 16),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const DuoIcon(DuoIcons.listBullets),
+                leading: const AppIcon(AppIcons.listBullets),
                 title: const Text('Tâches fixes'),
                 subtitle: const Text(
                   'Celles à choisir en planifiant, avec leur logo et leur couleur',

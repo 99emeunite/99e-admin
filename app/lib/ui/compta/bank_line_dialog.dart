@@ -299,7 +299,7 @@ class _BankLineDialogState extends State<BankLineDialog> {
                         : _enterEntry,
                   ),
                   FilledButton.tonalIcon(
-                    icon: const DuoIcon(DuoIcons.arrowsLeftRight),
+                    icon: const AppIcon(AppIcons.arrowsLeftRight),
                     label: Text(
                       rest < 0 ? 'Retrait ou transfert' : 'Dépôt ou transfert',
                     ),

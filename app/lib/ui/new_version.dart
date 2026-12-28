@@ -51,7 +51,7 @@ class _NewVersionBannerState extends State<NewVersionBanner> {
           : _opening
           ? 'Chargement de la nouvelle version…'
           : 'Nouvelle version disponible · Recharger',
-      icon: LineIcons.arrowsClockwise,
+      icon: const Icon(LineIcons.arrowsClockwise),
       onTap: _open,
       child: widget.child,
     );

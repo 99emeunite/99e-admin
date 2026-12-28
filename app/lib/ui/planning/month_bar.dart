@@ -116,9 +116,9 @@ class MonthViewButtons extends StatelessWidget {
       children: const [
         Tooltip(
           message: 'Grille du mois',
-          child: DuoIcon(DuoIcons.calendarDots),
+          child: AppIcon(AppIcons.calendarDots),
         ),
-        Tooltip(message: 'Liste du mois', child: DuoIcon(DuoIcons.listBullets)),
+        Tooltip(message: 'Liste du mois', child: AppIcon(AppIcons.listBullets)),
       ],
     );
   }

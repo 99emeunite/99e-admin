@@ -88,7 +88,7 @@ class _MailPartState extends State<MailPart> {
         else ...[
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.paperPlaneTilt),
+            leading: const AppIcon(AppIcons.paperPlaneTilt),
             title: Text('Envoi par ${setup.host}:${setup.port}'),
             subtitle: Text(
               setup.user == null
@@ -106,7 +106,7 @@ class _MailPartState extends State<MailPart> {
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
               onPressed: _busy ? null : _sendTest,
-              icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+              icon: const AppIcon(AppIcons.paperPlaneTilt),
               label: const Text('Envoyer un e-mail d’essai'),
             ),
           ),
@@ -126,7 +126,7 @@ class _MailPartState extends State<MailPart> {
         for (final e in shown)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.envelopeSimple),
+            leading: const AppIcon(AppIcons.envelopeSimple),
             title: Text(e.subject),
             subtitle: Text.rich(
               TextSpan(

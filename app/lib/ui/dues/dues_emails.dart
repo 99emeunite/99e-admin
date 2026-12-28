@@ -200,7 +200,7 @@ class _SendDuesDialogState extends State<SendDuesDialog> {
                       ),
                       IconButton(
                         tooltip: 'Aperçu de l’e-mail pour ${m.name}',
-                        icon: const DuoIcon(DuoIcons.magnifyingGlass),
+                        icon: const AppIcon(AppIcons.magnifyingGlass),
                         onPressed: _busy ? null : () => _preview(m),
                       ),
                     ],

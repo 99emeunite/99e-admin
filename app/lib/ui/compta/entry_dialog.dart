@@ -484,7 +484,7 @@ class _EntryDialogState extends State<EntryDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const DuoIcon(DuoIcons.paperclip),
+              icon: const AppIcon(AppIcons.paperclip),
               label: const Text('Voir la facture'),
               onPressed: _showInvoice,
             ),
@@ -492,14 +492,14 @@ class _EntryDialogState extends State<EntryDialog> {
         if (widget.closed)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.lock),
+            leading: const AppIcon(AppIcons.lock),
             title: Text(
               'L’activité ${widget.activities.single.name} est clôturée : seule la date de ${_advanced ? 'remboursement' : 'paiement'} peut encore changer.',
             ),
           ),
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.calendarBlank),
+          leading: const AppIcon(AppIcons.calendarBlank),
           title: Text(frDate(_date)),
           subtitle: Text(_invoice ? 'Date de la facture' : 'Date'),
           onTap: widget.closed
@@ -512,7 +512,7 @@ class _EntryDialogState extends State<EntryDialog> {
         if (_invoice)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.calendarDots),
+            leading: const AppIcon(AppIcons.calendarDots),
             title: Text(
               _dueOn == null ? 'Choisir l’échéance' : frDate(_dueOn!),
             ),
@@ -617,7 +617,7 @@ class _EntryDialogState extends State<EntryDialog> {
         ] else if (!_canChargeMembers || _dueBy == _DueBy.debtor)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.user),
+            leading: const AppIcon(AppIcons.user),
             title: Text(
               counterparty?.name ??
                   (_invoice
@@ -648,7 +648,7 @@ class _EntryDialogState extends State<EntryDialog> {
         if (counterpartyId != null)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.calendarCheck),
+            leading: const AppIcon(AppIcons.calendarCheck),
             title: Text(switch (_repaidOn) {
               null => unpaid,
               final on =>
@@ -704,7 +704,7 @@ class _EntryDialogState extends State<EntryDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: const DuoIcon(DuoIcons.trash),
+              icon: const AppIcon(AppIcons.trash),
               label: Text(
                 _invoice
                     ? 'Supprimer la facture'

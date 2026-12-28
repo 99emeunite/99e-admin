@@ -107,7 +107,7 @@ class WaitingScreen extends StatelessWidget {
                         ),
                         IconButton(
                           tooltip: 'Abandonner cette saisie',
-                          icon: const DuoIcon(DuoIcons.trash),
+                          icon: const AppIcon(AppIcons.trash),
                           onPressed: () => _drop(context, w),
                         ),
                       ],

@@ -20,7 +20,7 @@ class SearchField extends StatelessWidget {
     controller: controller,
     decoration: InputDecoration(
       labelText: label,
-      prefixIcon: const DuoIcon(DuoIcons.magnifyingGlass),
+      prefixIcon: const AppIcon(AppIcons.magnifyingGlass),
       suffixIcon: controller.text.isEmpty
           ? null
           : IconButton(

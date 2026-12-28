@@ -114,7 +114,7 @@ class _BookingDialogState extends State<BookingDialog> {
       Expanded(
         child: ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.calendarBlank),
+          leading: const AppIcon(AppIcons.calendarBlank),
           title: Text(frDate(at)),
           subtitle: Text(label),
           onTap: () async => set(await _pickDay(at)),

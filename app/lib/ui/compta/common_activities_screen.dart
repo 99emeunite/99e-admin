@@ -176,7 +176,7 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
                         ),
                         if (previous != null && _of(previous).isNotEmpty)
                           OutlinedButton.icon(
-                            icon: const DuoIcon(DuoIcons.copy),
+                            icon: const AppIcon(AppIcons.copy),
                             label: Text(
                               'Recopier les activités communes de ${previous.label}',
                             ),
@@ -191,7 +191,7 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
                   for (final a in _of(year))
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const DuoIcon(DuoIcons.circlesThree),
+                      leading: const AppIcon(AppIcons.circlesThree),
                       title: Text(a.name),
                       subtitle: Text(
                         [

@@ -125,10 +125,7 @@ class _ReminderDialogState extends State<ReminderDialog> {
                       ),
               ),
             const SizedBox(height: 8),
-            Text(
-              'Les réponses arrivent à admin@99eme.be.',
-              style: small,
-            ),
+            Text('Les réponses arrivent à admin@99eme.be.', style: small),
             const SizedBox(height: 16),
             Text(preview.subject, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),

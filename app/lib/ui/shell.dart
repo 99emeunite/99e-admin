@@ -11,7 +11,7 @@ import 'modules.dart';
 import 'notifications_screen.dart';
 import 'scope.dart';
 
-typedef _Destination = ({String path, DuoIconData icon, String label});
+typedef _Destination = ({String path, AppIconData icon, String label});
 
 /// Where each mode was left, so that the admin mode button comes back to it.
 class ModeMemory {
@@ -93,8 +93,8 @@ class AdminShell extends StatelessWidget {
   static const _railLine = 1.0;
 
   static const List<_Destination> _destinations = [
-    (path: '/admin/users', icon: DuoIcons.users, label: 'Utilisateurs'),
-    (path: '/admin/connections', icon: DuoIcons.link, label: 'Connexions'),
+    (path: '/admin/users', icon: AppIcons.users, label: 'Utilisateurs'),
+    (path: '/admin/connections', icon: AppIcons.link, label: 'Connexions'),
   ];
 
   @override
@@ -128,7 +128,7 @@ class AdminShell extends StatelessWidget {
                   destinations: [
                     for (final d in _destinations)
                       NavigationRailDestination(
-                        icon: DuoIcon(d.icon),
+                        icon: AppIcon(d.icon),
                         label: Text(d.label),
                       ),
                   ],
@@ -145,7 +145,7 @@ class AdminShell extends StatelessWidget {
               onDestinationSelected: go,
               destinations: [
                 for (final d in _destinations)
-                  NavigationDestination(icon: DuoIcon(d.icon), label: d.label),
+                  NavigationDestination(icon: AppIcon(d.icon), label: d.label),
               ],
             ),
     );

@@ -140,7 +140,7 @@ class _TemplateDialogState extends State<_TemplateDialog> {
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
-            icon: const DuoIcon(DuoIcons.clockClockwise),
+            icon: const AppIcon(AppIcons.clockClockwise),
             label: const Text('Reprendre le texte d’origine'),
             onPressed: _busy
                 ? null

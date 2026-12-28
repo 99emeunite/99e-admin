@@ -72,7 +72,7 @@ class _PersonPickerState extends State<PersonPicker> {
             TextField(
               decoration: const InputDecoration(
                 labelText: 'Rechercher',
-                prefixIcon: DuoIcon(DuoIcons.magnifyingGlass),
+                prefixIcon: AppIcon(AppIcons.magnifyingGlass),
               ),
               onChanged: (v) => setState(() => _query = v),
             ),

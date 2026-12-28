@@ -193,11 +193,11 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
       if (user.googleEmail case final google?) 'Google ($google)',
     ];
     return [
-      DetailRow(DuoIcons.envelopeSimple, user.email, copy: true),
-      if (user.isAdmin) const DetailRow(DuoIcons.shieldCheck, 'Administrateur'),
-      DetailRow(DuoIcons.lock, 'Se connecte avec ${signIns.join(' ou ')}'),
+      DetailRow(AppIcons.envelopeSimple, user.email, copy: true),
+      if (user.isAdmin) const DetailRow(AppIcons.shieldCheck, 'Administrateur'),
+      DetailRow(AppIcons.lock, 'Se connecte avec ${signIns.join(' ou ')}'),
       DetailRow(
-        DuoIcons.calendarBlank,
+        AppIcons.calendarBlank,
         'Compte créé le ${frDate(m.createdAt)}',
       ),
       const Divider(),
@@ -205,7 +205,7 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
       if (m.personId case final personId?)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.user),
+          leading: const AppIcon(AppIcons.user),
           title: Text(m.personName!),
           subtitle: Text(sectionsText(m)),
           trailing: const Icon(LineIcons.caretRight),

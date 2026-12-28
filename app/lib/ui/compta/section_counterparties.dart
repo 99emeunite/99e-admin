@@ -103,7 +103,7 @@ class _SectionCounterpartiesState extends State<SectionCounterparties> {
           TextField(
             decoration: const InputDecoration(
               labelText: 'Rechercher un tiers',
-              prefixIcon: DuoIcon(DuoIcons.magnifyingGlass),
+              prefixIcon: AppIcon(AppIcons.magnifyingGlass),
             ),
             onChanged: (v) => setState(() => _query = v),
           ),
@@ -116,7 +116,7 @@ class _SectionCounterpartiesState extends State<SectionCounterparties> {
         for (final b in shown)
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.user),
+            leading: const AppIcon(AppIcons.user),
             title: NameWithTotem(b.name, books.totems[b.personId]?.join(' · ')),
             subtitle: Text(
               [
@@ -138,7 +138,7 @@ class _SectionCounterpartiesState extends State<SectionCounterparties> {
                 if (books.canWrite && owing(b) > 0)
                   IconButton(
                     tooltip: 'Envoyer un récapitulatif',
-                    icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+                    icon: const AppIcon(AppIcons.paperPlaneTilt),
                     onPressed: () => _remind(b),
                   ),
                 const Icon(LineIcons.caretRight),

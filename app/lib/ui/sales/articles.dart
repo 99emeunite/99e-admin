@@ -83,7 +83,7 @@ class ArticlesTab extends StatelessWidget {
           for (final a in shop.articles)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const DuoIcon(DuoIcons.tag),
+              leading: const AppIcon(AppIcons.tag),
               title: Text(a.name),
               subtitle: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -121,7 +121,7 @@ class ArticlesTab extends StatelessWidget {
                 ),
                 if (shop.articles.isNotEmpty)
                   TextButton.icon(
-                    icon: const DuoIcon(DuoIcons.arrowsLeftRight),
+                    icon: const AppIcon(AppIcons.arrowsLeftRight),
                     label: const Text('Changer l’activité d’articles'),
                     onPressed: () => _move(context),
                   ),

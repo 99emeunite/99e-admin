@@ -75,7 +75,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
     ];
     return TopBanner(
       text: said.isEmpty ? null : said.join(' · '),
-      icon: app.offline ? LineIcons.wifiSlash : LineIcons.arrowsClockwise,
+      icon: Icon(app.offline ? LineIcons.wifiSlash : LineIcons.arrowsClockwise),
       onTap: () {
         if (app.offline) app.reach();
         if (app.waiting.isNotEmpty) widget.onWaiting();

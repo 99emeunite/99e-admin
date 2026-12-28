@@ -99,12 +99,12 @@ class _DrivePartState extends State<DrivePart> {
         else ...[
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: const DuoIcon(DuoIcons.googleDriveLogo),
+            leading: const AppIcon(AppIcons.googleDriveLogo),
             title: Text('Drive de ${drive.email}'),
             subtitle: Text('Relié le ${frDate(drive.linkedAt)}'),
             trailing: IconButton(
               tooltip: 'Délier le Drive',
-              icon: const DuoIcon(DuoIcons.linkBreak),
+              icon: const AppIcon(AppIcons.linkBreak),
               onPressed: _unlink,
             ),
           ),
@@ -129,7 +129,7 @@ class _DrivePartState extends State<DrivePart> {
                     : () => _withGoogle(
                         () => app.chooseDriveFolder(clientId, apiKey),
                       ),
-                icon: const DuoIcon(DuoIcons.folderOpen),
+                icon: const AppIcon(AppIcons.folderOpen),
                 label: const Text('Choisir le dossier'),
               ),
             ),
@@ -143,7 +143,7 @@ class _DrivePartState extends State<DrivePart> {
               onPressed: _busy
                   ? null
                   : () => _withGoogle(() => app.linkDrive(clientId)),
-              icon: const DuoIcon(DuoIcons.link),
+              icon: const AppIcon(AppIcons.link),
               label: Text(
                 drive == null
                     ? 'Relier un Google Drive'

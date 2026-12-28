@@ -244,7 +244,7 @@ class _BankLinesScreenState extends State<BankLinesScreen>
           runSpacing: 8,
           children: [
             FilledButton.tonalIcon(
-              icon: const DuoIcon(DuoIcons.fileArrowUp),
+              icon: const AppIcon(AppIcons.fileArrowUp),
               label: const Text('Importer un extrait'),
               onPressed: _busy ? null : () => _import(books),
             ),

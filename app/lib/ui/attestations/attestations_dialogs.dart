@@ -190,7 +190,7 @@ class _ImportAttestationsDialogState extends State<ImportAttestationsDialog> {
                           contentPadding: EdgeInsets.zero,
                           leading: i < _sent
                               ? const Icon(LineIcons.check)
-                              : const DuoIcon(DuoIcons.certificate),
+                              : const AppIcon(AppIcons.certificate),
                           title: Text(_shown(a)),
                           subtitle: Text(
                             [
@@ -371,7 +371,7 @@ class _SendAttestationsDialogState extends State<SendAttestationsDialog> {
                       if (a.person != null || a.sendable)
                         IconButton(
                           tooltip: 'Aperçu de l’e-mail pour ${a.child}',
-                          icon: const DuoIcon(DuoIcons.magnifyingGlass),
+                          icon: const AppIcon(AppIcons.magnifyingGlass),
                           onPressed: _busy
                               ? null
                               : () => showAttestationEmail(context, a),
@@ -513,7 +513,7 @@ Future<void> showAttestationEmail(BuildContext context, Attestation a) async {
                 const SizedBox(height: 8),
                 Row(
                   children: [
-                    const DuoIcon(DuoIcons.paperclip),
+                    const AppIcon(AppIcons.paperclip),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(

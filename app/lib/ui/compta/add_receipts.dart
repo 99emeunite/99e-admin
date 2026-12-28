@@ -215,7 +215,7 @@ class ReceiptButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const fileIcon = DuoIcon(DuoIcons.fileArrowUp);
+    const fileIcon = AppIcon(AppIcons.fileArrowUp);
     if (context.readApp.takePhotos == null) {
       return _button(
         icon: fileIcon,
@@ -230,7 +230,7 @@ class ReceiptButton extends StatelessWidget {
         : const Radius.circular(20);
     const inner = Radius.circular(2);
     final camera = _button(
-      icon: const DuoIcon(DuoIcons.camera),
+      icon: const AppIcon(AppIcons.camera),
       label: Text(label, overflow: TextOverflow.ellipsis),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.horizontal(left: outer, right: inner),
@@ -247,7 +247,7 @@ class ReceiptButton extends StatelessWidget {
           MenuAnchor(
             menuChildren: [
               MenuItemButton(
-                leadingIcon: const DuoIcon(DuoIcons.camera),
+                leadingIcon: const AppIcon(AppIcons.camera),
                 onPressed: () => onAdd(ReceiptSource.camera),
                 child: const Text('Prendre une photo'),
               ),

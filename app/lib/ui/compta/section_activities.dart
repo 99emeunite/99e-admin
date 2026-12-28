@@ -44,8 +44,8 @@ class SectionActivities extends StatelessWidget {
     final solde = income - expenses;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: DuoIcon(
-        activity.common ? DuoIcons.circlesThree : DuoIcons.calendarBlank,
+      leading: AppIcon(
+        activity.common ? AppIcons.circlesThree : AppIcons.calendarBlank,
       ),
       title: Text(activity.name),
       subtitle: Text(

@@ -11,7 +11,7 @@ class TopBanner extends StatelessWidget {
   });
 
   final String? text;
-  final IconData icon;
+  final Widget icon;
   final VoidCallback onTap;
   final Widget child;
 
@@ -39,7 +39,13 @@ class TopBanner extends StatelessWidget {
                   ),
                   child: Row(
                     children: [
-                      Icon(icon, size: 18, color: scheme.onInverseSurface),
+                      IconTheme(
+                        data: IconThemeData(
+                          size: 18,
+                          color: scheme.onInverseSurface,
+                        ),
+                        child: icon,
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(

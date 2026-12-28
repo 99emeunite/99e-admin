@@ -112,12 +112,12 @@ class _FixedTasksScreenState extends State<FixedTasksScreen>
             children: [
               IconButton(
                 tooltip: 'Modifier ${f.name}',
-                icon: const DuoIcon(DuoIcons.pencilSimple),
+                icon: const AppIcon(AppIcons.pencilSimple),
                 onPressed: () => _edit(f),
               ),
               IconButton(
                 tooltip: 'Supprimer ${f.name}',
-                icon: const DuoIcon(DuoIcons.trash),
+                icon: const AppIcon(AppIcons.trash),
                 onPressed: () => _delete(f),
               ),
             ],

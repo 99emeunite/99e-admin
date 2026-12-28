@@ -226,8 +226,8 @@ class _AttestationsScreenState extends State<AttestationsScreen>
       contentPadding: const EdgeInsets.symmetric(horizontal: 8),
       leading: a.sentAt != null
           ? Icon(LineIcons.check, color: theme.colorScheme.secondary)
-          : DuoIcon(
-              DuoIcons.certificate,
+          : AppIcon(
+              AppIcons.certificate,
               color: stuck ? theme.colorScheme.error : null,
             ),
       title: Text(a.child),
@@ -327,14 +327,14 @@ class _AttestationsScreenState extends State<AttestationsScreen>
         runSpacing: 8,
         children: [
           FilledButton.icon(
-            icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+            icon: const AppIcon(AppIcons.paperPlaneTilt),
             label: const Text('Envoyer les attestations'),
             onPressed: !module.mail || !all.any((a) => a.sendable)
                 ? null
                 : () => _send(year, all),
           ),
           TextButton.icon(
-            icon: const DuoIcon(DuoIcons.trash),
+            icon: const AppIcon(AppIcons.trash),
             label: Text('Supprimer les attestations $year'),
             onPressed: () => _deleteYear(year, all.length),
           ),
@@ -396,7 +396,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
               Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton.icon(
-                  icon: const DuoIcon(DuoIcons.link),
+                  icon: const AppIcon(AppIcons.link),
                   label: const Text('Relier mon compte à un membre'),
                   onPressed: () => context.go('/admin/users'),
                 ),
@@ -414,7 +414,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
             Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
-                icon: const DuoIcon(DuoIcons.fileArrowUp),
+                icon: const AppIcon(AppIcons.fileArrowUp),
                 label: const Text('Importer le PDF des attestations'),
                 onPressed: module.driveLinked ? _import : null,
               ),

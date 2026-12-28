@@ -102,7 +102,7 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
     for (final y in years)
       ListTile(
         contentPadding: EdgeInsets.zero,
-        leading: const DuoIcon(DuoIcons.calendarDots),
+        leading: const AppIcon(AppIcons.calendarDots),
         title: Text(
           y.current
               ? 'Année scoute ${y.label} (en cours)'
@@ -118,12 +118,12 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
                 children: [
                   IconButton(
                     tooltip: 'Choisir ${y.label} comme année en cours',
-                    icon: const DuoIcon(DuoIcons.star),
+                    icon: const AppIcon(AppIcons.star),
                     onPressed: () => _makeCurrent(y),
                   ),
                   IconButton(
                     tooltip: 'Supprimer ${y.label}',
-                    icon: const DuoIcon(DuoIcons.trash),
+                    icon: const AppIcon(AppIcons.trash),
                     onPressed: () => _delete(y),
                   ),
                 ],

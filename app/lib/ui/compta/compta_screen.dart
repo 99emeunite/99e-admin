@@ -270,7 +270,7 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
               Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton.icon(
-                  icon: const DuoIcon(DuoIcons.link),
+                  icon: const AppIcon(AppIcons.link),
                   label: const Text('Relier mon compte à un membre'),
                   onPressed: () => context.go('/admin/users'),
                 ),

@@ -106,7 +106,7 @@ class _CategoriesScreenState extends State<CategoriesScreen>
       for (final c in categories)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const DuoIcon(DuoIcons.tag),
+          leading: const AppIcon(AppIcons.tag),
           title: Text(c.name),
           trailing: _unitTreasurer
               ? editButtons(c.name, () => _edit(kind, c), () => _delete(c))

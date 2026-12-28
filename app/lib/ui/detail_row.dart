@@ -13,7 +13,7 @@ class DetailRow extends StatelessWidget {
     this.trailing,
   });
 
-  final DuoIconData icon;
+  final AppIconData icon;
   final String text;
   final bool copy;
   final Widget? trailing;
@@ -21,12 +21,12 @@ class DetailRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListTile(
     contentPadding: EdgeInsets.zero,
-    leading: DuoIcon(icon),
+    leading: AppIcon(icon),
     title: SelectableText(text),
     trailing: copy
         ? IconButton(
             tooltip: 'Copier',
-            icon: const DuoIcon(DuoIcons.copy),
+            icon: const AppIcon(AppIcons.copy),
             onPressed: () => Clipboard.setData(ClipboardData(text: text)),
           )
         : trailing,

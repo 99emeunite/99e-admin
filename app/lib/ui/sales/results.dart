@@ -159,7 +159,7 @@ class _ResultsTabState extends State<ResultsTab> {
                   in articles)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const DuoIcon(DuoIcons.tag),
+                  leading: const AppIcon(AppIcons.tag),
                   title: Text(name),
                   subtitle: Text('$quantity × ${euros(price)}'),
                   trailing: Text(
@@ -193,7 +193,7 @@ class _ResultsTabState extends State<ResultsTab> {
                   trailing: shop.canSell
                       ? IconButton(
                           tooltip: 'Supprimer la vente ${s.id}',
-                          icon: const DuoIcon(DuoIcons.trash),
+                          icon: const AppIcon(AppIcons.trash),
                           onPressed: () => _cancel(s),
                         )
                       : null,

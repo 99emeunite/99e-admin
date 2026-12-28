@@ -213,7 +213,7 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
             if (books != null)
               IconButton(
                 tooltip: 'Exporter en PDF',
-                icon: const DuoIcon(DuoIcons.filePdf),
+                icon: const AppIcon(AppIcons.filePdf),
                 onPressed: _exporting ? null : _export,
               ),
           ],

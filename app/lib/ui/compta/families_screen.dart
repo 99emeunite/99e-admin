@@ -129,7 +129,7 @@ class _FamiliesScreenState extends State<FamiliesScreen> with ReloadsWhenBack {
                   for (final f in sorted)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const DuoIcon(DuoIcons.usersFour),
+                      leading: const AppIcon(AppIcons.usersFour),
                       title: Text(f.name),
                       subtitle: Text(
                         [

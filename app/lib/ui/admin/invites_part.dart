@@ -99,7 +99,7 @@ class _InviteButtonsState extends State<InviteButtons> {
       ),
       OutlinedButton.icon(
         onPressed: _busy ? null : _createMany,
-        icon: const DuoIcon(DuoIcons.usersThree),
+        icon: const AppIcon(AppIcons.usersThree),
         label: const Text('Inviter plusieurs animateurs'),
       ),
     ],
@@ -128,7 +128,7 @@ class InviteEmailButton extends StatelessWidget {
           ('date limite', 'le dernier jour où l’invitation est valable'),
         ],
       ),
-      icon: const DuoIcon(DuoIcons.pencilSimple),
+      icon: const AppIcon(AppIcons.pencilSimple),
       label: const Text('Modifier l’e-mail'),
     );
   }
@@ -207,26 +207,26 @@ class _InvitesListState extends State<InvitesList> {
               children: [
                 IconButton(
                   tooltip: 'Copier',
-                  icon: const DuoIcon(DuoIcons.copy),
+                  icon: const AppIcon(AppIcons.copy),
                   onPressed: () =>
                       Clipboard.setData(ClipboardData(text: i.spaced)),
                 ),
                 if (i.sendable)
                   IconButton(
                     tooltip: 'Envoyer à nouveau l’e-mail',
-                    icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+                    icon: const AppIcon(AppIcons.paperPlaneTilt),
                     onPressed: _busy ? null : () => _send(i),
                   ),
                 IconButton(
                   tooltip: 'Prolonger de 14 jours',
-                  icon: const DuoIcon(DuoIcons.clockClockwise),
+                  icon: const AppIcon(AppIcons.clockClockwise),
                   onPressed: _busy
                       ? null
                       : () => _run(() => app.extendInvite(i.code)),
                 ),
                 IconButton(
                   tooltip: 'Supprimer',
-                  icon: const DuoIcon(DuoIcons.trash),
+                  icon: const AppIcon(AppIcons.trash),
                   onPressed: _busy
                       ? null
                       : () => _run(() => app.deleteInvite(i.code)),

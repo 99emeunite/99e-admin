@@ -200,7 +200,7 @@ class _CounterpartyScreenState extends State<CounterpartyScreen>
                           await _load();
                         }
                       },
-                      icon: const DuoIcon(DuoIcons.paperPlaneTilt),
+                      icon: const AppIcon(AppIcons.paperPlaneTilt),
                       label: const Text('Envoyer un récapitulatif'),
                     ),
                   ),
