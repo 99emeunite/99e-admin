@@ -52,19 +52,15 @@ class _NotificationsButtonState extends State<NotificationsButton>
   @override
   Widget build(BuildContext context) {
     final unread = context.app.unread;
-    final here = widget.location == notificationsPath;
-    return IconButton(
+    return BarButton(
       tooltip: switch (unread) {
         0 => 'Notifications',
         1 => 'Notifications : 1 non lue',
         _ => 'Notifications : $unread non lues',
       },
-      isSelected: here,
-      icon: Badge.count(
-        count: unread,
-        isLabelVisible: unread > 0,
-        child: DuoIcon(DuoIcons.bell, filled: here),
-      ),
+      icon: 'notifications',
+      isSelected: widget.location == notificationsPath,
+      unread: unread,
       onPressed: () => context.go(notificationsPath),
     );
   }

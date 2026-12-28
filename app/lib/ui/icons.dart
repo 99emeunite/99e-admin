@@ -247,10 +247,6 @@ abstract final class DuoIcons {
     IconData(0xe7e8, fontFamily: _font),
     IconData(0xe7e4, fontFamily: _font),
   );
-  static const squaresFour = DuoIconData(
-    IconData(0xe465, fontFamily: _font),
-    IconData(0xe464, fontFamily: _font),
-  );
   static const star = DuoIconData(
     IconData(0xe46b, fontFamily: _font),
     IconData(0xe46a, fontFamily: _font),
@@ -348,7 +344,7 @@ abstract final class LineIcons {
 }
 
 /// A two-tone icon: its line in the colour an icon has there, its fill in a wash of the theme's
-/// royal blue, or in the line's colour when [filled], for a button that is on.
+/// royal blue.
 class DuoIcon extends StatelessWidget {
   const DuoIcon(
     this.icon, {
@@ -356,14 +352,12 @@ class DuoIcon extends StatelessWidget {
     this.size,
     this.color,
     this.semanticLabel,
-    this.filled = false,
   });
 
   final DuoIconData icon;
   final double? size;
   final Color? color;
   final String? semanticLabel;
-  final bool filled;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -372,9 +366,7 @@ class DuoIcon extends StatelessWidget {
       Icon(
         icon.wash,
         size: size,
-        color: filled
-            ? color
-            : Theme.of(context).colorScheme.secondary.withValues(alpha: 0.25),
+        color: Theme.of(context).colorScheme.secondary.withValues(alpha: 0.25),
       ),
       Icon(icon.line, size: size, color: color, semanticLabel: semanticLabel),
     ],

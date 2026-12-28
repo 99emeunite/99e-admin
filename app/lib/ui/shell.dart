@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -41,10 +42,12 @@ class Shell extends StatelessWidget {
       appBar: PageBar(
         leading: location == '/'
             ? const Center(child: UnitLogo(size: 36))
-            : IconButton(
-                tooltip: 'Modules',
-                icon: const DuoIcon(DuoIcons.squaresFour),
-                onPressed: () => context.go('/'),
+            : Center(
+                child: BarButton(
+                  tooltip: 'Modules',
+                  icon: 'modules',
+                  onPressed: () => context.go('/'),
+                ),
               ),
         title: Text(
           module?.name ??
@@ -58,11 +61,10 @@ class Shell extends StatelessWidget {
           if (context.app.user?.isAdmin ?? false)
             _AdminModeButton(memory: memory),
           NotificationsButton(location: location),
-          IconButton(
+          BarButton(
             tooltip: 'Mon compte',
+            icon: 'account',
             isSelected: location == '/account',
-            icon: const DuoIcon(DuoIcons.user),
-            selectedIcon: const DuoIcon(DuoIcons.user, filled: true),
             onPressed: () => context.go('/account'),
           ),
         ],
@@ -174,14 +176,60 @@ class _AdminModeButton extends StatelessWidget {
   final bool on;
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => BarButton(
     tooltip: on ? 'Quitter le mode admin' : 'Passer en mode admin',
+    icon: Theme.of(context).brightness == Brightness.dark
+        ? 'admin_dark'
+        : 'admin',
     isSelected: on,
-    icon: const DuoIcon(DuoIcons.shieldCheck),
-    selectedIcon: const DuoIcon(DuoIcons.shieldCheck, filled: true),
     onPressed: () =>
         context.go(on ? memory.usual ?? '/' : memory.admin ?? '/admin/users'),
   );
+}
+
+/// A button of the bar, by the name of its coloured icon in assets/bar: a ring says that it is on.
+class BarButton extends StatelessWidget {
+  const BarButton({
+    super.key,
+    required this.tooltip,
+    required this.icon,
+    this.isSelected,
+    this.unread = 0,
+    required this.onPressed,
+  });
+
+  final String tooltip;
+  final String icon;
+  final bool? isSelected;
+  final int unread;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final ring = BorderSide(width: 2, color: IconTheme.of(context).color!);
+    return IconButton(
+      tooltip: tooltip,
+      isSelected: isSelected,
+      style: ButtonStyle(
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        fixedSize: const WidgetStatePropertyAll(Size.square(42)),
+        side: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? ring : null,
+        ),
+      ),
+      icon: Badge.count(
+        count: unread,
+        isLabelVisible: unread > 0,
+        child: SvgPicture.asset(
+          'assets/bar/$icon.svg',
+          width: 34,
+          height: 34,
+          excludeFromSemantics: true,
+        ),
+      ),
+      onPressed: onPressed,
+    );
+  }
 }
 
 /// As wide as reads well.

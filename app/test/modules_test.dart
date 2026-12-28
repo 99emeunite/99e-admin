@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:admin_scouts/ui/shell.dart';
 
 import 'support.dart';
 
@@ -96,6 +97,79 @@ void main() {
       drawing.picture.dispose();
     }
   });
+
+  testWidgets(
+    'the bar has its icons in colour, the shield lighter on the dark theme, and a ring around the one that is open',
+    (tester) async {
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/auth/status': (_) => (200, status()),
+        'GET /api/notifications': (_) => (200, {'notifications': []}),
+      });
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+      Finder button(String tooltip) => find.ancestor(
+        of: find.byTooltip(tooltip),
+        matching: find.byType(BarButton),
+      );
+      Future<String> icon(String tooltip) async {
+        final loader =
+            tester
+                    .widget<SvgPicture>(
+                      find.descendant(
+                        of: button(tooltip),
+                        matching: find.byType(SvgPicture),
+                      ),
+                    )
+                    .bytesLoader
+                as SvgAssetLoader;
+        final drawing = await tester.runAsync(
+          () => vg.loadPicture(loader, null),
+        );
+        expect(drawing!.size, const Size(96, 96));
+        drawing.picture.dispose();
+        return loader.assetName;
+      }
+
+      bool ringed(String tooltip) =>
+          (tester
+                      .widget<Material>(
+                        find.descendant(
+                          of: button(tooltip),
+                          matching: find.byType(Material),
+                        ),
+                      )
+                      .shape!
+                  as OutlinedBorder)
+              .side
+              .width ==
+          2;
+
+      await pumpApp(tester, server, user: userJson(), location: '/account');
+      expect(
+        [
+          await icon('Modules'),
+          await icon('Passer en mode admin'),
+          await icon('Notifications'),
+          await icon('Mon compte'),
+        ],
+        [
+          'assets/bar/modules.svg',
+          'assets/bar/admin.svg',
+          'assets/bar/notifications.svg',
+          'assets/bar/account.svg',
+        ],
+      );
+      expect([ringed('Notifications'), ringed('Mon compte')], [false, true]);
+
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+      await tester.pumpAndSettle();
+      expect(await icon('Passer en mode admin'), 'assets/bar/admin_dark.svg');
+
+      await tester.tap(find.byTooltip('Notifications'));
+      await tester.pumpAndSettle();
+      expect([ringed('Notifications'), ringed('Mon compte')], [true, false]);
+    },
+  );
 
   testWidgets('on a phone, the modules stand in the middle of the home page', (
     tester,
