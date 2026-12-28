@@ -1081,6 +1081,143 @@ void main() {
   );
 
   testWidgets(
+    'the unit treasurer sends one member who has not paid yet their next e-mail from their row, once read: the first one, then a reminder; none to who has paid or has no address',
+    (tester) async {
+      final sentAt = DateTime(2026, 10, 2).millisecondsSinceEpoch;
+      int? emailedAt;
+      int? remindedAt;
+      var refused = true;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/dues': (_) => (200, module()),
+        'GET /api/dues/years/1': (_) => (
+          200,
+          {
+            ...yearDues(),
+            'families': [
+              {
+                'key': '1000001',
+                'animes': 3,
+                'members': [
+                  member(
+                    1,
+                    'Mowgli',
+                    'Jungle',
+                    'Meute',
+                    10000,
+                    dues: [unpaidDue],
+                    emailedAt: emailedAt,
+                    remindedAt: remindedAt,
+                  ),
+                  member(
+                    2,
+                    'Akru',
+                    'Jungle',
+                    'Meute',
+                    10000,
+                    dues: [unpaidDue],
+                    emailTo: [],
+                  ),
+                  member(3, 'Chil', 'Jungle', 'Meute', 10000, dues: [paidDue]),
+                ],
+              },
+            ],
+          },
+        ),
+        for (final (kind, text) in [
+          ('dues', 'Chers parents,'),
+          ('dues_reminder', 'Sauf erreur de notre part'),
+        ])
+          'GET /api/dues/years/1/members/1/emails/$kind': (_) => (
+            200,
+            {
+              'to': ['mowgli@example.be'],
+              'subject': 'Cotisation 2026-2027 : Mowgli Jungle',
+              'text': text,
+              'qrs': [],
+            },
+          ),
+        'POST /api/dues/years/1/members/1/emails/dues': (_) {
+          if (refused) return (503, {'error': 'mail_unavailable'});
+          emailedAt = sentAt;
+          return (
+            201,
+            {
+              'to': ['mowgli@example.be'],
+              'sentAt': sentAt,
+            },
+          );
+        },
+        'POST /api/dues/years/1/members/1/emails/dues_reminder': (_) {
+          remindedAt = sentAt;
+          return (
+            201,
+            {
+              'to': ['mowgli@example.be'],
+              'sentAt': sentAt,
+            },
+          );
+        },
+      });
+      await pumpApp(tester, server, user: hathi, location: '/dues');
+      await tester.binding.setSurfaceSize(const Size(400, 3000));
+      await tester.pump();
+      Future<void> tap(Finder f) async {
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      List<String> posts() => [
+        for (final r in server.requests)
+          if (r.route.startsWith('POST')) r.route.split('/').last,
+      ];
+      final first = find.byTooltip('Envoyer l’e-mail pour Mowgli Jungle');
+      final reminder = find.byTooltip('Envoyer un rappel pour Mowgli Jungle');
+      final send = find.widgetWithText(FilledButton, 'Envoyer');
+
+      expect(reminder, findsNothing);
+      expect(find.byTooltip('Envoyer l’e-mail pour Chil Jungle'), findsNothing);
+      final noAddress = find.ancestor(
+        of: find.byTooltip('Aucune adresse e-mail dans Desk pour Akru Jungle'),
+        matching: find.byType(IconButton),
+      );
+      expect(tester.widget<IconButton>(noAddress).onPressed, isNull);
+
+      await tap(first);
+      expect(find.text('À mowgli@example.be'), findsOneWidget);
+      expect(find.text('Chers parents,'), findsOneWidget);
+      await tap(find.byTooltip('Annuler'));
+      expect(posts(), isEmpty, reason: 'only read');
+
+      await tap(first);
+      await tap(send);
+      expect(
+        find.text(
+          'L’e-mail n’est pas parti : le serveur d’envoi l’a refusé ou ne répond pas.',
+        ),
+        findsOneWidget,
+      );
+      refused = false;
+      await tap(send);
+      expect(find.text('E-mail envoyé à mowgli@example.be.'), findsOneWidget);
+      expect(posts(), ['dues', 'dues']);
+      expect(first, findsNothing);
+
+      await tap(reminder);
+      expect(find.text('Sauf erreur de notre part'), findsOneWidget);
+      await tap(send);
+      expect(posts(), ['dues', 'dues', 'dues_reminder']);
+      expect(reminder, findsOneWidget, reason: 'as many as are needed');
+      expect(
+        find.text(
+          'Animé · Meute\nGénérée, pas encore payée · e-mail envoyé le 02/10/2026 · rappel envoyé le 02/10/2026',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
     'a reminder goes at first to those sent the first e-mail and no reminder yet, and its text is changed apart',
     (tester) async {
       final sent = DateTime(2026, 10, 2).millisecondsSinceEpoch;

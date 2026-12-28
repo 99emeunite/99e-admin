@@ -1833,6 +1833,11 @@ class DuesMember {
     DuesEmailKind.reminder => remindedAt,
   };
 
+  /// The first e-mail until they were sent one, a reminder from then on.
+  DuesEmailKind get nextEmail => emailedAt == null && remindedAt == null
+      ? DuesEmailKind.first
+      : DuesEmailKind.reminder;
+
   String get name => '$firstName $lastName';
 
   bool get owes => dues.any((d) => d.repaidOn == null);

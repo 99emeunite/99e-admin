@@ -214,6 +214,111 @@ class _SendDuesDialogState extends State<SendDuesDialog> {
   }
 }
 
+/// Shows the e-mail that comes next for [member], who has dues of [year] still to pay, as it will
+/// leave, and sends it.
+Future<void> sendNextDuesEmail(
+  BuildContext context,
+  ScoutYear year,
+  DuesMember member,
+) async {
+  final app = context.readApp;
+  final kind = member.nextEmail;
+  final DuesEmail email;
+  try {
+    email = await app.duesEmail(year.id, member.id, kind);
+  } catch (e) {
+    if (context.mounted) showError(context, e);
+    return;
+  }
+  if (!context.mounted) return;
+  final sent = await showDialog<bool>(
+    context: context,
+    builder: (_) => _SendOneDialog(
+      title: switch (kind) {
+        DuesEmailKind.first => 'E-mail pour ${member.name}',
+        DuesEmailKind.reminder => 'Rappel pour ${member.name}',
+      },
+      email: email,
+      send: () => app.sendDuesEmail(year.id, member.id, kind),
+    ),
+  );
+  if (sent != true || !context.mounted) return;
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        '${switch (kind) {
+          DuesEmailKind.first => 'E-mail',
+          DuesEmailKind.reminder => 'Rappel',
+        }} envoyé à ${email.to.join(', ')}.',
+      ),
+    ),
+  );
+}
+
+class _SendOneDialog extends StatefulWidget {
+  const _SendOneDialog({
+    required this.title,
+    required this.email,
+    required this.send,
+  });
+
+  final String title;
+  final DuesEmail email;
+  final Future<void> Function() send;
+
+  @override
+  State<_SendOneDialog> createState() => _SendOneDialogState();
+}
+
+class _SendOneDialogState extends State<_SendOneDialog> {
+  var _busy = false;
+  String? _error;
+
+  Future<void> _send() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.send();
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ScreenDialog(
+    title: widget.title,
+    actions: [
+      FilledButton(
+        onPressed: _busy ? null : _send,
+        child: const Text('Envoyer'),
+      ),
+    ],
+    body: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_busy) const LinearProgressIndicator(),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        Expanded(child: _EmailPreview(widget.email)),
+      ],
+    ),
+  );
+}
+
 class _PreviewDialog extends StatelessWidget {
   const _PreviewDialog({required this.name, required this.email});
 

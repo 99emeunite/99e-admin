@@ -43,7 +43,7 @@ enum _Shown {
 /// owe another amount than the rule's. Its
 /// treasurers change the amounts, for all or for one member, generate the dues of the
 /// members checked, at first all those still without one, send the e-mails that ask for
-/// them and their reminders, and record what is paid.
+/// them and their reminders, to many at once or to one member, and record what is paid.
 class DuesScreen extends StatefulWidget {
   const DuesScreen({super.key});
 
@@ -158,6 +158,12 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
           SendDuesDialog(kind: kind, year: dues.year, members: members),
     );
     // Some may have been sent before it was closed.
+    if (mounted) await _load();
+  }
+
+  Future<void> _sendNextEmail(YearDues dues, DuesMember m) async {
+    await sendNextDuesEmail(context, dues.year, m);
+    // Even unsent: it may have left before the connection was lost.
     if (mounted) await _load();
   }
 
@@ -405,6 +411,23 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(euros(m.asked), style: theme.textTheme.titleSmall),
+          if (dues.canEdit && m.owes)
+            IconButton(
+              tooltip: m.emailTo.isEmpty
+                  ? 'Aucune adresse e-mail dans Desk pour ${m.name}'
+                  : switch (m.nextEmail) {
+                      DuesEmailKind.first => 'Envoyer l’e-mail pour ${m.name}',
+                      DuesEmailKind.reminder =>
+                        'Envoyer un rappel pour ${m.name}',
+                    },
+              icon: DuoIcon(switch (m.nextEmail) {
+                DuesEmailKind.first => DuoIcons.paperPlaneTilt,
+                DuesEmailKind.reminder => DuoIcons.clockClockwise,
+              }),
+              onPressed: !dues.mail || m.emailTo.isEmpty
+                  ? null
+                  : () => _sendNextEmail(dues, m),
+            ),
           if (dues.canEdit && (pending || m.owes))
             IconButton(
               tooltip: 'Modifier le montant de ${m.name}',
