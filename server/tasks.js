@@ -6,12 +6,10 @@ import { isDate } from './compta.js';
 import { LED, currentYearId } from './desk.js';
 import { addDays, belgianNow, dayNumber, TIME_ZONE } from './calendar.js';
 import { fixedTaskJson, fixedTasks } from './fixed-tasks.js';
-import { roomRights, sectionsByBranch } from './rooms.js';
+import { checkPeriod, periodAsked, roomRights, sectionsByBranch } from './rooms.js';
 import { readRichText, richTextJson } from './rich-text.js';
 
 const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-// Two years: a planning is made for a scout year, or the next one with it.
-const MAX_DAYS = 731;
 const MAX_TURN_WEEKS = 52;
 
 const isHour = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
@@ -140,8 +138,6 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     if (!rightsOf(ctx.user).decides) throw new HttpError(403, 'forbidden');
   };
 
-  const reads = (rights) => rights.decides || sectionsByBranch(db).some((s) => rights.leads(s.id));
-
   const turns = (where, ...args) => db.prepare(`SELECT ${TURN} ${TURNS} AND ${where} ORDER BY t.from_day, t.id`).all(...args);
   const turnOf = (ctx) => {
     const [turn] = turns('t.id = ?', readId(ctx));
@@ -199,9 +195,9 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     const rights = rightsOf(ctx.user);
     const sections = sectionsByBranch(db);
     const led = sections.filter((s) => rights.leads(s.id));
-    const listed = reads(rights) ? turns('(t.done_on IS NULL OR t.to_day >= ?)', addDays(today(), -DONE_SHOWN_DAYS)) : [];
+    const listed = rights.reads ? turns('(t.done_on IS NULL OR t.to_day >= ?)', addDays(today(), -DONE_SHOWN_DAYS)) : [];
     return {
-      reads: reads(rights),
+      reads: rights.reads,
       plans: rights.decides,
       sections: led.map(sectionJson),
       everySection: rights.decides ? sections.map(sectionJson) : [],
@@ -215,25 +211,17 @@ export function addTaskRoutes(r, db, calendar, meetings) {
     };
   });
 
-  const readPeriod = (fromDay, toDay) => {
-    if (!isDate(fromDay)) throw new HttpError(400, 'invalid', { field: 'fromDay' });
-    if (!isDate(toDay) || toDay < fromDay || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'invalid', { field: 'toDay' });
-  };
   // Those over long ago too, which the page above no longer lists: for a calendar to show any month.
   r.add('GET', '/api/tasks/turns', (ctx) => {
     const rights = rightsOf(ctx.user);
-    if (!reads(rights)) throw new HttpError(403, 'forbidden');
-    const fromDay = ctx.query.get('fromDay');
-    const toDay = ctx.query.get('toDay');
-    readPeriod(fromDay, toDay);
+    if (!rights.reads) throw new HttpError(403, 'forbidden');
+    const { fromDay, toDay } = periodAsked(ctx);
     const listed = turns('t.from_day <= ? AND t.to_day >= ?', toDay, fromDay);
     return { tasks: tasksOf(listed), turns: listed.map((t) => turnJson(t, rights)) };
   });
   r.add('GET', '/api/tasks/meetings', async (ctx) => {
-    if (!reads(rightsOf(ctx.user))) throw new HttpError(403, 'forbidden');
-    const fromDay = ctx.query.get('fromDay');
-    const toDay = ctx.query.get('toDay');
-    readPeriod(fromDay, toDay);
+    if (!rightsOf(ctx.user).reads) throw new HttpError(403, 'forbidden');
+    const { fromDay, toDay } = periodAsked(ctx);
     return { meetings: await meetings.between(fromDay, toDay) };
   });
 
@@ -261,7 +249,7 @@ export function addTaskRoutes(r, db, calendar, meetings) {
   // The days of a period a task is done on, or a turn may be.
   const readDays = ({ weekday = null, fromDay, toDay, skippedDays = [] }) => {
     if (weekday !== null && !(Number.isInteger(weekday) && weekday >= 1 && weekday <= 7)) throw new HttpError(400, 'invalid', { field: 'weekday' });
-    readPeriod(fromDay, toDay);
+    checkPeriod(fromDay, toDay);
     if (toDay < today()) throw new HttpError(400, 'invalid', { field: 'toDay' });
     const possible = daysBetween(fromDay, toDay, weekday);
     if (!Array.isArray(skippedDays) || !skippedDays.every((day) => possible.includes(day))) throw new HttpError(400, 'invalid', { field: 'skippedDays' });

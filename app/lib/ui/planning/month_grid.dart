@@ -4,11 +4,56 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../dashed_border.dart';
-import '../icons.dart';
 import '../messages.dart';
 import '../rooms/event_colors.dart';
-import 'task_icons.dart';
-import 'task_texts.dart';
+import 'meeting_texts.dart';
+
+/// What the grid shows on each of its [days].
+class MonthMark {
+  const MonthMark({
+    required this.days,
+    this.unbroken = false,
+    required this.colors,
+    this.leading,
+    required this.text,
+    required this.said,
+  });
+
+  /// The first one first.
+  final List<DateTime> days;
+
+  /// Whether it goes on from its first day to its last: on several, it is one band over them.
+  final bool unbroken;
+  final EventColors colors;
+
+  /// What a chip has before its text, for the size of an icon.
+  final Widget Function(double size)? leading;
+  final String text;
+
+  /// What a screen reader says of it.
+  final String said;
+
+  bool get _band => unbroken && days.length > 1;
+}
+
+MonthMark _meetingMark(Meeting meeting, ColorScheme scheme) {
+  final text = [meetingLabel(meeting), ?meetingHours(meeting)].join(' ');
+  return MonthMark(
+    days: daysBetween(meeting.fromDay, meeting.toDay, null),
+    unbroken: true,
+    colors: meetingColors(meeting, scheme),
+    leading: switch (meeting.souperOf) {
+      null => null,
+      final section => (size) => Image.asset(
+        section.branch.logo,
+        width: size + 1,
+        height: size + 1,
+      ),
+    },
+    text: text,
+    said: '$text${meeting.forLeaders ? ', pour les animateurs' : ''}',
+  );
+}
 
 /// How the planning of a task draws a day: [kept] among the task's days, [removed] from them,
 /// [ringed] as one the unit meets on, [faint] outside the task's period. [checked] is what a
@@ -51,15 +96,13 @@ const _family = 'BarlowSemiCondensed';
 /// From the edge of a day to its chips: every pixel of a phone's day goes to the names.
 const _margin = 3.0;
 
-/// A month a week a line, from its Monday: on each day, the unit's meetings and the [turns], in
-/// the colour of their task, with the name of their section; a meeting of several days is a
-/// band over them.
+/// A month a week a line, from its Monday: on each day, the unit's meetings, then the [marks].
 class MonthGrid extends StatelessWidget {
   const MonthGrid({
     super.key,
     required this.month,
     required this.today,
-    required this.turns,
+    required this.marks,
     required this.meetings,
     required this.onDay,
     this.look,
@@ -68,9 +111,7 @@ class MonthGrid extends StatelessWidget {
   /// Its first day.
   final DateTime month;
   final DateTime today;
-
-  /// Each with its task.
-  final List<(TaskTurn, Task)> turns;
+  final List<MonthMark> marks;
   final List<Meeting> meetings;
 
   /// What a tap on a day does; null for a day it does nothing on.
@@ -79,21 +120,21 @@ class MonthGrid extends StatelessWidget {
   /// For the planning of a task; null where the days are only read.
   final DayLook Function(DateTime day)? look;
 
-  static bool _long(Meeting m) => m.toDay.isAfter(m.fromDay);
-
-  /// The meetings of several days that cross [week], on as few lines as hold them: each with the
-  /// first and the last of the week's days it covers.
-  List<List<(Meeting, int, int)>> _lanes(List<DateTime?> week) {
+  /// The bands among [marks] that cross [week], on as few lines as hold them: each with the first
+  /// and the last of the week's days it covers.
+  static List<List<(MonthMark, int, int)>> _lanes(
+    List<MonthMark> marks,
+    List<DateTime?> week,
+  ) {
     final days = week.nonNulls;
-    final lanes = <List<(Meeting, int, int)>>[];
-    for (final m in meetings.where(_long)) {
-      if (m.fromDay.isAfter(days.last) || m.toDay.isBefore(days.first)) {
-        continue;
-      }
+    final lanes = <List<(MonthMark, int, int)>>[];
+    for (final m in marks.where((m) => m._band)) {
+      final (first, last) = (m.days.first, m.days.last);
+      if (first.isAfter(days.last) || last.isBefore(days.first)) continue;
       final from = week.indexOf(
-        m.fromDay.isBefore(days.first) ? days.first : m.fromDay,
+        first.isBefore(days.first) ? days.first : first,
       );
-      final to = week.indexOf(m.toDay.isAfter(days.last) ? days.last : m.toDay);
+      final to = week.indexOf(last.isAfter(days.last) ? days.last : last);
       final free = lanes.where((lane) => lane.last.$3 < from).firstOrNull;
       (free ?? (lanes..add([])).last).add((m, from, to));
     }
@@ -102,13 +143,11 @@ class MonthGrid extends StatelessWidget {
 
   /// [starts], [ends]: on its first and on its last day, not those of a week it crosses.
   Widget _band(
-    BuildContext context,
     _Sizes sizes,
-    Meeting meeting, {
+    MonthMark mark, {
     required bool starts,
     required bool ends,
   }) {
-    final colors = meetingColors(meeting, Theme.of(context).colorScheme);
     final round = Radius.circular(sizes.band / 2);
     return Container(
       height: sizes.band,
@@ -120,14 +159,14 @@ class MonthGrid extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6),
       alignment: Alignment.centerLeft,
       decoration: BoxDecoration(
-        color: colors.ground,
+        color: mark.colors.ground,
         borderRadius: BorderRadius.horizontal(
           left: starts ? round : Radius.zero,
           right: ends ? round : Radius.zero,
         ),
       ),
       child: Text(
-        meetingLabel(meeting),
+        mark.text,
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
@@ -138,7 +177,7 @@ class MonthGrid extends StatelessWidget {
           fontSize: sizes.font + 1,
           height: 1.1,
           letterSpacing: 0,
-          color: colors.ink,
+          color: mark.colors.ink,
         ),
       ),
     );
@@ -231,56 +270,27 @@ class MonthGrid extends StatelessWidget {
       final scheme = theme.colorScheme;
       final sizes = _Sizes(box.maxWidth / 7);
       final length = DateUtils.getDaysInMonth(month.year, month.month);
-      final byDay = <DateTime, List<(TaskTurn, Task)>>{};
-      for (final (turn, task) in turns) {
-        for (final day in turn.shownOn) {
-          (byDay[day] ??= []).add((turn, task));
+      final shown = [
+        for (final m in meetings) _meetingMark(m, scheme),
+        ...marks,
+      ];
+      final byDay = <DateTime, List<MonthMark>>{};
+      for (final mark in shown) {
+        for (final day in mark.days) {
+          (byDay[day] ??= []).add(mark);
         }
       }
       String said(DateTime day) {
         final look = this.look?.call(day);
         return [
           '${frDayDate(day)}${look != null && look.ringed ? ', réunion choisie' : ''}',
-          for (final m in meetings)
-            if (m.isOn(day))
-              [meetingLabel(m), ?meetingHours(m)].join(' ') +
-                  (m.forLeaders ? ', pour les animateurs' : ''),
-          for (final (turn, task) in byDay[day] ?? const <(TaskTurn, Task)>[])
-            '${task.name}, ${turn.section}${turn.doneOn == null ? '' : ', faite'}',
+          for (final mark in byDay[day] ?? const <MonthMark>[]) mark.said,
         ].join(' ; ');
       }
 
       List<Widget> chips(DateTime day) => [
-        for (final m in meetings)
-          if (!_long(m) && m.isOn(day))
-            _Chip(
-              sizes: sizes,
-              colors: meetingColors(m, scheme),
-              leading: switch (m.souperOf) {
-                null => null,
-                final section => Image.asset(
-                  section.branch.logo,
-                  width: sizes.icon + 1,
-                  height: sizes.icon + 1,
-                ),
-              },
-              text: [meetingLabel(m), ?meetingHours(m)].join(' '),
-            ),
-        for (final (turn, task) in byDay[day] ?? const <(TaskTurn, Task)>[])
-          _Chip(
-            sizes: sizes,
-            colors: (
-              ground: taskColor(task.fixed, scheme),
-              ink: inkOn(taskColor(task.fixed, scheme)),
-              outlined: false,
-            ),
-            leading: Icon(
-              turn.doneOn == null ? taskIcon(task.fixed).line : LineIcons.check,
-              size: sizes.icon,
-              color: inkOn(taskColor(task.fixed, scheme)),
-            ),
-            text: turn.section,
-          ),
+        for (final mark in byDay[day] ?? const <MonthMark>[])
+          if (!mark._band) _Chip(sizes: sizes, mark: mark),
       ];
 
       Widget week(List<DateTime?> days) => Stack(
@@ -305,7 +315,7 @@ class MonthGrid extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SizedBox(height: sizes.number),
-                  for (final lane in _lanes(days))
+                  for (final lane in _lanes(shown, days))
                     Row(
                       children: [
                         for (final (i, band) in lane.indexed) ...[
@@ -316,11 +326,10 @@ class MonthGrid extends StatelessWidget {
                           Expanded(
                             flex: band.$3 - band.$2 + 1,
                             child: _band(
-                              context,
                               sizes,
                               band.$1,
-                              starts: days[band.$2] == band.$1.fromDay,
-                              ends: days[band.$3] == band.$1.toDay,
+                              starts: days[band.$2] == band.$1.days.first,
+                              ends: days[band.$3] == band.$1.days.last,
                             ),
                           ),
                         ],
@@ -409,22 +418,17 @@ double _fit(String text, TextStyle style, double width) {
   return (width / widest).clamp(_smallest, 1);
 }
 
-/// A meeting of one day, or a turn, in a day of the grid.
+/// A mark in a day of the grid.
 class _Chip extends StatelessWidget {
-  const _Chip({
-    required this.sizes,
-    required this.colors,
-    required this.leading,
-    required this.text,
-  });
+  const _Chip({required this.sizes, required this.mark});
 
   final _Sizes sizes;
-  final ({Color ground, Color ink, bool outlined}) colors;
-  final Widget? leading;
-  final String text;
+  final MonthMark mark;
 
   @override
   Widget build(BuildContext context) {
+    final MonthMark(:colors, :text) = mark;
+    final leading = mark.leading?.call(sizes.icon);
     final style = TextStyle(
       fontFamily: _family,
       fontWeight: FontWeight.w600,
@@ -439,7 +443,7 @@ class _Chip extends StatelessWidget {
         sizes.text -
         1 -
         (leading == null ? 0 : sizes.icon + 3) -
-        (colors.outlined ? 2 : 0);
+        (colors.outline == null ? 0 : 2);
     final label = Text(
       text,
       maxLines: 3,
@@ -453,7 +457,10 @@ class _Chip extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.ground,
         borderRadius: BorderRadius.circular(3),
-        border: colors.outlined ? Border.all(color: colors.ink) : null,
+        border: switch (colors.outline) {
+          null => null,
+          final outline => Border.all(color: outline),
+        },
       ),
       child: leading == null
           ? label

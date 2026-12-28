@@ -8,15 +8,17 @@ import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
+import '../planning/month_bar.dart';
+import '../planning/month_list.dart';
+import '../planning/month_loader.dart';
+import '../planning/month_planning.dart';
 import '../scope.dart';
 import '../shell.dart';
-import 'month_loader.dart';
-import 'planning_grid.dart';
-import 'planning_list.dart';
 import 'task_description.dart';
 import 'task_dialog.dart';
 import 'task_icons.dart';
 import 'task_texts.dart';
+import 'turn_bar.dart';
 import 'turn_dialog.dart';
 import 'turn_offer.dart';
 
@@ -45,9 +47,6 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
 
   /// The turn whose bar is open on what the member does with it.
   int? _open;
-
-  /// The rows of the month's list, by their day, for a tap on the grid to bring one into view.
-  final _rows = <DateTime, GlobalKey>{};
 
   /// Asks again while the calendar has yet to receive a turn: it does so seconds after a change.
   Timer? _again;
@@ -427,216 +426,71 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
     ),
   );
 
-  void _show(DateTime month) => setState(() {
-    _month = DateTime(month.year, month.month);
-    _rows.clear();
-  });
-
   bool _late(TaskTurn turn) =>
       turn.doneOn == null && turn.toDay.isBefore(_page!.today);
 
-  /// The grid of the month shown, if the member has it, then the turns late, whatever their
-  /// month, and what each day of the month holds: a meeting on its first day of the month, a turn
-  /// on the day it was done, or on the first it may be.
+  /// The month shown, a turn on the day it was done, or on the first it may be; those late stand
+  /// apart, whatever their month.
   Widget _monthPart(
     TasksPage page,
-    MonthData data,
+    MonthData<PeriodTurns> data,
     bool Function(TaskTurn) shows,
   ) {
     final theme = Theme.of(context);
     final month = _month!;
-    final error = TextStyle(color: theme.colorScheme.error);
     final tasks = {
-      for (final task in data.turns?.tasks ?? const <Task>[]) task.id: task,
+      for (final task in data.planned?.tasks ?? const <Task>[]) task.id: task,
     };
     final turns = [
-      for (final turn in data.turns?.turns ?? const <TaskTurn>[])
+      for (final turn in data.planned?.turns ?? const <TaskTurn>[])
         if (shows(turn)) (turn, tasks[turn.taskId]!),
     ];
     final late = page.turns.where((t) => shows(t) && _late(t)).toList();
-
-    final days =
-        <
-          DateTime,
-          ({
-            List<Meeting> meetings,
-            List<(TaskTurn, Task)> turns,
-            DateTime until,
-          })
-        >{};
-    void add(
-      DateTime day,
-      DateTime last, {
-      Meeting? meeting,
-      (TaskTurn, Task)? turn,
-    }) {
-      final held = days[day];
-      days[day] = (
-        meetings: [...?held?.meetings, ?meeting],
-        turns: [...?held?.turns, ?turn],
-        until: held != null && held.until.isAfter(last) ? held.until : last,
-      );
-    }
-
-    for (final meeting in data.meetings) {
-      add(
-        meeting.fromDay.isBefore(month) ? month : meeting.fromDay,
-        meeting.toDay,
-        meeting: meeting,
-      );
-    }
-    for (final (turn, task) in turns) {
-      if (_late(turn)) continue;
-      final shown = turn.shownOn.where((d) => DateUtils.isSameMonth(d, month));
-      if (shown.isEmpty) continue;
-      add(
-        shown.first,
-        turn.doneOn == null ? turn.toDay : shown.first,
-        turn: (turn, task),
-      );
-    }
-    final listed = days.keys.toList()..sort();
-
-    // The row of the day itself, or the one of what goes on until then.
-    VoidCallback? onDay(DateTime day) {
-      final row = listed
-          .where((d) => !d.isAfter(day) && !days[d]!.until.isBefore(day))
-          .lastOrNull;
-      return row == null
-          ? null
-          : () => Scrollable.ensureVisible(
-              _rows[row]!.currentContext!,
-              duration: const Duration(milliseconds: 300),
-            );
-    }
-
-    Widget padded(Widget child, {double side = 16}) => Padding(
-      padding: EdgeInsets.symmetric(horizontal: side),
-      child: child,
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (_grid)
-          // A phone's days are narrow for a section's name: the grid goes nearer the edges.
-          padded(
-            MonthGrid(
-              month: month,
-              today: page.today,
-              turns: turns,
-              meetings: data.meetings,
-              onDay: onDay,
-            ),
-            side: 8,
-          ),
-        const SizedBox(height: 8),
-        if (data.error case final message?) padded(Text(message, style: error)),
-        if (data.meetingsError case final message?)
-          padded(
-            Text('Les réunions ne s’affichent pas. $message', style: error),
-          ),
-        if (late.isNotEmpty) ...[
-          padded(
-            Text(
-              'En retard',
-              style: theme.textTheme.titleSmall?.copyWith(
-                color: theme.colorScheme.error,
+    return MonthPlanning(
+      month: month,
+      today: page.today,
+      grid: _grid,
+      data: data,
+      marks: [
+        for (final (turn, task) in turns)
+          turnMark(turn, task, theme.colorScheme),
+      ],
+      bars: [
+        for (final (turn, task) in turns)
+          if (!_late(turn))
+            if (turn.shownOn
+                    .where((d) => DateUtils.isSameMonth(d, month))
+                    .firstOrNull
+                case final day?)
+              (
+                fromDay: day,
+                toDay: turn.doneOn == null ? turn.toDay : day,
+                bar: _bar(turn, task),
               ),
+      ],
+      apart: [
+        if (late.isNotEmpty) ...[
+          Text(
+            'En retard',
+            style: theme.textTheme.titleSmall?.copyWith(
+              color: theme.colorScheme.error,
             ),
           ),
           const SizedBox(height: 4),
           for (final turn in late)
-            padded(
-              DayRow(
-                day: turn.toDay,
-                inMonth: DateUtils.isSameMonth(turn.toDay, month),
-                color: theme.colorScheme.error,
-                children: [
-                  _bar(turn, page.tasks.firstWhere((t) => t.id == turn.taskId)),
-                ],
-              ),
-            ),
-          const Divider(height: 16, indent: 16, endIndent: 16),
-        ],
-        if (data.turns == null && data.error == null)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (listed.isEmpty && late.isEmpty)
-          padded(
-            Text(
-              page.turns.isEmpty
-                  ? 'Aucune tâche planifiée pour l’instant : le staff d’unité les planifie ici, à tour de rôle entre les sections.'
-                  : 'Rien de prévu ce mois-ci.',
-            ),
-          ),
-        for (final day in listed)
-          padded(
             DayRow(
-              key: _rows.putIfAbsent(day, GlobalKey.new),
-              day: day,
-              until: days[day]!.until.isAfter(day) ? days[day]!.until : null,
+              day: turn.toDay,
+              inMonth: DateUtils.isSameMonth(turn.toDay, month),
+              color: theme.colorScheme.error,
               children: [
-                for (final meeting in days[day]!.meetings) MeetingBar(meeting),
-                for (final (turn, task) in days[day]!.turns) _bar(turn, task),
+                _bar(turn, page.tasks.firstWhere((t) => t.id == turn.taskId)),
               ],
             ),
-          ),
+        ],
       ],
-    );
-  }
-
-  /// Back to the month of [today]. A phone's line has no room for the [words]: the day's number on a
-  /// calendar stands for them.
-  Widget _todayButton(DateTime today, {required bool words}) => words
-      ? TextButton(
-          onPressed: () => _show(today),
-          child: const Text('Aujourd’hui'),
-        )
-      : IconButton(
-          tooltip: 'Aujourd’hui',
-          visualDensity: VisualDensity.compact,
-          onPressed: () => _show(today),
-          icon: Stack(
-            alignment: Alignment.center,
-            children: [
-              const Icon(LineIcons.calendarBlank),
-              Padding(
-                padding: const EdgeInsets.only(top: 5),
-                child: Text(
-                  '${today.day}',
-                  textScaler: TextScaler.noScaling,
-                  style: const TextStyle(
-                    fontSize: 10,
-                    height: 1,
-                    letterSpacing: 0,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        );
-
-  Widget _viewButtons() {
-    final scheme = Theme.of(context).colorScheme;
-    return ToggleButtons(
-      isSelected: [_grid, !_grid],
-      onPressed: (i) => setState(() => _grid = i == 0),
-      constraints: const BoxConstraints(minWidth: 40, minHeight: 36),
-      borderRadius: BorderRadius.circular(18),
-      borderWidth: 1.5,
-      borderColor: scheme.outline,
-      selectedBorderColor: scheme.outline,
-      fillColor: scheme.primaryContainer,
-      children: const [
-        Tooltip(
-          message: 'Grille du mois',
-          child: DuoIcon(DuoIcons.calendarDots),
-        ),
-        Tooltip(message: 'Liste du mois', child: DuoIcon(DuoIcons.listBullets)),
-      ],
+      empty: page.turns.isEmpty
+          ? 'Aucune tâche planifiée pour l’instant : le staff d’unité les planifie ici, à tour de rôle entre les sections.'
+          : 'Rien de prévu ce mois-ci.',
     );
   }
 
@@ -675,50 +529,23 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
                     : null,
               ),
             ),
-            _viewButtons(),
+            MonthViewButtons(
+              grid: _grid,
+              onChanged: (grid) => setState(() => _grid = grid),
+            ),
           ],
         ),
       ),
       const SizedBox(height: 8),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: LayoutBuilder(
-          builder: (context, box) => Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Mois précédent',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(LineIcons.caretLeft),
-                      onPressed: () =>
-                          _show(DateTime(month.year, month.month - 1)),
-                    ),
-                    Flexible(
-                      child: Text(
-                        MaterialLocalizations.of(
-                          context,
-                        ).formatMonthYear(month),
-                        softWrap: false,
-                        overflow: TextOverflow.fade,
-                        style: theme.textTheme.titleMedium,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Mois suivant',
-                      visualDensity: VisualDensity.compact,
-                      icon: const Icon(LineIcons.caretRight),
-                      onPressed: () =>
-                          _show(DateTime(month.year, month.month + 1)),
-                    ),
-                    if (!DateUtils.isSameMonth(month, page.today))
-                      _todayButton(page.today, words: box.maxWidth >= 500),
-                  ],
-                ),
-              ),
-              if (page.sections.isNotEmpty)
-                InkWell(
+        child: MonthBar(
+          month: month,
+          today: page.today,
+          onShow: (month) => setState(() => _month = month),
+          trailing: page.sections.isEmpty
+              ? null
+              : InkWell(
                   borderRadius: BorderRadius.circular(8),
                   onTap: () => setState(() => _mine = !mine),
                   child: Row(
@@ -738,12 +565,11 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
                     ],
                   ),
                 ),
-            ],
-          ),
         ),
       ),
       MonthLoader(
         month: month,
+        read: context.readApp.turnsBetween,
         meetings: page.meetingsLinked,
         stamp: page,
         builder: (_, data) => _monthPart(page, data, shows),
@@ -780,19 +606,6 @@ class _TasksScreenState extends State<TasksScreen> with ReloadsWhenBack {
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
-    return RefreshIndicator(
-      onRefresh: _load,
-      // Not a list: every row is built, for a tap on the grid to bring any into view.
-      child: SingleChildScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: PageWidth(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: _body(page),
-          ),
-        ),
-      ),
-    );
+    return PlanningPage(onRefresh: _load, children: _body(page));
   }
 }

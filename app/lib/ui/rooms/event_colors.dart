@@ -14,20 +14,21 @@ const eventColors = <int, ({String name, Color color})>{
   6: (name: 'Mandarine', color: Color(0xfff4511e)),
 };
 
+/// How a calendar draws what it shows; [outline] is null for what has none.
+typedef EventColors = ({Color ground, Color ink, Color? outline});
+
 /// How a meeting is drawn: the animateurs' own stand apart from the animés', and a section's
 /// souper is outlined.
-({Color ground, Color ink, bool outlined}) meetingColors(
-  Meeting meeting,
-  ColorScheme scheme,
-) => meeting.souperOf != null
-    ? (ground: scheme.surface, ink: scheme.onSurface, outlined: true)
+EventColors meetingColors(Meeting meeting, ColorScheme scheme) =>
+    meeting.souperOf != null
+    ? (ground: scheme.surface, ink: scheme.onSurface, outline: scheme.onSurface)
     : meeting.forLeaders
     ? (
         ground: scheme.primaryContainer,
         ink: scheme.onPrimaryContainer,
-        outlined: false,
+        outline: null,
       )
-    : (ground: scheme.primary, ink: scheme.onPrimary, outlined: false);
+    : (ground: scheme.primary, ink: scheme.onPrimary, outline: null);
 
 /// White or black, whichever reads better on [ground].
 Color inkOn(Color ground) =>

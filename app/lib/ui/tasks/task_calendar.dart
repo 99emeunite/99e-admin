@@ -2,10 +2,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../icons.dart';
+import '../planning/month_grid.dart';
+import '../planning/month_loader.dart';
 import '../rooms/event_colors.dart';
-import 'month_loader.dart';
-import 'planning_grid.dart';
+import '../scope.dart';
 import 'task_icons.dart';
+import 'turn_bar.dart';
 
 /// The [days] a task may be done on, month by month from [from] to [to], on the grid of the
 /// planning, among the unit's meetings and the turns already planned: a tap takes a day off,
@@ -68,7 +70,7 @@ class _TaskCalendarState extends State<TaskCalendar> {
       !day.isBefore(widget.from) && !day.isAfter(widget.to);
 
   /// What each colour of the month stands for.
-  Widget _legend(MonthData data) {
+  Widget _legend(MonthData<PeriodTurns> data) {
     final theme = Theme.of(context);
     final meetings = {
       for (final m in data.meetings.reversed)
@@ -83,7 +85,7 @@ class _TaskCalendarState extends State<TaskCalendar> {
     };
     // A task planned twice is read once.
     final tasks = {
-      for (final t in data.turns?.tasks ?? const <Task>[]) t.name: t.fixed,
+      for (final t in data.planned?.tasks ?? const <Task>[]) t.name: t.fixed,
     };
     Widget item(Widget mark, String text) => Row(
       mainAxisSize: MainAxisSize.min,
@@ -105,7 +107,10 @@ class _TaskCalendarState extends State<TaskCalendar> {
               decoration: BoxDecoration(
                 color: colors.ground,
                 borderRadius: BorderRadius.circular(3),
-                border: colors.outlined ? Border.all(color: colors.ink) : null,
+                border: switch (colors.outline) {
+                  null => null,
+                  final outline => Border.all(color: outline),
+                },
               ),
             ),
             kind,
@@ -148,10 +153,11 @@ class _TaskCalendarState extends State<TaskCalendar> {
     final error = TextStyle(color: theme.colorScheme.error);
     return MonthLoader(
       month: _month,
+      read: context.readApp.turnsBetween,
       meetings: widget.meetingsLinked,
       builder: (context, data) {
         final tasks = {
-          for (final t in data.turns?.tasks ?? const <Task>[]) t.id: t,
+          for (final t in data.planned?.tasks ?? const <Task>[]) t.id: t,
         };
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -200,9 +206,9 @@ class _TaskCalendarState extends State<TaskCalendar> {
             MonthGrid(
               month: _month,
               today: widget.today,
-              turns: [
-                for (final turn in data.turns?.turns ?? const <TaskTurn>[])
-                  (turn, tasks[turn.taskId]!),
+              marks: [
+                for (final turn in data.planned?.turns ?? const <TaskTurn>[])
+                  turnMark(turn, tasks[turn.taskId]!, theme.colorScheme),
               ],
               meetings: data.meetings,
               onDay: (day) => _choosingMeetings

@@ -2,21 +2,41 @@ import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, sectionJson } from './admin.js';
 import { comptaRights, isDate } from './compta.js';
-import { belgianNow, EVENT_COLORS, TIME_ZONE } from './calendar.js';
+import { belgianNow, dayNumber, EVENT_COLORS, TIME_ZONE } from './calendar.js';
 import { meetingsLinkJson } from './meetings.js';
 import { fixedTasks } from './fixed-tasks.js';
 
 const isTime = (v) => typeof v === 'string' && /T([01]\d|2[0-3]):[0-5]\d$/.test(v) && isDate(v.slice(0, -6));
 
-// Not over yet nor cancelled, the first to start first; [where] on b, a booking.
-const bookingsToCome = (db, where, ...args) =>
+// Two years: a planning is made for a scout year, or the next one with it.
+const MAX_DAYS = 731;
+
+/** Refuses what is not a period from a day to another, both included. */
+export function checkPeriod(fromDay, toDay) {
+  if (!isDate(fromDay)) throw new HttpError(400, 'invalid', { field: 'fromDay' });
+  if (!isDate(toDay) || toDay < fromDay || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'invalid', { field: 'toDay' });
+}
+
+/** The period a calendar asks for. */
+export function periodAsked(ctx) {
+  const fromDay = ctx.query.get('fromDay');
+  const toDay = ctx.query.get('toDay');
+  checkPeriod(fromDay, toDay);
+  return { fromDay, toDay };
+}
+
+// The first to start first; [where] on b, a booking.
+const bookingsOf = (db, where, ...args) =>
   db
     .prepare(
       `SELECT b.id, b.room_id, b.section_id, b.title, b.starts_at, b.ends_at, b.status, b.calendar_due, s.name AS section, u.name AS booked_by
        FROM bookings b JOIN sections s ON s.id = b.section_id LEFT JOIN users u ON u.id = b.booked_by
-       WHERE b.status <> 'cancelled' AND b.ends_at > ? AND ${where} ORDER BY b.starts_at, b.id`,
+       WHERE ${where} ORDER BY b.starts_at, b.id`,
     )
-    .all(belgianNow(), ...args);
+    .all(...args);
+
+// Not over yet nor cancelled.
+const bookingsToCome = (db, where, ...args) => bookingsOf(db, `b.status <> 'cancelled' AND b.ends_at > ? AND ${where}`, belgianNow(), ...args);
 
 /** Those that hold their room, one that waits for its approval too. */
 export const upcomingBookings = (db, where, ...args) => bookingsToCome(db, `b.status <> 'refused' AND ${where}`, ...args);
@@ -59,11 +79,12 @@ export function bookingEvents(db) {
 
 /**
  * The animateurs book, and do the tasks, for the sections they lead; the unit staff and the
- * administrators decide on the bookings to approve, and plan the tasks.
+ * administrators decide on the bookings to approve, and plan the tasks. They all read both.
  */
 export function roomRights(db, user) {
   const { leads, unitStaff } = comptaRights(db, user.id);
-  return { leads, decides: unitStaff || !!user.is_admin };
+  const decides = unitStaff || !!user.is_admin;
+  return { leads, decides, reads: decides || sectionsByBranch(db).some((s) => leads(s.id)) };
 }
 
 /** The sections, the youngest branch first. */
@@ -101,14 +122,13 @@ export function addRoomRoutes(r, db, calendar, meetings) {
   r.add('GET', '/api/rooms', (ctx) => {
     const rights = rightsOf(ctx.user);
     const sections = sectionsByBranch(db).filter((s) => rights.leads(s.id));
-    const reads = rights.decides || sections.length > 0;
     return {
-      reads,
+      reads: rights.reads,
       decides: rights.decides,
       sections: sections.map(sectionJson),
-      rooms: reads ? rooms() : [],
+      rooms: rights.reads ? rooms() : [],
       // A refusal is for the section that asked.
-      bookings: reads
+      bookings: rights.reads
         ? bookingsToCome(db, 'TRUE')
             .filter((b) => b.status !== 'refused' || rights.leads(b.section_id))
             .map((b) => bookingJson(b, rights))

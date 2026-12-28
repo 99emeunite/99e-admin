@@ -1,11 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
-import '../icons.dart';
 import '../messages.dart';
 import '../rooms/event_colors.dart';
-import 'task_icons.dart';
-import 'task_texts.dart';
+import 'meeting_texts.dart';
 
 const _corners = BorderRadius.all(Radius.circular(6));
 
@@ -86,77 +84,30 @@ class DayRow extends StatelessWidget {
   }
 }
 
-/// A meeting in the list: its label, its hours or its days, and whom it is for.
-class MeetingBar extends StatelessWidget {
-  const MeetingBar(this.meeting, {super.key});
-
-  final Meeting meeting;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = meetingColors(meeting, theme.colorScheme);
-    final detail = meetingDetail(meeting);
-    return Container(
-      constraints: const BoxConstraints(minHeight: 40),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: colors.ground,
-        borderRadius: _corners,
-        border: colors.outlined
-            ? Border.all(color: colors.ink, width: 1.5)
-            : null,
-      ),
-      child: Row(
-        children: [
-          if (meeting.souperOf case final section?) ...[
-            Image.asset(section.branch.logo, width: 24, height: 24),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
-            child: Text.rich(
-              TextSpan(
-                text: meetingLabel(meeting),
-                style: theme.textTheme.titleSmall?.copyWith(color: colors.ink),
-                children: [
-                  if (detail.isNotEmpty)
-                    TextSpan(
-                      text: '  $detail',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.ink,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A turn in the list, in the colour of its task: its section, then the task. A tap opens it on
-/// its [details], given while it is open.
-class TurnBar extends StatelessWidget {
-  const TurnBar({
+/// What a day of the list holds, in its [colors]: its title, then its detail. A tap opens it on its
+/// [details], given while it is open.
+class EventBar extends StatelessWidget {
+  const EventBar({
     super.key,
-    required this.turn,
-    required this.task,
-    required this.onTap,
+    required this.colors,
+    this.leading,
+    required this.title,
+    required this.detail,
+    this.onTap,
     this.details,
   });
 
-  final TaskTurn turn;
-  final Task task;
-  final VoidCallback onTap;
+  final EventColors colors;
+  final Widget? leading;
+  final String title;
+  final String detail;
+  final VoidCallback? onTap;
   final Widget? details;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final ground = taskColor(task.fixed, theme.colorScheme);
-    final ink = inkOn(ground);
+    final (:ground, :ink, :outline) = colors;
     final bar = Material(
       color: ground,
       borderRadius: _corners,
@@ -166,27 +117,31 @@ class TurnBar extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: 40),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: outline == null
+              ? null
+              : BoxDecoration(
+                  borderRadius: _corners,
+                  border: Border.all(color: outline, width: 1.5),
+                ),
           child: Row(
             children: [
-              Icon(
-                turn.doneOn == null
-                    ? taskIcon(task.fixed).line
-                    : LineIcons.check,
-                size: 20,
-                color: ink,
-              ),
-              const SizedBox(width: 8),
+              if (leading case final leading?) ...[
+                leading,
+                const SizedBox(width: 8),
+              ],
               Flexible(
                 child: Text.rich(
                   TextSpan(
-                    text: turn.section,
+                    text: title,
                     style: theme.textTheme.titleSmall?.copyWith(color: ink),
                     children: [
-                      TextSpan(
-                        text:
-                            '  ${task.name}${turn.doneOn == null ? '' : ' · faite'}',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: ink),
-                      ),
+                      if (detail.isNotEmpty)
+                        TextSpan(
+                          text: '  $detail',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: ink,
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -200,7 +155,7 @@ class TurnBar extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: _corners,
-        border: Border.all(color: ground, width: 1.5),
+        border: Border.all(color: outline ?? ground, width: 1.5),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -214,4 +169,22 @@ class TurnBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A meeting in the list: its label, its hours or its days, and whom it is for.
+class MeetingBar extends StatelessWidget {
+  const MeetingBar(this.meeting, {super.key});
+
+  final Meeting meeting;
+
+  @override
+  Widget build(BuildContext context) => EventBar(
+    colors: meetingColors(meeting, Theme.of(context).colorScheme),
+    leading: switch (meeting.souperOf) {
+      null => null,
+      final section => Image.asset(section.branch.logo, width: 24, height: 24),
+    },
+    title: meetingLabel(meeting),
+    detail: meetingDetail(meeting),
+  );
 }

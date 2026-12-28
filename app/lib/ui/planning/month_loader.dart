@@ -4,20 +4,21 @@ import '../../core/models.dart';
 import '../messages.dart';
 import '../scope.dart';
 
-/// What a month's calendar shows: its turns with their tasks, null until they are read, and the
-/// unit's meetings; [error] and [meetingsError] say what could not be read.
-typedef MonthData = ({
-  PeriodTurns? turns,
+/// What a month's calendar shows: what its module plans, null until it is read, and the unit's
+/// meetings; [error] and [meetingsError] say what could not be read.
+typedef MonthData<T> = ({
+  T? planned,
   List<Meeting> meetings,
   String? error,
   String? meetingsError,
 });
 
-/// Reads what [month] holds, its turns again with each new [stamp], and builds on it.
-class MonthLoader extends StatefulWidget {
+/// Reads what [month] holds, what is planned again with each new [stamp], and builds on it.
+class MonthLoader<T> extends StatefulWidget {
   const MonthLoader({
     super.key,
     required this.month,
+    required this.read,
     required this.meetings,
     this.stamp,
     required this.builder,
@@ -26,17 +27,20 @@ class MonthLoader extends StatefulWidget {
   /// Its first day.
   final DateTime month;
 
+  /// What the module plans from a day to another.
+  final Future<T> Function(DateTime fromDay, DateTime toDay) read;
+
   /// Whether an administrator chose the calendar of the unit's meetings.
   final bool meetings;
   final Object? stamp;
-  final Widget Function(BuildContext context, MonthData data) builder;
+  final Widget Function(BuildContext context, MonthData<T> data) builder;
 
   @override
-  State<MonthLoader> createState() => _MonthLoaderState();
+  State<MonthLoader<T>> createState() => _MonthLoaderState();
 }
 
-class _MonthLoaderState extends State<MonthLoader> {
-  PeriodTurns? _turns;
+class _MonthLoaderState<T> extends State<MonthLoader<T>> {
+  T? _planned;
   String? _error;
   var _meetings = <Meeting>[];
   String? _meetingsError;
@@ -44,41 +48,41 @@ class _MonthLoaderState extends State<MonthLoader> {
   @override
   void initState() {
     super.initState();
-    _loadTurns();
+    _loadPlanned();
     _loadMeetings();
   }
 
   @override
-  void didUpdateWidget(MonthLoader old) {
+  void didUpdateWidget(MonthLoader<T> old) {
     super.didUpdateWidget(old);
     if (old.month != widget.month) {
-      _turns = null;
+      _planned = null;
       _error = null;
       _meetings = [];
       _meetingsError = null;
-      _loadTurns();
+      _loadPlanned();
       _loadMeetings();
     } else if (old.stamp != widget.stamp) {
-      _loadTurns();
+      _loadPlanned();
     }
   }
 
   DateTime get _lastDay =>
       DateTime(widget.month.year, widget.month.month + 1, 0);
 
-  Future<void> _loadTurns() async {
+  Future<void> _loadPlanned() async {
     final month = widget.month;
-    PeriodTurns? turns;
+    T? planned;
     String? error;
     try {
-      turns = await context.readApp.turnsBetween(month, _lastDay);
+      planned = await widget.read(month, _lastDay);
     } catch (e) {
       error = errorText(e);
     }
     // Another month may be shown meanwhile.
     if (!mounted || month != widget.month) return;
     setState(() {
-      _turns = turns ?? _turns;
+      _planned = planned ?? _planned;
       _error = error;
     });
   }
@@ -102,7 +106,7 @@ class _MonthLoaderState extends State<MonthLoader> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context, (
-    turns: _turns,
+    planned: _planned,
     meetings: _meetings,
     error: _error,
     meetingsError: _meetingsError,
