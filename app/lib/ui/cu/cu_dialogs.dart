@@ -16,71 +16,6 @@ import '../scope.dart';
 const _maxPdf = 10 * 1024 * 1024;
 const _maxTitle = 100;
 
-/// « 20:00 » as the clock gives and takes it.
-String _hourText(TimeOfDay t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-TimeOfDay _hourOf(String text) => TimeOfDay(
-  hour: int.parse(text.substring(0, 2)),
-  minute: int.parse(text.substring(3)),
-);
-
-/// A day, chosen among those of the scouts' archives and those to come.
-class _DayTile extends StatelessWidget {
-  const _DayTile({required this.day, required this.onPicked});
-
-  final DateTime day;
-  final ValueChanged<DateTime> onPicked;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    leading: const AppIcon(AppIcons.calendarBlank),
-    title: Text(frDayDate(day)),
-    subtitle: const Text('Date du CU'),
-    onTap: () async {
-      final picked = await showDatePicker(
-        context: context,
-        initialDate: day,
-        firstDate: DateTime(1950),
-        lastDate: DateTime(DateTime.now().year + 2, 12, 31),
-      );
-      if (picked != null) onPicked(picked);
-    },
-  );
-}
-
-Widget _errorLine(BuildContext context, String error) => Padding(
-  padding: const EdgeInsets.only(bottom: 16),
-  child: Text(
-    error,
-    style: TextStyle(color: Theme.of(context).colorScheme.error),
-  ),
-);
-
-/// Saves what a form holds, and pops true; the error stays in the form otherwise.
-mixin _Saves<T extends StatefulWidget> on State<T> {
-  var busy = false;
-  String? error;
-
-  Future<void> save(Future<void> Function() write) async {
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      await write();
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          busy = false;
-          error = errorText(e);
-        });
-      }
-    }
-  }
-}
-
 /// Adds a council on [day], or changes [cu]: its day, and for one added in the app its hours and
 /// its place.
 class CuDialog extends StatefulWidget {
@@ -93,11 +28,11 @@ class CuDialog extends StatefulWidget {
   State<CuDialog> createState() => _CuDialogState();
 }
 
-class _CuDialogState extends State<CuDialog> with _Saves {
+class _CuDialogState extends State<CuDialog> with SavesForm {
   late var _day = widget.day;
   late var _timed = widget.cu == null || widget.cu!.startsAt != null;
-  late var _from = _hourOf(widget.cu?.startsAt ?? '20:00');
-  late var _to = _hourOf(widget.cu?.endsAt ?? '22:30');
+  late var _from = hourOf(widget.cu?.startsAt ?? '20:00');
+  late var _to = hourOf(widget.cu?.endsAt ?? '22:30');
   late final _place = TextEditingController(text: widget.cu?.place);
 
   @override
@@ -105,18 +40,6 @@ class _CuDialogState extends State<CuDialog> with _Saves {
     _place.dispose();
     super.dispose();
   }
-
-  Widget _hour(String label, TimeOfDay at, ValueChanged<TimeOfDay> set) =>
-      OutlinedButton(
-        onPressed: () async {
-          final picked = await showTimePicker(
-            context: context,
-            initialTime: at,
-          );
-          if (picked != null) setState(() => set(picked));
-        },
-        child: Text('$label ${_hourText(at)}'),
-      );
 
   @override
   Widget build(BuildContext context) {
@@ -133,13 +56,13 @@ class _CuDialogState extends State<CuDialog> with _Saves {
               () => context.readApp.saveCu(
                 from: cu?.day,
                 day: _day,
-                startsAt: _timed ? _hourText(_from) : null,
-                endsAt: _timed ? _hourText(_to) : null,
+                startsAt: _timed ? hourText(_from) : null,
+                endsAt: _timed ? hourText(_to) : null,
                 place: _place.text.trim(),
               ),
             ),
       children: [
-        if (error case final error?) _errorLine(context, error),
+        if (error case final error?) FormError(error),
         if (cu == null)
           const Text(
             'Il s’affiche ici et parmi les réunions, dans les Tâches et les Locaux. Il ne va pas dans Google Agenda.',
@@ -149,7 +72,11 @@ class _CuDialogState extends State<CuDialog> with _Saves {
             'L’ordre du jour et les documents du CU suivent à la nouvelle date.',
           ),
         const SizedBox(height: 8),
-        _DayTile(day: _day, onPicked: (d) => setState(() => _day = d)),
+        DayTile(
+          label: 'Date du CU',
+          day: _day,
+          onPicked: (d) => setState(() => _day = d),
+        ),
         if (cu == null || cu.added) ...[
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -162,8 +89,8 @@ class _CuDialogState extends State<CuDialog> with _Saves {
               spacing: 8,
               runSpacing: 8,
               children: [
-                _hour('De', _from, (t) => _from = t),
-                _hour('À', _to, (t) => _to = t),
+                HourButton('De', _from, (t) => setState(() => _from = t)),
+                HourButton('À', _to, (t) => setState(() => _to = t)),
               ],
             ),
           const SizedBox(height: 16),
@@ -189,7 +116,7 @@ class CuAgendaDialog extends StatefulWidget {
   State<CuAgendaDialog> createState() => _CuAgendaDialogState();
 }
 
-class _CuAgendaDialogState extends State<CuAgendaDialog> with _Saves {
+class _CuAgendaDialogState extends State<CuAgendaDialog> with SavesForm {
   late final _agenda = richTextController(widget.cu.agenda);
 
   @override
@@ -211,7 +138,7 @@ class _CuAgendaDialogState extends State<CuAgendaDialog> with _Saves {
             ),
           ),
     children: [
-      if (error case final error?) _errorLine(context, error),
+      if (error case final error?) FormError(error),
       Text('CU du ${frDate(widget.cu.day)}'),
       const SizedBox(height: 16),
       RichTextField(controller: _agenda, label: 'Ordre du jour'),
@@ -236,7 +163,7 @@ class CuDocumentDialog extends StatefulWidget {
   State<CuDocumentDialog> createState() => _CuDocumentDialogState();
 }
 
-class _CuDocumentDialogState extends State<CuDocumentDialog> with _Saves {
+class _CuDocumentDialogState extends State<CuDocumentDialog> with SavesForm {
   late var _day = widget.document.day;
   late final _title = TextEditingController(text: widget.document.title);
 
@@ -259,8 +186,12 @@ class _CuDocumentDialogState extends State<CuDocumentDialog> with _Saves {
             ),
           ),
     children: [
-      if (error case final error?) _errorLine(context, error),
-      _DayTile(day: _day, onPicked: (d) => setState(() => _day = d)),
+      if (error case final error?) FormError(error),
+      DayTile(
+        label: 'Date du CU',
+        day: _day,
+        onPicked: (d) => setState(() => _day = d),
+      ),
       const SizedBox(height: 8),
       TextField(
         controller: _title,
@@ -409,9 +340,13 @@ class _ImportCuDialogState extends State<ImportCuDialog> {
       const Divider(height: 32),
       Text(r.name, style: Theme.of(context).textTheme.titleSmall),
       if (r.trouble case final trouble?)
-        _errorLine(context, '$trouble Il ne sera pas importé.')
+        FormError('$trouble Il ne sera pas importé.')
       else ...[
-        _DayTile(day: r.day, onPicked: (day) => setState(() => r.day = day)),
+        DayTile(
+          label: 'Date du CU',
+          day: r.day,
+          onPicked: (day) => setState(() => r.day = day),
+        ),
         const SizedBox(height: 8),
         TextField(
           controller: r.title,
@@ -450,7 +385,7 @@ class _ImportCuDialogState extends State<ImportCuDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (_error case final error?) _errorLine(context, error),
+            if (_error case final error?) FormError(error),
             Text(
               _reading
                   ? 'Lecture des fichiers…'

@@ -232,3 +232,100 @@ class _NameDialogState extends State<NameDialog> {
     );
   }
 }
+
+/// « 20:00 » as the clock gives and takes it.
+String hourText(TimeOfDay t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+TimeOfDay hourOf(String text) => TimeOfDay(
+  hour: int.parse(text.substring(0, 2)),
+  minute: int.parse(text.substring(3)),
+);
+
+/// « [label] 20:00 », which opens the clock to choose another hour.
+class HourButton extends StatelessWidget {
+  const HourButton(this.label, this.at, this.onPicked, {super.key});
+
+  final String label;
+  final TimeOfDay at;
+  final ValueChanged<TimeOfDay> onPicked;
+
+  @override
+  Widget build(BuildContext context) => OutlinedButton(
+    onPressed: () async {
+      final picked = await showTimePicker(context: context, initialTime: at);
+      if (picked != null) onPicked(picked);
+    },
+    child: Text('$label ${hourText(at)}'),
+  );
+}
+
+/// A day, chosen among those of the scouts' archives and those to come.
+class DayTile extends StatelessWidget {
+  const DayTile({
+    super.key,
+    required this.label,
+    required this.day,
+    required this.onPicked,
+  });
+
+  final String label;
+  final DateTime day;
+  final ValueChanged<DateTime> onPicked;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: const AppIcon(AppIcons.calendarBlank),
+    title: Text(frDayDate(day)),
+    subtitle: Text(label),
+    onTap: () async {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: day,
+        firstDate: DateTime(1950),
+        lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+      );
+      if (picked != null) onPicked(picked);
+    },
+  );
+}
+
+/// Why a form was not saved, above its fields.
+class FormError extends StatelessWidget {
+  const FormError(this.error, {super.key});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: Text(
+      error,
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+  );
+}
+
+/// Saves what a form holds, and pops true; the error stays in the form otherwise.
+mixin SavesForm<T extends StatefulWidget> on State<T> {
+  var busy = false;
+  String? error;
+
+  Future<void> save(Future<void> Function() write) async {
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await write();
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = errorText(e);
+        });
+      }
+    }
+  }
+}
