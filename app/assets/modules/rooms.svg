@@ -35,14 +35,13 @@
 <path d="M-8 50H106V89H-8Z" fill="#fff6e2"/>
 <path d="M8 57h6M20 61h6M10 69h6M24 73h6M7 80h6M19 54h5M27 66h5M66 81h6M84 77h5M77 84h5M86 54h4" stroke="#dcc79f" stroke-width="1.5" stroke-linecap="round"/>
 <path d="M-8 50H106V52.5H-8Z" fill="#d9c49a"/>
-<path d="M35 51H63V86H35Z" fill="#131216"/>
-<path d="M36.5 53.5H61.5V86H36.5Z" fill="#26242a"/>
-<path d="M36.5 61.5H61.5M49 53.5V61.5" stroke="#55525c" stroke-width="1.1"/>
-<rect x="42" y="54.7" width="14" height="2.2" rx="1.1" fill="#ffc94f"/>
-<path d="M44.5 62H53V86H44.5Z" fill="#ffdf94"/>
-<path d="M47.5 63.5L53 62V86L47.5 84.5Z" fill="#131216"/>
+<path d="M35 57H63V86H35Z" fill="#131216"/>
+<path d="M36.5 58.5H61.5V86H36.5Z" fill="#26242a"/>
+<path d="M36.5 63.5H61.5M49 58.5V63.5" stroke="#55525c" stroke-width="1.1"/>
+<path d="M44.5 64H53V86H44.5Z" fill="#ffdf94"/>
+<path d="M47.5 65.5L53 64V86L47.5 84.5Z" fill="#131216"/>
 <circle cx="48.9" cy="74.5" r=".9" fill="#c9ccd6"/>
-<path d="M53 62V86" stroke="#55525c" stroke-width="1"/>
+<path d="M53 64V86" stroke="#55525c" stroke-width="1"/>
 <path d="M33 86H65V89.5H33Z" fill="#9aa0ab"/>
 <path d="M-8 89H106V104H-8Z" fill="#59606e"/>
 <path d="M-8 89H106V90.8H-8Z" fill="#7c8492"/>
