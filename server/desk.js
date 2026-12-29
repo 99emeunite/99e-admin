@@ -433,14 +433,17 @@ function importDesk(db, file, year, userId, apply) {
       const storedCubTotem = (d) => stored.get(d)?.cub_totem ?? null;
       const patrolsKept = new Map(
         db
-          .prepare('SELECT p.desk_id, m.section_id, m.patrol, m.desk_patrol FROM patrol_members m JOIN people p ON p.id = m.person_id WHERE m.scout_year_id = ?')
+          .prepare('SELECT p.desk_id, m.section_id, m.patrol, m.desk_patrol, m.leads FROM patrol_members m JOIN people p ON p.id = m.person_id WHERE m.scout_year_id = ?')
           .all(year.id)
           .map((m) => [`${m.desk_id} ${m.section_id}`, m]),
       );
       const patrolIn = (p, code, section) => {
         const led = p.functions.has(`${code}\u0000${LED}`) && PATROL_BRANCHES.includes(section.branch);
         const desk = led ? (p.patrols.get(code) ?? null) : null;
-        return { desk, patrol: led ? patrolAfter(patrolsKept.get(`${p.deskId} ${section.id}`), desk) : null };
+        const kept = patrolsKept.get(`${p.deskId} ${section.id}`);
+        const patrol = led ? patrolAfter(kept, desk) : null;
+        // Desk does not say who leads one: whoever it moves to another does not lead that one.
+        return { desk, patrol, leads: kept?.patrol === patrol ? kept.leads : 0 };
       };
       const sections = [];
       const sectionId = new Map();
@@ -498,7 +501,7 @@ function importDesk(db, file, year, userId, apply) {
       );
       const register = db.prepare('INSERT INTO registrations (scout_year_id, person_id, family) VALUES (?, ?, ?)');
       const member = db.prepare('INSERT INTO memberships (scout_year_id, person_id, section_id, function) VALUES (?, ?, ?, ?)');
-      const inPatrol = db.prepare('INSERT INTO patrol_members (scout_year_id, person_id, section_id, patrol, desk_patrol) VALUES (?, ?, ?, ?, ?)');
+      const inPatrol = db.prepare('INSERT INTO patrol_members (scout_year_id, person_id, section_id, patrol, desk_patrol, leads) VALUES (?, ?, ?, ?, ?, ?)');
       const delegate = db.prepare('INSERT INTO delegates (scout_year_id, person_id, function) VALUES (?, ?, ?)');
       const contact = db.prepare(
         'INSERT INTO contacts (person_id, kind, last_name, first_name, email, phone, mobile) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -521,8 +524,8 @@ function importDesk(db, file, year, userId, apply) {
           member.run(year.id, id, sectionId.get(code), fn);
         }
         for (const s of sections.filter((s) => file.sections.get(s.code).people.has(p.deskId))) {
-          const { desk, patrol } = patrolIn(p, s.code, s);
-          if (desk !== null || patrol !== null) inPatrol.run(year.id, id, s.id, patrol, desk);
+          const { desk, patrol, leads } = patrolIn(p, s.code, s);
+          if (desk !== null || patrol !== null) inPatrol.run(year.id, id, s.id, patrol, desk, leads);
         }
         for (const fn of p.delegations) delegate.run(year.id, id, fn);
       }
@@ -731,7 +734,7 @@ export function addDeskRoutes(r, db) {
     const held = Map.groupBy(
       db
         .prepare(
-          `SELECT m.person_id, m.section_id, m.function, s.name, s.branch, o.patrol, ${COUNTED_BIRTH_YEAR} AS counted_birth_year,
+          `SELECT m.person_id, m.section_id, m.function, s.name, s.branch, o.patrol, o.leads, ${COUNTED_BIRTH_YEAR} AS counted_birth_year,
                   EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = m.person_id AND t.section_id = m.section_id) AS treasurer
            FROM memberships m JOIN sections s ON s.id = m.section_id ${WITH_PATROL} WHERE m.scout_year_id = ?`,
         )
@@ -762,6 +765,7 @@ export function addDeskRoutes(r, db) {
             branch: ms[0].branch,
             functions,
             patrol: ms[0].patrol,
+            leadsPatrol: !!ms[0].leads,
             sectionYear: sectionYear(ms[0].branch, functions, year.start_year, p.birth_date, ms[0].counted_birth_year),
             treasurer: !!(year.is_current && ms[0].treasurer),
           };
@@ -818,7 +822,7 @@ export function addDeskRoutes(r, db) {
     const card = cardsIn(yearId);
     const people = db
       .prepare(
-        `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions, o.patrol, ${COUNTED_BIRTH_YEAR} AS counted_birth_year,
+        `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions, o.patrol, o.leads, ${COUNTED_BIRTH_YEAR} AS counted_birth_year,
                 EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
          FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id ${WITH_PATROL}
          WHERE m.section_id = ? AND m.scout_year_id = ? GROUP BY p.id`,
@@ -831,6 +835,7 @@ export function addDeskRoutes(r, db) {
           cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
           functions,
           patrol: p.patrol,
+          leadsPatrol: !!p.leads,
           sectionYear: sectionYear(section.branch, functions, year.start_year, p.birth_date, p.counted_birth_year),
           treasurer: !!(year.is_current && p.treasurer),
         };
@@ -860,39 +865,44 @@ export function addDeskRoutes(r, db) {
     return person;
   };
   const readPatrol = (v, field) => str(v, { min: 1, max: 60, field });
-  const putInPatrol = (yearId, personId, sectionId, patrol) =>
+  const putInPatrol = (yearId, personId, sectionId, patrol, leads) =>
     db
       .prepare(
-        `INSERT INTO patrol_members (scout_year_id, person_id, section_id, patrol) VALUES (?, ?, ?, ?)
-         ON CONFLICT (scout_year_id, person_id, section_id) DO UPDATE SET patrol = excluded.patrol`,
+        `INSERT INTO patrol_members (scout_year_id, person_id, section_id, patrol, leads) VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (scout_year_id, person_id, section_id) DO UPDATE SET patrol = excluded.patrol, leads = excluded.leads`,
       )
-      .run(yearId, personId, sectionId, patrol);
+      .run(yearId, personId, sectionId, patrol, leads ? 1 : 0);
 
-  // The sizaine or patrouille [name] of the section is made of [personIds], whatever one they were in:
-  // a new one, or the one named [from] until now, which none of them left in it dissolves.
+  // The sizaine or patrouille [name] of the section is made of [personIds], whatever one they were in,
+  // and led by [leaderIds] among them, one, several or none: a new one, or the one named [from] until
+  // now, which none of them left in it dissolves.
   r.add('PATCH', '/api/members/sections/:id/patrols', (ctx) => {
     const { sectionId, yearId, led } = ledIn(ctx, PATROL_BRANCHES);
-    const { from, personIds } = ctx.body;
+    const { from, personIds, leaderIds } = ctx.body;
     const name = readPatrol(ctx.body.name, 'name');
     if (from !== null && typeof from !== 'string') throw new HttpError(400, 'invalid', { field: 'from' });
     if (!Array.isArray(personIds) || !personIds.every((p) => led.some((m) => m.id === p))) throw new HttpError(400, 'invalid', { field: 'personIds' });
+    if (!Array.isArray(leaderIds) || !leaderIds.every((p) => personIds.includes(p))) throw new HttpError(400, 'invalid', { field: 'leaderIds' });
     if (led.some((m) => m.patrol !== null && m.patrol !== from && plain(m.patrol) === plain(name))) throw new HttpError(409, 'patrol_name_taken');
     tx(db, () => {
       for (const m of led) {
-        if (personIds.includes(m.id)) putInPatrol(yearId, m.id, sectionId, name);
-        else if (m.patrol !== null && m.patrol === from) putInPatrol(yearId, m.id, sectionId, null);
+        if (personIds.includes(m.id)) putInPatrol(yearId, m.id, sectionId, name, leaderIds.includes(m.id));
+        else if (m.patrol !== null && m.patrol === from) putInPatrol(yearId, m.id, sectionId, null, false);
       }
     });
     return { ok: true };
   });
-  // One animé alone, put in a sizaine or patrouille of the section, in a new one, or in none (null).
+  // One animé alone, put in a sizaine or patrouille of the section, in a new one, or in none (null),
+  // leading it or not.
   r.add('PATCH', '/api/members/sections/:id/people/:personId/patrol', (ctx) => {
     const { sectionId, yearId, led } = ledIn(ctx, PATROL_BRANCHES);
     const person = oneOf(led, ctx);
     const typed = ctx.body.patrol === null ? null : readPatrol(ctx.body.patrol, 'patrol');
     // « bruns » typed beside « Bruns » is the same one.
     const patrol = typed && (led.find((m) => m.patrol !== null && plain(m.patrol) === plain(typed))?.patrol ?? typed);
-    putInPatrol(yearId, person.id, sectionId, patrol);
+    const { leads } = ctx.body;
+    if (typeof leads !== 'boolean' || (leads && patrol === null)) throw new HttpError(400, 'invalid', { field: 'leads' });
+    putInPatrol(yearId, person.id, sectionId, patrol, leads);
     return { ok: true };
   });
   // Which year an animé is in, in the section; the one their birth date gives is not kept, so that

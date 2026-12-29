@@ -1735,16 +1735,18 @@ void main() {
   );
 
   testWidgets(
-    'the animés of a meute are listed by sizaine, those in none last; a reader of the page makes a new one, or changes one, and dissolves it once confirmed',
+    'the animés of a meute are listed by sizaine, those in none last, the sizeniers first in theirs; a reader of the page makes a new one, or changes one and who leads it, and dissolves it once confirmed',
     (tester) async {
       Map<String, dynamic> cub(
         int id,
         String first,
         String last, [
         String? sizaine,
+        bool sizenier = false,
       ]) => {
         ...person(id, first, last, ['Scout']),
         'patrol': sizaine,
+        'leadsPatrol': sizenier,
       };
       final server = FakeServer({
         'GET /api/me': (_) =>
@@ -1758,7 +1760,7 @@ void main() {
               cub(1, 'Mowgli', 'Jungle'),
               cub(2, 'Rikki', 'Mangouste', 'Gris'),
               cub(3, 'Ikki', 'Porc-épic', 'Bruns'),
-              cub(4, 'Rama', 'Buffle', 'Gris'),
+              cub(4, 'Rama', 'Buffle', 'Gris', true),
               person(5, 'Baloo', 'Ours', ['Animateur']),
             ],
           },
@@ -1786,6 +1788,7 @@ void main() {
           'Sizaine Bruns (1)',
           'Ikki Porc-épic',
           'Sizaine Gris (2)',
+          'Rama Buffle',
           'Rikki Mangouste',
           'Sans sizaine (1)',
           'Mowgli Jungle',
@@ -1793,22 +1796,48 @@ void main() {
           tester.getTopLeft(find.text(h)).dy,
       ];
       expect(ys, orderedEquals([...ys]..sort()));
+      expect(find.text('Sizenier'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Rama Buffle'),
+          matching: find.text('Sizenier'),
+        ),
+        findsOneWidget,
+      );
 
+      Finder sizenier(String name) => find.descendant(
+        of: find
+            .ancestor(
+              of: find.widgetWithText(CheckboxListTile, name),
+              matching: find.byType(Row),
+            )
+            .first,
+        matching: find.widgetWithText(FilterChip, 'Sizenier'),
+      );
       await press(find.text('Nouvelle sizaine'));
+      expect(sizenier('Mowgli Jungle'), findsNothing);
       expect(find.widgetWithText(CheckboxListTile, 'Baloo Ours'), findsNothing);
       await tester.enterText(field('Nom'), 'Blancs');
       await press(find.widgetWithText(CheckboxListTile, 'Mowgli Jungle'));
       await press(find.widgetWithText(CheckboxListTile, 'Rama Buffle'));
+      await press(sizenier('Mowgli Jungle'));
+      await press(sizenier('Rama Buffle'));
       await press(find.text('Enregistrer'));
       expect(sent().last, {
         'yearId': 1,
         'from': null,
         'name': 'Blancs',
         'personIds': [1, 4],
+        'leaderIds': [1, 4],
       });
 
       await press(find.byTooltip('Modifier : Sizaine Gris'));
+      expect(
+        tester.widget<FilterChip>(sizenier('Rama Buffle')).selected,
+        isTrue,
+      );
       await tester.enterText(field('Nom'), 'Loups gris');
+      await press(sizenier('Rikki Mangouste'));
       await press(find.widgetWithText(CheckboxListTile, 'Rama Buffle'));
       await press(find.text('Enregistrer'));
       expect(sent().last, {
@@ -1816,6 +1845,7 @@ void main() {
         'from': 'Gris',
         'name': 'Loups gris',
         'personIds': [2],
+        'leaderIds': [2],
       });
 
       await press(find.byTooltip('Modifier : Sizaine Bruns'));
@@ -1828,6 +1858,7 @@ void main() {
         'from': 'Bruns',
         'name': 'Bruns',
         'personIds': [],
+        'leaderIds': [],
       });
       expect(find.text('Nouvelle sizaine'), findsOneWidget);
     },
@@ -1927,19 +1958,27 @@ void main() {
           'from': null,
           'name': 'Loutres',
           'personIds': [1, 3],
+          'leaderIds': [],
         },
       ]);
     },
   );
 
   testWidgets(
-    'an animé’s page says their patrouille and changes it: another of the troupe, none, or a new one; one who does not read the section reads it alone, and a section of another branch has none to define',
+    'an animé’s page says their patrouille and whether they are its CP, and changes both: another of the troupe, which they do not lead unasked, none, or a new one; one who does not read the section reads it alone, and a section of another branch has none to define',
     (tester) async {
-      Map<String, dynamic> scout(int id, String first, String? patrouille) {
+      Map<String, dynamic> scout(
+        int id,
+        String first,
+        String? patrouille, {
+        bool cp = false,
+      }) {
         final p = registered(person(id, first, 'Scout-Test', ['Scout']), [
           troupe,
         ]);
-        (p['memberships'] as List).cast<Map>().single['patrol'] = patrouille;
+        (p['memberships'] as List).cast<Map>().single
+          ..['patrol'] = patrouille
+          ..['leadsPatrol'] = cp;
         return p;
       }
 
@@ -1952,7 +1991,7 @@ void main() {
           registryJson(
             read,
             people: [
-              scout(4, 'Kaa', 'Aigles'),
+              scout(4, 'Kaa', 'Aigles', cp: true),
               scout(5, 'Ikki', 'Castors'),
               scout(6, 'Rama', null),
             ],
@@ -1987,7 +2026,7 @@ void main() {
         for (final b in server.bodiesOf(
           'PATCH /api/members/sections/4/people/$id/patrol',
         ))
-          [b['yearId'], b['patrol']],
+          [b['yearId'], b['patrol'], b['leads']],
       ];
       await pumpApp(
         tester,
@@ -1997,27 +2036,31 @@ void main() {
       );
       await wholePage(tester);
       expect(find.text('Patrouille : Aigles'), findsOneWidget);
+      expect(find.text('CP'), findsOneWidget);
       await tap(find.byTooltip('Modifier la patrouille'));
       expect(find.text('Patrouille de Kaa'), findsOneWidget);
       await tap(find.widgetWithText(ChoiceChip, 'Castors'));
       await tap(find.text('Enregistrer'));
       await tap(find.byTooltip('Modifier la patrouille'));
       await tap(find.widgetWithText(ChoiceChip, 'Aucune'));
+      expect(find.byType(SwitchListTile), findsNothing);
       await tap(find.text('Enregistrer'));
       expect(sent(4), [
-        [1, 'Castors'],
-        [1, null],
+        [1, 'Castors', false],
+        [1, null, false],
       ]);
 
       await go('/members/people/6');
       expect(find.text('Patrouille : à définir'), findsOneWidget);
+      expect(find.text('CP'), findsNothing);
       await tap(find.byTooltip('Modifier la patrouille'));
       await tap(find.widgetWithText(ChoiceChip, 'Nouvelle…'));
       await tester.enterText(field('Nom de la patrouille'), 'Loutres');
       await tester.pumpAndSettle();
+      await tap(find.widgetWithText(SwitchListTile, 'CP'));
       await tap(find.text('Enregistrer'));
       expect(sent(6), [
-        [1, 'Loutres'],
+        [1, 'Loutres', true],
       ]);
 
       read = [];

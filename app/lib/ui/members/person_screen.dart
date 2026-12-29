@@ -336,6 +336,7 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
             contentPadding: EdgeInsets.zero,
             leading: const AppIcon(AppIcons.usersFour),
             title: Text('$kind : ${m.patrol ?? 'à définir'}'),
+            subtitle: m.leadsPatrol ? Text(m.branch.patrolLeader!) : null,
             trailing: registry.sections.any((s) => s.id == m.sectionId)
                 ? IconButton(
                     tooltip: 'Modifier la ${kind.toLowerCase()}',

@@ -460,6 +460,7 @@ class AppState extends ChangeNotifier {
                     for (final f in m['functions'] as List) f as String,
                   ],
                   patrol: m['patrol'] as String?,
+                  leadsPatrol: m['leadsPatrol'] == true,
                   sectionYear: sectionYearFrom(m['sectionYear']),
                   treasurer: m['treasurer'] == true,
                 ),
@@ -488,16 +489,17 @@ class AppState extends ChangeNotifier {
   }
 
   /// Puts an animé of a section in the sizaine or patrouille [patrol], a new one if it has none of
-  /// that name, or in none.
+  /// that name, or in none; [leads]: as its sizenier or its chef de patrouille.
   Future<void> setPatrol(
     int sectionId,
     int personId,
     String? patrol, {
+    required bool leads,
     required int yearId,
   }) => _call(
     () => api.patch(
       '/api/members/sections/$sectionId/people/$personId/patrol',
-      {'yearId': yearId, 'patrol': patrol},
+      {'yearId': yearId, 'patrol': patrol, 'leads': leads},
     ),
   );
 
@@ -515,20 +517,23 @@ class AppState extends ChangeNotifier {
     ),
   );
 
-  /// Makes the sizaine or patrouille [name] of [personIds] in the scout year [yearId]: a new one, or
-  /// the one named [from] until now, which no one left in it dissolves.
+  /// Makes the sizaine or patrouille [name] of [personIds], led by [leaderIds] among them, in the
+  /// scout year [yearId]: a new one, or the one named [from] until now, which no one left in it
+  /// dissolves.
   Future<void> definePatrol(
     int sectionId, {
     required int yearId,
     required String? from,
     required String name,
     required List<int> personIds,
+    required List<int> leaderIds,
   }) => _call(
     () => api.patch('/api/members/sections/$sectionId/patrols', {
       'yearId': yearId,
       'from': from,
       'name': name,
       'personIds': personIds,
+      'leaderIds': leaderIds,
     }),
   );
 

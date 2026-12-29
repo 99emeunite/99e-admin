@@ -200,6 +200,13 @@ enum Branch {
     eclaireurs => 'Patrouille',
     _ => null,
   };
+
+  /// What an animé who leads one of these is, short enough to stand beside a name.
+  String? get patrolLeader => switch (this) {
+    louveteaux => 'Sizenier',
+    eclaireurs => 'CP',
+    _ => null,
+  };
 }
 
 /// [members] by the sizaine or patrouille [patrolOf] gives them, by name, those in none last.
@@ -277,14 +284,15 @@ SectionYear? sectionYearFrom(dynamic json) => switch (json) {
 /// « 1re », « 2e ».
 String ordinal(int n) => n == 1 ? '1re' : '${n}e';
 
-/// What a member is in one of their sections, with their sizaine or their patrouille ([patrol]);
-/// [treasurer]: they keep its books.
+/// What a member is in one of their sections, with their sizaine or their patrouille ([patrol]),
+/// which they may lead; [treasurer]: they keep its books.
 typedef Membership = ({
   int sectionId,
   String name,
   Branch branch,
   List<String> functions,
   String? patrol,
+  bool leadsPatrol,
   SectionYear? sectionYear,
   bool treasurer,
 });
@@ -364,6 +372,7 @@ class Person {
     this.userName,
     this.functions = const [],
     this.patrol,
+    this.leadsPatrol = false,
     this.sectionYear,
     this.treasurer = false,
   });
@@ -419,6 +428,7 @@ class Person {
       userName: user?['name'] as String?,
       functions: [for (final f in j['functions'] as List) f as String],
       patrol: j['patrol'] as String?,
+      leadsPatrol: j['leadsPatrol'] == true,
       sectionYear: sectionYearFrom(j['sectionYear']),
       treasurer: j['treasurer'] == true,
     );
@@ -461,6 +471,9 @@ class Person {
 
   /// Their sizaine or their patrouille in the section listed.
   final String? patrol;
+
+  /// They are its sizenier or its chef de patrouille, alone or with others.
+  final bool leadsPatrol;
 
   /// In the section listed.
   final SectionYear? sectionYear;

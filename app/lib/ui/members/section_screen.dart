@@ -16,7 +16,7 @@ import 'members_year.dart';
 import 'patrol_dialog.dart';
 
 /// A section and its members in a scout year, as Desk lists them, grouped by function, the animés by
-/// sizaine or patrouille, which whoever reads the page may define.
+/// sizaine or patrouille, those who lead it first, which whoever reads the page may define.
 class SectionScreen extends StatefulWidget {
   const SectionScreen({super.key, required this.sectionId, this.yearId});
 
@@ -115,6 +115,11 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (p.leadsPatrol)
+            Text(
+              _section!.branch.patrolLeader!,
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
           if (p.treasurer)
             const Tooltip(
               message: 'Comptable de la section',
@@ -182,7 +187,10 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
                 ),
             ],
           ),
-        for (final p in members) _member(p),
+        for (final p in members)
+          if (p.leadsPatrol) _member(p),
+        for (final p in members)
+          if (!p.leadsPatrol) _member(p),
       ],
       const SizedBox(height: 8),
       Align(

@@ -1293,6 +1293,10 @@ const MIGRATIONS = [
   ALTER TABLE camp_activities ADD COLUMN pass_ambition TEXT;
   ALTER TABLE camp_activities ADD COLUMN pass_value TEXT;
   `,
+  // v84. leads: they are the sizenier or the chef de patrouille of the one they are in, alone or not.
+  `
+  ALTER TABLE patrol_members ADD COLUMN leads INTEGER NOT NULL DEFAULT 0 CHECK (leads IN (0, 1));
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

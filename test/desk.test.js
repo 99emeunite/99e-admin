@@ -117,6 +117,7 @@ describe('Desk import', () => {
       cubTotem: { name: 'Akela', fixed: true },
       functions: ['Animateur responsable'],
       patrol: null,
+      leadsPatrol: false,
       sectionYear: null,
       treasurer: false,
     });
@@ -574,10 +575,10 @@ describe('the members, a module', () => {
     const found = async (firstName) => (await call('/api/members', { token: tokens[firstName] })).data.people;
     const inMeute = await people('louveteaux');
     const asListed = (firstName, memberships) => {
-      const { treasurer, patrol, sectionYear, ...card } = inMeute.find((p) => p.firstName === firstName);
+      const { treasurer, patrol, leadsPatrol, sectionYear, ...card } = inMeute.find((p) => p.firstName === firstName);
       return { ...card, functions: memberships.flatMap((m) => m.functions), sections: memberships.map((m) => m.name), memberships };
     };
-    const inThe = (branch, name, functions, treasurer) => ({ sectionId: ids[branch], name, branch, functions, patrol: null, sectionYear: null, treasurer });
+    const inThe = (branch, name, functions, treasurer) => ({ sectionId: ids[branch], name, branch, functions, patrol: null, leadsPatrol: false, sectionYear: null, treasurer });
     const [cub, animateur, lead, ...others] = await found('Raksha');
     assert.deepEqual(cub, asListed('Mowgli', [{ ...inThe('louveteaux', 'MEUTE FLEUR ROUGE', ['Scout'], false), sectionYear: { year: 3, byBirth: 3, of: 4 } }]));
     assert.deepEqual(cub.contacts.map((c) => [c.kind, c.firstName, c.mobile]), [['Mère', 'Raksha', '0470 11 22 33']]);
@@ -819,9 +820,11 @@ describe('sizaines and patrouilles', () => {
     /** « Mowgli Bruns » for each cub. */
     const sizaines = async () => (await read()).filter((p) => p.functions.includes('Scout')).map((p) => `${p.firstName} ${p.patrol}`);
     const ids = async (...names) => (await read()).filter((p) => names.includes(p.firstName)).map((p) => p.id);
-    const define = async (name, names, { from = null, who = 'Baloo', section = sections.louveteaux } = {}) =>
-      call(`/api/members/sections/${section}/patrols`, { method: 'PATCH', token: who === 'Akela' ? s.admin : tokens[who], body: { yearId: year.id, from, name, personIds: await ids(...names) } });
-    return { ...s, desk, read, sizaines, ids, define };
+    /** Of the cubs, those who lead their sizaine. */
+    const sizeniers = async () => (await read()).filter((p) => p.leadsPatrol).map((p) => p.firstName);
+    const define = async (name, names, { from = null, who = 'Baloo', section = sections.louveteaux, leaders = [] } = {}) =>
+      call(`/api/members/sections/${section}/patrols`, { method: 'PATCH', token: who === 'Akela' ? s.admin : tokens[who], body: { yearId: year.id, from, name, personIds: await ids(...names), leaderIds: await ids(...leaders) } });
+    return { ...s, desk, read, sizaines, sizeniers, ids, define };
   }
 
   test('an import gives each cub and each scout the one Desk has for them, shown before it is applied and wherever they are listed; an animateur has none', async () => {
@@ -856,7 +859,7 @@ describe('sizaines and patrouilles', () => {
     const refused = await define('Bruns', ['Baloo']);
     assert.deepEqual([refused.status, refused.data.field], [400, 'personIds']);
     assert.equal((await define(' ', ['Mowgli'])).data.field, 'name');
-    const elsewhere = await call(`/api/members/sections/${sections.eclaireurs}/patrols`, { method: 'PATCH', token: tokens.Kaa, body: { yearId: year.id, from: null, name: 'Aigles', personIds: await ids('Mowgli') } });
+    const elsewhere = await call(`/api/members/sections/${sections.eclaireurs}/patrols`, { method: 'PATCH', token: tokens.Kaa, body: { yearId: year.id, from: null, name: 'Aigles', personIds: await ids('Mowgli'), leaderIds: [] } });
     assert.equal(elsewhere.data.field, 'personIds');
   });
 
@@ -865,7 +868,7 @@ describe('sizaines and patrouilles', () => {
     await desk('Bruns', 'Gris');
     const [mowgliId] = await ids('Mowgli');
     const put = (patrol, { who = 'Baloo', id = mowgliId } = {}) =>
-      call(`/api/members/sections/${sections.louveteaux}/people/${id}/patrol`, { method: 'PATCH', token: tokens[who], body: { yearId: year.id, patrol } });
+      call(`/api/members/sections/${sections.louveteaux}/people/${id}/patrol`, { method: 'PATCH', token: tokens[who], body: { yearId: year.id, patrol, leads: false } });
     assert.equal((await put('gris')).status, 200);
     assert.deepEqual(await sizaines(), ['Mowgli Gris', 'Ikki Gris'], 'typed otherwise, it is the same one');
     await put('Blancs', { who: 'Hathi' });
@@ -905,6 +908,44 @@ describe('sizaines and patrouilles', () => {
     await define('Noirs', [], { from: 'Noirs' });
     await desk('Noirs', '');
     assert.deepEqual(await sizaines(), ['Mowgli null', 'Ikki Gris']);
+  });
+
+  test('one has a sizenier, several or none, chosen among its animés; whoever leaves it leads it no more', async () => {
+    const { desk, define, sizeniers, ids, call, admin, tokens, year, sections } = await withCubs();
+    await desk('', '');
+    assert.equal((await define('Bruns', ['Mowgli', 'Ikki'], { leaders: ['Mowgli', 'Ikki'] })).status, 200);
+    assert.deepEqual(await sizeniers(), ['Mowgli', 'Ikki']);
+    const registry = (await call('/api/members', { token: admin })).data.people;
+    assert.deepEqual(registry.filter((p) => p.memberships.some((m) => m.leadsPatrol)).map((p) => p.firstName), ['Mowgli', 'Ikki']);
+
+    await define('Loups bruns', ['Mowgli', 'Ikki'], { from: 'Bruns', leaders: ['Ikki'] });
+    assert.deepEqual(await sizeniers(), ['Ikki']);
+    const refused = await define('Loups bruns', ['Mowgli'], { from: 'Loups bruns', leaders: ['Ikki'] });
+    assert.deepEqual([refused.status, refused.data.field], [400, 'leaderIds']);
+    await define('Loups bruns', ['Mowgli'], { from: 'Loups bruns' });
+    await define('Gris', ['Ikki']);
+    assert.deepEqual(await sizeniers(), []);
+
+    const [mowgliId] = await ids('Mowgli');
+    const put = (patrol, leads) =>
+      call(`/api/members/sections/${sections.louveteaux}/people/${mowgliId}/patrol`, { method: 'PATCH', token: tokens.Baloo, body: { yearId: year.id, patrol, leads } });
+    assert.equal((await put('Gris', true)).status, 200);
+    assert.deepEqual(await sizeniers(), ['Mowgli']);
+    assert.equal((await put(null, true)).data.field, 'leads');
+    await put(null, false);
+    assert.deepEqual(await sizeniers(), []);
+  });
+
+  test('the next import keeps the sizeniers, but for one Desk moves to another sizaine', async () => {
+    const { desk, define, sizaines, sizeniers } = await withCubs();
+    await desk('Bruns', 'Gris');
+    await define('Bruns', ['Mowgli'], { from: 'Bruns', leaders: ['Mowgli'] });
+    await define('Gris', ['Ikki'], { from: 'Gris', leaders: ['Ikki'] });
+    await desk('Bruns', 'Gris');
+    assert.deepEqual(await sizeniers(), ['Mowgli', 'Ikki']);
+    await desk('Gris', 'Gris');
+    assert.deepEqual(await sizaines(), ['Mowgli Gris', 'Ikki Gris']);
+    assert.deepEqual(await sizeniers(), ['Ikki']);
   });
 });
 
