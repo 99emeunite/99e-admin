@@ -8,6 +8,29 @@ import 'package:admin_scouts/ui/shell.dart';
 
 import 'support.dart';
 
+Finder _barButton(String tooltip) => find.ancestor(
+  of: find.byTooltip(tooltip),
+  matching: find.byType(BarButton),
+);
+
+/// The asset a button of the bar draws, in a square.
+Future<String> _barIcon(WidgetTester tester, String tooltip) async {
+  final loader =
+      tester
+              .widget<SvgPicture>(
+                find.descendant(
+                  of: _barButton(tooltip),
+                  matching: find.byType(SvgPicture),
+                ),
+              )
+              .bytesLoader
+          as SvgAssetLoader;
+  final drawing = await tester.runAsync(() => vg.loadPicture(loader, null));
+  expect(drawing!.size, const Size(96, 96));
+  drawing.picture.dispose();
+  return loader.assetName;
+}
+
 void main() {
   testWidgets(
     'the home page lists the modules, Compta, Membres, Ventes, Locaux and Tâches: Compta opens from it, and the modules button comes back',
@@ -110,34 +133,11 @@ void main() {
         'GET /api/notifications': (_) => (200, {'notifications': []}),
       });
       addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-      Finder button(String tooltip) => find.ancestor(
-        of: find.byTooltip(tooltip),
-        matching: find.byType(BarButton),
-      );
-      Future<String> icon(String tooltip) async {
-        final loader =
-            tester
-                    .widget<SvgPicture>(
-                      find.descendant(
-                        of: button(tooltip),
-                        matching: find.byType(SvgPicture),
-                      ),
-                    )
-                    .bytesLoader
-                as SvgAssetLoader;
-        final drawing = await tester.runAsync(
-          () => vg.loadPicture(loader, null),
-        );
-        expect(drawing!.size, const Size(96, 96));
-        drawing.picture.dispose();
-        return loader.assetName;
-      }
-
       bool ringed(String tooltip) =>
           (tester
                       .widget<Material>(
                         find.descendant(
-                          of: button(tooltip),
+                          of: _barButton(tooltip),
                           matching: find.byType(Material),
                         ),
                       )
@@ -150,10 +150,10 @@ void main() {
       await pumpApp(tester, server, user: userJson(), location: '/account');
       expect(
         [
-          await icon('Modules'),
-          await icon('Passer en mode admin'),
-          await icon('Notifications'),
-          await icon('Mon compte'),
+          await _barIcon(tester, 'Modules'),
+          await _barIcon(tester, 'Passer en mode admin'),
+          await _barIcon(tester, 'Notifications'),
+          await _barIcon(tester, 'Mon compte'),
         ],
         [
           'assets/bar/modules.svg',
@@ -166,7 +166,10 @@ void main() {
 
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       await tester.pumpAndSettle();
-      expect(await icon('Passer en mode admin'), 'assets/bar/admin_dark.svg');
+      expect(
+        await _barIcon(tester, 'Passer en mode admin'),
+        'assets/bar/admin_dark.svg',
+      );
 
       await tester.tap(find.byTooltip('Notifications'));
       await tester.pumpAndSettle();
