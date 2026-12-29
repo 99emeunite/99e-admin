@@ -91,6 +91,7 @@ Map<String, dynamic> page({
   List<Map<String, dynamic>> bankAccounts = const [],
   List<Map<String, dynamic>> counterparties = const [],
   List<Map<String, dynamic>> members = const [],
+  String? ownSection,
   List<Map<String, dynamic>> entries = const [],
   Map<String, List<String>> totems = const {},
   List<Map<String, dynamic>> transfers = const [],
@@ -113,6 +114,7 @@ Map<String, dynamic> page({
   'bankAccounts': bankAccounts,
   'counterparties': counterparties,
   'members': members,
+  'ownSection': ownSection,
   'entries': entries,
   'totems': totems,
   'transfers': transfers,
@@ -136,6 +138,7 @@ FakeServer books({
   Map<String, List<String>> totems = const {},
   List<Map<String, dynamic>> Function()? transfers,
   List<Map<String, dynamic>> members = const [],
+  String? ownSection,
   Map<String, (int, Object) Function(Map<String, dynamic>)> more = const {},
   bool driveLinked = true,
 }) => FakeServer({
@@ -172,6 +175,7 @@ FakeServer books({
       bankAccounts: bankAccounts,
       counterparties: counterparties,
       members: members,
+      ownSection: ownSection,
       entries: entries(),
       totems: totems,
       transfers: transfers?.call() ?? const [],
@@ -194,6 +198,13 @@ Future<void> openTab(
     location: '/compta/sections/1/years/1',
   );
   await tester.tap(find.text(tab));
+  await tester.pumpAndSettle();
+}
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  await tester.ensureVisible(find.text(text).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(text).last);
   await tester.pumpAndSettle();
 }
 
@@ -876,7 +887,7 @@ void main() {
   );
 
   testWidgets(
-    'a treasurer charges a new income to each member of the section ticked, every animé to start with, each due by them, all on one line that opens on each',
+    'a treasurer charges a new income to each member of the section ticked, nobody to start with, filtered by role, each due by them, all on one line that opens on each',
     (tester) async {
       var entries = <Map<String, dynamic>>[];
       final server = books(
@@ -933,26 +944,33 @@ void main() {
       );
       expect(find.text('Reçue sur'), findsNothing);
       expect(find.text('Paiement reçu sur'), findsNothing);
+      expect(find.text('0 sur 3'), findsOneWidget, reason: 'nobody ticked');
+      expect(find.text('Toutes les sections'), findsNothing);
+      final save = find.widgetWithText(FilledButton, 'Enregistrer');
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+      await tapText(tester, 'Animés');
+      expect(find.text('Baloo Ours'), findsNothing);
+      await tapText(tester, 'Meute');
       expect(find.text('2 sur 2'), findsOneWidget);
-      expect(find.text('0 sur 1'), findsOneWidget);
       expect(
         find.text('2 recettes de 35,00 € · 70,00 € en tout'),
         findsOneWidget,
       );
-
-      await tester.ensureVisible(find.text('Shanti Village'));
-      await tester.tap(find.text('Shanti Village'));
-      await tester.ensureVisible(find.text('Baloo Ours'));
-      await tester.tap(find.text('Baloo Ours'));
-      await tester.pumpAndSettle();
+      await tapText(tester, 'Shanti Village');
       expect(find.text('1 sur 2'), findsOneWidget);
-      expect(find.text('1 sur 1'), findsOneWidget);
-      await tester.ensureVisible(find.text('Animateurs'));
-      await tester.tap(find.text('Animateurs'));
-      await tester.pumpAndSettle();
-      expect(find.text('0 sur 1'), findsOneWidget);
-      await tester.tap(find.text('Animateurs'));
-      await tester.pumpAndSettle();
+
+      await tapText(tester, 'Animateurs');
+      expect(find.text('Mowgli Jungle'), findsNothing);
+      expect(
+        find.text(
+          '1 recette de 35,00 € · 35,00 € en tout, dont 1 hors du filtre',
+        ),
+        findsOneWidget,
+      );
+      await tapText(tester, 'Baloo Ours');
+      await tapText(tester, 'Tous');
+      expect(find.text('2 sur 3'), findsOneWidget);
 
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
@@ -1202,7 +1220,7 @@ void main() {
 
   for (final branch in ['route', 'iama']) {
     testWidgets(
-      'the Route’s members, whatever their function, are charged together as « Membres de la Route », none called an animateur (branch $branch)',
+      'the Route’s members, all held for animateurs, are charged together under its name, without a filter by role (branch $branch)',
       (tester) async {
         final server = books(
           canWrite: true,
@@ -1216,7 +1234,7 @@ void main() {
                   members: [
                     for (final (id, name, leader) in [
                       (1, 'Chil Milan', true),
-                      (2, 'Ikki Milan', false),
+                      (2, 'Ikki Milan', true),
                     ])
                       {
                         'id': id,
@@ -1237,7 +1255,7 @@ void main() {
         await tester.ensureVisible(find.text('Des membres'));
         await tester.tap(find.text('Des membres'));
         await tester.pumpAndSettle();
-        expect(find.text('Membres de la Route'), findsOneWidget);
+        expect(find.text('0 sur 2'), findsOneWidget);
         expect(find.text('Animateurs'), findsNothing);
         expect(find.text('Animés'), findsNothing);
         expect(find.text('Chil Milan'), findsOneWidget);
@@ -1247,16 +1265,18 @@ void main() {
   }
 
   testWidgets(
-    'the unit staff charges an income to members of any section, each section ticked on its own, its animés to start with',
+    'the unit staff charges an income to members of any section, their own shown first, filtered by section and by role, whoever is ticked in two sections owing one',
     (tester) async {
       final server = books(
         canWrite: true,
         entries: () => [],
+        ownSection: 'Staff d’unité',
         members: [
           for (final (id, name, section, leader) in [
             (1, 'Mowgli Jungle', 'Meute', false),
             (2, 'Baloo Ours', 'Meute', true),
             (5, 'Kaa Python', 'Troupe', true),
+            (2, 'Baloo Ours', 'Staff d’unité', true),
             (6, 'Bagheera Panthère', 'Staff d’unité', true),
           ])
             {'id': id, 'name': name, 'sectionName': section, 'leader': leader},
@@ -1274,25 +1294,49 @@ void main() {
         find.widgetWithText(TextField, 'Description'),
         'Cotisation',
       );
-      await tester.ensureVisible(find.text('Des membres'));
-      await tester.tap(find.text('Des membres'));
-      await tester.pumpAndSettle();
-      expect(find.text('Animés'), findsNothing);
-      expect(find.text('Animateurs'), findsNothing);
-      expect(find.text('Meute'), findsWidgets);
-      expect(find.text('1 sur 2'), findsOneWidget);
-      expect(find.text('0 sur 1'), findsNWidgets(2));
+      await tapText(tester, 'Des membres');
+      expect(find.text('0 sur 2'), findsOneWidget);
+      expect(find.text('Bagheera Panthère'), findsOneWidget);
+      expect(find.text('Mowgli Jungle'), findsNothing);
+      await tapText(tester, 'Baloo Ours');
 
-      await tester.ensureVisible(find.text('Troupe'));
-      await tester.tap(find.text('Troupe'));
-      await tester.pumpAndSettle();
+      await tapText(tester, 'Animés');
+      expect(find.text('Aucun membre ne correspond.'), findsOneWidget);
+      await tapText(tester, 'Tous');
+
+      Future<void> filter(String from, String to) async {
+        final section = find.widgetWithText(
+          DropdownButtonFormField<String>,
+          from,
+        );
+        await tester.ensureVisible(section);
+        await tester.tap(section);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(to).last);
+        await tester.pumpAndSettle();
+      }
+
+      await filter('Staff d’unité', 'Meute');
+      expect(find.text('1 sur 2'), findsOneWidget);
+      expect(find.text('Bagheera Panthère'), findsNothing);
+      await tapText(tester, 'Mowgli Jungle');
+
+      await filter('Meute', 'Toutes les sections');
+      expect(find.text('2 sur 2'), findsOneWidget);
+      expect(find.text('1 sur 2'), findsOneWidget);
+      expect(find.text('0 sur 1'), findsOneWidget);
+      expect(
+        find.text('2 recettes de 40,00 € · 80,00 € en tout'),
+        findsOneWidget,
+      );
+
       await tester.tap(find.text('Enregistrer'));
       await tester.pumpAndSettle();
       expect(
         server
             .bodiesOf('POST /api/compta/sections/1/member-incomes')
             .single['personIds'],
-        [1, 5],
+        [2, 1],
       );
     },
   );

@@ -17,7 +17,26 @@ import 'section_bank_accounts.dart';
 const _other = 0;
 const _cash = 0;
 
+// No section has an empty name.
+const _everySection = '';
+
 enum _DueBy { nobody, debtor, members }
+
+enum _Role {
+  all('Tous'),
+  led('Animés'),
+  leaders('Animateurs');
+
+  const _Role(this.label);
+
+  final String label;
+
+  bool shows(SectionMember m) => switch (this) {
+    all => true,
+    led => !m.leader,
+    leaders => m.leader,
+  };
+}
 
 class _Line {
   _Line(this.categoryId, [int? amount])
@@ -31,9 +50,9 @@ class _Line {
 
 /// Enters an expense or an income of [kind], or edits [entry]; pops true once saved or deleted.
 /// A new one starts from what the receipt [from] says: its date, its amount, its name.
-/// [branch] is the section's; [categories] are the unit's, of every kind; [bankAccounts] the
-/// section's. With [saveForMembers], a new income may be due by several of the section's
-/// [members], one each.
+/// [categories] are the unit's, of every kind; [bankAccounts] the section's. With [saveForMembers],
+/// a new income may be due by several of the section's [members], one each, those of [ownSection]
+/// shown first.
 /// An [invoice] shows its pages, starts from what was read on them, and is saved with the name of its
 /// supplier by [saveInvoice].
 /// [paid]: when and through which account the money of a new one moved, a statement telling it.
@@ -45,13 +64,13 @@ class EntryDialog extends StatefulWidget {
     required this.yearId,
     this.entry,
     this.closed = false,
-    required this.branch,
     required this.activities,
     required this.categories,
     required this.bankAccounts,
     required this.counterparties,
     required this.totems,
     required this.members,
+    this.ownSection,
     this.from,
     this.paid,
     this.invoice,
@@ -65,13 +84,13 @@ class EntryDialog extends StatefulWidget {
   final int yearId;
   final Entry? entry;
   final bool closed;
-  final Branch branch;
   final List<Activity> activities;
   final List<ComptaCategory> categories;
   final List<BankAccount> bankAccounts;
   final List<Counterparty> counterparties;
   final Map<int, List<String>> totems;
   final List<SectionMember> members;
+  final String? ownSection;
   final ReceiptFields? from;
   final ({DateTime on, int accountId})? paid;
   final ({Uint8List file, InvoiceReading? read})? invoice;
@@ -121,10 +140,13 @@ class _EntryDialogState extends State<EntryDialog> {
             _cash
       : _fields.bankAccountId ?? _cash;
   late var _dueBy = _counterpartyId == null ? _DueBy.nobody : _DueBy.debtor;
-  late final _chosen = {
-    for (final m in widget.members)
-      if (!m.leader) m.id,
-  };
+  late final _sections = {for (final m in widget.members) m.sectionName};
+  late var _section = _sections.contains(widget.ownSection)
+      ? widget.ownSection!
+      : _everySection;
+  var _role = _Role.all;
+  // By person: whoever is ticked in several sections owes one income.
+  final _chosen = <int>{};
   var _busy = false;
   String? _error;
 
@@ -270,41 +292,47 @@ class _EntryDialogState extends State<EntryDialog> {
     });
   }
 
-  /// Section by section for the unit staff, whose debtors are the whole unit; the Route's together
-  /// (Desk's « Clan Iama »), nobody being its animateur; else the animés, then the animateurs.
-  List<(String, List<SectionMember>)> get _memberGroups {
-    final sections = {for (final m in widget.members) m.sectionName};
-    final groups = sections.length > 1
-        ? [
-            for (final section in sections)
-              (
-                section,
-                [
-                  for (final m in widget.members)
-                    if (m.sectionName == section) m,
-                ],
-              ),
-          ]
-        : const {Branch.route, Branch.iama}.contains(widget.branch)
-        ? [('Membres de la Route', widget.members)]
-        : [
-            for (final (name, leader) in [
-              ('Animés', false),
-              ('Animateurs', true),
-            ])
-              (
-                name,
-                [
-                  for (final m in widget.members)
-                    if (m.leader == leader) m,
-                ],
-              ),
-          ];
-    return [
-      for (final g in groups)
-        if (g.$2.isNotEmpty) g,
-    ];
-  }
+  List<SectionMember> get _shownMembers => [
+    for (final m in widget.members)
+      if ((_section == _everySection || m.sectionName == _section) &&
+          _role.shows(m))
+        m,
+  ];
+
+  List<Widget> _memberFilters() => [
+    if (_sections.length > 1) ...[
+      const SizedBox(height: 16),
+      DropdownButtonFormField<String>(
+        initialValue: _section,
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Section'),
+        items: [
+          const DropdownMenuItem(
+            value: _everySection,
+            child: Text('Toutes les sections'),
+          ),
+          for (final s in _sections) DropdownMenuItem(value: s, child: Text(s)),
+        ],
+        onChanged: (s) => setState(() => _section = s!),
+      ),
+    ],
+    if (widget.members.any(_Role.led.shows) &&
+        widget.members.any(_Role.leaders.shows)) ...[
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final r in _Role.values)
+            ChoiceChip(
+              label: Text(r.label),
+              selected: r == _role,
+              onSelected: (_) => setState(() => _role = r),
+            ),
+        ],
+      ),
+    ],
+  ];
 
   Widget _members(String name, List<SectionMember> people) {
     final chosen = people.where((m) => _chosen.contains(m.id)).length;
@@ -425,6 +453,8 @@ class _EntryDialogState extends State<EntryDialog> {
     final activityId = _activityId;
     final forMembers = _dueBy == _DueBy.members;
     final chosen = _chosen.length;
+    final shownMembers = _shownMembers;
+    final hidden = _chosen.difference({for (final m in shownMembers) m.id});
     final ready =
         !_busy &&
         split != null &&
@@ -606,12 +636,22 @@ class _EntryDialogState extends State<EntryDialog> {
           const Text(
             'Une recette par membre coché, à son nom, non payée : tu noteras ensuite le paiement de chacun.',
           ),
-          for (final (name, people) in _memberGroups) _members(name, people),
+          ..._memberFilters(),
+          if (shownMembers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 16),
+              child: Text('Aucun membre ne correspond.'),
+            ),
+          for (final section in {for (final m in shownMembers) m.sectionName})
+            _members(section, [
+              for (final m in shownMembers)
+                if (m.sectionName == section) m,
+            ]),
           if (total != null && chosen > 0)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                '$chosen ${chosen > 1 ? 'recettes' : 'recette'} de ${euros(total)} · ${euros(total * chosen)} en tout',
+                '$chosen ${chosen > 1 ? 'recettes' : 'recette'} de ${euros(total)} · ${euros(total * chosen)} en tout${hidden.isEmpty ? '' : ', dont ${hidden.length} hors du filtre'}',
               ),
             ),
         ] else if (!_canChargeMembers || _dueBy == _DueBy.debtor)

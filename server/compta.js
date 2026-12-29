@@ -1,7 +1,7 @@
 import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { IN_ROUTE, LED, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
+import { IN_ROUTE, LED, accountSection, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
 import { ADDRESS } from './smtp.js';
 import { reminderEmail } from './reminder.js';
 import { tellRepaid } from './debts.js';
@@ -546,11 +546,12 @@ export function addComptaRoutes(r, db, mailer, notifications) {
         receiptIds: JSON.parse(e.receipt_ids),
       }));
   // Who owes the section by default for a scout year, once for each section they are in then: its
-  // members, or every member of the unit for the unit staff's. Its animateurs are its creditors by default.
+  // members, or every member of the unit for the unit staff's. Its animateurs, as all of the Route and
+  // of the unit staff are, are its creditors by default.
   const debtorsOf = (sectionId, yearId) =>
     db
       .prepare(
-        `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, MAX(m.function <> ?) AS leader
+        `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, MAX(m.function <> ? OR s.branch = 'staff' OR ${IN_ROUTE}) AS leader
          FROM memberships m JOIN people p ON p.id = m.person_id JOIN sections s ON s.id = m.section_id
          WHERE m.scout_year_id = ? AND (m.section_id = ? OR (SELECT branch FROM sections WHERE id = ?) = 'staff')
          GROUP BY p.id, s.id ORDER BY s.name COLLATE NOCASE, s.id, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
@@ -663,6 +664,8 @@ export function addComptaRoutes(r, db, mailer, notifications) {
       counterparties: canWrite ? counterpartiesOf(sectionId, yearId) : [],
       // Those its treasurers may charge an income each.
       members: canWrite ? debtorsOf(sectionId, yearId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
+      // Of the account asking, for the members shown to it first.
+      ownSection: accountSection(db, ctx.user.id)?.name ?? null,
       entries: ofYear,
       // Its treasurers may choose anyone of the unit as a counterparty.
       totems: Object.fromEntries(totems(yearId).filter(([id]) => canWrite || inEntries.has(id))),

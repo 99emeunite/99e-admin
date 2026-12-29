@@ -729,6 +729,7 @@ class AppState extends ChangeNotifier {
         for (final m in data['members'] as List)
           SectionMember.fromJson(m as Map<String, dynamic>),
       ],
+      ownSection: data['ownSection'] as String?,
       entries: [
         for (final e in data['entries'] as List)
           Entry.fromJson(e as Map<String, dynamic>),

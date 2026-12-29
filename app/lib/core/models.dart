@@ -1068,7 +1068,8 @@ typedef BankAccountFields = ({
 typedef Balance = ({int income, int expenses});
 
 /// One whom a section's treasurers may charge an income: a member of the section, or of any section
-/// for the unit staff's, once in each, there an animé or else an animateur ([leader]).
+/// for the unit staff's, once in each, there an animé or else an animateur ([leader]), as all of the
+/// Route and of the unit staff are.
 class SectionMember {
   const SectionMember({
     required this.id,
@@ -1109,6 +1110,9 @@ typedef SectionBooks = ({
   List<BankAccount> bankAccounts,
   List<Counterparty> counterparties,
   List<SectionMember> members,
+
+  /// The name of the section of the oldest age the user is in; null without one.
+  String? ownSection,
   List<Entry> entries,
 
   /// By member of the unit, their totem and their louveteau totem, for a search among counterparties.

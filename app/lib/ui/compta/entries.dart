@@ -50,7 +50,6 @@ Future<bool> editEntry(
       yearId: books.year.id,
       entry: entry,
       closed: closedIn != null,
-      branch: books.section.branch,
       activities: closedIn != null
           ? [closedIn]
           : activity == null
@@ -61,6 +60,7 @@ Future<bool> editEntry(
       counterparties: books.counterparties,
       totems: books.totems,
       members: books.members,
+      ownSection: books.ownSection,
       from: receipt?.fields ?? invoice?.read?.fields ?? bankLine?.fields,
       paid: bankLine == null
           ? null
