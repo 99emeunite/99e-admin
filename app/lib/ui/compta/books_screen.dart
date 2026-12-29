@@ -121,20 +121,20 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
     }
   }
 
-  Future<void> _export() async {
+  Future<void> _export({required bool detailed}) async {
     final app = context.readApp;
     setState(() => _exporting = true);
     try {
       final books = await app.books(widget.sectionId, widget.yearId);
       final asOf = app.keptSince ?? DateTime.now();
-      final pdf = await booksPdf(books, asOf: asOf);
+      final pdf = await booksPdf(books, asOf: asOf, detailed: detailed);
       // A section's name may hold what a file's cannot.
       final section = books.section.name.replaceAll(
         RegExp(r'[\\/:*?"<>|]'),
         '-',
       );
       await app.filePick.savePdf(
-        'Compta $section ${books.year.label} - ${isoDate(asOf)}.pdf',
+        'Compta $section ${books.year.label}${detailed ? ' détaillé' : ''} - ${isoDate(asOf)}.pdf',
         pdf,
       );
     } catch (e) {
@@ -211,10 +211,31 @@ class _BooksScreenState extends State<BooksScreen> with ReloadsWhenBack {
           ),
           actions: [
             if (books != null)
-              IconButton(
+              PopupMenuButton<bool>(
                 tooltip: 'Exporter en PDF',
                 icon: const AppIcon(AppIcons.filePdf),
-                onPressed: _exporting ? null : _export,
+                enabled: !_exporting,
+                onSelected: (detailed) => _export(detailed: detailed),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: false,
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Résumé'),
+                      subtitle: Text(
+                        'Une ligne pour une recette due par plusieurs membres',
+                      ),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: true,
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Détaillé'),
+                      subtitle: Text('Une ligne par membre'),
+                    ),
+                  ),
+                ],
               ),
           ],
           // Five names do not fit across a phone at the width a fifth of it leaves each.

@@ -14,8 +14,13 @@ import 'entries.dart';
 
 /// [books] to print, as they were on [asOf]: the balance of each activity and the year's, how the
 /// year splits among the categories, then each activity with its expenses and income, the earliest
-/// first. Two pages side by side on each A4 sheet.
-Future<Uint8List> booksPdf(SectionBooks books, {required DateTime asOf}) async {
+/// first: the incomes charged at once to members on one line, as on the activity's page, or each on
+/// its own when [detailed]. Two pages side by side on each A4 sheet.
+Future<Uint8List> booksPdf(
+  SectionBooks books, {
+  required DateTime asOf,
+  required bool detailed,
+}) async {
   Future<Font> font(String name) async =>
       Font.ttf(await rootBundle.load('assets/fonts/$name.ttf'));
   final regular = await font('Barlow-Regular');
@@ -62,7 +67,8 @@ Future<Uint8List> booksPdf(SectionBooks books, {required DateTime asOf}) async {
           // This heading's own 35 points and the room its first activity asks for.
           NewPage(freeSpace: 190),
           _heading('Détail des activités'),
-          for (final a in books.activities) ..._activity(books, a),
+          for (final a in books.activities)
+            ..._activity(books, a, detailed: detailed),
         ],
       ],
     ),
@@ -273,7 +279,11 @@ Widget _categories(SectionBooks books, Iterable<Entry> entries) {
   );
 }
 
-List<Widget> _activity(SectionBooks books, Activity activity) {
+List<Widget> _activity(
+  SectionBooks books,
+  Activity activity, {
+  required bool detailed,
+}) {
   final entries = _entriesOf(books, activity);
   final (:income, :expenses) = balanceOf(entries);
   return [
@@ -300,45 +310,67 @@ List<Widget> _activity(SectionBooks books, Activity activity) {
     else ...[
       _categories(books, entries),
       SizedBox(height: 8),
-      _operations(books, entries),
+      _operations(books, entries, detailed: detailed),
       ..._outstanding(entries),
     ],
   ];
 }
 
-Table _operations(SectionBooks books, List<Entry> entries) => _table(
-  header: const ['Date', 'Opération', 'Dépense', 'Recette'],
-  amounts: const {2, 3},
-  widths: const {
-    0: FixedColumnWidth(58),
-    1: FlexColumnWidth(),
-    2: FixedColumnWidth(70),
-    3: FixedColumnWidth(70),
-  },
-  rows: [
-    for (final e in entries.reversed)
-      TableRow(
-        children: [
-          _cell(Text(frDate(e.fields.date))),
-          _cell(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(e.fields.description),
-                Text(
-                  [
-                    categoriesText(books, e.fields.categories),
-                    howPaid(books, e),
-                    if (e.waiting) 'En attente d’envoi',
-                  ].join(' · '),
-                  style: _small,
-                ),
-              ],
+Table _operations(
+  SectionBooks books,
+  List<Entry> entries, {
+  required bool detailed,
+}) {
+  TableRow row(
+    Entry first,
+    String description,
+    List<String> details,
+    int amount,
+  ) => TableRow(
+    children: [
+      _cell(Text(frDate(first.fields.date))),
+      _cell(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(description),
+            Text(
+              [
+                categoriesText(books, first.fields.categories),
+                ...details,
+              ].join(' · '),
+              style: _small,
             ),
-          ),
-          for (final kind in CategoryKind.values)
-            e.kind == kind ? _amount(e.fields.amount) : SizedBox(),
-        ],
+          ],
+        ),
       ),
-  ],
-);
+      for (final kind in CategoryKind.values)
+        first.kind == kind ? _amount(amount) : SizedBox(),
+    ],
+  );
+  return _table(
+    header: const ['Date', 'Opération', 'Dépense', 'Recette'],
+    amounts: const {2, 3},
+    widths: const {
+      0: FixedColumnWidth(58),
+      1: FlexColumnWidth(),
+      2: FixedColumnWidth(70),
+      3: FixedColumnWidth(70),
+    },
+    rows: [
+      for (final group
+          in detailed
+              ? entries.reversed.map((e) => [e])
+              : batchesOf(entries.reversed))
+        if (group case [final e])
+          row(e, e.fields.description, [
+            howPaid(books, e),
+            if (e.waiting) 'En attente d’envoi',
+          ], e.fields.amount)
+        else
+          row(group.first, sharedDescription(group), [
+            batchText(group),
+          ], group.fold(0, (sum, e) => sum + e.fields.amount)),
+    ],
+  );
+}

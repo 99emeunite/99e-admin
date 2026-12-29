@@ -8,10 +8,12 @@ import 'compta_test.dart' show activity;
 import 'pdf_text.dart';
 import 'support.dart';
 
-/// The name and the text of the PDF the meute's page saves for 2026-2027, [before] it is asked for.
+/// The name and the text of the PDF the meute's page saves for 2026-2027, « Résumé » unless
+/// [detailed], [before] it is asked for.
 Future<({String name, String text, int sheets})> export(
   WidgetTester tester,
   FakeServer server, {
+  bool detailed = false,
   void Function()? before,
 }) async {
   final files = FakeFilePick([]);
@@ -23,9 +25,11 @@ Future<({String name, String text, int sheets})> export(
     location: '/compta/sections/1/years/1',
   );
   before?.call();
+  await tester.tap(find.byTooltip('Exporter en PDF'));
+  await tester.pumpAndSettle();
   // The fonts are read from the disk.
   await tester.runAsync(() async {
-    await tester.tap(find.byTooltip('Exporter en PDF'));
+    await tester.tap(find.text(detailed ? 'Détaillé' : 'Résumé'));
     while (files.saved.isEmpty) {
       await tester.pump();
       await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -139,6 +143,59 @@ void main() {
         contains('Ouverte · Activité commune · Dépenses 50,00 €'),
       );
       expect(details, contains('Bénéfice 0,00 € Aucune dépense ni recette.'));
+    },
+  );
+
+  testWidgets(
+    'the PDF has on one line the incomes charged at once to members, as the activity’s page, with how many of them and how many are unpaid; the detailed one has a line for each',
+    (tester) async {
+      final server = books(
+        canWrite: false,
+        entries: () => [
+          entry(4, 'expense', '2026-11-03', 1200, 'Farine'),
+          for (final (id, name, repaidOn) in const [
+            (2, 'Mowgli', null),
+            (3, 'Rama', '2026-11-05'),
+          ])
+            {
+              ...entry(
+                id,
+                'income',
+                '2026-11-01',
+                500,
+                'Goûter - $name',
+                repaidOn: repaidOn,
+              ),
+              'counterpartyId': id,
+              'counterpartyName': name,
+              'batchId': 12,
+            },
+          entry(1, 'income', '2026-10-20', 4000, 'Vente de gaufres'),
+        ],
+      );
+      final summary = await export(tester, server);
+      expect(summary.name, 'Compta Meute 2026-2027 - $today.pdf');
+      expect(
+        summary.text,
+        contains(
+          '20/10/2026 Vente de gaufres Autre · Reçue en espèces 40,00 € '
+          '01/11/2026 Goûter Autre · 2 membres · 1 non payée 10,00 € '
+          '03/11/2026 Farine Autre · Payée en espèces 12,00 €',
+        ),
+      );
+      expect(summary.text, isNot(contains('Mowgli')));
+
+      final detailed = await export(tester, server, detailed: true);
+      expect(detailed.name, 'Compta Meute 2026-2027 détaillé - $today.pdf');
+      expect(
+        detailed.text,
+        contains(
+          '01/11/2026 Goûter - Rama Autre · Due par Rama · payée le 05/11/2026 en espèces 5,00 € '
+          '01/11/2026 Goûter - Mowgli Autre · Due par Mowgli · non payée 5,00 € '
+          '03/11/2026 Farine',
+        ),
+      );
+      expect(detailed.text, isNot(contains('2 membres')));
     },
   );
 
