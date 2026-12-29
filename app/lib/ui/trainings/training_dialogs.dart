@@ -20,6 +20,9 @@ String trainingKindLabel(TrainingKind kind) => switch (kind) {
   TrainingKind.tu => 'TU',
   TrainingKind.camp => 'Camp',
   TrainingKind.brevet => 'Brevet d’animateur',
+  TrainingKind.bonToGo => 'Journée Bon to go',
+  TrainingKind.janu => 'JANU',
+  TrainingKind.relais => 'Relais',
   TrainingKind.buchettes => 'Bûchettes',
   TrainingKind.other => 'Autre formation',
 };
@@ -119,6 +122,7 @@ class _TrainingStepDialogState extends State<TrainingStepDialog> {
     TrainingKind.buchettes => 'Reçues le',
     TrainingKind.equivalence => 'Obtenue le',
     TrainingKind.camp => 'Premier jour du camp',
+    TrainingKind.bonToGo || TrainingKind.janu || TrainingKind.relais => 'Date',
     _ => 'Premier jour',
   };
 

@@ -6,18 +6,25 @@ import { roomRights, sectionsByBranch } from './rooms.js';
 
 const MAX_ID = Number.MAX_SAFE_INTEGER;
 /**
- * How a path starts: a T1, the pi-days a pionnier of the last year follows in its place, or an
- * equivalence to the brevet, which leads straight to the T2.
+ * How an animateur's path starts: a T1, the pi-days a pionnier of the last year follows in its
+ * place, or an equivalence to the brevet, which leads straight to the T2.
  */
 const STARTS = ['t1', 'pi_days', 'equivalence'];
-const KINDS = [...STARTS, 't2', 't3', 'tu', 'camp', 'brevet', 'buchettes', 'other'];
-/** Noted once in a path, a start whichever it is. */
-const once = (kind) => (STARTS.includes(kind) ? STARTS : ['t2', 't3', 'brevet', 'buchettes'].includes(kind) ? [kind] : null);
+/** What each path is made of: the animateurs', and the unit staff's own. The bûchettes end both. */
+const TRACKS = {
+  leader: [...STARTS, 't2', 't3', 'tu', 'camp', 'brevet'],
+  unit: ['bon_to_go', 'janu', 'relais'],
+};
+const KINDS = [...TRACKS.leader, ...TRACKS.unit, 'buchettes', 'other'];
+/** Noted once for a member, a start whichever it is. */
+const once = (kind) => (STARTS.includes(kind) ? STARTS : ['t2', 't3', 'brevet', 'bon_to_go', 'buchettes'].includes(kind) ? [kind] : null);
 const TUS = 2;
 // Les Scouts: a camp of 10 days is the whole practical training, one of 6 to 9 days half of it.
 const [CAMP_DAYS, LONG_CAMP_DAYS, MAX_CAMP_DAYS] = [6, 10, 62];
 /** The brevet asks for a whole path within three years of its T1 or pi-days. */
 const BREVET_YEARS = 3;
+// Les Scouts, for the unit staff: four relais, then « en plus » a second JANU or two more relais.
+const [RELAIS, MORE_RELAIS] = [4, 2];
 
 const today = () => belgianNow().slice(0, 10);
 // A 29 February has no day three years later: the 28th then.
@@ -27,11 +34,10 @@ const yearsLater = (day, years) => {
 };
 
 /**
- * Where a path stands on [day], from its steps by date: what is still [missing] of it, the day the
- * brevet asks for it whole, and the day it was. A step to come counts for nothing yet.
+ * Where an animateur's path stands, from the steps done by date: what is still [missing] of it,
+ * the day the brevet asks for it whole, and the day it was.
  */
-function pathOf(steps, day) {
-  const done = steps.filter((s) => s.day <= day);
+function leaderPath(done) {
   const first = (kind) => done.find((s) => s.kind === kind);
   const start = done.find((s) => STARTS.includes(s.kind));
   const tus = done.filter((s) => s.kind === 'tu').slice(0, TUS);
@@ -51,11 +57,34 @@ function pathOf(steps, day) {
   };
 }
 
+/** The same for the unit staff's path, which leads to no brevet: a « Bon to go » day, a JANU, four relais, and more of either. */
+function unitPath(done) {
+  const bonToGo = done.find((s) => s.kind === 'bon_to_go');
+  const janus = done.filter((s) => s.kind === 'janu');
+  const relais = done.filter((s) => s.kind === 'relais');
+  const moreOn = [janus[1]?.day, relais[RELAIS + MORE_RELAIS - 1]?.day].filter(Boolean).sort()[0];
+  const missing = [
+    ...(bonToGo ? [] : ['bon_to_go']),
+    ...(janus.length ? [] : ['janu']),
+    ...Array(Math.max(0, RELAIS - relais.length)).fill('relais'),
+    ...(moreOn ? [] : [relais.length > RELAIS ? 'more_relais' : 'more']),
+  ];
+  return {
+    missing,
+    brevetBy: null,
+    completedOn: missing.length ? null : [bonToGo.day, janus[0].day, relais[RELAIS - 1].day, moreOn].sort().at(-1),
+  };
+}
+const PATHS = { leader: leaderPath, unit: unitPath };
+
 /**
- * The training path of the animateurs (Les Scouts: T1 or pi-days, T2, T3, two TU and the camps,
- * then the brevet and the bûchettes), and their other trainings. The animateurs, the Route and the
- * unit staff read everyone's; each notes their own, the unit staff and the administrators anyone's,
- * and the animateurs of the pionniers the pi-days of their pionniers.
+ * The training paths Les Scouts lay out, and the other trainings followed: the animateurs' (T1 or
+ * pi-days, T2, T3, two TU and the camps, then the brevet and the bûchettes) and the unit staff's
+ * (a « Bon to go » day, the JANU and the relais, then the bûchettes). A member has the path of what
+ * they are in the scout year under way, and the other one once a step of it is noted. The
+ * animateurs, the Route and the unit staff read everyone's; each notes their own, the unit staff
+ * and the administrators anyone's, and the animateurs of the pionniers the pi-days of their
+ * pionniers.
  */
 export function addTrainingRoutes(r, db) {
   const rightsOf = (ctx) => {
@@ -127,12 +156,14 @@ export function addTrainingRoutes(r, db) {
     const people = new Map();
     const sections = sectionsByBranch(db).map((s) => {
       const leaders = membersOf(s.id, false);
-      for (const p of leaders) people.set(p.id, p);
+      const track = s.branch === 'staff' ? 'unit' : 'leader';
+      for (const p of leaders) people.set(p.id, { ...p, tracks: [...(people.get(p.id)?.tracks ?? []), track] });
       const notes = rights.decides || rights.leads(s.id);
       const piDays = s.branch === 'pionniers' ? membersOf(s.id, true).map((p) => ({ ...p, step: stepsOf(p.id).find((step) => step.kind === 'pi_days') })) : [];
       return {
         id: s.id,
         name: s.name,
+        track,
         leaderIds: leaders.map((p) => p.id),
         piDays:
           s.branch === 'pionniers'
@@ -152,7 +183,17 @@ export function addTrainingRoutes(r, db) {
       sections,
       people: [...people.values()].map((p) => {
         const steps = stepsOf(p.id);
-        return { id: p.id, name: p.name, canWrite: rights.decides || p.id === me, steps, ...pathOf(steps, day) };
+        // A step to come counts for nothing yet.
+        const done = steps.filter((step) => step.day <= day);
+        return {
+          id: p.id,
+          name: p.name,
+          canWrite: rights.decides || p.id === me,
+          steps,
+          paths: Object.keys(TRACKS)
+            .filter((track) => p.tracks.includes(track) || steps.some((step) => TRACKS[track].includes(step.kind)))
+            .map((track) => ({ track, ...PATHS[track](done) })),
+        };
       }),
     };
   });

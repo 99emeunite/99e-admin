@@ -35,7 +35,11 @@ async function withTrainings() {
   const stepBody = (kind, day, fields = {}) => ({ kind, day, days: null, title: '', ...fields });
   const note = (who, whose, kind, day, fields) => as(who, 'POST', `/api/trainings/people/${ids[whose]}/steps`, stepBody(kind, day, fields));
   const page = async (who = 'Hathi') => (await as(who, 'GET', '/api/trainings')).data;
-  const pathOf = async (whose, who = 'Hathi') => (await page(who)).people.find((p) => p.id === ids[whose]);
+  /** A member's steps, and where their path of [track] stands. */
+  const pathOf = async (whose, track = 'leader') => {
+    const { steps, paths } = (await page('Hathi')).people.find((p) => p.id === ids[whose]);
+    return { steps, tracks: paths.map((path) => path.track), ...paths.find((path) => path.track === track) };
+  };
   /** « t1 2024-11-01 » for each step of a path. */
   const noted = async (whose) => (await pathOf(whose)).steps.map((step) => `${step.kind} ${step.day}`);
   return { ...s, sections, ids, as, stepBody, note, page, pathOf, noted };
@@ -59,6 +63,7 @@ describe('Formations: the training path of the animateurs', () => {
         [sections.staff, [ids.Bagheera, ids.Hathi], null],
       ],
     );
+    assert.deepEqual(read.sections.map((s) => s.track), ['leader', 'leader', 'leader', 'leader', 'unit']);
     assert.deepEqual(read.people.map((p) => [p.name, p.canWrite]).sort(), [
       ['Bagheera Panthère', false],
       ['Baloo Ours', false],
@@ -75,9 +80,7 @@ describe('Formations: the training path of the animateurs', () => {
         name: 'Baloo Ours',
         canWrite: false,
         steps: [{ id: 1, kind: 't1', day: '2024-11-01', days: null, title: null }],
-        missing: ['t2', 't3', 'tu', 'tu', 'camp'],
-        brevetBy: '2027-11-01',
-        completedOn: null,
+        paths: [{ track: 'leader', missing: ['t2', 't3', 'tu', 'tu', 'camp'], brevetBy: '2027-11-01', completedOn: null }],
       },
     );
 
@@ -215,5 +218,46 @@ describe('Formations: the training path of the animateurs', () => {
     await importDesk(csv(...UNIT, line(chil, 'poste', 'Animateur responsable', POSTE), line(rama, 'meute', 'Animateur')));
     const path = await pathOf('Rama');
     assert.deepEqual([path.steps.map((s) => `${s.kind} ${s.day}`), path.missing, path.brevetBy], [['pi_days 2026-11-14'], ['t2', 't3', 'tu', 'tu', 'camp'], '2029-11-14']);
+  });
+
+  test('the unit staff has a path of its own, which leads to no brevet: a Bon to go day, a JANU, four relais and, more, a second JANU or two relais; a step to come counts for nothing yet', async () => {
+    const { note, pathOf } = await withTrainings();
+    const stands = async (whose) => {
+      const { tracks, missing, brevetBy, completedOn } = await pathOf(whose, 'unit');
+      return [tracks, missing, brevetBy, completedOn];
+    };
+    assert.deepEqual(await stands('Hathi'), [['unit'], ['bon_to_go', 'janu', 'relais', 'relais', 'relais', 'relais', 'more'], null, null]);
+
+    assert.equal((await note('Hathi', 'Hathi', 'bon_to_go', '2024-10-12')).status, 201);
+    assert.equal((await note('Hathi', 'Hathi', 'bon_to_go', '2025-10-11')).status, 409);
+    await note('Hathi', 'Hathi', 'janu', '2025-03-15');
+    await note('Hathi', 'Hathi', 'janu', '2099-03-14');
+    for (const day of ['2024-11-20', '2025-01-22', '2025-04-23']) await note('Bagheera', 'Hathi', 'relais', day);
+    assert.deepEqual(await stands('Hathi'), [['unit'], ['relais', 'more'], null, null]);
+    await note('Hathi', 'Hathi', 'relais', '2025-06-18');
+    await note('Hathi', 'Hathi', 'relais', '2025-10-22');
+    assert.deepEqual(await stands('Hathi'), [['unit'], ['more_relais'], null, null]);
+    await note('Hathi', 'Hathi', 'relais', '2025-12-10');
+    assert.deepEqual(await stands('Hathi'), [['unit'], [], null, '2025-12-10']);
+
+    for (const [kind, day] of [['janu', '2024-03-16'], ['janu', '2025-03-15'], ['relais', '2024-01-24'], ['relais', '2024-04-24'], ['relais', '2024-06-19'], ['relais', '2024-10-23'], ['bon_to_go', '2023-10-14']]) {
+      await note('Bagheera', 'Bagheera', kind, day);
+    }
+    assert.deepEqual(await stands('Bagheera'), [['unit'], [], null, '2025-03-15']);
+    assert.equal((await pathOf('Baloo')).tracks.join(), 'leader');
+  });
+
+  test('whoever is of the unit staff and leads a section too has both paths, as has whoever has a step of the other one noted', async () => {
+    const { note, pathOf, importDesk } = await withTrainings();
+    await note('Hathi', 'Hathi', 't1', '2015-11-01');
+    await note('Hathi', 'Hathi', 'buchettes', '2018-09-22');
+    await note('Akela', 'Baloo', 'janu', '2026-03-14');
+    assert.deepEqual((await pathOf('Hathi')).tracks, ['leader', 'unit']);
+    assert.deepEqual((await pathOf('Hathi')).missing, ['t2', 't3', 'tu', 'tu', 'camp']);
+    assert.deepEqual((await pathOf('Baloo', 'unit')).missing, ['bon_to_go', 'relais', 'relais', 'relais', 'relais', 'more']);
+    assert.deepEqual((await pathOf('Bagheera')).tracks, ['unit']);
+
+    await importDesk(csv(...UNIT, line({ 'ID Membre': '1000006', 'Membre : Nom': 'Panthère', 'Membre : Prénom': 'Bagheera' }, 'troupe', 'Animateur')));
+    assert.deepEqual((await pathOf('Bagheera')).tracks, ['leader', 'unit']);
   });
 });

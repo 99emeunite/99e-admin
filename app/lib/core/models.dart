@@ -2690,8 +2690,19 @@ class CampActivity {
   final List<CampLeader> leaders;
 }
 
-/// What a step of the training of an animateur is (Les Scouts): a path starts with a T1, with the
-/// pi-days of a pionnier or with an equivalence to the brevet; [other] is a training outside it.
+/// The paths Les Scouts lay out: the animateurs', and the unit staff's own.
+enum TrainingTrack {
+  leader('leader'),
+  unit('unit');
+
+  const TrainingTrack(this.key);
+
+  final String key;
+}
+
+/// What a step of a training is (Les Scouts). An animateur's path starts with a T1, with the
+/// pi-days of a pionnier or with an equivalence to the brevet; the unit staff's is a « Bon to go »
+/// day, the JANU and the relais. The bûchettes end both; [other] is a training outside them.
 enum TrainingKind {
   t1('t1'),
   piDays('pi_days'),
@@ -2701,6 +2712,9 @@ enum TrainingKind {
   tu('tu'),
   camp('camp'),
   brevet('brevet'),
+  bonToGo('bon_to_go'),
+  janu('janu'),
+  relais('relais'),
   buchettes('buchettes'),
   other('other');
 
@@ -2708,21 +2722,35 @@ enum TrainingKind {
 
   final String key;
 
-  /// Whether it is how a path starts.
+  /// Whether it is how an animateur's path starts.
   bool get starts => this == t1 || this == piDays || this == equivalence;
 
-  /// Noted once in a path, as any of [starts] is.
-  bool get once => starts || const {t2, t3, brevet, buchettes}.contains(this);
+  /// Noted once for a member, as any of [starts] is.
+  bool get once =>
+      starts || const {t2, t3, brevet, bonToGo, buchettes}.contains(this);
+
+  /// The path it is a step of; null for what is of both or of none.
+  TrainingTrack? get track => switch (this) {
+    bonToGo || janu || relais => TrainingTrack.unit,
+    buchettes || other => null,
+    _ => TrainingTrack.leader,
+  };
 }
 
-/// What a path still lacks: [secondCamp] after one camp shorter than the 10 days that are enough.
+/// What a path still lacks. [secondCamp]: after one camp shorter than the 10 days that are enough.
+/// [more]: a second JANU or two relais beyond the four, [moreRelais] once one of the two is done.
 enum TrainingGap {
   t1('t1'),
   t2('t2'),
   t3('t3'),
   tu('tu'),
   camp('camp'),
-  secondCamp('second_camp');
+  secondCamp('second_camp'),
+  bonToGo('bon_to_go'),
+  janu('janu'),
+  relais('relais'),
+  more('more'),
+  moreRelais('more_relais');
 
   const TrainingGap(this.key);
 
@@ -2756,18 +2784,25 @@ class TrainingStep {
   final String? title;
 }
 
-/// The training of an animateur: the [steps] noted, by date, those to come too, and where the path
-/// stands today: what it still lacks ([missing]), the day the brevet asks for it whole
-/// ([brevetBy], null before it starts and after an equivalence) and the day it was
-/// ([completedOn]). [canWrite]: the member notes these steps.
+/// Where a path stands today: what it still lacks ([missing]), the day the brevet asks for it
+/// whole ([brevetBy], null before it starts, after an equivalence and for the unit staff's) and the
+/// day it was ([completedOn]).
 typedef TrainingPath = ({
+  TrainingTrack track,
+  List<TrainingGap> missing,
+  DateTime? brevetBy,
+  DateTime? completedOn,
+});
+
+/// The training of a member: the [steps] noted, by date, those to come too, and their [paths]:
+/// that of what they are this year, and the other one once a step of it is noted. [canWrite]: the
+/// member who reads notes these steps.
+typedef Training = ({
   int id,
   String name,
   bool canWrite,
   List<TrainingStep> steps,
-  List<TrainingGap> missing,
-  DateTime? brevetBy,
-  DateTime? completedOn,
+  List<TrainingPath> paths,
 });
 
 /// The pi-days of a pionnier, the step [id] of the member [personId].
@@ -2781,10 +2816,12 @@ typedef SectionPiDays = ({
   List<({int id, String name})> pionniers,
 });
 
-/// A section and its animateurs, by their ids among the paths; [piDays] for the pionniers alone.
+/// A section and its animateurs, by their ids among the trainings, who follow the path [track];
+/// [piDays] for the pionniers alone.
 typedef TrainingSection = ({
   int id,
   String name,
+  TrainingTrack track,
   List<int> leaderIds,
   SectionPiDays? piDays,
 });
@@ -2797,7 +2834,7 @@ typedef TrainingsPage = ({
   DateTime today,
   int? me,
   List<TrainingSection> sections,
-  List<TrainingPath> people,
+  List<Training> people,
 });
 
 /// What the server told the member, and the page it opens. [toDo]: what it asks for is still to do.

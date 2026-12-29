@@ -9,6 +9,27 @@ import 'support.dart';
 final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
 
 const everything = ['t1', 't2', 't3', 'tu', 'tu', 'camp'];
+const everythingOfUnit = [
+  'bon_to_go',
+  'janu',
+  'relais',
+  'relais',
+  'relais',
+  'relais',
+  'more',
+];
+
+Map<String, dynamic> standing(
+  String track,
+  List<String> missing, {
+  String? brevetBy,
+  String? completedOn,
+}) => {
+  'track': track,
+  'missing': missing,
+  'brevetBy': brevetBy,
+  'completedOn': completedOn,
+};
 
 Map<String, dynamic> step(
   int id,
@@ -26,15 +47,37 @@ Map<String, dynamic> path(
   List<String> missing = everything,
   String? brevetBy,
   String? completedOn,
+  List<Map<String, dynamic>>? paths,
 }) => {
   'id': id,
   'name': name,
   'canWrite': canWrite,
   'steps': steps,
-  'missing': missing,
-  'brevetBy': brevetBy,
-  'completedOn': completedOn,
+  'paths':
+      paths ??
+      [
+        standing(
+          'leader',
+          missing,
+          brevetBy: brevetBy,
+          completedOn: completedOn,
+        ),
+      ],
 };
+
+/// Hathi's training, of the unit staff.
+Map<String, dynamic> hathiPath({
+  bool canWrite = false,
+  List<Map<String, dynamic>> steps = const [],
+  List<String> missing = everythingOfUnit,
+  String? completedOn,
+}) => path(
+  15,
+  'Hathi Éléphant',
+  canWrite: canWrite,
+  steps: steps,
+  paths: [standing('unit', missing, completedOn: completedOn)],
+);
 
 /// Baloo's own path: a T1, a TU, a camp of 7 days and a T2 to come.
 Map<String, dynamic> balooPath({List<Map<String, dynamic>>? steps}) => path(
@@ -92,6 +135,7 @@ Map<String, dynamic> page({
   bool linked = true,
   int? me = 11,
   Map<String, dynamic>? mine,
+  Map<String, dynamic>? hathi,
   Map<String, dynamic>? poste,
 }) => {
   'reads': reads,
@@ -103,18 +147,21 @@ Map<String, dynamic> page({
           {
             'id': 1,
             'name': 'Meute',
+            'track': 'leader',
             'leaderIds': [11, 12],
             'piDays': null,
           },
           {
             'id': 4,
             'name': 'Poste',
+            'track': 'leader',
             'leaderIds': [14],
             'piDays': poste ?? piDays(),
           },
           {
             'id': 3,
             'name': 'Staff d’unité',
+            'track': 'unit',
             'leaderIds': [15],
             'piDays': null,
           },
@@ -125,7 +172,7 @@ Map<String, dynamic> page({
           mine ?? balooPath(),
           rakshaPath,
           path(14, 'Chil Milan'),
-          path(15, 'Hathi Éléphant'),
+          hathi ?? hathiPath(),
         ]
       : [],
 };
@@ -176,7 +223,7 @@ List<String> pills(WidgetTester tester, Finder within) => [
   for (final pill in tester.widgetList<StepPill>(
     find.descendant(of: within, matching: find.byType(StepPill)),
   ))
-    '${trainingPillLabel(pill.kind)}${pill.done ? ' ✓' : ''}',
+    '${pill.step.label}${pill.done ? ' ✓' : ''}',
 ];
 
 Finder row(String title) => find.byWidgetPredicate(
@@ -235,6 +282,15 @@ void main() {
           findsNothing,
         );
       }
+      expect(pills(tester, card('Hathi Éléphant')), [
+        'Bon to go',
+        'JANU',
+        'Relais',
+        'Relais',
+        'Relais',
+        'Relais',
+        'En plus',
+      ]);
       expect(find.text('Pi-days des pionniers'), findsNothing);
     },
   );
@@ -553,6 +609,224 @@ void main() {
       expect(
         asked.requests.where((r) => r.route == 'DELETE /api/trainings/steps/4'),
         hasLength(1),
+      );
+    },
+  );
+
+  testWidgets(
+    'the unit staff follows a path of its own, without a brevet: a Bon to go day, a JANU, four relais and, more, a JANU or two relais, of which what is still to do is told',
+    (tester) async {
+      var hathi = hathiPath();
+      await pumpApp(
+        tester,
+        server(trainings: () => page(hathi: hathi)),
+        user: baloo,
+        location: '/trainings',
+      );
+      await wholePage(tester);
+      await press(tester, find.text('Hathi Éléphant'));
+      await wholePage(tester);
+      expect(find.text('Parcours'), findsOneWidget);
+      expect(told(tester, 'Journée Bon to go'), 'À faire');
+      expect(told(tester, 'JANU'), 'À faire');
+      expect(told(tester, 'Relais'), 'À faire : encore 4 sur 4');
+      expect(told(tester, 'En plus'), 'À faire : une JANU ou deux relais');
+      expect(told(tester, 'Bûchettes'), 'À la fin du parcours');
+      expect(row('Brevet d’animateur'), findsNothing);
+      expect(row('T1 ou pi-days'), findsNothing);
+
+      hathi = hathiPath(
+        steps: [
+          step(1, 'bon_to_go', '2024-10-12'),
+          step(2, 'relais', '2024-11-20'),
+          step(3, 'relais', '2025-01-22'),
+          step(4, 'janu', '2025-03-15'),
+          step(5, 'relais', '2025-04-23'),
+          step(6, 'relais', '2025-06-18'),
+          step(7, 'relais', '2025-10-22'),
+          step(8, 'janu', '2027-03-13'),
+        ],
+        missing: ['more_relais'],
+      );
+      await press(tester, find.byTooltip('Retour'));
+      await wholePage(tester);
+      expect(pills(tester, find.widgetWithText(Card, 'Hathi Éléphant')), [
+        'Bon to go ✓',
+        'JANU ✓',
+        'Relais ✓',
+        'Relais ✓',
+        'Relais ✓',
+        'Relais ✓',
+        'En plus',
+      ]);
+      await press(tester, find.text('Hathi Éléphant'));
+      await wholePage(tester);
+      expect(told(tester, 'Journée Bon to go'), 'Le 12/10/2024');
+      expect(
+        [
+          for (final tile in tester.widgetList<ListTile>(row('JANU')))
+            (tile.subtitle! as Text).data,
+        ],
+        ['Le 15/03/2025', 'Prévu le 13/03/2027'],
+      );
+      expect(row('Relais'), findsNWidgets(5));
+      expect(told(tester, 'En plus'), 'À faire : une JANU ou un relais');
+    },
+  );
+
+  testWidgets(
+    'a member of the unit staff notes a step of their path, the first one it lacks to start with, on its date; once whole, the bûchettes are to receive',
+    (tester) async {
+      var hathi = hathiPath(canWrite: true);
+      final asked = server(
+        trainings: () => page(hathi: hathi),
+        more: {
+          'POST /api/trainings/people/15/steps': (_) => (201, {'id': 9}),
+        },
+      );
+      await pumpApp(
+        tester,
+        asked,
+        user: baloo,
+        location: '/trainings/people/15',
+      );
+      await wholePage(tester);
+      await press(tester, find.text('Noter une étape'));
+      expect(
+        [
+          for (final chip in tester.widgetList<ChoiceChip>(
+            find.byType(ChoiceChip),
+          ))
+            '${(chip.label as Text).data}${chip.selected ? ' ✓' : ''}',
+        ],
+        [
+          'Journée Bon to go ✓',
+          'JANU',
+          'Relais',
+          'Bûchettes',
+          'Autre formation',
+        ],
+      );
+      await pick(tester, 'Date', '12');
+      hathi = hathiPath(
+        canWrite: true,
+        steps: [
+          step(9, 'bon_to_go', '2026-12-12'),
+          step(1, 'janu', '2025-03-15'),
+          step(2, 'janu', '2026-03-14'),
+          for (var n = 0; n < 4; n++)
+            step(3 + n, 'relais', '2026-0${n + 1}-21'),
+        ],
+        missing: [],
+        completedOn: '2026-12-12',
+      );
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('POST /api/trainings/people/15/steps'), [
+        {'kind': 'bon_to_go', 'day': '2026-12-12', 'days': null, 'title': ''},
+      ]);
+      expect(row('En plus'), findsNothing);
+      expect(
+        told(tester, 'Bûchettes'),
+        'À recevoir : parcours terminé le 12/12/2026',
+      );
+
+      await press(tester, find.text('Noter une étape'));
+      expect(
+        find.widgetWithText(ChoiceChip, 'Journée Bon to go'),
+        findsNothing,
+      );
+      expect(
+        tester
+            .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+            .any((chip) => chip.selected),
+        isFalse,
+      );
+    },
+  );
+
+  testWidgets(
+    'whoever has both paths reads each under its name, each with its pills in the list, and notes a step of either',
+    (tester) async {
+      final both = path(
+        11,
+        'Baloo Ours',
+        canWrite: true,
+        steps: [
+          step(1, 't1', '2024-11-01'),
+          step(2, 'bon_to_go', '2026-10-10'),
+          step(3, 'buchettes', '2026-09-19'),
+        ],
+        paths: [
+          standing('leader', [
+            't2',
+            't3',
+            'tu',
+            'tu',
+            'camp',
+          ], brevetBy: '2027-11-01'),
+          standing('unit', everythingOfUnit.sublist(1)),
+        ],
+      );
+      final asked = server(trainings: () => page(mine: both));
+      await pumpApp(tester, asked, user: baloo, location: '/trainings');
+      await wholePage(tester);
+      Finder card(String name) => find.widgetWithText(Card, name);
+      expect(pills(tester, card('Baloo Ours').first), [
+        'T1 ✓',
+        'T2',
+        'Camp',
+        'T3',
+        'TU',
+        'TU',
+        'Bon to go ✓',
+        'JANU',
+        'Relais',
+        'Relais',
+        'Relais',
+        'Relais',
+        'En plus',
+      ]);
+      expect(pills(tester, card('Baloo Ours').last), [
+        'T1 ✓',
+        'T2',
+        'Camp',
+        'T3',
+        'TU',
+        'TU',
+      ]);
+
+      await press(tester, find.text('Baloo Ours').first);
+      await wholePage(tester);
+      expect(find.text('Parcours d’animateur'), findsOneWidget);
+      expect(find.text('Parcours du staff d’unité'), findsOneWidget);
+      expect(find.text('Parcours'), findsNothing);
+      expect(told(tester, 'T1'), 'Le 01/11/2024');
+      expect(told(tester, 'Journée Bon to go'), 'Le 10/10/2026');
+      expect(
+        [
+          for (final tile in tester.widgetList<ListTile>(row('Bûchettes')))
+            (tile.subtitle! as Text).data,
+        ],
+        ['Reçues le 19/09/2026', 'Reçues le 19/09/2026'],
+      );
+      await press(tester, find.text('Noter une étape'));
+      expect(
+        [
+          for (final chip in tester.widgetList<ChoiceChip>(
+            find.byType(ChoiceChip),
+          ))
+            '${(chip.label as Text).data}${chip.selected ? ' ✓' : ''}',
+        ],
+        [
+          'T2 ✓',
+          'T3',
+          'TU',
+          'Camp',
+          'Brevet d’animateur',
+          'JANU',
+          'Relais',
+          'Autre formation',
+        ],
       );
     },
   );

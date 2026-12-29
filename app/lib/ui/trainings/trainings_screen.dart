@@ -76,13 +76,14 @@ class _TrainingsScreenState extends State<TrainingsScreen>
     if (saved == true && mounted) await _load();
   }
 
-  Widget _card(TrainingsPage page, TrainingPath path) {
+  /// A member's training at a glance: their path of [track], or each of their paths.
+  Widget _card(TrainingsPage page, Training training, [TrainingTrack? track]) {
     final theme = Theme.of(context);
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _open(path.id),
+        onTap: () => _open(training.id),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -91,9 +92,17 @@ class _TrainingsScreenState extends State<TrainingsScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(path.name, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 6),
-                    PathPills(path, today: page.today),
+                    Text(training.name, style: theme.textTheme.titleMedium),
+                    for (final path in training.paths)
+                      if (track == null || path.track == track)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: PathPills(
+                            path,
+                            steps: training.steps,
+                            today: page.today,
+                          ),
+                        ),
                   ],
                 ),
               ),
@@ -118,7 +127,7 @@ class _TrainingsScreenState extends State<TrainingsScreen>
       for (final noted in piDays.noted)
         ListTile(
           contentPadding: EdgeInsets.zero,
-          leading: const StepPill(TrainingKind.piDays, done: true),
+          leading: StepPill(pillOf(TrainingKind.piDays), done: true),
           title: Text(noted.name),
           subtitle: Text(trainingDayText(noted.day, page.today)),
           onTap: piDays.notes
@@ -159,12 +168,12 @@ class _TrainingsScreenState extends State<TrainingsScreen>
       );
     }
     final theme = Theme.of(context);
-    final paths = {for (final p in page.people) p.id: p};
+    final trainings = {for (final p in page.people) p.id: p};
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
         children: [
-          if (paths[page.me] case final mine?) ...[
+          if (trainings[page.me] case final mine?) ...[
             Text('Mon parcours', style: theme.textTheme.titleLarge),
             _card(page, mine),
             const SizedBox(height: 24),
@@ -172,7 +181,8 @@ class _TrainingsScreenState extends State<TrainingsScreen>
           for (final s in page.sections)
             if (s.leaderIds.isNotEmpty || s.piDays != null) ...[
               Text(s.name, style: theme.textTheme.titleLarge),
-              for (final id in s.leaderIds) _card(page, paths[id]!),
+              for (final id in s.leaderIds)
+                _card(page, trainings[id]!, s.track),
               ...?switch (s.piDays) {
                 final piDays? => _piDays(page, piDays),
                 null => null,
@@ -180,7 +190,12 @@ class _TrainingsScreenState extends State<TrainingsScreen>
               const SizedBox(height: 24),
             ],
           Text(
-            'T1 (ou pi-days), T2, T3, deux TU et un camp de 10 jours, ou deux de 6 à 9 jours : terminé dans les 3 ans, le parcours donne le brevet d’animateur ; dans tous les cas, les bûchettes.',
+            'Animateurs : T1 (ou pi-days), T2, T3, deux TU et un camp de 10 jours, ou deux de 6 à 9 jours. Terminé dans les 3 ans, le parcours donne le brevet d’animateur ; dans tous les cas, les bûchettes.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Staff d’unité : une journée Bon to go, une JANU, quatre relais et, en plus, une JANU ou deux relais, puis les bûchettes.',
             style: theme.textTheme.bodySmall,
           ),
         ],

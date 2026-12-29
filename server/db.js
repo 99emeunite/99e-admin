@@ -1224,6 +1224,24 @@ const MIGRATIONS = [
   CREATE INDEX camp_participants_person ON camp_participants(person_id);
   ALTER TABLE camp_activities ADD COLUMN published INTEGER NOT NULL DEFAULT 0;
   `,
+  // v79. The unit staff has a path of its own (trainings.js): a « Bon to go » day, the JANU and the
+  // relais. training_steps is rebuilt for its CHECK.
+  `
+  CREATE TABLE training_steps_v79 (
+    id INTEGER PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('t1', 'pi_days', 'equivalence', 't2', 't3', 'tu', 'camp', 'brevet', 'bon_to_go', 'janu', 'relais', 'buchettes', 'other')),
+    day TEXT NOT NULL,
+    days INTEGER,
+    title TEXT,
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO training_steps_v79 (id, person_id, kind, day, days, title, created_at)
+    SELECT id, person_id, kind, day, days, title, created_at FROM training_steps;
+  DROP TABLE training_steps;
+  ALTER TABLE training_steps_v79 RENAME TO training_steps;
+  CREATE INDEX training_steps_person ON training_steps(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

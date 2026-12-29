@@ -9,8 +9,9 @@ import '../shell.dart';
 import 'training_dialogs.dart';
 import 'training_path.dart';
 
-/// The training of an animateur: each step of the path with its day, or still to do, the brevet
-/// and the bûchettes it leads to, then the other trainings followed.
+/// The training of a member: each step of their path with its day, or still to do, and what it
+/// leads to, the brevet for an animateur's and the bûchettes; both paths for whoever has two; then
+/// the other trainings followed.
 class TrainingScreen extends StatefulWidget {
   const TrainingScreen({super.key, required this.personId});
 
@@ -46,37 +47,44 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
     }
   }
 
-  TrainingPath? get _path {
-    for (final p in _page?.people ?? const <TrainingPath>[]) {
-      if (p.id == widget.personId) return p;
+  Training? get _training {
+    for (final t in _page?.people ?? const <Training>[]) {
+      if (t.id == widget.personId) return t;
     }
     return null;
   }
 
-  /// Notes a step, to start with the first one the path still lacks and has not planned, or
-  /// changes [step].
-  Future<void> _note(TrainingPath path, [TrainingStep? step]) async {
-    final noted = {for (final s in path.steps) s.kind};
+  /// Notes a step of one of the member's paths, to start with the first one they still lack and
+  /// have not planned, or changes [step].
+  Future<void> _note(Training training, [TrainingStep? step]) async {
+    final noted = {for (final s in training.steps) s.kind};
     final started = noted.any((kind) => kind.starts);
+    final tracks = {for (final path in training.paths) path.track};
     final kinds = [
       for (final kind in TrainingKind.values)
-        if (!(kind.starts ? started : kind.once && noted.contains(kind))) kind,
+        if ((kind.track == null || tracks.contains(kind.track)) &&
+            !(kind.starts ? started : kind.once && noted.contains(kind)))
+          kind,
     ];
     final lacked = [
-      for (final gap in path.missing)
-        switch (gap) {
-          TrainingGap.t1 => TrainingKind.t1,
-          TrainingGap.t2 => TrainingKind.t2,
-          TrainingGap.t3 => TrainingKind.t3,
-          TrainingGap.tu => TrainingKind.tu,
-          TrainingGap.camp || TrainingGap.secondCamp => TrainingKind.camp,
-        },
+      for (final path in training.paths)
+        for (final gap in path.missing)
+          switch (gap) {
+            TrainingGap.t1 => TrainingKind.t1,
+            TrainingGap.t2 => TrainingKind.t2,
+            TrainingGap.t3 => TrainingKind.t3,
+            TrainingGap.tu => TrainingKind.tu,
+            TrainingGap.camp || TrainingGap.secondCamp => TrainingKind.camp,
+            TrainingGap.bonToGo => TrainingKind.bonToGo,
+            TrainingGap.janu || TrainingGap.more => TrainingKind.janu,
+            TrainingGap.relais || TrainingGap.moreRelais => TrainingKind.relais,
+          },
     ];
     final saved = await showDialog<bool>(
       context: context,
       builder: (_) => TrainingStepDialog(
         today: _page!.today,
-        people: [(id: path.id, name: path.name)],
+        people: [(id: training.id, name: training.name)],
         kinds: kinds,
         kind: lacked.where(kinds.contains).firstOrNull,
         step: step,
@@ -86,44 +94,51 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
   }
 
   Widget _row(
-    TrainingPath path, {
+    Training training, {
     required Widget leading,
     required String title,
     required String subtitle,
     TrainingStep? step,
   }) => ListTile(
     contentPadding: EdgeInsets.zero,
-    leading: SizedBox(width: 56, child: Center(child: leading)),
+    leading: SizedBox(width: 88, child: Center(child: leading)),
     title: Text(title),
     subtitle: Text(subtitle),
-    trailing: step != null && path.canWrite
+    trailing: step != null && training.canWrite
         ? const AppIcon(AppIcons.pencilSimple, size: 20)
         : null,
-    onTap: step != null && path.canWrite ? () => _note(path, step) : null,
+    onTap: step != null && training.canWrite
+        ? () => _note(training, step)
+        : null,
   );
 
-  Widget _stepRow(TrainingPath path, TrainingStep step, String title) {
+  Widget _stepRow(Training training, TrainingStep step, String title) {
     final today = _page!.today;
     return _row(
-      path,
-      leading: StepPill(step.kind, done: !step.day.isAfter(today)),
+      training,
+      leading: StepPill(pillOf(step.kind), done: !step.day.isAfter(today)),
       title: title,
       subtitle: trainingDayText(step.day, today),
       step: step,
     );
   }
 
-  Widget _toDo(
-    TrainingPath path,
-    TrainingKind kind,
-    String title, [
-    String? how,
-  ]) => _row(
-    path,
-    leading: StepPill(kind, done: false),
-    title: title,
-    subtitle: how == null ? 'À faire' : 'À faire : $how',
-  );
+  Widget _toDo(Training training, PillStep pill, String title, [String? how]) =>
+      _row(
+        training,
+        leading: StepPill(pill, done: false),
+        title: title,
+        subtitle: how == null ? 'À faire' : 'À faire : $how',
+      );
+
+  /// The step of [kind] noted once, or that it is still to do.
+  Widget _once(Training training, TrainingKind kind) {
+    final step = training.steps.where((s) => s.kind == kind).firstOrNull;
+    final title = trainingKindLabel(kind);
+    return step == null
+        ? _toDo(training, pillOf(kind), title)
+        : _stepRow(training, step, title);
+  }
 
   String _brevet(TrainingPath path) {
     final today = _page!.today;
@@ -142,100 +157,155 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
         : 'À recevoir : parcours terminé le ${frDate(completedOn)}';
   }
 
-  List<Widget> _body(TrainingsPage page, TrainingPath path) {
-    final theme = Theme.of(context);
-    final today = page.today;
+  /// What a path led to, received on the day of its [step] or still to receive: [toReceive] says
+  /// when.
+  Widget _outcome(
+    Training training, {
+    required AppIcons icon,
+    required String title,
+    required String received,
+    required TrainingStep? step,
+    required String toReceive,
+  }) {
+    final today = _page!.today;
+    return _row(
+      training,
+      leading: Opacity(
+        opacity: step == null ? .4 : 1,
+        child: AppIcon(icon, size: 32),
+      ),
+      title: title,
+      subtitle: switch (step) {
+        null => toReceive,
+        final step when step.day.isAfter(today) => trainingDayText(
+          step.day,
+          today,
+        ),
+        final step => '$received ${frDate(step.day)}',
+      },
+      step: step,
+    );
+  }
+
+  List<Widget> _leaderRows(Training training, TrainingPath path) {
     List<TrainingStep> of(TrainingKind kind) => [
-      for (final s in path.steps)
+      for (final s in training.steps)
         if (s.kind == kind) s,
     ];
-    TrainingStep? one(TrainingKind kind) => of(kind).firstOrNull;
-    final start = path.steps.where((s) => s.kind.starts).firstOrNull;
-    final sections = [
-      for (final s in page.sections)
-        if (s.leaderIds.contains(path.id)) s.name,
-    ];
+    final start = training.steps.where((s) => s.kind.starts).firstOrNull;
     final tus = of(TrainingKind.tu);
     final camps = of(TrainingKind.camp);
-    final others = of(TrainingKind.other);
-    final brevet = one(TrainingKind.brevet);
-    final buchettes = one(TrainingKind.buchettes);
+    final brevet = of(TrainingKind.brevet).firstOrNull;
     return [
-      Text(sections.join(', ')),
-      const SizedBox(height: 8),
-      PathPills(path, today: today),
-      const SizedBox(height: 24),
-      Text('Parcours', style: theme.textTheme.titleLarge),
       if (start != null)
-        _stepRow(path, start, trainingKindLabel(start.kind))
+        _stepRow(training, start, trainingKindLabel(start.kind))
       else
-        _toDo(path, TrainingKind.t1, 'T1 ou pi-days'),
-      if (one(TrainingKind.t2) case final step?)
-        _stepRow(path, step, 'T2')
-      else
-        _toDo(path, TrainingKind.t2, 'T2'),
+        _toDo(training, pillOf(TrainingKind.t1), 'T1 ou pi-days'),
+      _once(training, TrainingKind.t2),
       for (final camp in camps)
-        _stepRow(path, camp, 'Camp de ${camp.days} jours'),
+        _stepRow(training, camp, 'Camp de ${camp.days} jours'),
       if (path.missing.contains(TrainingGap.camp) && camps.isEmpty)
         _toDo(
-          path,
-          TrainingKind.camp,
+          training,
+          pillOf(TrainingKind.camp),
           'Camp',
           'un camp de 10 jours, ou deux de 6 à 9 jours',
         )
       else if (path.missing.contains(TrainingGap.secondCamp) &&
           camps.length < 2)
-        _toDo(path, TrainingKind.camp, 'Second camp', '6 jours au moins'),
-      if (one(TrainingKind.t3) case final step?)
-        _stepRow(path, step, 'T3')
-      else
-        _toDo(path, TrainingKind.t3, 'T3'),
-      for (final tu in tus) _stepRow(path, tu, 'TU (temps d’unité)'),
-      for (var n = tus.length; n < 2; n++)
-        _toDo(path, TrainingKind.tu, 'TU (temps d’unité)'),
-      if (brevet != null)
-        _row(
-          path,
-          leading: const AppIcon(AppIcons.certificate, size: 32),
-          title: 'Brevet d’animateur',
-          subtitle: brevet.day.isAfter(today)
-              ? trainingDayText(brevet.day, today)
-              : 'Reçu le ${frDate(brevet.day)}',
-          step: brevet,
-        )
-      else if (start?.kind != TrainingKind.equivalence)
-        _row(
-          path,
-          leading: const Opacity(
-            opacity: .4,
-            child: AppIcon(AppIcons.certificate, size: 32),
-          ),
-          title: 'Brevet d’animateur',
-          subtitle: _brevet(path),
+        _toDo(
+          training,
+          pillOf(TrainingKind.camp),
+          'Second camp',
+          '6 jours au moins',
         ),
-      if (buchettes != null)
-        _row(
-          path,
-          leading: const AppIcon(AppIcons.woodBadge, size: 32),
+      _once(training, TrainingKind.t3),
+      for (final tu in tus) _stepRow(training, tu, 'TU (temps d’unité)'),
+      for (var n = tus.length; n < 2; n++)
+        _toDo(training, pillOf(TrainingKind.tu), 'TU (temps d’unité)'),
+      if (brevet != null || start?.kind != TrainingKind.equivalence)
+        _outcome(
+          training,
+          icon: AppIcons.certificate,
+          title: 'Brevet d’animateur',
+          received: 'Reçu le',
+          step: brevet,
+          toReceive: _brevet(path),
+        ),
+    ];
+  }
+
+  List<Widget> _unitRows(Training training, TrainingPath path) {
+    List<TrainingStep> of(TrainingKind kind) => [
+      for (final s in training.steps)
+        if (s.kind == kind) s,
+    ];
+    final janus = of(TrainingKind.janu);
+    final relais = of(TrainingKind.relais);
+    return [
+      _once(training, TrainingKind.bonToGo),
+      for (final janu in janus) _stepRow(training, janu, 'JANU'),
+      if (janus.isEmpty) _toDo(training, pillOf(TrainingKind.janu), 'JANU'),
+      for (final relai in relais) _stepRow(training, relai, 'Relais'),
+      if (relais.length < 4)
+        _toDo(
+          training,
+          pillOf(TrainingKind.relais),
+          'Relais',
+          'encore ${4 - relais.length} sur 4',
+        ),
+      if (path.missing.contains(TrainingGap.more))
+        _toDo(training, morePill, 'En plus', 'une JANU ou deux relais')
+      else if (path.missing.contains(TrainingGap.moreRelais))
+        _toDo(training, morePill, 'En plus', 'une JANU ou un relais'),
+    ];
+  }
+
+  List<Widget> _body(TrainingsPage page, Training training) {
+    final theme = Theme.of(context);
+    final today = page.today;
+    final sections = [
+      for (final s in page.sections)
+        if (s.leaderIds.contains(training.id)) s.name,
+    ];
+    final others = [
+      for (final s in training.steps)
+        if (s.kind == TrainingKind.other) s,
+    ];
+    final buchettes = training.steps
+        .where((s) => s.kind == TrainingKind.buchettes)
+        .firstOrNull;
+    return [
+      Text(sections.join(', ')),
+      for (final path in training.paths) ...[
+        const SizedBox(height: 24),
+        Text(
+          training.paths.length == 1
+              ? 'Parcours'
+              : switch (path.track) {
+                  TrainingTrack.leader => 'Parcours d’animateur',
+                  TrainingTrack.unit => 'Parcours du staff d’unité',
+                },
+          style: theme.textTheme.titleLarge,
+        ),
+        const SizedBox(height: 8),
+        PathPills(path, steps: training.steps, today: today),
+        ...switch (path.track) {
+          TrainingTrack.leader => _leaderRows(training, path),
+          TrainingTrack.unit => _unitRows(training, path),
+        },
+        _outcome(
+          training,
+          icon: AppIcons.woodBadge,
           title: 'Bûchettes',
-          subtitle: buchettes.day.isAfter(today)
-              ? trainingDayText(buchettes.day, today)
-              : 'Reçues le ${frDate(buchettes.day)}',
+          received: 'Reçues le',
           step: buchettes,
-        )
-      else
-        _row(
-          path,
-          leading: const Opacity(
-            opacity: .4,
-            child: AppIcon(AppIcons.woodBadge, size: 32),
-          ),
-          title: 'Bûchettes',
-          subtitle: switch (path.completedOn) {
+          toReceive: switch (path.completedOn) {
             final day? => 'À recevoir : parcours terminé le ${frDate(day)}',
             null => 'À la fin du parcours',
           },
         ),
+      ],
       const SizedBox(height: 24),
       Text('Autres formations', style: theme.textTheme.titleLarge),
       if (others.isEmpty)
@@ -245,20 +315,20 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
         ),
       for (final other in others)
         _row(
-          path,
+          training,
           leading: const AppIcon(AppIcons.star, size: 28),
           title: other.title!,
           subtitle: trainingDayText(other.day, today),
           step: other,
         ),
-      if (path.canWrite) ...[
+      if (training.canWrite) ...[
         const SizedBox(height: 24),
         Align(
           alignment: Alignment.centerLeft,
           child: FilledButton.icon(
             icon: const Icon(LineIcons.plus),
             label: const Text('Noter une étape'),
-            onPressed: () => _note(path),
+            onPressed: () => _note(training),
           ),
         ),
       ],
@@ -268,9 +338,9 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
   @override
   Widget build(BuildContext context) {
     final page = _page;
-    final path = _path;
+    final training = _training;
     return Scaffold(
-      appBar: PageBar(title: Text(path?.name ?? 'Parcours')),
+      appBar: PageBar(title: Text(training?.name ?? 'Parcours')),
       body: page == null
           ? _error == null
                 ? const Center(child: CircularProgressIndicator())
@@ -278,13 +348,13 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
           : RefreshIndicator(
               onRefresh: _load,
               child: PageBody(
-                children: path == null
+                children: training == null
                     ? const [
                         Text(
                           'Ce membre n’est pas animateur cette année : il n’a pas de parcours ici.',
                         ),
                       ]
-                    : _body(page, path),
+                    : _body(page, training),
               ),
             ),
     );

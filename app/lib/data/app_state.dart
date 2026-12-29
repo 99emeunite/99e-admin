@@ -2660,6 +2660,8 @@ class AppState extends ChangeNotifier {
   Future<TrainingsPage> trainings() async {
     final data = await _read('/api/trainings') as Map;
     DateTime? day(dynamic v) => v == null ? null : DateTime.parse(v as String);
+    TrainingTrack track(dynamic key) =>
+        TrainingTrack.values.firstWhere((t) => t.key == key);
     return (
       reads: data['reads'] as bool,
       linked: data['linked'] as bool,
@@ -2670,6 +2672,7 @@ class AppState extends ChangeNotifier {
           (
             id: s['id'] as int,
             name: s['name'] as String,
+            track: track(s['track']),
             leaderIds: (s['leaderIds'] as List).cast<int>(),
             piDays: switch (s['piDays']) {
               final Map<String, dynamic> p => (
@@ -2704,12 +2707,19 @@ class AppState extends ChangeNotifier {
               for (final s in p['steps'] as List)
                 TrainingStep.fromJson(s as Map<String, dynamic>),
             ],
-            missing: [
-              for (final key in p['missing'] as List)
-                TrainingGap.values.firstWhere((g) => g.key == key),
+            paths: [
+              for (final path
+                  in (p['paths'] as List).cast<Map<String, dynamic>>())
+                (
+                  track: track(path['track']),
+                  missing: [
+                    for (final key in path['missing'] as List)
+                      TrainingGap.values.firstWhere((g) => g.key == key),
+                  ],
+                  brevetBy: day(path['brevetBy']),
+                  completedOn: day(path['completedOn']),
+                ),
             ],
-            brevetBy: day(p['brevetBy']),
-            completedOn: day(p['completedOn']),
           ),
       ],
     );
