@@ -2,11 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../file_pages.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'entries.dart';
-import 'receipt_pages.dart';
 
 /// A receipt of [books]: its photo, the name of the place, the date and the amount, and the expenses
 /// it proves. A treasurer ([SectionBooks.canWrite]) enters the former, links it to expenses of the
@@ -151,7 +151,10 @@ class _ReceiptDialogState extends State<ReceiptDialog> {
 
   Widget _photoBox() {
     final app = context.readApp;
-    return ReceiptPages(file: () => app.receiptFile(widget.receipt.id));
+    return FilePages(
+      file: () => app.receiptFile(widget.receipt.id),
+      kind: FileKind.receipt,
+    );
   }
 
   List<Widget> _expenseTiles({required bool canWrite}) => [

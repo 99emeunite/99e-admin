@@ -2,24 +2,43 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/receipt_reading.dart';
-import '../../data/api.dart';
-import '../icons.dart';
-import '../messages.dart';
-import '../scope.dart';
+import '../core/receipt_reading.dart';
+import '../data/api.dart';
+import 'icons.dart';
+import 'messages.dart';
+import 'scope.dart';
 
-/// The photo that [file] gives, or the pages of its PDF, one at a time.
-class ReceiptPages extends StatefulWidget {
-  const ReceiptPages({super.key, required this.file, this.invoice = false});
+/// What a [FilePages] shows, as it names it.
+enum FileKind {
+  receipt(
+    'du ticket',
+    'Ce ticket est un PDF : ouvre-le dans l’application web pour le voir.',
+  ),
+  invoice(
+    'de la facture',
+    'Cette facture est un PDF : ouvre-la dans l’application web pour la voir.',
+  );
 
-  final Future<Uint8List> Function() file;
-  final bool invoice;
+  const FileKind(this.of, this.notDrawn);
 
-  @override
-  State<ReceiptPages> createState() => _ReceiptPagesState();
+  final String of;
+
+  /// Said of a PDF where the device cannot draw one.
+  final String notDrawn;
 }
 
-class _ReceiptPagesState extends State<ReceiptPages> {
+/// The photo that [file] gives, or the pages of its PDF, one at a time.
+class FilePages extends StatefulWidget {
+  const FilePages({super.key, required this.file, required this.kind});
+
+  final Future<Uint8List> Function() file;
+  final FileKind kind;
+
+  @override
+  State<FilePages> createState() => _FilePagesState();
+}
+
+class _FilePagesState extends State<FilePages> {
   /// Null for a PDF, where the device cannot draw one.
   late final Future<List<Uint8List>?> _pages = _draw();
   var _page = 0;
@@ -38,13 +57,9 @@ class _ReceiptPagesState extends State<ReceiptPages> {
       if (pages == null &&
           !got.hasError &&
           got.connectionState == ConnectionState.done) {
-        return Text(
-          widget.invoice
-              ? 'Cette facture est un PDF : ouvre-la dans l’application web pour la voir.'
-              : 'Ce ticket est un PDF : ouvre-le dans l’application web pour le voir.',
-        );
+        return Text(widget.kind.notDrawn);
       }
-      final of = widget.invoice ? 'de la facture' : 'du ticket';
+      final of = widget.kind.of;
       return Column(
         children: [
           SizedBox(

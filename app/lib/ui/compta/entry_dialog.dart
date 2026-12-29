@@ -5,11 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/invoice_reading.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
+import '../file_pages.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'counterparty_dialog.dart';
-import 'receipt_pages.dart';
 import 'section_bank_accounts.dart';
 
 // Ids start at 1: a dropdown cannot select null, so 0 stands for « Autre » among the categories and
@@ -167,9 +167,9 @@ class _EntryDialogState extends State<EntryDialog> {
         close: 'Fermer',
         body: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
-          child: ReceiptPages(
+          child: FilePages(
             file: () => app.receiptFile(receiptId),
-            invoice: true,
+            kind: FileKind.invoice,
           ),
         ),
       ),
@@ -470,7 +470,7 @@ class _EntryDialogState extends State<EntryDialog> {
           : null,
       children: [
         if (widget.invoice case final invoice?) ...[
-          ReceiptPages(file: () async => invoice.file, invoice: true),
+          FilePages(file: () async => invoice.file, kind: FileKind.invoice),
           const SizedBox(height: 16),
           if (invoice.read != null)
             Padding(
