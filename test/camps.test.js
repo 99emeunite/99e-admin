@@ -17,11 +17,12 @@ async function withCamps() {
   const { call, tokens, sections } = s;
   const as = (who, method, path, body) => call(path, { method, token: tokens[who], body });
   const camp = (fields = {}, who = 'Baloo') =>
-    as(who, 'POST', '/api/camps', { name: 'Grand camp', place: 'Chevetogne', fromDay: '2027-07-01', toDay: '2027-07-10', sectionIds: [sections.louveteaux], ...fields });
+    as(who, 'POST', '/api/camps', { name: 'Grand camp', place: 'Chevetogne', address: '', fromDay: '2027-07-01', toDay: '2027-07-10', sectionIds: [sections.louveteaux], ...fields });
   const change = (id, fields = {}, who = 'Baloo') =>
     as(who, 'PATCH', `/api/camps/${id}`, {
       name: 'Grand camp',
       place: 'Chevetogne',
+      address: '',
       fromDay: '2027-07-01',
       toDay: '2027-07-10',
       sectionIds: [sections.louveteaux],
@@ -41,8 +42,10 @@ async function withCamps() {
   const invite = async (id, firstNames, who = 'Baloo') =>
     as(who, 'PATCH', `/api/camps/${id}/participants`, { personIds: await Promise.all(firstNames.map((name) => member(id, name, who))) });
   const publish = (id, activityIds, published = true, who = 'Baloo') => as(who, 'PATCH', `/api/camps/${id}/published`, { activityIds, published });
+  const settle = (id, way, fields = {}, who = 'Baloo') =>
+    as(who, 'PATCH', `/api/camps/${id}/journeys/${way}`, { mode: null, meetingPlace: '', meetsAt: null, note: '', ...fields });
   const leader = async (id, firstName) => (await open(id, 'Hathi')).leaders.find((p) => p.name.startsWith(firstName)).id;
-  return { ...s, as, member, invite, publish, camp, change, activityBody, plan, dayType, apply, open, listed, planned, leader };
+  return { ...s, as, member, invite, publish, camp, change, activityBody, plan, dayType, apply, settle, open, listed, planned, leader };
 }
 
 describe('Camps: the camps of the sections', () => {
@@ -55,8 +58,8 @@ describe('Camps: the camps of the sections', () => {
     const page = (await as('Baloo', 'GET', '/api/camps')).data;
     assert.deepEqual([page.reads, page.decides, page.linked], [true, false, true]);
     assert.deepEqual(page.camps, [
-      { id: 2, name: 'Camp d’unité', place: 'Chevetogne', fromDay: '2027-04-03', toDay: '2027-04-04', sectionIds: [sections.louveteaux, sections.eclaireurs], organizes: true },
-      { id: 1, name: 'Grand camp', place: 'Chevetogne', fromDay: '2027-07-01', toDay: '2027-07-10', sectionIds: [sections.louveteaux], organizes: true },
+      { id: 2, name: 'Camp d’unité', place: 'Chevetogne', address: null, fromDay: '2027-04-03', toDay: '2027-04-04', sectionIds: [sections.louveteaux, sections.eclaireurs], organizes: true },
+      { id: 1, name: 'Grand camp', place: 'Chevetogne', address: null, fromDay: '2027-07-01', toDay: '2027-07-10', sectionIds: [sections.louveteaux], organizes: true },
     ]);
     assert.deepEqual(
       page.sections.map((s) => [s.id, s.led]),
@@ -73,7 +76,7 @@ describe('Camps: the camps of the sections', () => {
     assert.equal((await open(data.id, 'Raksha')).name, 'Grand camp');
     assert.equal((await as('Kaa', 'GET', `/api/camps/${data.id}`)).status, 403);
     assert.equal((await as('Mowgli', 'GET', `/api/camps/${data.id}`)).status, 403);
-    assert.equal((await as('Mowgli', 'POST', '/api/camps', { name: 'Camp', place: '', fromDay: '2027-07-01', toDay: '2027-07-02', sectionIds: [sections.louveteaux] })).status, 403);
+    assert.equal((await as('Mowgli', 'POST', '/api/camps', { name: 'Camp', place: '', address: '', fromDay: '2027-07-01', toDay: '2027-07-02', sectionIds: [sections.louveteaux] })).status, 403);
     assert.equal((await as('Baloo', 'GET', '/api/camps/99')).status, 404);
   });
 
@@ -211,7 +214,7 @@ describe('Camps: the camps of the sections', () => {
   });
 
   test('an animateur of another section changes nothing of a camp; one of its sections deletes it, with all that was planned', async () => {
-    const { camp, change, plan, dayType, apply, listed, activityBody, invite, publish, as, db } = await withCamps();
+    const { camp, change, plan, dayType, apply, settle, listed, activityBody, invite, publish, as, db } = await withCamps();
     const id = (await camp()).data.id;
     const normal = await dayType(id);
     const activity = (await plan(id)).data.id;
@@ -235,6 +238,8 @@ describe('Camps: the camps of the sections', () => {
     assert.equal((await as('Kaa', 'GET', `/api/camps/${id}`)).status, 200);
     assert.equal((await change(id, {}, 'Kaa')).status, 403);
     assert.equal((await publish(id, [activity], true, 'Kaa')).status, 403);
+    assert.equal((await settle(id, 'outward', { mode: 'train' }, 'Kaa')).status, 403);
+    assert.equal((await settle(id, 'outward', { mode: 'train' })).status, 200);
     assert.equal((await as('Kaa', 'GET', `/api/camps/${id}/members`)).status, 403);
     assert.equal((await as('Kaa', 'PATCH', `/api/camps/${id}/participants`, { personIds: [] })).status, 403);
     // An activity or a day type of another camp is not this one's.
@@ -246,8 +251,8 @@ describe('Camps: the camps of the sections', () => {
     assert.equal((await as('Raksha', 'DELETE', `/api/camps/${id}`)).status, 200);
     assert.deepEqual(await listed('Baloo'), ['Petit camp']);
     assert.deepEqual(
-      ['camp_activities', 'camp_day_types', 'camp_sections', 'camp_participants'].map((table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE camp_id = ?`).get(id).n),
-      [0, 0, 0, 0],
+      ['camp_activities', 'camp_day_types', 'camp_sections', 'camp_participants', 'camp_journeys'].map((table) => db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE camp_id = ?`).get(id).n),
+      [0, 0, 0, 0, 0],
     );
   });
 
@@ -312,6 +317,41 @@ describe('Camps: the camps of the sections', () => {
     for (const [activityIds, published, field] of [[null, true, 'activityIds'], [['1'], true, 'activityIds'], [[jeu], null, 'published']]) {
       assert.equal((await publish(id, activityIds, published)).data.field, field);
     }
+  });
+
+  test('the organizers give the full address of the camp, and how one gets there and back: driven by the parents, by train or by coach, where and when to meet; the participants read it at once, and a journey emptied is to settle again', async () => {
+    const { camp, change, settle, invite, open } = await withCamps();
+    const address = 'Rue des Pirauds 1, 5590 Chevetogne';
+    const id = (await camp({ address })).data.id;
+    await invite(id, ['Mowgli']);
+    assert.deepEqual([(await open(id, 'Mowgli')).address, (await open(id, 'Mowgli')).journeys], [address, []]);
+
+    const byTrain = { mode: 'train', meetingPlace: 'Gare de Bruxelles-Central', meetsAt: '08:45', note: 'Prévoir un pique-nique' };
+    assert.equal((await settle(id, 'outward', byTrain)).status, 200);
+    assert.equal((await settle(id, 'homeward', { mode: 'coach' }, 'Raksha')).status, 200);
+    assert.equal((await settle(id, 'homeward', { mode: 'parents', meetsAt: '14:00' }, 'Hathi')).status, 200);
+    for (const who of ['Baloo', 'Mowgli']) {
+      const { journeys } = await open(id, who);
+      assert.deepEqual(journeys.find((j) => j.way === 'outward'), { way: 'outward', ...byTrain }, who);
+      assert.deepEqual(journeys.find((j) => j.way === 'homeward'), { way: 'homeward', mode: 'parents', meetingPlace: null, meetsAt: '14:00', note: null }, who);
+    }
+
+    for (const [fields, field] of [
+      [{ mode: 'plane' }, 'mode'],
+      [{ meetsAt: '24:00' }, 'meetsAt'],
+      [{ meetingPlace: 'x'.repeat(301) }, 'meetingPlace'],
+      [{ note: 'x'.repeat(2001) }, 'note'],
+    ]) {
+      const refused = await settle(id, 'outward', fields);
+      assert.deepEqual([refused.status, refused.data.field], [400, field]);
+    }
+    assert.equal((await settle(id, 'sideways', byTrain)).status, 404);
+    assert.equal((await change(id, { address: 'x'.repeat(301) })).data.field, 'address');
+
+    assert.equal((await settle(id, 'outward')).status, 200);
+    assert.equal((await change(id)).status, 200);
+    const emptied = await open(id, 'Mowgli');
+    assert.deepEqual([emptied.address, emptied.journeys.map((j) => j.way)], [null, ['homeward']]);
   });
 
   test('a participant who is no longer a member the next scout year stays among those of the camp, in the section they were in', async () => {

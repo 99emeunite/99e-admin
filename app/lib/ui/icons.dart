@@ -52,6 +52,9 @@ enum AppIcons {
   clockClockwise(
     '<path d="M77.9 52.6A30 30 0 1 1 59.2 22.2" fill="none" stroke="#6b68d6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/><path d="M71.3 27.1L54.4 34.2L64.1 10.1Z" fill="#6b68d6" stroke="#6b68d6" stroke-width="3" stroke-linejoin="round"/><path d="M48 34V51L59 57" fill="none" stroke="#ff7a4d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
   ),
+  coach(
+    '<rect x="6" y="18" width="84" height="58" rx="10" fill="#ff7a4d"/><path d="M6 58H90V66A10 10 0 0 1 80 76H16A10 10 0 0 1 6 66Z" fill="#d9552b"/><rect x="15" y="28" width="17" height="20" rx="4" fill="#dde1fa"/><rect x="38" y="28" width="17" height="20" rx="4" fill="#dde1fa"/><rect x="61" y="28" width="20" height="20" rx="4" fill="#dde1fa"/><circle cx="27" cy="76" r="11" fill="#4b4994"/><circle cx="69" cy="76" r="11" fill="#4b4994"/><circle cx="27" cy="76" r="4" fill="#dde1fa"/><circle cx="69" cy="76" r="4" fill="#dde1fa"/>',
+  ),
   cookingPot(
     '<rect x="38" y="14" width="20" height="14" rx="6" fill="#d9552b"/><rect x="2" y="44" width="92" height="10" rx="5" fill="#d9552b"/><rect x="8" y="26" width="80" height="12" rx="6" fill="#d9552b"/><path d="M14 40H82V70A14 14 0 0 1 68 84H28A14 14 0 0 1 14 70Z" fill="#ff7a4d"/><path d="M26 52V68" fill="none" stroke="#fff6e2" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>',
   ),
@@ -201,6 +204,9 @@ enum AppIcons {
   ),
   toiletPaper(
     '<path d="M34 14H68A26 26 0 0 1 68 66H34Z" fill="#b9b7f5"/><path d="M68 40H94V86L88 81L82 86L76 81L68 86Z" fill="#dde1fa"/><circle cx="34" cy="40" r="26" fill="#dde1fa"/><circle cx="34" cy="40" r="9" fill="#b9774a"/>',
+  ),
+  train(
+    '<path d="M32 74L20 91M64 74L76 91" fill="none" stroke="#7d8798" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><rect x="18" y="6" width="60" height="72" rx="14" fill="#6b68d6"/><path d="M18 54H78V64A14 14 0 0 1 64 78H32A14 14 0 0 1 18 64Z" fill="#4b4994"/><rect x="27" y="22" width="42" height="24" rx="5" fill="#dde1fa"/><rect x="38" y="11" width="20" height="6" rx="3" fill="#ffc94f"/><circle cx="33" cy="65" r="5" fill="#ffc94f"/><circle cx="63" cy="65" r="5" fill="#ffc94f"/>',
   ),
   trash(
     '<rect x="36" y="8" width="24" height="14" rx="6" fill="#d9552b"/><rect x="12" y="18" width="72" height="12" rx="6" fill="#d9552b"/><path d="M19 34H77L72 80A9 9 0 0 1 63 88H33A9 9 0 0 1 24 80Z" fill="#ff7a4d"/><path d="M38 46V74M48 46V74M58 46V74" fill="none" stroke="#fff6e2" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>',

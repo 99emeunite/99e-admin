@@ -67,6 +67,7 @@ class CampDialog extends StatefulWidget {
 class _CampDialogState extends State<CampDialog> {
   late final _name = TextEditingController(text: widget.camp?.name);
   late final _place = TextEditingController(text: widget.camp?.place);
+  late final _address = TextEditingController(text: widget.camp?.address);
   late var _from = widget.camp?.fromDay ?? widget.today;
   late var _to = widget.camp?.toDay ?? widget.today;
 
@@ -87,6 +88,7 @@ class _CampDialogState extends State<CampDialog> {
   void dispose() {
     _name.dispose();
     _place.dispose();
+    _address.dispose();
     super.dispose();
   }
 
@@ -111,6 +113,7 @@ class _CampDialogState extends State<CampDialog> {
         id: widget.camp?.id,
         name: _name.text.trim(),
         place: _place.text.trim(),
+        address: _address.text.trim(),
         fromDay: _from,
         toDay: _to,
         sectionIds: [
@@ -163,7 +166,20 @@ class _CampDialogState extends State<CampDialog> {
           controller: _place,
           maxLength: 200,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(labelText: 'Lieu (facultatif)'),
+          decoration: const InputDecoration(
+            labelText: 'Lieu (facultatif)',
+            hintText: 'Chevetogne, gîte des Hiboux…',
+          ),
+        ),
+        TextField(
+          controller: _address,
+          maxLength: 300,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Adresse complète (facultatif)',
+            hintText: 'Rue et numéro, code postal, localité',
+            helperText: 'Le lien vers Google Maps se crée tout seul.',
+          ),
         ),
         // The last day follows the first: a camp put off keeps its length.
         DayTile(

@@ -836,7 +836,7 @@ describe('sizaines and patrouilles', () => {
     const registry = (await call('/api/members', { token: admin })).data.people.find((p) => p.firstName === 'Mowgli');
     assert.equal(registry.memberships[0].patrol, 'Bruns');
 
-    const camp = (await call('/api/camps', { method: 'POST', token: tokens.Baloo, body: { name: 'Camp', place: '', fromDay: '2027-07-01', toDay: '2027-07-02', sectionIds: [sections.louveteaux] } })).data.id;
+    const camp = (await call('/api/camps', { method: 'POST', token: tokens.Baloo, body: { name: 'Camp', place: '', address: '', fromDay: '2027-07-01', toDay: '2027-07-02', sectionIds: [sections.louveteaux] } })).data.id;
     const members = (await call(`/api/camps/${camp}/members`, { token: tokens.Baloo })).data.members;
     assert.deepEqual(members.filter((m) => !m.leader).map((m) => [m.name, m.patrol]), [['Ikki Porc-épic', null], ['Mowgli Jungle', 'Bruns']]);
   });

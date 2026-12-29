@@ -1257,6 +1257,21 @@ const MIGRATIONS = [
   );
   CREATE INDEX patrol_members_section ON patrol_members(section_id, scout_year_id);
   `,
+  // v81. Where a camp is, in full, and how its participants get there (outward) and back (homeward),
+  // on its first and its last day: mode: 'parents' when they are driven there or fetched by their
+  // parents; meeting_place, meets_at: where and when to meet. A journey without a row is not settled.
+  `
+  ALTER TABLE camps ADD COLUMN address TEXT;
+  CREATE TABLE camp_journeys (
+    camp_id INTEGER NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+    way TEXT NOT NULL CHECK (way IN ('outward', 'homeward')),
+    mode TEXT CHECK (mode IN ('parents', 'train', 'coach')),
+    meeting_place TEXT,
+    meets_at TEXT,
+    note TEXT,
+    PRIMARY KEY (camp_id, way)
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

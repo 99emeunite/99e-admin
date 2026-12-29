@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'support.dart';
 
@@ -22,6 +23,7 @@ Map<String, dynamic> camp({
   int id = 1,
   String name = 'Grand camp',
   String? place = 'Chevetogne',
+  String? address,
   String fromDay = '2027-07-01',
   String toDay = '2027-07-04',
   List<int> sectionIds = const [1],
@@ -30,6 +32,7 @@ Map<String, dynamic> camp({
   'id': id,
   'name': name,
   'place': place,
+  'address': address,
   'fromDay': fromDay,
   'toDay': toDay,
   'sectionIds': sectionIds,
@@ -105,6 +108,7 @@ Map<String, dynamic> planning({
   List<Map<String, dynamic>> dayTypes = const [],
   List<Map<String, dynamic>>? activities,
   List<Map<String, dynamic>> participants = const [],
+  List<Map<String, dynamic>> journeys = const [],
 }) => {
   ...of ?? camp(),
   'decides': false,
@@ -112,6 +116,7 @@ Map<String, dynamic> planning({
   'sections': sections,
   'leaders': [balooOurs, rakshaLouve],
   'participants': participants,
+  'journeys': journeys,
   'dayTypes': dayTypes,
   'activities': activities ?? [lever, grandJeu, hike],
 };
@@ -263,6 +268,10 @@ void main() {
       await press(tester, find.text('Nouveau camp'));
       expect(enabled(tester, 'Enregistrer'), isFalse);
       await tester.enterText(field('Nom'), 'Camp de Noël');
+      await tester.enterText(
+        field('Adresse complète (facultatif)'),
+        'Rue des Pirauds 1, 5590 Chevetogne',
+      );
       await tester.pumpAndSettle();
       expect(enabled(tester, 'Enregistrer'), isTrue);
 
@@ -284,6 +293,7 @@ void main() {
         {
           'name': 'Camp de Noël',
           'place': '',
+          'address': 'Rue des Pirauds 1, 5590 Chevetogne',
           'fromDay': '2026-12-30',
           'toDay': '2026-12-31',
           'sectionIds': [1],
@@ -601,6 +611,7 @@ void main() {
         {
           'name': 'Grand camp',
           'place': 'Chevetogne',
+          'address': '',
           'fromDay': '2027-07-03',
           'toDay': '2027-07-06',
           'sectionIds': [1],
@@ -609,6 +620,7 @@ void main() {
         {
           'name': 'Grand camp',
           'place': 'Chevetogne',
+          'address': '',
           'fromDay': '2027-07-03',
           'toDay': '2027-07-06',
           'sectionIds': [1],
@@ -830,6 +842,152 @@ void main() {
       expect(find.byTooltip('Ne plus publier : Grand jeu'), findsNothing);
       await press(tester, find.text('ven. 02/07'));
       expect(find.text('Rien n’est publié pour ce jour-là.'), findsOneWidget);
+    },
+  );
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets(
+      'a participant reads the camp’s address and how one gets there and back, and opens the address and the meeting place in Google Maps on ${platform.name}',
+      (tester) async {
+        final launcher = fakeUrlLauncher();
+        await pumpApp(
+          tester,
+          server(
+            grandCamp: () => planning(
+              of: camp(
+                organizes: false,
+                address: 'Rue des Pirauds 1, 5590 Chevetogne',
+              ),
+              activities: [],
+              journeys: [
+                {
+                  'way': 'outward',
+                  'mode': 'train',
+                  'meetingPlace': 'Gare de Bruxelles-Central',
+                  'meetsAt': '08:45',
+                  'note': 'Prévoir un pique-nique',
+                },
+                {
+                  'way': 'homeward',
+                  'mode': 'parents',
+                  'meetingPlace': null,
+                  'meetsAt': '14:00',
+                  'note': null,
+                },
+              ],
+            ),
+          ),
+          user: baloo,
+          location: '/camps/1',
+        );
+        await wholePage(tester);
+        final ys = [
+          for (final line in [
+            'Rue des Pirauds 1, 5590 Chevetogne',
+            'Départ · Jeudi 01/07/2027',
+            'En train',
+            'Rendez-vous à 08:45',
+            'Rendez-vous : Gare de Bruxelles-Central',
+            'Prévoir un pique-nique',
+            'Retour · Dimanche 04/07/2027',
+            'Les parents viennent rechercher sur place',
+            'Rendez-vous à 14:00',
+          ])
+            tester.getTopLeft(find.text(line)).dy,
+        ];
+        expect(ys, orderedEquals([...ys]..sort()));
+        expect(find.byTooltip('Modifier le départ'), findsNothing);
+
+        await press(tester, find.byTooltip('Ouvrir dans Google Maps').first);
+        await press(tester, find.byTooltip('Ouvrir dans Google Maps').last);
+        expect(launcher.opened, [
+          (
+            'https://www.google.com/maps/search/?api=1&query=Rue+des+Pirauds+1%2C+5590+Chevetogne',
+            PreferredLaunchMode.externalApplication,
+          ),
+          (
+            'https://www.google.com/maps/search/?api=1&query=Gare+de+Bruxelles-Central',
+            PreferredLaunchMode.externalApplication,
+          ),
+        ]);
+      },
+      variant: TargetPlatformVariant.only(platform),
+    );
+  }
+
+  testWidgets(
+    'an organizer settles the departure and the return, and changes them; a participant finds nothing of a journey not settled',
+    (tester) async {
+      var organizes = true;
+      var journeys = <Map<String, dynamic>>[];
+      final asked = server(
+        grandCamp: () => planning(
+          of: camp(organizes: organizes),
+          activities: [],
+          journeys: journeys,
+        ),
+        more: {
+          'PATCH /api/camps/1/journeys/outward': (body) {
+            journeys = [
+              {'way': 'outward', ...body},
+            ];
+            return (200, {'ok': true});
+          },
+          'PATCH /api/camps/1/journeys/homeward': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/camps/1');
+      await wholePage(tester);
+      expect(find.text('Pas encore défini.'), findsNWidgets(2));
+
+      await press(tester, find.byTooltip('Modifier le départ'));
+      await press(tester, find.text('En train'));
+      await tester.enterText(
+        field('Lieu du rendez-vous (facultatif)'),
+        'Gare du Midi',
+      );
+      await press(tester, find.text('Avec une heure de rendez-vous'));
+      expect(find.text('À 09:00'), findsOneWidget);
+      await tester.enterText(field('Précisions (facultatif)'), 'Quai 4');
+      await press(tester, find.text('Enregistrer'));
+      expect(find.text('Rendez-vous à 09:00'), findsOneWidget);
+      expect(find.text('Pas encore défini.'), findsOneWidget);
+
+      await press(tester, find.byTooltip('Modifier le départ'));
+      await press(tester, find.text('En train').last);
+      await press(tester, find.text('Avec une heure de rendez-vous'));
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('PATCH /api/camps/1/journeys/outward'), [
+        {
+          'mode': 'train',
+          'meetingPlace': 'Gare du Midi',
+          'meetsAt': '09:00',
+          'note': 'Quai 4',
+        },
+        {
+          'mode': null,
+          'meetingPlace': 'Gare du Midi',
+          'meetsAt': null,
+          'note': 'Quai 4',
+        },
+      ]);
+
+      await press(tester, find.byTooltip('Modifier le retour'));
+      await press(
+        tester,
+        find.text('Les parents viennent rechercher sur place'),
+      );
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('PATCH /api/camps/1/journeys/homeward'), [
+        {'mode': 'parents', 'meetingPlace': '', 'meetsAt': null, 'note': ''},
+      ]);
+
+      organizes = false;
+      journeys = [];
+      await press(tester, find.byTooltip('Retour'));
+      await press(tester, find.text('Grand camp'));
+      expect(find.text('Organisé par Meute'), findsOneWidget);
+      expect(find.text('Départ et retour'), findsNothing);
     },
   );
 

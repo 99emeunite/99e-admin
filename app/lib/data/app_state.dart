@@ -2545,6 +2545,18 @@ class AppState extends ChangeNotifier {
       decides: data['decides'] as bool,
       today: DateTime.parse(data['today'] as String),
       sections: _campSections(data['sections']),
+      journeys: {
+        for (final j in (data['journeys'] as List).cast<Map<String, dynamic>>())
+          CampWay.values.byName(j['way'] as String): (
+            mode: switch (j['mode']) {
+              final String mode => CampJourneyMode.values.byName(mode),
+              _ => null,
+            },
+            meetingPlace: j['meetingPlace'] as String?,
+            meetsAt: j['meetsAt'] as String?,
+            note: j['note'] as String?,
+          ),
+      },
       leaders: [
         for (final l in (data['leaders'] as List).cast<Map<String, dynamic>>())
           (id: l['id'] as int, name: l['name'] as String),
@@ -2567,6 +2579,7 @@ class AppState extends ChangeNotifier {
     int? id,
     required String name,
     required String place,
+    required String address,
     required DateTime fromDay,
     required DateTime toDay,
     required List<int> sectionIds,
@@ -2575,6 +2588,7 @@ class AppState extends ChangeNotifier {
     final body = {
       'name': name,
       'place': place,
+      'address': address,
       'fromDay': isoDate(fromDay),
       'toDay': isoDate(toDay),
       'sectionIds': sectionIds,
@@ -2591,6 +2605,23 @@ class AppState extends ChangeNotifier {
     );
     return id;
   }
+
+  /// Settles how the participants get to a camp or back; nothing given, it is to settle again.
+  Future<void> saveCampJourney(
+    int campId,
+    CampWay way, {
+    required CampJourneyMode? mode,
+    required String meetingPlace,
+    required String? meetsAt,
+    required String note,
+  }) => _call(
+    () => api.patch('/api/camps/$campId/journeys/${way.name}', {
+      'mode': mode?.name,
+      'meetingPlace': meetingPlace,
+      'meetsAt': meetsAt,
+      'note': note,
+    }),
+  );
 
   List<SectionMember> _sectionMembers(dynamic list) => [
     for (final m in list as List)

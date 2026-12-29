@@ -10,6 +10,8 @@ import { isHour } from './tasks.js';
 // The two months of the summer holidays.
 const MAX_DAYS = 62;
 const MAX_ID = Number.MAX_SAFE_INTEGER;
+const WAYS = ['outward', 'homeward'];
+const JOURNEY_MODES = ['parents', 'train', 'coach'];
 
 const today = () => belgianNow().slice(0, 10);
 
@@ -17,7 +19,8 @@ const today = () => belgianNow().slice(0, 10);
  * The camps, each of one or several sections: its days, from the first to the last, with what is
  * planned at each hour, and its day types, timetables copied onto the days chosen. The animateurs
  * of a camp's sections organize it, reading and writing it all; the unit staff and the
- * administrators, every camp. Its participants, of any section, read the camp and what is published.
+ * administrators, every camp. Its participants, of any section, read the camp, how they get there and
+ * back, and what is published.
  */
 export function addCampRoutes(r, db) {
   const rightsOf = (ctx) => roomRights(db, ctx.user);
@@ -27,10 +30,10 @@ export function addCampRoutes(r, db) {
     !!db.prepare('SELECT 1 FROM camp_participants c JOIN people p ON p.id = c.person_id WHERE c.camp_id = ? AND p.user_id = ?').get(camp.id, user.id);
   const camps = (where, ...args) =>
     db
-      .prepare(`SELECT id, name, place, from_day, to_day FROM camps WHERE ${where} ORDER BY from_day, id`)
+      .prepare(`SELECT id, name, place, address, from_day, to_day FROM camps WHERE ${where} ORDER BY from_day, id`)
       .all(...args)
       .map((c) => ({ ...c, sectionIds: sectionIdsOf(c.id) }));
-  const campJson = (c, rights) => ({ id: c.id, name: c.name, place: c.place, fromDay: c.from_day, toDay: c.to_day, sectionIds: c.sectionIds, organizes: organizes(rights, c) });
+  const campJson = (c, rights) => ({ id: c.id, name: c.name, place: c.place, address: c.address, fromDay: c.from_day, toDay: c.to_day, sectionIds: c.sectionIds, organizes: organizes(rights, c) });
   /** Every section, for a camp to be of some, and whether the member leads it. */
   const sectionsFor = ({ leads }) => sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, led: leads(s.id) }));
 
@@ -77,6 +80,8 @@ export function addCampRoutes(r, db) {
     const ids = new Set(participantIds(camp));
     return mayParticipate(camp).filter((m) => ids.has(m.id));
   };
+  const journeysOf = (camp) =>
+    db.prepare('SELECT way, mode, meeting_place AS meetingPlace, meets_at AS meetsAt, note FROM camp_journeys WHERE camp_id = ?').all(camp.id);
   const inCharge = (activityId) =>
     db
       .prepare(
@@ -127,7 +132,11 @@ export function addCampRoutes(r, db) {
     if (!valid) throw new HttpError(400, 'invalid', { field: 'sectionIds' });
     return v;
   };
-  const readTyped = (b) => [str(b.name, { min: 1, max: 100, field: 'name' }), str(b.place, { max: 200, field: 'place' }) || null];
+  const readTyped = (b) => [
+    str(b.name, { min: 1, max: 100, field: 'name' }),
+    str(b.place, { max: 200, field: 'place' }) || null,
+    str(b.address, { max: 300, field: 'address' }) || null,
+  ];
   const setSections = (campId, sectionIds) => {
     db.prepare('DELETE FROM camp_sections WHERE camp_id = ?').run(campId);
     for (const id of sectionIds) db.prepare('INSERT INTO camp_sections (camp_id, section_id) VALUES (?, ?)').run(campId, id);
@@ -184,7 +193,7 @@ export function addCampRoutes(r, db) {
     const period = readPeriod(ctx.body);
     const sectionIds = readSectionIds(ctx.body.sectionIds, rights);
     const id = tx(db, () => {
-      const made = db.prepare('INSERT INTO camps (name, place, from_day, to_day, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id').get(...typed, ...period, Date.now());
+      const made = db.prepare('INSERT INTO camps (name, place, address, from_day, to_day, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').get(...typed, ...period, Date.now());
       setSections(made.id, sectionIds);
       return made.id;
     });
@@ -194,7 +203,7 @@ export function addCampRoutes(r, db) {
   r.add('GET', '/api/camps/:id', (ctx) => {
     const camp = campAsked(ctx);
     const rights = rightsOf(ctx);
-    const read = { ...campJson(camp, rights), decides: rights.decides, today: today(), sections: sectionsFor(rights) };
+    const read = { ...campJson(camp, rights), decides: rights.decides, today: today(), sections: sectionsFor(rights), journeys: journeysOf(camp) };
     if (!read.organizes) {
       if (!participates(ctx.user, camp)) throw new HttpError(403, 'forbidden');
       return { ...read, leaders: [], participants: [], dayTypes: [], activities: activities('camp_id = ? AND day IS NOT NULL AND published', camp.id).map(publishedJson) };
@@ -221,7 +230,7 @@ export function addCampRoutes(r, db) {
     const planned = activities('camp_id = ? AND day IS NOT NULL', camp.id).map((a) => ({ id: a.id, day: addDays(a.day, moved) }));
     if (planned.some((a) => a.day < fromDay || a.day > toDay)) throw new HttpError(409, 'camp_days_planned');
     tx(db, () => {
-      db.prepare('UPDATE camps SET name = ?, place = ?, from_day = ?, to_day = ? WHERE id = ?').run(...typed, fromDay, toDay, camp.id);
+      db.prepare('UPDATE camps SET name = ?, place = ?, address = ?, from_day = ?, to_day = ? WHERE id = ?').run(...typed, fromDay, toDay, camp.id);
       setSections(camp.id, sectionIds);
       if (moved !== 0) for (const a of planned) db.prepare('UPDATE camp_activities SET day = ? WHERE id = ?').run(a.day, a.id);
     });
@@ -230,6 +239,21 @@ export function addCampRoutes(r, db) {
 
   r.add('DELETE', '/api/camps/:id', (ctx) => {
     db.prepare('DELETE FROM camps WHERE id = ?').run(campOf(ctx).id);
+    return { ok: true };
+  });
+
+  r.add('PATCH', '/api/camps/:id/journeys/:way', (ctx) => {
+    const camp = campOf(ctx);
+    const { way } = ctx.params;
+    if (!WAYS.includes(way)) throw new HttpError(404, 'not_found');
+    const { mode, meetsAt } = ctx.body;
+    if (mode !== null && !JOURNEY_MODES.includes(mode)) throw new HttpError(400, 'invalid', { field: 'mode' });
+    if (meetsAt !== null && !isHour(meetsAt)) throw new HttpError(400, 'invalid', { field: 'meetsAt' });
+    const meetingPlace = str(ctx.body.meetingPlace, { max: 300, field: 'meetingPlace' }) || null;
+    const note = str(ctx.body.note, { max: 2000, field: 'note' }) || null;
+    const settled = [mode, meetingPlace, meetsAt, note];
+    if (settled.every((v) => v === null)) db.prepare('DELETE FROM camp_journeys WHERE camp_id = ? AND way = ?').run(camp.id, way);
+    else db.prepare('INSERT OR REPLACE INTO camp_journeys (camp_id, way, mode, meeting_place, meets_at, note) VALUES (?, ?, ?, ?, ?, ?)').run(camp.id, way, ...settled);
     return { ok: true };
   });
 

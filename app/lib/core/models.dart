@@ -2616,6 +2616,7 @@ class Camp {
     required this.id,
     required this.name,
     required this.place,
+    required this.address,
     required this.fromDay,
     required this.toDay,
     required this.sectionIds,
@@ -2626,6 +2627,7 @@ class Camp {
     id: j['id'] as int,
     name: j['name'] as String,
     place: j['place'] as String?,
+    address: j['address'] as String?,
     fromDay: DateTime.parse(j['fromDay'] as String),
     toDay: DateTime.parse(j['toDay'] as String),
     sectionIds: (j['sectionIds'] as List).cast<int>(),
@@ -2635,6 +2637,9 @@ class Camp {
   final int id;
   final String name;
   final String? place;
+
+  /// In full, as a map finds it.
+  final String? address;
   final DateTime fromDay;
   final DateTime toDay;
   final List<int> sectionIds;
@@ -2658,15 +2663,30 @@ typedef CampLeader = ({int id, String name});
 /// A timetable of a camp, copied onto the days chosen.
 typedef CampDayType = ({int id, String name});
 
+/// To the camp on its first day, or back on its last.
+enum CampWay { outward, homeward }
+
+/// [parents]: they drive the participants to the camp, or fetch them there.
+enum CampJourneyMode { parents, train, coach }
+
+/// What is settled of how the participants get to a camp or back; [meetsAt] is « 09:30 ».
+typedef CampJourney = ({
+  CampJourneyMode? mode,
+  String? meetingPlace,
+  String? meetsAt,
+  String? note,
+});
+
 /// A camp with all that is planned in it. [today] is the day in Belgium. [sections]: every section,
 /// for the camp to be of others; [leaders]: the animateurs of its own. [activities] holds those of
 /// its days and those of its [dayTypes], each by its hour. Whoever only takes part in it reads the
-/// activities published, without their details, and none of the rest.
+/// [journeys] and the activities published, without their details, and none of the rest.
 typedef CampPlanning = ({
   Camp camp,
   bool decides,
   DateTime today,
   List<CampSection> sections,
+  Map<CampWay, CampJourney> journeys,
   List<CampLeader> leaders,
   List<SectionMember> participants,
   List<CampDayType> dayTypes,

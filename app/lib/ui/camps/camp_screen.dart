@@ -2,13 +2,16 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../detail_row.dart';
 import '../dialogs.dart';
 import '../icons.dart';
+import '../map_button.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'camp_dialogs.dart';
+import 'camp_journeys.dart';
 import 'camp_timetable.dart';
 
 enum _CampAction { edit, delete }
@@ -267,6 +270,8 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
         style: theme.textTheme.titleMedium,
       ),
       Text('Organisé par ${campSections(camp, p.sections)}'),
+      if (camp.address case final address?)
+        DetailRow(AppIcons.tent, address, trailing: googleMapsButton(address)),
       const SizedBox(height: 24),
       Text(
         camp.organizes ? 'Planning' : 'Programme',
@@ -330,6 +335,10 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
           ],
         ),
       ],
+      CampJourneys(
+        planning: p,
+        onEdit: (way) => _open(CampJourneyDialog(planning: p, way: way)),
+      ),
       if (camp.organizes) ...[..._participants(p), ..._dayTypes(p)],
     ];
   }
