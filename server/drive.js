@@ -168,18 +168,18 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     return (await made.json()).id;
   }
 
-  /**
-   * Names the file [name] and moves it where putReceipt() would put it now, from wherever it is; a file
-   * someone removed from the Drive has neither name nor folder to change.
-   */
-  async function place(id, section, startYear, name) {
+  // Names the file [name] and moves it into the folder [folderOf] gives, from wherever it is; a file
+  // someone removed from the Drive has neither name nor folder to change.
+  async function moveTo(id, name, folderOf) {
     const token = await accessToken();
     const file = await standing(token, id, 'parents');
     if (!file) return;
-    const parent = await receiptFolder(token, section, startYear);
+    const parent = await folderOf(token);
     const moves = file.parents.length === 1 && file.parents[0] === parent ? {} : { addParents: parent, removeParents: file.parents.join(',') };
     await call(token, fileUrl(id, moves), json('PATCH', { name }));
   }
+  /** Names the file [name] and moves it where putReceipt() would put it now. */
+  const place = (id, section, startYear, name) => moveTo(id, name, (token) => receiptFolder(token, section, startYear));
   // One someone removed has no name to change.
   const rename = async (id, name) => {
     await call(await accessToken(), fileUrl(id), json('PATCH', { name }));
