@@ -424,7 +424,7 @@ class _CuScreenState extends State<CuScreen> with ReloadsWhenBack {
         ),
       ],
       const SizedBox(height: 24),
-      Text('Rapports', style: theme.textTheme.titleLarge),
+      Text('Documents', style: theme.textTheme.titleLarge),
       const SizedBox(height: 8),
       if (page.writes) ...[
         Align(
