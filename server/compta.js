@@ -548,26 +548,29 @@ export function addComptaRoutes(r, db, mailer, notifications) {
         receipts: e.receipts,
         receiptIds: JSON.parse(e.receipt_ids),
       }));
-  // Who owes the section by default for a scout year, once for each section they are in then: its
-  // members, or every member of the unit for the unit staff's. Its animateurs, as all of the Route and
-  // of the unit staff are, are its creditors by default.
-  const debtorsOf = (sectionId, yearId) =>
+  // Whom the section may charge an income for a scout year, once for each section they are in then: its
+  // members and the animateurs of the others, as all of the Route and of the unit staff are, or every
+  // member of the unit for the unit staff's.
+  const chargeableBy = (sectionId, yearId) =>
     db
       .prepare(
         `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, MAX(m.function <> ? OR s.branch = 'staff' OR ${IN_ROUTE}) AS leader
          FROM memberships m JOIN people p ON p.id = m.person_id JOIN sections s ON s.id = m.section_id
-         WHERE m.scout_year_id = ? AND (m.section_id = ? OR (SELECT branch FROM sections WHERE id = ?) = 'staff')
-         GROUP BY p.id, s.id ORDER BY s.name COLLATE NOCASE, s.id, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
+         WHERE m.scout_year_id = ?
+         GROUP BY p.id, s.id HAVING leader OR s.id = ? OR (SELECT branch FROM sections WHERE id = ?) = 'staff'
+         ORDER BY s.name COLLATE NOCASE, s.id, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
       )
       .all(LED, yearId, sectionId, sectionId)
       .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
       .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, sectionId: p.section_id, sectionName: p.section_name, leader: p.leader === 1 }));
   // The unit's lists, and the section's debtors and creditors by default not yet in them, without an
-  // id until a treasurer chooses one (POST /api/compta/counterparties).
+  // id until a treasurer chooses one (POST /api/compta/counterparties): its members, or every member of
+  // the unit for the unit staff's, are its debtors, and its animateurs its creditors.
   const counterpartiesOf = (sectionId, yearId) => {
     const listed = counterparties();
     const has = new Set(listed.map((c) => `${c.kind} ${c.personId}`));
-    const debtors = debtorsOf(sectionId, yearId);
+    const { branch } = db.prepare('SELECT branch FROM sections WHERE id = ?').get(sectionId);
+    const debtors = chargeableBy(sectionId, yearId).filter((p) => branch === 'staff' || p.sectionId === sectionId);
     const byDefault = (kind, people) =>
       [...new Map(people.map((p) => [p.id, p])).values()]
         .filter((p) => !has.has(`${kind} ${p.id}`))
@@ -666,7 +669,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
       // Their e-mail addresses and accounts are the treasurers' to repay them by.
       counterparties: canWrite ? counterpartiesOf(sectionId, yearId) : [],
       // Those its treasurers may charge an income each.
-      members: canWrite ? debtorsOf(sectionId, yearId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
+      members: canWrite ? chargeableBy(sectionId, yearId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
       // Of the account asking, for the members shown to it first.
       ownSection: accountSection(db, ctx.user.id)?.name ?? null,
       entries: ofYear,
@@ -757,7 +760,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
     if (e.counterpartyId !== null) throw new HttpError(400, 'invalid', { field: 'counterpartyId' });
     const { personIds } = ctx.body;
     const { scout_year_id: yearId } = db.prepare('SELECT scout_year_id FROM activities WHERE id = ?').get(e.activityId);
-    const members = new Set(debtorsOf(sectionId, yearId).map((m) => m.id));
+    const members = new Set(chargeableBy(sectionId, yearId).map((m) => m.id));
     const chosen =
       Array.isArray(personIds) && personIds.length > 0 && personIds.every((id) => members.has(id)) && new Set(personIds).size === personIds.length;
     if (!chosen) throw new HttpError(400, 'invalid', { field: 'personIds' });

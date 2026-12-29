@@ -1068,9 +1068,9 @@ typedef BankAccountFields = ({
 /// A section's income and expenses of a scout year, in cents.
 typedef Balance = ({int income, int expenses});
 
-/// One whom a section's treasurers may charge an income: a member of the section, or of any section
-/// for the unit staff's, once in each, there an animé or else an animateur ([leader]), as all of the
-/// Route and of the unit staff are.
+/// One whom a section's treasurers may charge an income: a member of the section or an animateur of
+/// another, or any member of the unit for the unit staff's, once in each section, there an animé or
+/// else an animateur ([leader]), as all of the Route and of the unit staff are.
 class SectionMember {
   const SectionMember({
     required this.id,

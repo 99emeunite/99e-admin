@@ -687,11 +687,11 @@ describe('Compta: a section’s expenses and income', () => {
     const meute = await people('louveteaux');
     const id = (firstName) => meute.find((p) => p.firstName === firstName).id;
     const meuteOf = { sectionName: 'MEUTE FLEUR ROUGE' };
-    assert.deepEqual((await books('Baloo')).data.members, [
+    assert.deepEqual((await books('Baloo')).data.members.filter((m) => m.sectionName === meuteOf.sectionName), [
       { id: id('Baloo'), name: 'Baloo Ours', ...meuteOf, leader: true },
       { id: id('Mowgli'), name: 'Mowgli Jungle', ...meuteOf, leader: false },
       { id: id('Raksha'), name: 'Raksha Louve', ...meuteOf, leader: true },
-    ]);
+    ], 'its own');
     assert.deepEqual((await books('Raksha')).data.members, [], 'not a treasurer');
 
     const raksha = (
@@ -728,13 +728,43 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual([repaid.data.repaidOn, repaid.data.batchId], ['2026-11-20', first.id], 'still with the others once repaid');
     assert.equal(entries.length, 2);
 
-    const kaa = (await people('eclaireurs')).find((p) => p.firstName === 'Kaa').id;
-    for (const personIds of [[], [kaa], [id('Mowgli'), id('Mowgli')], undefined]) {
+    for (const personIds of [[], [id('Mowgli'), id('Mowgli')], undefined]) {
       assert.deepEqual((await charge({ ...income, personIds })).data, { error: 'invalid', field: 'personIds' }, JSON.stringify(personIds));
     }
     assert.deepEqual((await charge({ ...income, counterpartyId: raksha.id, personIds: [id('Mowgli')] })).data, { error: 'invalid', field: 'counterpartyId' });
     assert.equal((await charge({ ...income, personIds: [id('Mowgli')] }, 'Raksha')).status, 403);
     assert.equal((await books('Baloo')).data.entries.length, 2);
+  });
+
+  test('a section’s treasurer charges an income to the animateurs of the other sections too, the Route and the unit staff included, but not to their animés', async () => {
+    const { call, tokens, importDesk, books, expense, people, sections } = await withBooks();
+    const person = (id, firstName, lastName) => ({ 'ID Membre': id, 'Membre : Nom': lastName, 'Membre : Prénom': firstName });
+    await importDesk(
+      csv(...UNIT, line(person('1000021', 'Shanti', 'Village'), 'troupe'), line(person('1000022', 'Chil', 'Milan'), 'clan', 'Scout')),
+    );
+    assert.deepEqual(
+      (await books('Baloo')).data.members.map((m) => [m.name, m.sectionName, m.leader]),
+      [
+        ['Baloo Ours', 'MEUTE FLEUR ROUGE', true],
+        ['Mowgli Jungle', 'MEUTE FLEUR ROUGE', false],
+        ['Raksha Louve', 'MEUTE FLEUR ROUGE', true],
+        ['Kaa Python', 'LA TROUPE RANGERS', true],
+        ['Chil Milan', 'CLAN DES CIMES', true],
+        ['Bagheera Panthère', 'Staff d’unité', true],
+        ['Hathi Éléphant', 'Staff d’unité', true],
+      ],
+    );
+
+    const id = async (branch, firstName) => (await people(branch)).find((p) => p.firstName === firstName).id;
+    // As the app sends it.
+    const { kind, ...fields } = expense;
+    const charge = (personIds) =>
+      call(`/api/compta/sections/${sections.louveteaux}/member-incomes`, { method: 'POST', token: tokens.Baloo, body: { ...fields, personIds } });
+    const kaa = await id('eclaireurs', 'Kaa');
+    assert.deepEqual((await charge([kaa, await id('eclaireurs', 'Shanti')])).data, { error: 'invalid', field: 'personIds' });
+    const made = await charge([kaa, await id('staff', 'Hathi')]);
+    assert.equal(made.status, 201);
+    assert.deepEqual(made.data.entries.map((e) => e.counterpartyName), ['Kaa Python', 'Hathi Éléphant']);
   });
 
   test('a section’s members are its debtors and its animateurs its creditors, without an id until a treasurer chooses one, which lists it', async () => {
@@ -950,8 +980,9 @@ describe('Compta: a section’s expenses and income', () => {
     assert.equal((await charge(expense.activityId, 'Mowgli')).status, 201);
 
     const page = async (yearId) => (await call(`/api/compta/sections/${sections.louveteaux}/years/${yearId}/entries`, { token: tokens.Baloo })).data;
-    assert.deepEqual((await page(year.id)).members.map((m) => m.name), ['Baloo Ours', 'Mowgli Jungle', 'Raksha Louve']);
-    assert.deepEqual((await page(next.id)).members.map((m) => m.name), ['Baloo Ours', 'Raksha Louve']);
+    const ofMeute = async (yearId) => (await page(yearId)).members.filter((m) => m.sectionName === 'MEUTE FLEUR ROUGE').map((m) => m.name);
+    assert.deepEqual(await ofMeute(year.id), ['Baloo Ours', 'Mowgli Jungle', 'Raksha Louve']);
+    assert.deepEqual(await ofMeute(next.id), ['Baloo Ours', 'Raksha Louve']);
     const chosenAmong = async (query) =>
       (await call(`/api/compta/people${query}`, { token: tokens.Baloo })).data.people.find((p) => p.firstName === 'Mowgli').sections;
     assert.deepEqual([await chosenAmong(''), await chosenAmong(`?yearId=${next.id}`)], [['MEUTE FLEUR ROUGE'], ['LA TROUPE RANGERS']]);
