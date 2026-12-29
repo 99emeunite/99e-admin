@@ -8,9 +8,9 @@ import 'compta_test.dart' show activity;
 import 'pdf_text.dart';
 import 'support.dart';
 
-/// The name and the text of the PDF the meute's page saves for 2026-2027, « Résumé » unless
-/// [detailed], [before] it is asked for.
-Future<({String name, String text, int sheets})> export(
+/// The name, the text and the pictures, by their size in pixels, of the PDF the meute's page saves
+/// for 2026-2027, « Résumé » unless [detailed], [before] it is asked for.
+Future<({String name, String text, int sheets, List<String> pictures})> export(
   WidgetTester tester,
   FakeServer server, {
   bool detailed = false,
@@ -37,13 +37,19 @@ Future<({String name, String text, int sheets})> export(
   });
   await tester.pumpAndSettle();
   final (:name, :pdf) = files.saved.single;
+  final file = latin1.decode(pdf);
   return (
     name: name,
     text: pdfText(pdf).replaceAll('\u00a0', ' '),
     // A4, laid flat.
-    sheets: '/MediaBox[0 0 841.88976 595.27559]'
-        .allMatches(latin1.decode(pdf))
-        .length,
+    sheets: '/MediaBox[0 0 841.88976 595.27559]'.allMatches(file).length,
+    pictures: [
+      // Not the mask that says where a picture lets the page show through.
+      for (final m in RegExp(
+        r'/Image/Width (\d+)/Height (\d+)[^>]*/DeviceRGB',
+      ).allMatches(file))
+        '${m[1]} × ${m[2]}',
+    ],
   );
 }
 
@@ -51,7 +57,7 @@ void main() {
   testWidgets(
     'whoever reads a section’s books exports its year as a PDF: each activity’s figures and whether it is closed, the totals, the categories, then the operations of each activity, the earliest first',
     (tester) async {
-      final (:name, :text, sheets: _) = await export(
+      final (:name, :text, sheets: _, pictures: _) = await export(
         tester,
         books(
           canWrite: false,
@@ -140,9 +146,38 @@ void main() {
       );
       expect(
         details,
-        contains('Ouverte · Activité commune · Dépenses 50,00 €'),
+        contains(
+          'Fête d’unité Ouverte Activité commune '
+          'Dépenses 50,00 € Recettes 0,00 € Bénéfice −50,00 €',
+        ),
       );
       expect(details, contains('Bénéfice 0,00 € Aucune dépense ni recette.'));
+    },
+  );
+
+  testWidgets(
+    'the PDF opens on the section’s name beside the logo of its branch, then the year’s expenses, income and balance',
+    (tester) async {
+      final (name: _, :text, sheets: _, :pictures) = await export(
+        tester,
+        books(
+          canWrite: false,
+          entries: () => [
+            entry(2, 'expense', '2026-10-03', 3000, 'Courses du samedi'),
+            entry(1, 'income', '2026-09-20', 2000, 'Participation'),
+          ],
+        ),
+      );
+      expect(
+        text,
+        contains(
+          'Comptabilité Meute Année scoute 2026-2027 · situation au ${frDate(DateTime.now())} '
+          'Dépenses 30,00 € Recettes 20,00 € Bénéfice −10,00 € '
+          'Récapitulatif des activités',
+        ),
+      );
+      // assets/logos/louveteaux.png.
+      expect(pictures, ['497 × 567']);
     },
   );
 
@@ -202,7 +237,7 @@ void main() {
   testWidgets(
     'a year of more operations than a page holds is exported whole, the columns named again on each page, two pages on each sheet',
     (tester) async {
-      final (name: _, :text, :sheets) = await export(
+      final (name: _, :text, :sheets, pictures: _) = await export(
         tester,
         books(
           canWrite: false,
@@ -231,7 +266,7 @@ void main() {
         canWrite: false,
         entries: () => [entry(1, 'expense', '2026-10-03', 100, 'Timbres')],
       );
-      final (name: _, :text, sheets: _) = await export(
+      final (name: _, :text, sheets: _, pictures: _) = await export(
         tester,
         server,
         before: () => server.offline = true,
