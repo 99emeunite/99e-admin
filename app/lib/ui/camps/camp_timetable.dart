@@ -7,9 +7,10 @@ import '../messages.dart';
 import '../scope.dart';
 import 'camp_dialogs.dart';
 
-/// What is planned on [day] of a camp, or in its day type [dayTypeId], by hour: an activity opens at
-/// a tap, to be changed or deleted, and a button adds one, beside [actions]. [onChanged]: once the
-/// planning is no longer the one shown.
+/// What is planned on [day] of a camp, or in its day type [dayTypeId], by hour. For its organizers,
+/// an activity opens at a tap, to be changed or deleted, an eye tells whether the participants see
+/// it and shows it to them or hides it ([onPublish], for a day), and a button adds one, beside
+/// [actions]. [onChanged]: once the planning is no longer the one shown.
 class CampTimetable extends StatelessWidget {
   const CampTimetable({
     super.key,
@@ -17,6 +18,7 @@ class CampTimetable extends StatelessWidget {
     this.day,
     this.dayTypeId,
     this.actions = const [],
+    this.onPublish,
     required this.onChanged,
   });
 
@@ -24,6 +26,7 @@ class CampTimetable extends StatelessWidget {
   final DateTime? day;
   final int? dayTypeId;
   final List<Widget> actions;
+  final void Function(CampActivity activity, bool published)? onPublish;
   final VoidCallback onChanged;
 
   List<CampActivity> get _activities => [
@@ -84,13 +87,14 @@ class CampTimetable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final organizes = planning.camp.organizes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // Not a ListTile: one of a single line is too low for the two hours.
         for (final a in _activities)
           InkWell(
-            onTap: () => _open(context, a),
+            onTap: organizes ? () => _open(context, a) : null,
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Row(
@@ -121,23 +125,35 @@ class CampTimetable extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (onPublish case final publish? when organizes)
+                    IconButton(
+                      tooltip: a.published
+                          ? 'Ne plus publier : ${a.title}'
+                          : 'Publier : ${a.title}',
+                      icon: AppIcon(
+                        a.published ? AppIcons.eye : AppIcons.eyeSlash,
+                      ),
+                      onPressed: () => publish(a, !a.published),
+                    ),
                 ],
               ),
             ),
           ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            FilledButton.icon(
-              icon: const Icon(LineIcons.plus),
-              label: const Text('Ajouter une activité'),
-              onPressed: () => _edit(context),
-            ),
-            ...actions,
-          ],
-        ),
+        if (organizes) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.icon(
+                icon: const Icon(LineIcons.plus),
+                label: const Text('Ajouter une activité'),
+                onPressed: () => _edit(context),
+              ),
+              ...actions,
+            ],
+          ),
+        ],
       ],
     );
   }

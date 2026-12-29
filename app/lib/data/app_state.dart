@@ -725,10 +725,7 @@ class AppState extends ChangeNotifier {
         for (final c in data['counterparties'] as List)
           Counterparty.fromJson(c as Map<String, dynamic>),
       ],
-      members: [
-        for (final m in data['members'] as List)
-          SectionMember.fromJson(m as Map<String, dynamic>),
-      ],
+      members: _sectionMembers(data['members']),
       entries: [
         for (final e in data['entries'] as List)
           Entry.fromJson(e as Map<String, dynamic>),
@@ -2486,7 +2483,12 @@ class AppState extends ChangeNotifier {
 
   List<CampSection> _campSections(dynamic list) => [
     for (final s in (list as List).cast<Map<String, dynamic>>())
-      (id: s['id'] as int, name: s['name'] as String, led: s['led'] as bool),
+      (
+        id: s['id'] as int,
+        name: s['name'] as String,
+        branch: Branch.values.byName(s['branch'] as String),
+        led: s['led'] as bool,
+      ),
   ];
 
   Future<CampsPage> camps() async {
@@ -2515,6 +2517,7 @@ class AppState extends ChangeNotifier {
         for (final l in (data['leaders'] as List).cast<Map<String, dynamic>>())
           (id: l['id'] as int, name: l['name'] as String),
       ],
+      participants: _sectionMembers(data['participants']),
       dayTypes: [
         for (final t in (data['dayTypes'] as List).cast<Map<String, dynamic>>())
           (id: t['id'] as int, name: t['name'] as String),
@@ -2556,6 +2559,34 @@ class AppState extends ChangeNotifier {
     );
     return id;
   }
+
+  List<SectionMember> _sectionMembers(dynamic list) => [
+    for (final m in list as List)
+      SectionMember.fromJson(m as Map<String, dynamic>),
+  ];
+
+  /// Those who may take part in a camp: all the members of the unit.
+  Future<List<SectionMember>> campMembers(int campId) async => _sectionMembers(
+    (await _call(() => api.get('/api/camps/$campId/members'))
+        as Map)['members'],
+  );
+
+  Future<void> setCampParticipants(int campId, List<int> personIds) => _call(
+    () =>
+        api.patch('/api/camps/$campId/participants', {'personIds': personIds}),
+  );
+
+  /// Shows activities to the participants of a camp, or no longer.
+  Future<void> publishCampActivities(
+    int campId,
+    List<int> activityIds, {
+    required bool published,
+  }) => _call(
+    () => api.patch('/api/camps/$campId/published', {
+      'activityIds': activityIds,
+      'published': published,
+    }),
+  );
 
   Future<void> deleteCamp(int id) => _call(() => api.delete('/api/camps/$id'));
 

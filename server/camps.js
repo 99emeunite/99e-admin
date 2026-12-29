@@ -1,7 +1,7 @@
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { isDate } from './compta.js';
-import { LED, currentYearId } from './desk.js';
+import { LED, currentYearId, listBySection } from './desk.js';
 import { addDays, belgianNow, dayNumber } from './calendar.js';
 import { readRichText, richTextJson } from './rich-text.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
@@ -16,25 +16,33 @@ const today = () => belgianNow().slice(0, 10);
 /**
  * The camps, each of one or several sections: its days, from the first to the last, with what is
  * planned at each hour, and its day types, timetables copied onto the days chosen. The animateurs
- * of a camp's sections read and write it; the unit staff and the administrators, every camp.
+ * of a camp's sections organize it, reading and writing it all; the unit staff and the
+ * administrators, every camp. Its participants, of any section, read the camp and what is published.
  */
 export function addCampRoutes(r, db) {
   const rightsOf = (ctx) => roomRights(db, ctx.user);
   const sectionIdsOf = (campId) => db.prepare('SELECT section_id FROM camp_sections WHERE camp_id = ?').all(campId).map((s) => s.section_id);
-  const opens = ({ decides, leads }, camp) => decides || camp.sectionIds.some(leads);
+  const organizes = ({ decides, leads }, camp) => decides || camp.sectionIds.some(leads);
+  const participates = (user, camp) =>
+    !!db.prepare('SELECT 1 FROM camp_participants c JOIN people p ON p.id = c.person_id WHERE c.camp_id = ? AND p.user_id = ?').get(camp.id, user.id);
   const camps = (where, ...args) =>
     db
       .prepare(`SELECT id, name, place, from_day, to_day FROM camps WHERE ${where} ORDER BY from_day, id`)
       .all(...args)
       .map((c) => ({ ...c, sectionIds: sectionIdsOf(c.id) }));
-  const campJson = (c) => ({ id: c.id, name: c.name, place: c.place, fromDay: c.from_day, toDay: c.to_day, sectionIds: c.sectionIds });
+  const campJson = (c, rights) => ({ id: c.id, name: c.name, place: c.place, fromDay: c.from_day, toDay: c.to_day, sectionIds: c.sectionIds, organizes: organizes(rights, c) });
   /** Every section, for a camp to be of some, and whether the member leads it. */
-  const sectionsFor = ({ leads }) => sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, led: leads(s.id) }));
+  const sectionsFor = ({ leads }) => sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, led: leads(s.id) }));
 
-  const campOf = (ctx) => {
+  const campAsked = (ctx) => {
     const [camp] = camps('id = ?', int(ctx.params.id, 1, MAX_ID, 'id'));
     if (!camp) throw new HttpError(404, 'not_found');
-    if (!opens(rightsOf(ctx), camp)) throw new HttpError(403, 'forbidden');
+    return camp;
+  };
+  /** The camp asked for, for one of its organizers. */
+  const campOf = (ctx) => {
+    const camp = campAsked(ctx);
+    if (!organizes(rightsOf(ctx), camp)) throw new HttpError(403, 'forbidden');
     return camp;
   };
   const dayTypeOf = (ctx, camp) => {
@@ -52,6 +60,23 @@ export function addCampRoutes(r, db) {
          WHERE c.camp_id = ? AND m.function <> ? AND m.scout_year_id = ? ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
       )
       .all(camp.id, LED, currentYearId(db));
+  const participantIds = (camp) => db.prepare('SELECT person_id FROM camp_participants WHERE camp_id = ?').all(camp.id).map((p) => p.person_id);
+  /**
+   * Those who may take part in [camp]: every member of the unit in the scout year under way, and its
+   * participants who no longer are, in the sections of the last year they were in one.
+   */
+  const mayParticipate = (camp) => {
+    const members = listBySection(db, currentYearId(db));
+    const known = new Set(members.map((m) => m.id));
+    const lastYear = db.prepare('SELECT m.scout_year_id AS id FROM memberships m JOIN scout_years y ON y.id = m.scout_year_id WHERE m.person_id = ? ORDER BY y.start_year DESC LIMIT 1');
+    const gone = Map.groupBy(participantIds(camp).filter((id) => !known.has(id)), (id) => lastYear.get(id)?.id ?? null);
+    return [...members, ...[...gone].flatMap(([yearId, ids]) => listBySection(db, yearId).filter((m) => ids.includes(m.id)))];
+  };
+  const memberJson = (m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader });
+  const participantsOf = (camp) => {
+    const ids = new Set(participantIds(camp));
+    return mayParticipate(camp).filter((m) => ids.has(m.id));
+  };
   const inCharge = (activityId) =>
     db
       .prepare(
@@ -61,7 +86,7 @@ export function addCampRoutes(r, db) {
       .all(activityId);
   const activities = (where, ...args) =>
     db
-      .prepare(`SELECT id, day, day_type_id, title, starts_at, ends_at, place, description, material FROM camp_activities WHERE ${where} ORDER BY day, starts_at, id`)
+      .prepare(`SELECT id, day, day_type_id, title, starts_at, ends_at, place, description, material, published FROM camp_activities WHERE ${where} ORDER BY day, starts_at, id`)
       .all(...args);
   const activityJson = (a) => ({
     id: a.id,
@@ -73,7 +98,22 @@ export function addCampRoutes(r, db) {
     place: a.place,
     description: richTextJson(a.description),
     material: a.material,
+    published: a.published === 1,
     leaders: inCharge(a.id),
+  });
+  /** What a participant reads of an activity published: named one by one, for no detail to slip in. */
+  const publishedJson = (a) => ({
+    id: a.id,
+    day: a.day,
+    dayTypeId: null,
+    title: a.title,
+    startsAt: a.starts_at,
+    endsAt: a.ends_at,
+    place: null,
+    description: null,
+    material: null,
+    published: true,
+    leaders: [],
   });
 
   const readPeriod = ({ fromDay, toDay }) => {
@@ -130,10 +170,10 @@ export function addCampRoutes(r, db) {
       decides: rights.decides,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
       today: today(),
-      sections: rights.reads ? sectionsFor(rights) : [],
+      sections: sectionsFor(rights),
       camps: camps('TRUE')
-        .filter((c) => opens(rights, c))
-        .map(campJson),
+        .filter((c) => organizes(rights, c) || participates(ctx.user, c))
+        .map((c) => campJson(c, rights)),
     };
   });
 
@@ -152,13 +192,16 @@ export function addCampRoutes(r, db) {
   });
 
   r.add('GET', '/api/camps/:id', (ctx) => {
-    const camp = campOf(ctx);
+    const camp = campAsked(ctx);
     const rights = rightsOf(ctx);
+    const read = { ...campJson(camp, rights), decides: rights.decides, today: today(), sections: sectionsFor(rights) };
+    if (!read.organizes) {
+      if (!participates(ctx.user, camp)) throw new HttpError(403, 'forbidden');
+      return { ...read, leaders: [], participants: [], dayTypes: [], activities: activities('camp_id = ? AND day IS NOT NULL AND published', camp.id).map(publishedJson) };
+    }
     return {
-      ...campJson(camp),
-      decides: rights.decides,
-      today: today(),
-      sections: sectionsFor(rights),
+      ...read,
+      participants: participantsOf(camp).map(memberJson),
       leaders: leadersOf(camp),
       dayTypes: db.prepare('SELECT id, name FROM camp_day_types WHERE camp_id = ? ORDER BY name').all(camp.id),
       activities: activities('camp_id = ?', camp.id).map(activityJson),
@@ -187,6 +230,34 @@ export function addCampRoutes(r, db) {
 
   r.add('DELETE', '/api/camps/:id', (ctx) => {
     db.prepare('DELETE FROM camps WHERE id = ?').run(campOf(ctx).id);
+    return { ok: true };
+  });
+
+  // Of the whole unit, an organizer reads here no more than what tells one member from another.
+  r.add('GET', '/api/camps/:id/members', (ctx) => ({ members: mayParticipate(campOf(ctx)).map(memberJson) }));
+
+  r.add('PATCH', '/api/camps/:id/participants', (ctx) => {
+    const camp = campOf(ctx);
+    const { personIds } = ctx.body;
+    const known = new Set(mayParticipate(camp).map((m) => m.id));
+    if (!Array.isArray(personIds) || new Set(personIds).size !== personIds.length || !personIds.every((id) => known.has(id))) {
+      throw new HttpError(400, 'invalid', { field: 'personIds' });
+    }
+    tx(db, () => {
+      db.prepare('DELETE FROM camp_participants WHERE camp_id = ?').run(camp.id);
+      for (const id of personIds) db.prepare('INSERT INTO camp_participants (camp_id, person_id) VALUES (?, ?)').run(camp.id, id);
+    });
+    return { ok: true };
+  });
+
+  // Publishes activities to the participants, or withdraws them. One deleted meanwhile is left out:
+  // the others are as asked.
+  r.add('PATCH', '/api/camps/:id/published', (ctx) => {
+    const camp = campOf(ctx);
+    const { activityIds, published } = ctx.body;
+    if (!Array.isArray(activityIds) || !activityIds.every(Number.isInteger)) throw new HttpError(400, 'invalid', { field: 'activityIds' });
+    if (typeof published !== 'boolean') throw new HttpError(400, 'invalid', { field: 'published' });
+    db.prepare('UPDATE camp_activities SET published = ? WHERE camp_id = ? AND day IS NOT NULL AND id IN (SELECT value FROM json_each(?))').run(published ? 1 : 0, camp.id, JSON.stringify(activityIds));
     return { ok: true };
   });
 

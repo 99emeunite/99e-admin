@@ -13,8 +13,9 @@ import 'camp_timetable.dart';
 
 enum _CampAction { edit, delete }
 
-/// A camp: its days, each with what is planned at each hour, and its day types, timetables to copy
-/// onto the days chosen.
+/// A camp: its days, each with what is planned at each hour, published to its participants or not,
+/// those participants, and its day types, timetables to copy onto the days chosen. Whoever only
+/// takes part in it reads what is published.
 class CampScreen extends StatefulWidget {
   const CampScreen({super.key, required this.campId});
 
@@ -92,6 +93,45 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _chooseParticipants(CampPlanning p) async {
+    final List<SectionMember> members;
+    try {
+      members = await context.readApp.campMembers(p.camp.id);
+    } catch (e) {
+      if (mounted) showError(context, e);
+      return;
+    }
+    if (mounted) {
+      await _open(CampParticipantsDialog(planning: p, members: members));
+    }
+  }
+
+  Future<void> _publish(List<CampActivity> activities, bool published) async {
+    try {
+      await context.readApp.publishCampActivities(widget.campId, [
+        for (final a in activities)
+          if (a.published != published) a.id,
+      ], published: published);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+    if (mounted) await _load();
+  }
+
+  Future<void> _publishAll(List<CampActivity> planned, bool published) async {
+    final sure = await confirm(
+      context,
+      title: published
+          ? 'Publier tout le programme ?'
+          : 'Ne plus rien publier ?',
+      message: published
+          ? 'Les participants verront le titre et les heures de toutes les activités prévues, pas leurs détails. Celles que tu ajouteras ensuite resteront à publier.'
+          : 'Les participants ne verront plus aucune activité du camp.',
+      action: published ? 'Tout publier' : 'Tout retirer',
+    );
+    if (sure && mounted) await _publish(planned, published);
+  }
+
   Future<void> _openDayType(int id) async {
     await context.push('/camps/${widget.campId}/day-types/$id');
     if (mounted) await _load();
@@ -112,6 +152,95 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
     if (made case final id? when mounted) await _openDayType(id);
   }
 
+  List<Widget> _participants(CampPlanning p) {
+    final theme = Theme.of(context);
+    // By person: an animateur of a section may be in another too.
+    final leaders = {
+      for (final m in p.participants)
+        if (m.leader) m.id,
+    };
+    final all = {for (final m in p.participants) m.id};
+    final led = all.length - leaders.length;
+    return [
+      const SizedBox(height: 32),
+      Text('Participants', style: theme.textTheme.titleLarge),
+      const SizedBox(height: 4),
+      if (all.isEmpty)
+        const Text('Personne n’est encore choisi.')
+      else
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          shape: const Border(),
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+          title: Text(participantsText(all.length)),
+          subtitle: Text(
+            [
+              if (led > 0) '$led animé${led > 1 ? 's' : ''}',
+              if (leaders.isNotEmpty)
+                '${leaders.length} animateur${leaders.length > 1 ? 's' : ''}',
+            ].join(' · '),
+          ),
+          children: [
+            for (final section in {
+              for (final m in p.participants) m.sectionName,
+            })
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(section, style: theme.textTheme.titleSmall),
+                    Text(
+                      [
+                        for (final m in p.participants)
+                          if (m.sectionName == section) m.name,
+                      ].join(', '),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          icon: const AppIcon(AppIcons.user),
+          label: const Text('Choisir les participants'),
+          onPressed: () => _chooseParticipants(p),
+        ),
+      ),
+    ];
+  }
+
+  /// How much of the programme the participants see, and what changes it all at once.
+  List<Widget> _publication(List<CampActivity> planned) {
+    final published = planned.where((a) => a.published).length;
+    return [
+      Text(
+        'Les participants ne voient que les activités publiées (l’œil ouvert) : leur titre et leurs heures, pas les détails.${planned.isEmpty ? '' : ' $published sur ${planned.length} publiée${published > 1 ? 's' : ''}.'}',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      if (planned.isNotEmpty)
+        Wrap(
+          spacing: 8,
+          children: [
+            if (published < planned.length)
+              TextButton(
+                onPressed: () => _publishAll(planned, true),
+                child: const Text('Tout publier'),
+              ),
+            if (published > 0)
+              TextButton(
+                onPressed: () => _publishAll(planned, false),
+                child: const Text('Tout retirer'),
+              ),
+          ],
+        ),
+    ];
+  }
+
   List<Widget> _body(CampPlanning p) {
     final theme = Theme.of(context);
     final camp = p.camp;
@@ -121,54 +250,91 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
         : days.contains(p.today)
         ? p.today
         : days.first;
-    final count = p.activities.where((a) => a.day == day).length;
+    final planned = [
+      for (final a in p.activities)
+        if (a.day != null) a,
+    ];
+    final ofDay = [
+      for (final a in planned)
+        if (a.day == day) a,
+    ];
+    final dayPublished = ofDay.every((a) => a.published);
     return [
       Text(
         [campPeriod(camp), ?camp.place].join(' · '),
         style: theme.textTheme.titleMedium,
       ),
-      Text(
-        [
-          for (final s in p.sections)
-            if (camp.sectionIds.contains(s.id)) s.name,
-        ].join(', '),
-      ),
+      Text('Organisé par ${campSections(camp, p.sections)}'),
       const SizedBox(height: 24),
-      Text('Planning', style: theme.textTheme.titleLarge),
+      Text(
+        camp.organizes ? 'Planning' : 'Programme',
+        style: theme.textTheme.titleLarge,
+      ),
       const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 4,
-        children: [
-          for (final d in days)
-            ChoiceChip(
-              label: Text(campDayLabel(d)),
-              selected: d == day,
-              onSelected: (_) => setState(() => _day = d),
-            ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      Text(frDayDate(day), style: theme.textTheme.titleMedium),
-      if (count == 0)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 8),
-          child: Text('Rien n’est encore prévu ce jour-là.'),
+      if (camp.organizes)
+        ..._publication(planned)
+      else if (planned.isEmpty)
+        const Text('Les organisateurs n’ont encore rien publié.'),
+      if (camp.organizes || planned.isNotEmpty) ...[
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final d in days)
+              ChoiceChip(
+                label: Text(campDayLabel(d)),
+                selected: d == day,
+                onSelected: (_) => setState(() => _day = d),
+              ),
+          ],
         ),
-      CampTimetable(
-        planning: p,
-        day: day,
-        onChanged: _load,
-        actions: [
-          if (p.activities.any((a) => a.dayTypeId != null))
-            OutlinedButton.icon(
-              icon: const AppIcon(AppIcons.copy),
-              label: const Text('Appliquer une journée type'),
-              onPressed: () =>
-                  _open(ApplyDayTypeDialog(planning: p, days: [day])),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: Text(frDayDate(day), style: theme.textTheme.titleMedium),
             ),
-        ],
-      ),
+            if (camp.organizes && ofDay.isNotEmpty)
+              TextButton(
+                onPressed: () => _publish(ofDay, !dayPublished),
+                child: Text(
+                  dayPublished ? 'Retirer la journée' : 'Publier la journée',
+                ),
+              ),
+          ],
+        ),
+        if (ofDay.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              camp.organizes
+                  ? 'Rien n’est encore prévu ce jour-là.'
+                  : 'Rien n’est publié pour ce jour-là.',
+            ),
+          ),
+        CampTimetable(
+          planning: p,
+          day: day,
+          onPublish: (a, published) => _publish([a], published),
+          onChanged: _load,
+          actions: [
+            if (p.activities.any((a) => a.dayTypeId != null))
+              OutlinedButton.icon(
+                icon: const AppIcon(AppIcons.copy),
+                label: const Text('Appliquer une journée type'),
+                onPressed: () =>
+                    _open(ApplyDayTypeDialog(planning: p, days: [day])),
+              ),
+          ],
+        ),
+      ],
+      if (camp.organizes) ...[..._participants(p), ..._dayTypes(p)],
+    ];
+  }
+
+  List<Widget> _dayTypes(CampPlanning p) {
+    final theme = Theme.of(context);
+    return [
       const SizedBox(height: 32),
       Text('Journées types', style: theme.textTheme.titleLarge),
       const SizedBox(height: 4),
@@ -208,7 +374,7 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
       appBar: PageBar(
         title: Text(p?.camp.name ?? 'Camp'),
         actions: [
-          if (p != null)
+          if (p != null && p.camp.organizes)
             PopupMenuButton<_CampAction>(
               icon: const Icon(LineIcons.dotsThreeVertical),
               tooltip: 'Actions pour le camp',

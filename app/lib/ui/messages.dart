@@ -335,6 +335,10 @@ String bankLinesText(int n) => '$n mouvement${n > 1 ? 's' : ''}';
 /// « +42,50 € », « −42,50 € »: what an account receives or gives.
 String signedEuros(int cents) => cents > 0 ? '+${euros(cents)}' : euros(cents);
 
+/// « 3 participants », « Aucun participant ».
+String participantsText(int n) =>
+    n == 0 ? 'Aucun participant' : '$n participant${n > 1 ? 's' : ''}';
+
 /// « 3 activités », « Aucune activité ».
 String activitiesText(int n) =>
     n == 0 ? 'Aucune activité' : '$n activité${n > 1 ? 's' : ''}';

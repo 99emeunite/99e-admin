@@ -9,8 +9,8 @@ import '../scope.dart';
 import '../shell.dart';
 import 'camp_dialogs.dart';
 
-/// The camps of the sections the member leads, every camp for the unit staff and the
-/// administrators: those under way and to come, then those over. Each opens on its planning.
+/// The camps the member organizes, every camp for the unit staff and the administrators, and those
+/// they take part in: those under way and to come, then those over. Each opens on its planning.
 class CampsScreen extends StatefulWidget {
   const CampsScreen({super.key});
 
@@ -84,12 +84,16 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
                       style: theme.textTheme.bodySmall,
                     ),
                     Text(
-                      [
-                        for (final s in page.sections)
-                          if (c.sectionIds.contains(s.id)) s.name,
-                      ].join(', '),
+                      campSections(c, page.sections),
                       style: theme.textTheme.bodySmall,
                     ),
+                    if (!c.organizes)
+                      Text(
+                        'Tu participes',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.secondary,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -109,13 +113,13 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
-    if (!page.reads) {
+    if (!page.reads && page.camps.isEmpty) {
       return PageBody(
         children: [
           Text(
             page.linked
-                ? 'Les camps sont ouverts aux animateurs de leurs sections et au staff d’unité.'
-                : 'Ton compte n’est relié à aucun membre de l’unité, le module Camps ne sait donc pas encore quelle section est la tienne. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
+                ? 'Les camps auxquels tu participes s’afficheront ici, une fois que leurs organisateurs t’y auront ajouté.'
+                : 'Ton compte n’est relié à aucun membre de l’unité, le module Camps ne sait donc pas encore quels camps sont les tiens. Un administrateur le relie à ta fiche dans le mode admin, onglet « Utilisateurs ».',
           ),
         ],
       );
@@ -133,15 +137,17 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
       onRefresh: _load,
       child: PageBody(
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              icon: const Icon(LineIcons.plus),
-              label: const Text('Nouveau camp'),
-              onPressed: () => _add(page),
+          if (page.reads) ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.icon(
+                icon: const Icon(LineIcons.plus),
+                label: const Text('Nouveau camp'),
+                onPressed: () => _add(page),
+              ),
             ),
-          ),
-          const SizedBox(height: 16),
+            const SizedBox(height: 16),
+          ],
           if (page.camps.isEmpty)
             Text(
               page.decides

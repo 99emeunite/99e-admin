@@ -2551,12 +2551,12 @@ typedef CuFound = ({
   List<({String text, bool found})> excerpt,
 });
 
-/// A section a camp may be of. [led]: by the member, whose own camps are of one such at least.
-typedef CampSection = ({int id, String name, bool led});
+/// A section that may organize a camp. [led]: by the member, whose own camps are of one such at least.
+typedef CampSection = ({int id, String name, Branch branch, bool led});
 
-/// The module of the camps. [reads] is false for whoever leads no section; [decides]: the unit staff
-/// and the administrators, who open every camp. [today] is the day in Belgium, and [camps] those the
-/// member opens, the first one first.
+/// The module of the camps. [reads] is false for whoever leads no section, and makes no camp;
+/// [decides]: the unit staff and the administrators, who open every camp. [today] is the day in
+/// Belgium, and [camps] those the member organizes or takes part in, the first one first.
 typedef CampsPage = ({
   bool reads,
   bool decides,
@@ -2566,7 +2566,7 @@ typedef CampsPage = ({
   List<Camp> camps,
 });
 
-/// A camp of the sections [sectionIds], from [fromDay] to [toDay].
+/// A camp the sections [sectionIds] organize, from [fromDay] to [toDay].
 class Camp {
   const Camp({
     required this.id,
@@ -2575,6 +2575,7 @@ class Camp {
     required this.fromDay,
     required this.toDay,
     required this.sectionIds,
+    required this.organizes,
   });
 
   factory Camp.fromJson(Map<String, dynamic> j) => Camp(
@@ -2584,6 +2585,7 @@ class Camp {
     fromDay: DateTime.parse(j['fromDay'] as String),
     toDay: DateTime.parse(j['toDay'] as String),
     sectionIds: (j['sectionIds'] as List).cast<int>(),
+    organizes: j['organizes'] as bool,
   );
 
   final int id;
@@ -2592,6 +2594,9 @@ class Camp {
   final DateTime fromDay;
   final DateTime toDay;
   final List<int> sectionIds;
+
+  /// Whether the member plans it, rather than only takes part in it.
+  final bool organizes;
 
   List<DateTime> get days => [
     for (
@@ -2611,13 +2616,15 @@ typedef CampDayType = ({int id, String name});
 
 /// A camp with all that is planned in it. [today] is the day in Belgium. [sections]: every section,
 /// for the camp to be of others; [leaders]: the animateurs of its own. [activities] holds those of
-/// its days and those of its [dayTypes], each by its hour.
+/// its days and those of its [dayTypes], each by its hour. Whoever only takes part in it reads the
+/// activities published, without their details, and none of the rest.
 typedef CampPlanning = ({
   Camp camp,
   bool decides,
   DateTime today,
   List<CampSection> sections,
   List<CampLeader> leaders,
+  List<SectionMember> participants,
   List<CampDayType> dayTypes,
   List<CampActivity> activities,
 });
@@ -2634,6 +2641,7 @@ class CampActivity {
     required this.place,
     required this.description,
     required this.material,
+    required this.published,
     required this.leaders,
   });
 
@@ -2650,6 +2658,7 @@ class CampActivity {
     place: j['place'] as String?,
     description: j['description'] as List?,
     material: j['material'] as String?,
+    published: j['published'] as bool,
     leaders: [
       for (final l in (j['leaders'] as List).cast<Map<String, dynamic>>())
         (id: l['id'] as int, name: l['name'] as String),
@@ -2673,6 +2682,9 @@ class CampActivity {
   /// For a `RichTextView`.
   final List<dynamic>? description;
   final String? material;
+
+  /// Whether the participants read its title and its hours; never in a day type.
+  final bool published;
 
   /// The animateurs in charge.
   final List<CampLeader> leaders;

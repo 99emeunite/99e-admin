@@ -6,9 +6,9 @@ import 'support.dart';
 final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
 
 const sections = [
-  {'id': 1, 'name': 'Meute', 'led': true},
-  {'id': 2, 'name': 'Troupe', 'led': false},
-  {'id': 3, 'name': 'Staff d’unité', 'led': false},
+  {'id': 1, 'name': 'Meute', 'branch': 'louveteaux', 'led': true},
+  {'id': 2, 'name': 'Troupe', 'branch': 'eclaireurs', 'led': false},
+  {'id': 3, 'name': 'Staff d’unité', 'branch': 'staff', 'led': false},
 ];
 
 const balooOurs = {'id': 11, 'name': 'Baloo Ours'};
@@ -25,6 +25,7 @@ Map<String, dynamic> camp({
   String fromDay = '2027-07-01',
   String toDay = '2027-07-04',
   List<int> sectionIds = const [1],
+  bool organizes = true,
 }) => {
   'id': id,
   'name': name,
@@ -32,6 +33,7 @@ Map<String, dynamic> camp({
   'fromDay': fromDay,
   'toDay': toDay,
   'sectionIds': sectionIds,
+  'organizes': organizes,
 };
 
 Map<String, dynamic> activity(
@@ -45,6 +47,7 @@ Map<String, dynamic> activity(
   List<Map<String, dynamic>>? description,
   String? material,
   List<Map<String, Object>> leaders = const [],
+  bool published = false,
 }) => {
   'id': id,
   'day': dayTypeId == null ? day : null,
@@ -56,6 +59,7 @@ Map<String, dynamic> activity(
   'description': description,
   'material': material,
   'leaders': leaders,
+  'published': published,
 };
 
 final lever = activity(1, 'Lever', '07:30');
@@ -71,18 +75,36 @@ final grandJeu = activity(
 );
 final hike = activity(3, 'Hike', '09:00', day: '2027-07-02', endsAt: '17:00');
 
+Map<String, dynamic> member(
+  int id,
+  String name,
+  String sectionName, {
+  bool leader = false,
+}) => {'id': id, 'name': name, 'sectionName': sectionName, 'leader': leader};
+
+final unit = [
+  member(10, 'Mowgli Jungle', 'Meute'),
+  member(11, 'Baloo Ours', 'Meute', leader: true),
+  member(12, 'Raksha Louve', 'Meute', leader: true),
+  member(13, 'Ikki Porc-épic', 'Troupe'),
+  member(14, 'Kaa Python', 'Troupe', leader: true),
+  member(15, 'Hathi Éléphant', 'Staff d’unité', leader: true),
+];
+
 /// The big camp of the meute, from Thursday 1 to Sunday 4 July 2027, as its page reads it.
 Map<String, dynamic> planning({
   Map<String, dynamic>? of,
   String today = '2026-12-29',
   List<Map<String, dynamic>> dayTypes = const [],
   List<Map<String, dynamic>>? activities,
+  List<Map<String, dynamic>> participants = const [],
 }) => {
   ...of ?? camp(),
   'decides': false,
   'today': today,
   'sections': sections,
   'leaders': [balooOurs, rakshaLouve],
+  'participants': participants,
   'dayTypes': dayTypes,
   'activities': activities ?? [lever, grandJeu, hike],
 };
@@ -96,7 +118,7 @@ Map<String, dynamic> page({
   'decides': false,
   'linked': linked,
   'today': '2026-12-29',
-  'sections': reads ? sections : [],
+  'sections': sections,
   'camps': camps ?? [camp()],
 };
 
@@ -189,7 +211,7 @@ void main() {
   );
 
   for (final (linked, why) in [
-    (true, 'ouverts aux animateurs de leurs sections'),
+    (true, 'Les camps auxquels tu participes s’afficheront ici'),
     (false, 'relié à aucun membre'),
   ]) {
     testWidgets(
@@ -596,6 +618,211 @@ void main() {
         contains('DELETE /api/camps/1'),
       );
       expect(find.text('Nouveau camp'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the participants are chosen among the whole unit, from the section that organizes: one by one, or a section at once; the camp then tells how many they are and who',
+    (tester) async {
+      var participants = <Map<String, dynamic>>[];
+      final asked = server(
+        grandCamp: () => planning(participants: participants),
+        more: {
+          'GET /api/camps/1/members': (_) => (200, {'members': unit}),
+          'PATCH /api/camps/1/participants': (body) {
+            final ids = body['personIds'] as List;
+            participants = [
+              for (final m in unit)
+                if (ids.contains(m['id'])) m,
+            ];
+            return (200, {'ok': true});
+          },
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/camps/1');
+      await wholePage(tester);
+      expect(find.text('Personne n’est encore choisi.'), findsOneWidget);
+      await press(tester, find.text('Choisir les participants'));
+      expect(find.text('Aucun participant'), findsOneWidget);
+      expect(find.text('Kaa Python'), findsNothing);
+      await press(tester, find.widgetWithText(CheckboxListTile, 'Meute'));
+      await press(tester, find.widgetWithText(FilterChip, 'Raksha Louve'));
+
+      await press(tester, find.text('Meute').first);
+      await press(tester, find.text('Troupe').last);
+      await press(tester, find.widgetWithText(FilterChip, 'Kaa Python'));
+      expect(
+        find.text('3 participants, dont 2 hors du filtre'),
+        findsOneWidget,
+      );
+      await press(tester, find.text('Enregistrer'));
+      expect(
+        (asked.bodiesOf('PATCH /api/camps/1/participants').single['personIds']
+                as List)
+            .toSet(),
+        {10, 11, 14},
+      );
+
+      expect(find.text('3 participants'), findsOneWidget);
+      expect(find.text('1 animé · 2 animateurs'), findsOneWidget);
+      await press(tester, find.text('3 participants'));
+      expect(find.text('Mowgli Jungle, Baloo Ours'), findsOneWidget);
+      expect(find.text('Kaa Python'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'for a camp of the unit staff, the choice starts from the animateurs of every section',
+    (tester) async {
+      await pumpApp(
+        tester,
+        server(
+          grandCamp: () => planning(of: camp(sectionIds: [3])),
+          more: {
+            'GET /api/camps/1/members': (_) => (200, {'members': unit}),
+          },
+        ),
+        user: baloo,
+        location: '/camps/1',
+      );
+      await wholePage(tester);
+      await press(tester, find.text('Choisir les participants'));
+      expect(find.text('Toutes les sections'), findsOneWidget);
+      for (final name in ['Baloo Ours', 'Kaa Python', 'Hathi Éléphant']) {
+        expect(find.widgetWithText(FilterChip, name), findsOneWidget);
+      }
+      expect(find.text('Mowgli Jungle'), findsNothing);
+      await press(tester, find.widgetWithText(ChoiceChip, 'Tous'));
+      expect(find.text('Mowgli Jungle'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the organizers publish an activity by its eye, a day at once, or everything once confirmed, and withdraw them the same way',
+    (tester) async {
+      final published = {2};
+      final asked = server(
+        grandCamp: () => planning(
+          dayTypes: [
+            {'id': 4, 'name': 'Journée normale'},
+          ],
+          activities: [
+            for (final a in [
+              lever,
+              grandJeu,
+              hike,
+              activity(9, 'Veillée', '20:30', dayTypeId: 4),
+            ])
+              {...a, 'published': published.contains(a['id'])},
+          ],
+        ),
+        more: {
+          'PATCH /api/camps/1/published': (body) {
+            final ids = (body['activityIds'] as List).cast<int>();
+            body['published'] == true
+                ? published.addAll(ids)
+                : published.removeAll(ids);
+            return (200, {'ok': true});
+          },
+        },
+      );
+      List<Object> sent() => [
+        for (final b in asked.bodiesOf('PATCH /api/camps/1/published'))
+          [b['activityIds'], b['published']],
+      ];
+      await pumpApp(tester, asked, user: baloo, location: '/camps/1');
+      await wholePage(tester);
+      expect(find.textContaining('1 sur 3 publiée.'), findsOneWidget);
+      await press(tester, find.byTooltip('Ne plus publier : Grand jeu'));
+      expect(find.textContaining('0 sur 3 publiée.'), findsOneWidget);
+      expect(find.text('Tout retirer'), findsNothing);
+      await press(tester, find.byTooltip('Publier : Lever'));
+      await press(tester, find.text('Publier la journée'));
+      expect(find.textContaining('2 sur 3 publiées.'), findsOneWidget);
+      await press(tester, find.text('Retirer la journée'));
+      expect(sent(), [
+        [
+          [2],
+          false,
+        ],
+        [
+          [1],
+          true,
+        ],
+        [
+          [2],
+          true,
+        ],
+        [
+          [1, 2],
+          false,
+        ],
+      ]);
+
+      await press(tester, find.text('Tout publier'));
+      expect(find.text('Publier tout le programme ?'), findsOneWidget);
+      expect(sent(), hasLength(4));
+      await press(tester, find.widgetWithText(FilledButton, 'Tout publier'));
+      expect(sent().last, [
+        [1, 2, 3],
+        true,
+      ]);
+      expect(find.text('Tout publier'), findsNothing);
+      expect(find.text('Tout retirer'), findsOneWidget);
+
+      await press(tester, find.text('Grand jeu'));
+      expect(find.textContaining('Publiée : les participants'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a participant who leads nothing finds the camp, without making any, and reads only what is published, which does not open',
+    (tester) async {
+      var activities = <Map<String, dynamic>>[];
+      final asked = server(
+        camps: () => page(
+          reads: false,
+          camps: [
+            camp(organizes: false, sectionIds: [3]),
+          ],
+        ),
+        grandCamp: () => {
+          ...planning(
+            of: camp(organizes: false, sectionIds: [3]),
+            activities: activities,
+          ),
+          'leaders': [],
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/camps');
+      expect(find.text('Nouveau camp'), findsNothing);
+      expect(find.text('Tu participes'), findsOneWidget);
+      await press(tester, find.text('Grand camp'));
+      expect(find.text('Organisé par Staff d’unité'), findsOneWidget);
+      expect(
+        find.text('Les organisateurs n’ont encore rien publié.'),
+        findsOneWidget,
+      );
+      for (final only in [
+        'Participants',
+        'Ajouter une activité',
+        'Journées types',
+      ]) {
+        expect(find.text(only), findsNothing);
+      }
+      expect(find.byTooltip('Actions pour le camp'), findsNothing);
+
+      activities = [
+        activity(2, 'Grand jeu', '14:00', endsAt: '16:30', published: true),
+      ];
+      await press(tester, find.byTooltip('Retour'));
+      await press(tester, find.text('Grand camp'));
+      expect(find.text('14:00'), findsOneWidget);
+      await press(tester, find.text('Grand jeu'));
+      expect(find.byTooltip('Fermer'), findsNothing);
+      expect(find.byTooltip('Ne plus publier : Grand jeu'), findsNothing);
+      await press(tester, find.text('ven. 02/07'));
+      expect(find.text('Rien n’est publié pour ce jour-là.'), findsOneWidget);
     },
   );
 }

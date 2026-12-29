@@ -1213,6 +1213,17 @@ const MIGRATIONS = [
   );
   CREATE INDEX training_steps_person ON training_steps(person_id);
   `,
+  // v78. Those who take part in a camp, from any section: they read the camp, and of its activities
+  // the hours and the title of those published, no detail.
+  `
+  CREATE TABLE camp_participants (
+    camp_id INTEGER NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (camp_id, person_id)
+  );
+  CREATE INDEX camp_participants_person ON camp_participants(person_id);
+  ALTER TABLE camp_activities ADD COLUMN published INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

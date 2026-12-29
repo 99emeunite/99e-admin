@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
+import '../members_field.dart';
 import '../messages.dart';
 import '../rich_text.dart';
 import '../scope.dart';
@@ -18,6 +19,12 @@ String campDayLabel(DateTime d) =>
 String campPeriod(Camp c) => c.fromDay == c.toDay
     ? 'Le ${frDate(c.fromDay)}'
     : 'Du ${frDate(c.fromDay)} au ${frDate(c.toDay)}';
+
+/// The names of those of [sections] that organize [c].
+String campSections(Camp c, List<CampSection> sections) => [
+  for (final s in sections)
+    if (c.sectionIds.contains(s.id)) s.name,
+].join(', ');
 
 /// « 14:00 – 16:30 », « 07:30 ».
 String activityHours(CampActivity a) => switch (a.endsAt) {
@@ -193,7 +200,7 @@ class _CampDialogState extends State<CampDialog> {
             onChanged: (on) => setState(() => _moves = on),
           ),
         const SizedBox(height: 16),
-        Text('Sections', style: theme.textTheme.titleSmall),
+        Text('Sections qui organisent', style: theme.textTheme.titleSmall),
         const SizedBox(height: 4),
         Wrap(
           spacing: 8,
@@ -212,7 +219,7 @@ class _CampDialogState extends State<CampDialog> {
         const SizedBox(height: 8),
         Text(
           own || _sectionIds.isEmpty
-              ? 'Les animateurs de ces sections planifient le camp ensemble ; le staff d’unité le voit aussi.'
+              ? 'Les animateurs de ces sections planifient le camp ensemble, et le staff d’unité aussi. Les participants se choisissent ensuite, dans toute l’unité.'
               : 'Choisis au moins une de tes sections : sans elle, tu ne pourrais plus ouvrir ce camp.',
           style: own || _sectionIds.isEmpty
               ? theme.textTheme.bodySmall
@@ -456,6 +463,13 @@ class CampActivityView extends StatelessWidget {
                 AppIcons.circlesThree,
                 'Responsables : ${a.leaders.map((l) => l.name).join(', ')}',
               ),
+            if (a.day != null)
+              row(
+                a.published ? AppIcons.eye : AppIcons.eyeSlash,
+                a.published
+                    ? 'Publiée : les participants voient son titre et ses heures, rien d’autre.'
+                    : 'Pas publiée : les participants ne la voient pas.',
+              ),
             if (a.description case final description?) ...[
               const SizedBox(height: 8),
               Text('Description', style: theme.textTheme.titleSmall),
@@ -470,6 +484,66 @@ class CampActivityView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Chooses who takes part in the camp of [planning] among [members], the whole unit. Starts from the
+/// members of the section that organizes it, or for the unit staff from the animateurs of them all.
+class CampParticipantsDialog extends StatefulWidget {
+  const CampParticipantsDialog({
+    super.key,
+    required this.planning,
+    required this.members,
+  });
+
+  final CampPlanning planning;
+  final List<SectionMember> members;
+
+  @override
+  State<CampParticipantsDialog> createState() => _CampParticipantsDialogState();
+}
+
+class _CampParticipantsDialogState extends State<CampParticipantsDialog>
+    with SavesForm {
+  late final _choice = switch ([
+    for (final s in widget.planning.sections)
+      if (widget.planning.camp.sectionIds.contains(s.id)) s,
+  ]) {
+    [final only] when only.branch == Branch.staff => MembersChoice(
+      widget.members,
+      role: MemberRole.leaders,
+    ),
+    [final only] => MembersChoice(widget.members, section: only.name),
+    _ => MembersChoice(widget.members),
+  }..ids.addAll(widget.planning.participants.map((m) => m.id));
+
+  @override
+  Widget build(BuildContext context) {
+    final chosen = _choice.ids.length;
+    final hidden = _choice.hidden;
+    return FormDialog(
+      title: 'Participants',
+      save: busy
+          ? null
+          : () => save(
+              () => context.readApp.setCampParticipants(
+                widget.planning.camp.id,
+                [..._choice.ids],
+              ),
+            ),
+      children: [
+        if (error case final error?) FormError(error),
+        const Text(
+          'Coche ceux qui participent, un par un ou par section entière. Avec un compte relié à leur fiche, ils voient le camp dans leur module Camps, et les activités que tu publies.',
+        ),
+        const SizedBox(height: 8),
+        Text(
+          '${participantsText(chosen)}${hidden == 0 ? '' : ', dont $hidden hors du filtre'}',
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        MembersField(_choice, onChanged: () => setState(() {})),
+      ],
     );
   }
 }
