@@ -47,6 +47,7 @@ Future<bool> editEntry(
     context: context,
     builder: (_) => EntryDialog(
       kind: kind,
+      sectionName: books.section.name,
       yearId: books.year.id,
       entry: entry,
       closed: closedIn != null,
@@ -60,7 +61,6 @@ Future<bool> editEntry(
       counterparties: books.counterparties,
       totems: books.totems,
       members: books.members,
-      ownSection: books.ownSection,
       from: receipt?.fields ?? invoice?.read?.fields ?? bankLine?.fields,
       paid: bankLine == null
           ? null

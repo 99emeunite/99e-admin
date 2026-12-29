@@ -1,7 +1,7 @@
 import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { IN_ROUTE, LED, accountSection, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
+import { IN_ROUTE, LED, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
 import { ADDRESS } from './smtp.js';
 import { reminderEmail } from './reminder.js';
 import { tellRepaid } from './debts.js';
@@ -670,8 +670,6 @@ export function addComptaRoutes(r, db, mailer, notifications) {
       counterparties: canWrite ? counterpartiesOf(sectionId, yearId) : [],
       // Those its treasurers may charge an income each.
       members: canWrite ? chargeableBy(sectionId, yearId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
-      // Of the account asking, for the members shown to it first.
-      ownSection: accountSection(db, ctx.user.id)?.name ?? null,
       entries: ofYear,
       // Its treasurers may choose anyone of the unit as a counterparty.
       totems: Object.fromEntries(totems(yearId).filter(([id]) => canWrite || inEntries.has(id))),

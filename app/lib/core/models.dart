@@ -1111,9 +1111,6 @@ typedef SectionBooks = ({
   List<BankAccount> bankAccounts,
   List<Counterparty> counterparties,
   List<SectionMember> members,
-
-  /// The name of the section of the oldest age the user is in; null without one.
-  String? ownSection,
   List<Entry> entries,
 
   /// By member of the unit, their totem and their louveteau totem, for a search among counterparties.

@@ -51,8 +51,8 @@ class _Line {
 /// Enters an expense or an income of [kind], or edits [entry]; pops true once saved or deleted.
 /// A new one starts from what the receipt [from] says: its date, its amount, its name.
 /// [categories] are the unit's, of every kind; [bankAccounts] the section's. With [saveForMembers],
-/// a new income may be due by several of the section's [members], one each, those of [ownSection]
-/// shown first.
+/// a new income may be due by several of the section's [members], one each, those of the section
+/// itself, [sectionName], shown first.
 /// An [invoice] shows its pages, starts from what was read on them, and is saved with the name of its
 /// supplier by [saveInvoice].
 /// [paid]: when and through which account the money of a new one moved, a statement telling it.
@@ -61,6 +61,7 @@ class EntryDialog extends StatefulWidget {
   const EntryDialog({
     super.key,
     required this.kind,
+    required this.sectionName,
     required this.yearId,
     this.entry,
     this.closed = false,
@@ -70,7 +71,6 @@ class EntryDialog extends StatefulWidget {
     required this.counterparties,
     required this.totems,
     required this.members,
-    this.ownSection,
     this.from,
     this.paid,
     this.invoice,
@@ -81,6 +81,7 @@ class EntryDialog extends StatefulWidget {
   });
 
   final CategoryKind kind;
+  final String sectionName;
   final int yearId;
   final Entry? entry;
   final bool closed;
@@ -90,7 +91,6 @@ class EntryDialog extends StatefulWidget {
   final List<Counterparty> counterparties;
   final Map<int, List<String>> totems;
   final List<SectionMember> members;
-  final String? ownSection;
   final ReceiptFields? from;
   final ({DateTime on, int accountId})? paid;
   final ({Uint8List file, InvoiceReading? read})? invoice;
@@ -141,8 +141,8 @@ class _EntryDialogState extends State<EntryDialog> {
       : _fields.bankAccountId ?? _cash;
   late var _dueBy = _counterpartyId == null ? _DueBy.nobody : _DueBy.debtor;
   late final _sections = {for (final m in widget.members) m.sectionName};
-  late var _section = _sections.contains(widget.ownSection)
-      ? widget.ownSection!
+  late var _section = _sections.contains(widget.sectionName)
+      ? widget.sectionName
       : _everySection;
   var _role = _Role.all;
   // By person: whoever is ticked in several sections owes one income.

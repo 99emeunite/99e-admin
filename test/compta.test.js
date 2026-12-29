@@ -2,7 +2,7 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { openDb, migrate } from '../server/db.js';
-import { line, csv, mowgli, baloo, kaa, raksha, hathi } from './desk-file.js';
+import { line, csv, mowgli, kaa, raksha } from './desk-file.js';
 import { UNIT, startUnit } from './unit.js';
 
 const servers = [];
@@ -868,17 +868,13 @@ describe('Compta: a section’s expenses and income', () => {
     assert.deepEqual(charged.data.entries.map((e) => e.counterpartyName), ['Mowgli Jungle', 'Kaa Python']);
   });
 
-  test('the books give a treasurer their own section, of the oldest age when they are in several, and hold every member of the Route and of the unit staff for an animateur', async () => {
+  test('the books hold every member of the Route and of the unit staff for an animateur', async () => {
     const { books, importDesk } = await withBooks();
-    assert.equal((await books('Baloo')).data.ownSection, 'MEUTE FLEUR ROUGE');
-
     const also = { 'Fonction principale': 'false' };
     await importDesk(
-      csv(...UNIT, line(baloo, 'troupe', 'Animateur', also), line(hathi, 'clan', 'Animateur', also), line(mowgli, 'clan', 'Scout', also), line(mowgli, 'unit', 'Scout', also)),
+      csv(...UNIT, line(mowgli, 'clan', 'Scout', also), line(mowgli, 'unit', 'Scout', also)),
     );
-    assert.equal((await books('Baloo')).data.ownSection, 'LA TROUPE RANGERS');
-    const { ownSection, members } = (await books('Hathi', 'staff')).data;
-    assert.equal(ownSection, 'Staff d’unité');
+    const { members } = (await books('Hathi', 'staff')).data;
     assert.deepEqual(
       members.filter((m) => m.name === 'Mowgli Jungle').map((m) => [m.sectionName, m.leader]),
       [

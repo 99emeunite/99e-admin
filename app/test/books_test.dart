@@ -91,7 +91,6 @@ Map<String, dynamic> page({
   List<Map<String, dynamic>> bankAccounts = const [],
   List<Map<String, dynamic>> counterparties = const [],
   List<Map<String, dynamic>> members = const [],
-  String? ownSection,
   List<Map<String, dynamic>> entries = const [],
   Map<String, List<String>> totems = const {},
   List<Map<String, dynamic>> transfers = const [],
@@ -114,7 +113,6 @@ Map<String, dynamic> page({
   'bankAccounts': bankAccounts,
   'counterparties': counterparties,
   'members': members,
-  'ownSection': ownSection,
   'entries': entries,
   'totems': totems,
   'transfers': transfers,
@@ -138,7 +136,6 @@ FakeServer books({
   Map<String, List<String>> totems = const {},
   List<Map<String, dynamic>> Function()? transfers,
   List<Map<String, dynamic>> members = const [],
-  String? ownSection,
   Map<String, (int, Object) Function(Map<String, dynamic>)> more = const {},
   bool driveLinked = true,
 }) => FakeServer({
@@ -175,7 +172,6 @@ FakeServer books({
       bankAccounts: bankAccounts,
       counterparties: counterparties,
       members: members,
-      ownSection: ownSection,
       entries: entries(),
       totems: totems,
       transfers: transfers?.call() ?? const [],
@@ -1265,12 +1261,11 @@ void main() {
   }
 
   testWidgets(
-    'the unit staff charges an income to members of any section, their own shown first, filtered by section and by role, whoever is ticked in two sections owing one',
+    'a treasurer charges an income to members of several sections, that of the books open shown first even to one of the unit staff, filtered by section and by role, whoever is ticked in two sections owing one',
     (tester) async {
       final server = books(
         canWrite: true,
         entries: () => [],
-        ownSection: 'Staff d’unité',
         members: [
           for (final (id, name, section, leader) in [
             (1, 'Mowgli Jungle', 'Meute', false),
@@ -1286,7 +1281,7 @@ void main() {
               (201, {'entries': []}),
         },
       );
-      await openCamp(tester, server, baloo);
+      await openCamp(tester, server, hathi);
       await tester.tap(find.text('Recette'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Montant'), '40');
@@ -1296,13 +1291,10 @@ void main() {
       );
       await tapText(tester, 'Des membres');
       expect(find.text('0 sur 2'), findsOneWidget);
-      expect(find.text('Bagheera Panthère'), findsOneWidget);
-      expect(find.text('Mowgli Jungle'), findsNothing);
+      expect(find.text('Mowgli Jungle'), findsOneWidget);
+      expect(find.text('Bagheera Panthère'), findsNothing);
       await tapText(tester, 'Baloo Ours');
-
-      await tapText(tester, 'Animés');
-      expect(find.text('Aucun membre ne correspond.'), findsOneWidget);
-      await tapText(tester, 'Tous');
+      await tapText(tester, 'Mowgli Jungle');
 
       Future<void> filter(String from, String to) async {
         final section = find.widgetWithText(
@@ -1316,12 +1308,14 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await filter('Staff d’unité', 'Meute');
+      await filter('Meute', 'Staff d’unité');
       expect(find.text('1 sur 2'), findsOneWidget);
-      expect(find.text('Bagheera Panthère'), findsNothing);
-      await tapText(tester, 'Mowgli Jungle');
+      expect(find.text('Mowgli Jungle'), findsNothing);
+      await tapText(tester, 'Animés');
+      expect(find.text('Aucun membre ne correspond.'), findsOneWidget);
+      await tapText(tester, 'Tous');
 
-      await filter('Meute', 'Toutes les sections');
+      await filter('Staff d’unité', 'Toutes les sections');
       expect(find.text('2 sur 2'), findsOneWidget);
       expect(find.text('1 sur 2'), findsOneWidget);
       expect(find.text('0 sur 1'), findsOneWidget);
