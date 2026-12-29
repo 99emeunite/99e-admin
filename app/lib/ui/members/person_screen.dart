@@ -1,13 +1,13 @@
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models.dart';
 import '../admin/invites_part.dart';
 import '../branch_logo.dart';
 import '../detail_row.dart';
 import '../icons.dart';
+import '../map_button.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
@@ -338,23 +338,11 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
   }
 }
 
-Widget _mapButton(String address) {
-  // Every iPhone has Plans; Google Maps may not be installed there.
-  final (app, url) = defaultTargetPlatform == TargetPlatform.iOS
-      ? ('Plans', Uri.https('maps.apple.com', '/', {'q': address}))
-      : (
-          'Google Maps',
-          Uri.https('www.google.com', '/maps/search/', {
-            'api': '1',
-            'query': address,
-          }),
-        );
-  return IconButton(
-    tooltip: 'Ouvrir dans $app',
-    icon: const AppIcon(AppIcons.mapPin),
-    onPressed: () => launchUrl(url, mode: LaunchMode.externalApplication),
-  );
-}
+Widget _mapButton(String address) =>
+    // Every iPhone has Plans; Google Maps may not be installed there.
+    defaultTargetPlatform == TargetPlatform.iOS
+    ? mapButton('Plans', Uri.https('maps.apple.com', '/', {'q': address}))
+    : googleMapsButton(address);
 
 class _CubTotemDialog extends StatefulWidget {
   const _CubTotemDialog(this.person);

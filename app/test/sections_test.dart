@@ -3,24 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
-import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import 'support.dart';
-
-/// The device, keeping what it is asked to open.
-class FakeUrlLauncher extends UrlLauncherPlatform {
-  final opened = <(String, PreferredLaunchMode)>[];
-
-  @override
-  LinkDelegate? get linkDelegate => null;
-
-  @override
-  Future<bool> launchUrl(String url, LaunchOptions options) async {
-    opened.add((url, options.mode));
-    return true;
-  }
-}
 
 Finder field(String label) => find.widgetWithText(TextField, label);
 
@@ -399,36 +384,29 @@ void main() {
       'https://maps.apple.com/?q=Rue+des+Loups+7%2C+1080+Molenbeek-Saint-Jean',
     ),
   ]) {
-    testWidgets(
-      'a member’s address opens in $app on ${platform.name}',
-      (tester) async {
-        final launcher = FakeUrlLauncher();
-        final before = UrlLauncherPlatform.instance;
-        UrlLauncherPlatform.instance = launcher;
-        addTearDown(() => UrlLauncherPlatform.instance = before);
-        final server = FakeServer({
-          'GET /api/me': (_) => (200, {'user': userJson()}),
-          ...meuteRoutes(
-            () => [
-              person(1, 'Mowgli', 'Jungle', ['Scout']),
-            ],
-          ),
-        });
-        await pumpApp(
-          tester,
-          server,
-          user: userJson(),
-          location: '/members/people/1',
-        );
+    testWidgets('a member’s address opens in $app on ${platform.name}', (
+      tester,
+    ) async {
+      final launcher = fakeUrlLauncher();
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        ...meuteRoutes(
+          () => [
+            person(1, 'Mowgli', 'Jungle', ['Scout']),
+          ],
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/members/people/1',
+      );
 
-        await tester.tap(find.byTooltip('Ouvrir dans $app'));
-        await tester.pumpAndSettle();
-        expect(launcher.opened, [
-          (url, PreferredLaunchMode.externalApplication),
-        ]);
-      },
-      variant: TargetPlatformVariant.only(platform),
-    );
+      await tester.tap(find.byTooltip('Ouvrir dans $app'));
+      await tester.pumpAndSettle();
+      expect(launcher.opened, [(url, PreferredLaunchMode.externalApplication)]);
+    }, variant: TargetPlatformVariant.only(platform));
   }
 
   testWidgets(
@@ -1894,7 +1872,10 @@ void main() {
       }
 
       await tap(find.byTooltip('Modifier : Patrouille Castors'));
-      expect(top(row('Lina Willems')), lessThan(top(row('Noa Peeters · Lynx'))));
+      expect(
+        top(row('Lina Willems')),
+        lessThan(top(row('Noa Peeters · Lynx'))),
+      );
       expect(top(row('Noa Peeters · Lynx')), lessThan(top(row('Zoé Adam'))));
       await tap(find.byTooltip('Annuler'));
 

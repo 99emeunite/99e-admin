@@ -26,6 +26,8 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 typedef Route = (int, Object) Function(Map<String, dynamic> body);
 
@@ -409,4 +411,27 @@ Future<AppState> pumpApp(
   await tester.pumpWidget(AdminApp(state: state, initialLocation: location));
   await tester.pumpAndSettle();
   return state;
+}
+
+/// The device, keeping what it is asked to open.
+class FakeUrlLauncher extends UrlLauncherPlatform {
+  final opened = <(String, PreferredLaunchMode)>[];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    opened.add((url, options.mode));
+    return true;
+  }
+}
+
+/// Stands for the device's launcher until the test ends.
+FakeUrlLauncher fakeUrlLauncher() {
+  final launcher = FakeUrlLauncher();
+  final before = UrlLauncherPlatform.instance;
+  UrlLauncherPlatform.instance = launcher;
+  addTearDown(() => UrlLauncherPlatform.instance = before);
+  return launcher;
 }
