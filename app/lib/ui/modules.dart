@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/models.dart';
 import 'attestations/attestations_screen.dart';
+import 'camps/camp_screen.dart';
+import 'camps/camps_screen.dart';
+import 'camps/day_type_screen.dart';
 import 'compta/activity_screen.dart';
 import 'compta/bank_lines_screen.dart';
 import 'compta/books_screen.dart';
@@ -192,6 +195,26 @@ final modules = <Module>[
     unitStaffOnly: false,
     page: const CuScreen(),
     pages: {},
+  ),
+  (
+    path: '/camps',
+    crest: 'assets/modules/camps.svg',
+    name: 'Camps',
+    unitStaffOnly: false,
+    page: const CampsScreen(),
+    pages: {
+      ':id': ModulePage(
+        (route) => CampScreen(campId: int.parse(route.pathParameters['id']!)),
+        pages: {
+          'day-types/:typeId': ModulePage(
+            (route) => DayTypeScreen(
+              campId: int.parse(route.pathParameters['id']!),
+              dayTypeId: int.parse(route.pathParameters['typeId']!),
+            ),
+          ),
+        },
+      ),
+    },
   ),
 ];
 

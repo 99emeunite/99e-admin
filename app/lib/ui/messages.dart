@@ -103,6 +103,11 @@ String errorText(Object error) {
     'cu_file_gone' =>
       'Ce document n’est plus dans le Google Drive : importe-le à nouveau.',
     'cu_exists' => 'Un CU est déjà prévu ce jour-là.',
+    'camp_period' =>
+      'Le camp doit finir après son début, et durer deux mois au plus.',
+    'camp_days_planned' =>
+      'Des activités sont prévues un jour que le camp n’aurait plus : déplace-les ou supprime-les d’abord.',
+    'day_type_name_taken' => 'Le camp a déjà une journée type de ce nom.',
     'section_has_receipts' =>
       'Cette section a des tickets : elle ne peut pas être supprimée.',
     'section_has_sales' =>

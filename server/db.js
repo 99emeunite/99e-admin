@@ -1150,6 +1150,54 @@ const MIGRATIONS = [
   CREATE INDEX articles_activity ON articles(activity_id);
   CREATE INDEX articles_category ON articles(category_id);
   `,
+  // v76. The camps, each of one or several sections, whose animateurs plan it. camp_activities: what
+  // is planned at an hour of one of its days, or of one of its day types, a timetable its animateurs
+  // copy onto the days they choose; ends_at may be before starts_at, for an activity that ends after
+  // midnight. description is a rich text (rich-text.js). camp_activity_leaders: the animateurs in
+  // charge of an activity.
+  `
+  CREATE TABLE camps (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    place TEXT,
+    from_day TEXT NOT NULL,
+    to_day TEXT NOT NULL CHECK (to_day >= from_day),
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE camp_sections (
+    camp_id INTEGER NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    PRIMARY KEY (camp_id, section_id)
+  );
+  CREATE INDEX camp_sections_section ON camp_sections(section_id);
+  CREATE TABLE camp_day_types (
+    id INTEGER PRIMARY KEY,
+    camp_id INTEGER NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    UNIQUE (camp_id, name)
+  );
+  CREATE TABLE camp_activities (
+    id INTEGER PRIMARY KEY,
+    camp_id INTEGER NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+    day TEXT,
+    day_type_id INTEGER REFERENCES camp_day_types(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    starts_at TEXT NOT NULL,
+    ends_at TEXT,
+    place TEXT,
+    description TEXT,
+    material TEXT,
+    CHECK ((day IS NULL) <> (day_type_id IS NULL))
+  );
+  CREATE INDEX camp_activities_camp ON camp_activities(camp_id);
+  CREATE INDEX camp_activities_day_type ON camp_activities(day_type_id);
+  CREATE TABLE camp_activity_leaders (
+    activity_id INTEGER NOT NULL REFERENCES camp_activities(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (activity_id, person_id)
+  );
+  CREATE INDEX camp_activity_leaders_person ON camp_activity_leaders(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

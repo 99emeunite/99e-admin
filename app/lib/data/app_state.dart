@@ -2484,6 +2484,148 @@ class AppState extends ChangeNotifier {
   Future<void> deleteCuDocument(int id) =>
       _call(() => api.delete('/api/cu/documents/$id'));
 
+  List<CampSection> _campSections(dynamic list) => [
+    for (final s in (list as List).cast<Map<String, dynamic>>())
+      (id: s['id'] as int, name: s['name'] as String, led: s['led'] as bool),
+  ];
+
+  Future<CampsPage> camps() async {
+    final data = await _read('/api/camps') as Map;
+    return (
+      reads: data['reads'] as bool,
+      decides: data['decides'] as bool,
+      linked: data['linked'] as bool,
+      today: DateTime.parse(data['today'] as String),
+      sections: _campSections(data['sections']),
+      camps: [
+        for (final c in data['camps'] as List)
+          Camp.fromJson(c as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  Future<CampPlanning> camp(int id) async {
+    final data = await _read('/api/camps/$id') as Map<String, dynamic>;
+    return (
+      camp: Camp.fromJson(data),
+      decides: data['decides'] as bool,
+      today: DateTime.parse(data['today'] as String),
+      sections: _campSections(data['sections']),
+      leaders: [
+        for (final l in (data['leaders'] as List).cast<Map<String, dynamic>>())
+          (id: l['id'] as int, name: l['name'] as String),
+      ],
+      dayTypes: [
+        for (final t in (data['dayTypes'] as List).cast<Map<String, dynamic>>())
+          (id: t['id'] as int, name: t['name'] as String),
+      ],
+      activities: [
+        for (final a in data['activities'] as List)
+          CampActivity.fromJson(a as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  /// Makes a camp and gives its id, or with [id] changes that one: with [moveActivities], what is
+  /// planned follows its first day.
+  Future<int> saveCamp({
+    int? id,
+    required String name,
+    required String place,
+    required DateTime fromDay,
+    required DateTime toDay,
+    required List<int> sectionIds,
+    bool moveActivities = false,
+  }) async {
+    final body = {
+      'name': name,
+      'place': place,
+      'fromDay': isoDate(fromDay),
+      'toDay': isoDate(toDay),
+      'sectionIds': sectionIds,
+    };
+    if (id == null) {
+      return ((await _call(() => api.post('/api/camps', body))) as Map)['id']
+          as int;
+    }
+    await _call(
+      () => api.patch('/api/camps/$id', {
+        ...body,
+        'moveActivities': moveActivities,
+      }),
+    );
+    return id;
+  }
+
+  Future<void> deleteCamp(int id) => _call(() => api.delete('/api/camps/$id'));
+
+  /// Adds a day type to a camp and gives its id, or with [id] renames that one.
+  Future<int> saveCampDayType(int campId, String name, {int? id}) async {
+    if (id == null) {
+      return ((await _call(
+                () => api.post('/api/camps/$campId/day-types', {'name': name}),
+              ))
+              as Map)['id']
+          as int;
+    }
+    await _call(
+      () => api.patch('/api/camps/$campId/day-types/$id', {'name': name}),
+    );
+    return id;
+  }
+
+  Future<void> deleteCampDayType(int campId, int id) =>
+      _call(() => api.delete('/api/camps/$campId/day-types/$id'));
+
+  /// Copies a day type's activities onto [days], in place of theirs with [replace].
+  Future<void> applyCampDayType(
+    int campId,
+    int id,
+    List<DateTime> days, {
+    required bool replace,
+  }) => _call(
+    () => api.post('/api/camps/$campId/day-types/$id/apply', {
+      'days': days.map(isoDate).toList(),
+      'replace': replace,
+    }),
+  );
+
+  /// Plans an activity on [day] of a camp or in its day type [dayTypeId], or with [id] changes
+  /// that one.
+  Future<void> saveCampActivity(
+    int campId, {
+    int? id,
+    required DateTime? day,
+    required int? dayTypeId,
+    required String title,
+    required String startsAt,
+    required String? endsAt,
+    required String place,
+    required List<dynamic>? description,
+    required String material,
+    required List<int> leaderIds,
+  }) {
+    final body = {
+      'day': day == null ? null : isoDate(day),
+      'dayTypeId': dayTypeId,
+      'title': title,
+      'startsAt': startsAt,
+      'endsAt': endsAt,
+      'place': place,
+      'description': description,
+      'material': material,
+      'leaderIds': leaderIds,
+    };
+    return _call(
+      () => id == null
+          ? api.post('/api/camps/$campId/activities', body)
+          : api.patch('/api/camps/$campId/activities/$id', body),
+    );
+  }
+
+  Future<void> deleteCampActivity(int campId, int id) =>
+      _call(() => api.delete('/api/camps/$campId/activities/$id'));
+
   /// What the server answers at [path], kept on the device; without a connection, what it
   /// answered last.
   Future<dynamic> _read(String path) async {

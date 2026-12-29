@@ -16,6 +16,7 @@ import { addSalesRoutes } from './sales.js';
 import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addCuRoutes, createCuReminders } from './cu.js';
+import { addCampRoutes } from './camps.js';
 import { addRoomRoutes, bookingEvents, createRoomReminders, roomRequests } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
 import { addTaskRoutes, createTaskReminders, taskEvents, taskRequests } from './tasks.js';
@@ -508,6 +509,7 @@ export function createApp({ db, config = {} }) {
   addDuesRoutes(r, db, mailer);
   addAttestationRoutes(r, db, mailer, drive);
   addCuRoutes(r, db, { drive, meetings, notifications });
+  addCampRoutes(r, db);
   addMailRoutes(r, mailer);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).

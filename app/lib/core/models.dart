@@ -2552,6 +2552,133 @@ typedef CuFound = ({
   List<({String text, bool found})> excerpt,
 });
 
+/// A section a camp may be of. [led]: by the member, whose own camps are of one such at least.
+typedef CampSection = ({int id, String name, bool led});
+
+/// The module of the camps. [reads] is false for whoever leads no section; [decides]: the unit staff
+/// and the administrators, who open every camp. [today] is the day in Belgium, and [camps] those the
+/// member opens, the first one first.
+typedef CampsPage = ({
+  bool reads,
+  bool decides,
+  bool linked,
+  DateTime today,
+  List<CampSection> sections,
+  List<Camp> camps,
+});
+
+/// A camp of the sections [sectionIds], from [fromDay] to [toDay].
+class Camp {
+  const Camp({
+    required this.id,
+    required this.name,
+    required this.place,
+    required this.fromDay,
+    required this.toDay,
+    required this.sectionIds,
+  });
+
+  factory Camp.fromJson(Map<String, dynamic> j) => Camp(
+    id: j['id'] as int,
+    name: j['name'] as String,
+    place: j['place'] as String?,
+    fromDay: DateTime.parse(j['fromDay'] as String),
+    toDay: DateTime.parse(j['toDay'] as String),
+    sectionIds: (j['sectionIds'] as List).cast<int>(),
+  );
+
+  final int id;
+  final String name;
+  final String? place;
+  final DateTime fromDay;
+  final DateTime toDay;
+  final List<int> sectionIds;
+
+  List<DateTime> get days => [
+    for (
+      var day = fromDay;
+      !day.isAfter(toDay);
+      day = DateTime(day.year, day.month, day.day + 1)
+    )
+      day,
+  ];
+}
+
+/// An animateur of a camp's sections, to put in charge of an activity.
+typedef CampLeader = ({int id, String name});
+
+/// A timetable of a camp, copied onto the days chosen.
+typedef CampDayType = ({int id, String name});
+
+/// A camp with all that is planned in it. [today] is the day in Belgium. [sections]: every section,
+/// for the camp to be of others; [leaders]: the animateurs of its own. [activities] holds those of
+/// its days and those of its [dayTypes], each by its hour.
+typedef CampPlanning = ({
+  Camp camp,
+  bool decides,
+  DateTime today,
+  List<CampSection> sections,
+  List<CampLeader> leaders,
+  List<CampDayType> dayTypes,
+  List<CampActivity> activities,
+});
+
+/// What is planned at [startsAt] on [day] of a camp, or in its day type [dayTypeId].
+class CampActivity {
+  const CampActivity({
+    required this.id,
+    required this.day,
+    required this.dayTypeId,
+    required this.title,
+    required this.startsAt,
+    required this.endsAt,
+    required this.place,
+    required this.description,
+    required this.material,
+    required this.leaders,
+  });
+
+  factory CampActivity.fromJson(Map<String, dynamic> j) => CampActivity(
+    id: j['id'] as int,
+    day: switch (j['day']) {
+      final String day => DateTime.parse(day),
+      _ => null,
+    },
+    dayTypeId: j['dayTypeId'] as int?,
+    title: j['title'] as String,
+    startsAt: j['startsAt'] as String,
+    endsAt: j['endsAt'] as String?,
+    place: j['place'] as String?,
+    description: j['description'] as List?,
+    material: j['material'] as String?,
+    leaders: [
+      for (final l in (j['leaders'] as List).cast<Map<String, dynamic>>())
+        (id: l['id'] as int, name: l['name'] as String),
+    ],
+  );
+
+  final int id;
+
+  /// Null for an activity of a day type, as [dayTypeId] is for one of a day.
+  final DateTime? day;
+  final int? dayTypeId;
+  final String title;
+
+  /// « 20:30 ».
+  final String startsAt;
+
+  /// Before [startsAt] when it ends after midnight; null for an activity without an end.
+  final String? endsAt;
+  final String? place;
+
+  /// For a `RichTextView`.
+  final List<dynamic>? description;
+  final String? material;
+
+  /// The animateurs in charge.
+  final List<CampLeader> leaders;
+}
+
 /// What the server told the member, and the page it opens. [toDo]: what it asks for is still to do.
 typedef AppNotification = ({
   int id,
