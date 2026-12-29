@@ -55,11 +55,12 @@ class _CategoriesScreenState extends State<CategoriesScreen>
     final app = context.readApp;
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => _CategoryDialog(
+      builder: (_) => NameDialog(
         title: category == null
             ? 'Nouvelle catégorie de ${_plural(kind)}'
             : 'Modifier la catégorie',
         name: category?.name,
+        maxLength: 80,
         save: (name) => category == null
             ? app.addCategory(kind, name)
             : app.renameCategory(category.id, name),
@@ -146,87 +147,6 @@ class _CategoriesScreenState extends State<CategoriesScreen>
                 ],
               ),
             ),
-    );
-  }
-}
-
-class _CategoryDialog extends StatefulWidget {
-  const _CategoryDialog({required this.title, this.name, required this.save});
-
-  final String title;
-  final String? name;
-  final Future<void> Function(String name) save;
-
-  @override
-  State<_CategoryDialog> createState() => _CategoryDialogState();
-}
-
-class _CategoryDialogState extends State<_CategoryDialog> {
-  late final _name = TextEditingController(text: widget.name);
-  var _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    super.dispose();
-  }
-
-  Future<void> _save() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await widget.save(_name.text.trim());
-      if (mounted) Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _error = errorText(e);
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ready = !_busy && _name.text.trim().isNotEmpty;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          TextField(
-            controller: _name,
-            autofocus: true,
-            maxLength: 80,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Nom'),
-            onChanged: (_) => setState(() {}),
-            onSubmitted: (_) => ready ? _save() : null,
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
-            ),
-          ],
-        ],
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, false),
-          child: const Text('Annuler'),
-        ),
-        FilledButton(
-          onPressed: ready ? _save : null,
-          child: const Text('Enregistrer'),
-        ),
-      ],
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'icons.dart';
+import 'messages.dart';
 
 /// True when the person confirmed [action].
 Future<bool> confirm(
@@ -141,4 +142,93 @@ class FormDialog extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Names something, or renames what is called [name]; pops true once saved.
+class NameDialog extends StatefulWidget {
+  const NameDialog({
+    super.key,
+    required this.title,
+    this.name,
+    required this.maxLength,
+    required this.save,
+  });
+
+  final String title;
+  final String? name;
+  final int maxLength;
+  final Future<void> Function(String name) save;
+
+  @override
+  State<NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<NameDialog> {
+  late final _name = TextEditingController(text: widget.name);
+  var _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.save(_name.text.trim());
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ready = !_busy && _name.text.trim().isNotEmpty;
+    return AlertDialog(
+      title: Text(widget.title),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            controller: _name,
+            autofocus: true,
+            maxLength: widget.maxLength,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Nom'),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => ready ? _save() : null,
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: ready ? _save : null,
+          child: const Text('Enregistrer'),
+        ),
+      ],
+    );
+  }
 }
