@@ -1844,15 +1844,35 @@ void main() {
   );
 
   testWidgets(
-    'a member’s page says their patrouille beside what they are in the troupe; a section of another branch has none to define',
+    'an animé’s page says their patrouille and changes it: another of the troupe, none, or a new one; one who does not read the section reads it alone, and a section of another branch has none to define',
     (tester) async {
-      final kaa = registered(person(4, 'Kaa', 'Python', ['Scout']), [troupe]);
-      (kaa['memberships'] as List).cast<Map>().single['patrol'] = 'Aigles';
+      Map<String, dynamic> scout(int id, String first, String? patrouille) {
+        final p = registered(person(id, first, 'Scout-Test', ['Scout']), [
+          troupe,
+        ]);
+        (p['memberships'] as List).cast<Map>().single['patrol'] = patrouille;
+        return p;
+      }
+
       const poste = {'id': 6, 'name': 'Poste', 'branch': 'pionniers'};
+      var read = [troupe];
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
-        'GET /api/auth/status': (_) => (200, status()),
-        'GET /api/members': (_) => (200, registryJson([troupe], people: [kaa])),
+        'GET /api/members': (_) => (
+          200,
+          registryJson(
+            read,
+            people: [
+              scout(4, 'Kaa', 'Aigles'),
+              scout(5, 'Ikki', 'Castors'),
+              scout(6, 'Rama', null),
+            ],
+          ),
+        ),
+        'PATCH /api/members/sections/4/people/4/patrol': (_) =>
+            (200, {'ok': true}),
+        'PATCH /api/members/sections/4/people/6/patrol': (_) =>
+            (200, {'ok': true}),
         'GET /api/members/sections/6': (_) => (
           200,
           {
@@ -1864,6 +1884,22 @@ void main() {
           },
         ),
       });
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> go(String address) async {
+        GoRouter.of(tester.element(find.byType(Scaffold).first)).go(address);
+        await tester.pumpAndSettle();
+      }
+
+      List<Object?> sent(int id) => [
+        for (final b in server.bodiesOf(
+          'PATCH /api/members/sections/4/people/$id/patrol',
+        ))
+          [b['yearId'], b['patrol']],
+      ];
       await pumpApp(
         tester,
         server,
@@ -1871,12 +1907,36 @@ void main() {
         location: '/members/people/4',
       );
       await wholePage(tester);
-      expect(find.text('Animé · Patrouille : Aigles'), findsOneWidget);
+      expect(find.text('Patrouille : Aigles'), findsOneWidget);
+      await tap(find.byTooltip('Modifier la patrouille'));
+      expect(find.text('Patrouille de Kaa'), findsOneWidget);
+      await tap(find.widgetWithText(ChoiceChip, 'Castors'));
+      await tap(find.text('Enregistrer'));
+      await tap(find.byTooltip('Modifier la patrouille'));
+      await tap(find.widgetWithText(ChoiceChip, 'Aucune'));
+      await tap(find.text('Enregistrer'));
+      expect(sent(4), [
+        [1, 'Castors'],
+        [1, null],
+      ]);
 
-      GoRouter.of(
-        tester.element(find.text('Animé · Patrouille : Aigles')),
-      ).go('/members/sections/6');
+      await go('/members/people/6');
+      expect(find.text('Patrouille : à définir'), findsOneWidget);
+      await tap(find.byTooltip('Modifier la patrouille'));
+      await tap(find.widgetWithText(ChoiceChip, 'Nouvelle…'));
+      await tester.enterText(field('Nom de la patrouille'), 'Loutres');
       await tester.pumpAndSettle();
+      await tap(find.text('Enregistrer'));
+      expect(sent(6), [
+        [1, 'Loutres'],
+      ]);
+
+      read = [];
+      await go('/members/people/4');
+      expect(find.text('Patrouille : Aigles'), findsOneWidget);
+      expect(find.byTooltip('Modifier la patrouille'), findsNothing);
+
+      await go('/members/sections/6');
       expect(find.text('Akru Aigle'), findsOneWidget);
       expect(find.textContaining('Nouvelle'), findsNothing);
     },

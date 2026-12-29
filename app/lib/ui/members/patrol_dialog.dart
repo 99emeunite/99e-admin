@@ -114,3 +114,109 @@ class _PatrolDialogState extends State<PatrolDialog> with SavesForm {
     );
   }
 }
+
+/// Puts [person], an animé, in one of the [patrols] of their section, in a new one or in none. Pops
+/// true once done.
+class PersonPatrolDialog extends StatefulWidget {
+  const PersonPatrolDialog({
+    super.key,
+    required this.person,
+    required this.membership,
+    required this.yearId,
+    required this.patrols,
+  });
+
+  final Person person;
+  final Membership membership;
+  final int yearId;
+  final List<String> patrols;
+
+  @override
+  State<PersonPatrolDialog> createState() => _PersonPatrolDialogState();
+}
+
+class _PersonPatrolDialogState extends State<PersonPatrolDialog>
+    with SavesForm {
+  final _name = TextEditingController();
+  late var _patrol = widget.membership.patrol;
+  late var _new = widget.patrols.isEmpty;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  Widget _choice(String label, bool selected, VoidCallback choose) =>
+      ChoiceChip(
+        label: Text(label),
+        selected: selected,
+        onSelected: (_) => setState(choose),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = widget.membership.branch.patrol!;
+    final typed = _name.text.trim();
+    return AlertDialog(
+      title: Text('$kind de ${widget.person.firstName}'),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (error case final error?) FormError(error),
+          if (widget.patrols.isNotEmpty)
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final patrol in widget.patrols)
+                  _choice(patrol, !_new && patrol == _patrol, () {
+                    _new = false;
+                    _patrol = patrol;
+                  }),
+                _choice('Aucune', !_new && _patrol == null, () {
+                  _new = false;
+                  _patrol = null;
+                }),
+                _choice('Nouvelle…', _new, () => _new = true),
+              ],
+            ),
+          if (_new) ...[
+            const SizedBox(height: 8),
+            TextField(
+              controller: _name,
+              autofocus: true,
+              maxLength: 60,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: 'Nom de la ${kind.toLowerCase()}',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: busy || (_new && typed.isEmpty)
+              ? null
+              : () => save(
+                  () => context.readApp.setPatrol(
+                    widget.membership.sectionId,
+                    widget.person.id,
+                    _new ? typed : _patrol,
+                    yearId: widget.yearId,
+                  ),
+                ),
+          child: const Text('Enregistrer'),
+        ),
+      ],
+    );
+  }
+}

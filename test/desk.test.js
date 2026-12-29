@@ -859,6 +859,26 @@ describe('sizaines and patrouilles', () => {
     assert.equal(elsewhere.data.field, 'personIds');
   });
 
+  test('from the member’s page, an animé is put in one of the section, in a new one or in none, the others staying where they are', async () => {
+    const { desk, sizaines, ids, call, tokens, year, sections } = await withCubs();
+    await desk('Bruns', 'Gris');
+    const [mowgliId] = await ids('Mowgli');
+    const put = (patrol, { who = 'Baloo', id = mowgliId } = {}) =>
+      call(`/api/members/sections/${sections.louveteaux}/people/${id}/patrol`, { method: 'PATCH', token: tokens[who], body: { yearId: year.id, patrol } });
+    assert.equal((await put('gris')).status, 200);
+    assert.deepEqual(await sizaines(), ['Mowgli Gris', 'Ikki Gris'], 'typed otherwise, it is the same one');
+    await put('Blancs', { who: 'Hathi' });
+    assert.deepEqual(await sizaines(), ['Mowgli Blancs', 'Ikki Gris']);
+    await put(null);
+    assert.deepEqual(await sizaines(), ['Mowgli null', 'Ikki Gris']);
+    await desk('Bruns', 'Gris');
+    assert.deepEqual(await sizaines(), ['Mowgli null', 'Ikki Gris'], 'kept by the next import');
+
+    for (const who of ['Kaa', 'Mowgli']) assert.equal((await put('Gris', { who })).status, 403, who);
+    assert.equal((await put('Gris', { id: (await ids('Baloo'))[0] })).status, 404);
+    assert.equal((await put(' ')).data.field, 'patrol');
+  });
+
   test('two of a section do not have the same name; an animé put in one leaves the other', async () => {
     const { desk, define, sizaines } = await withCubs();
     await desk('Bruns', 'Gris');

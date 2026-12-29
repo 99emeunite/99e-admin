@@ -802,33 +802,56 @@ export function addDeskRoutes(r, db) {
       .sort(byPerson);
     return { year: year && scoutYearJson(year), section: sectionJson(section), people };
   });
-  // The sizaine or patrouille [name] of the section is made of [personIds], whatever one they were in:
-  // a new one, or the one named [from] until now, which none of them left in it dissolves. Whoever
-  // reads the section's members defines them.
-  r.add('PATCH', '/api/members/sections/:id/patrols', (ctx) => {
-    const id = readId(ctx);
-    const section = db.prepare('SELECT branch FROM sections WHERE id = ?').get(id);
+  /**
+   * The animés of the section asked for in the scout year asked for, each with their sizaine or
+   * patrouille, for whoever defines these: those who read the section's members.
+   */
+  const ledIn = (ctx) => {
+    const sectionId = readId(ctx);
+    const section = db.prepare('SELECT branch FROM sections WHERE id = ?').get(sectionId);
     if (!section || !PATROL_BRANCHES.includes(section.branch)) throw new HttpError(404, 'not_found');
-    if (!rightsOf(ctx.user).reads(id)) throw new HttpError(403, 'forbidden');
-    const { yearId, from, personIds } = ctx.body;
-    const name = str(ctx.body.name, { min: 1, max: 60, field: 'name' });
-    if (from !== null && typeof from !== 'string') throw new HttpError(400, 'invalid', { field: 'from' });
+    if (!rightsOf(ctx.user).reads(sectionId)) throw new HttpError(403, 'forbidden');
+    const yearId = int(ctx.body.yearId, 1, Number.MAX_SAFE_INTEGER, 'yearId');
     const led = db
       .prepare(`SELECT m.person_id AS id, o.patrol FROM memberships m ${WITH_PATROL} WHERE m.section_id = ? AND m.scout_year_id = ? AND m.function = ?`)
-      .all(id, int(yearId, 1, Number.MAX_SAFE_INTEGER, 'yearId'), LED);
+      .all(sectionId, yearId, LED);
+    return { sectionId, yearId, led };
+  };
+  const readPatrol = (v, field) => str(v, { min: 1, max: 60, field });
+  const putInPatrol = (yearId, personId, sectionId, patrol) =>
+    db
+      .prepare(
+        `INSERT INTO patrol_members (scout_year_id, person_id, section_id, patrol) VALUES (?, ?, ?, ?)
+         ON CONFLICT (scout_year_id, person_id, section_id) DO UPDATE SET patrol = excluded.patrol`,
+      )
+      .run(yearId, personId, sectionId, patrol);
+
+  // The sizaine or patrouille [name] of the section is made of [personIds], whatever one they were in:
+  // a new one, or the one named [from] until now, which none of them left in it dissolves.
+  r.add('PATCH', '/api/members/sections/:id/patrols', (ctx) => {
+    const { sectionId, yearId, led } = ledIn(ctx);
+    const { from, personIds } = ctx.body;
+    const name = readPatrol(ctx.body.name, 'name');
+    if (from !== null && typeof from !== 'string') throw new HttpError(400, 'invalid', { field: 'from' });
     if (!Array.isArray(personIds) || !personIds.every((p) => led.some((m) => m.id === p))) throw new HttpError(400, 'invalid', { field: 'personIds' });
     if (led.some((m) => m.patrol !== null && m.patrol !== from && plain(m.patrol) === plain(name))) throw new HttpError(409, 'patrol_name_taken');
-    const put = db.prepare(
-      `INSERT INTO patrol_members (scout_year_id, person_id, section_id, patrol) VALUES (?, ?, ?, ?)
-       ON CONFLICT (scout_year_id, person_id, section_id) DO UPDATE SET patrol = excluded.patrol`,
-    );
     tx(db, () => {
       for (const m of led) {
-        if (personIds.includes(m.id)) put.run(yearId, m.id, id, name);
-        else if (m.patrol !== null && m.patrol === from) put.run(yearId, m.id, id, null);
+        if (personIds.includes(m.id)) putInPatrol(yearId, m.id, sectionId, name);
+        else if (m.patrol !== null && m.patrol === from) putInPatrol(yearId, m.id, sectionId, null);
       }
-      db.exec('DELETE FROM patrol_members WHERE patrol IS NULL AND desk_patrol IS NULL');
     });
+    return { ok: true };
+  });
+  // One animé alone, put in a sizaine or patrouille of the section, in a new one, or in none (null).
+  r.add('PATCH', '/api/members/sections/:id/people/:personId/patrol', (ctx) => {
+    const { sectionId, yearId, led } = ledIn(ctx);
+    const person = led.find((m) => m.id === int(ctx.params.personId, 1, Number.MAX_SAFE_INTEGER, 'personId'));
+    if (!person) throw new HttpError(404, 'not_found');
+    const typed = ctx.body.patrol === null ? null : readPatrol(ctx.body.patrol, 'patrol');
+    // « bruns » typed beside « Bruns » is the same one.
+    const patrol = typed && (led.find((m) => m.patrol !== null && plain(m.patrol) === plain(typed))?.patrol ?? typed);
+    putInPatrol(yearId, person.id, sectionId, patrol);
     return { ok: true };
   });
   r.add('GET', '/api/members/delegates', (ctx) => {

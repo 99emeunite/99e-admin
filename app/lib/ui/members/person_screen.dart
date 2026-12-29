@@ -13,6 +13,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'members_year.dart';
+import 'patrol_dialog.dart';
 import 'section_screen.dart';
 
 /// A member's details, their contacts, the sections they are in and the other members of their
@@ -113,6 +114,30 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
     final saved = await showDialog<bool>(
       context: context,
       builder: (_) => _CubTotemDialog(person),
+    );
+    if (saved == true) await _load();
+  }
+
+  Future<void> _choosePatrol(
+    Registry registry,
+    Person person,
+    Membership membership,
+  ) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => PersonPatrolDialog(
+        person: person,
+        membership: membership,
+        yearId: registry.year!.id,
+        patrols: [
+          for (final (patrol, _) in byPatrol([
+            for (final r in registry.people)
+              for (final m in r.memberships)
+                if (m.sectionId == membership.sectionId) m,
+          ], (m) => m.patrol))
+            ?patrol,
+        ],
+      ),
     );
     if (saved == true) await _load();
   }
@@ -228,15 +253,26 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
           leading: BranchLogo(m.branch, size: 40),
           title: Text(m.name),
           subtitle: [
-            [
-              for (final f in m.functions) f == ledFunction ? 'Animé' : f,
-            ].join(', '),
-            if (m.patrol case final patrol?) '${m.branch.patrol} : $patrol',
-          ].join(' · '),
+            for (final f in m.functions) f == ledFunction ? 'Animé' : f,
+          ].join(', '),
           to: registry.sections.any((s) => s.id == m.sectionId)
               ? membersPath('sections/${m.sectionId}', widget.yearId)
               : null,
         ),
+        if (m.branch.patrol case final kind?
+            when m.functions.contains(ledFunction))
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const AppIcon(AppIcons.usersFour),
+            title: Text('$kind : ${m.patrol ?? 'à définir'}'),
+            trailing: registry.sections.any((s) => s.id == m.sectionId)
+                ? IconButton(
+                    tooltip: 'Modifier la ${kind.toLowerCase()}',
+                    icon: const AppIcon(AppIcons.pencilSimple),
+                    onPressed: () => _choosePatrol(registry, p, m),
+                  )
+                : null,
+          ),
         if (admin && current && m.functions.any((f) => f != ledFunction))
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

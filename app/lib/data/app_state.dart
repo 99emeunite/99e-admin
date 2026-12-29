@@ -486,6 +486,20 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// Puts an animé of a section in the sizaine or patrouille [patrol], a new one if it has none of
+  /// that name, or in none.
+  Future<void> setPatrol(
+    int sectionId,
+    int personId,
+    String? patrol, {
+    required int yearId,
+  }) => _call(
+    () => api.patch(
+      '/api/members/sections/$sectionId/people/$personId/patrol',
+      {'yearId': yearId, 'patrol': patrol},
+    ),
+  );
+
   /// Makes the sizaine or patrouille [name] of [personIds] in the scout year [yearId]: a new one, or
   /// the one named [from] until now, which no one left in it dissolves.
   Future<void> definePatrol(
