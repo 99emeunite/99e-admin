@@ -21,11 +21,14 @@ async function withShop(config) {
     token: tokens.Hathi,
     body: { name: 'Compte de la meute', holder: 'Unité scoute 99e', iban: 'BE68 5390 0754 7034', openingBalance: 0 },
   })).data;
-  // As the app sends it: an article without an activity, in « Autre ».
+  const addList = (body, who = 'Raksha', branch = 'louveteaux') =>
+    call(`/api/sales/sections/${sections[branch]}/lists`, { method: 'POST', token: tokens[who], body: { onSale: true, ...body } });
+  const list = (await addList({ name: 'Fête d’unité' })).data;
+  // As the app sends it: an article of the list, without an activity, in « Autre ».
   const article = async (body, who = 'Raksha', branch = 'louveteaux') =>
-    call(`/api/sales/sections/${sections[branch]}/articles`, { method: 'POST', token: tokens[who], body: { activityId: null, categoryId: null, onSale: true, ...body } });
+    call(`/api/sales/sections/${sections[branch]}/articles`, { method: 'POST', token: tokens[who], body: { listId: list.id, activityId: null, categoryId: null, onSale: true, ...body } });
   const editArticle = async (id, body, who = 'Raksha') =>
-    call(`/api/sales/articles/${id}`, { method: 'PATCH', token: tokens[who], body: { activityId: null, categoryId: null, onSale: true, ...body } });
+    call(`/api/sales/articles/${id}`, { method: 'PATCH', token: tokens[who], body: { listId: list.id, activityId: null, categoryId: null, onSale: true, ...body } });
   const calendar = (await article({ name: 'Calendrier', price: 1000 })).data;
   const waffles = (await article({ name: 'Gaufres', price: 350 })).data;
   const shop = async (who, branch = 'louveteaux') => call(`/api/sales/sections/${sections[branch]}`, { token: tokens[who] });
@@ -33,7 +36,7 @@ async function withShop(config) {
   const sell = (lines, who = 'Raksha', date = '2026-12-12', key) =>
     call(`/api/sales/sections/${sections.louveteaux}/sales`, { method: 'POST', token: tokens[who], key, body: { date, lines } });
   const paid = (sale, cash, who = 'Raksha') => call(`/api/sales/${sale.id}/paid`, { method: 'POST', token: tokens[who], body: { cash } });
-  return { ...s, account, article, editArticle, calendar, waffles, shop, sell, paid };
+  return { ...s, account, addList, list, article, editArticle, calendar, waffles, shop, sell, paid };
 }
 
 /** The year, an activity of the meute in it and an income category, for Baloo to put the sales in. */
@@ -58,8 +61,8 @@ async function withBooks(s) {
 
 describe('Ventes: articles', () => {
   test('a section’s animateurs list the articles it sells, by name; the unit staff reads them, and cannot change them', async () => {
-    const { call, article, editArticle, shop, calendar, waffles, tokens } = await withShop();
-    assert.deepEqual(calendar, { id: calendar.id, name: 'Calendrier', price: 1000, activityId: null, categoryId: null, onSale: true, imageId: null, activityIssue: null });
+    const { call, list, article, editArticle, shop, calendar, waffles, tokens } = await withShop();
+    assert.deepEqual(calendar, { id: calendar.id, listId: list.id, name: 'Calendrier', price: 1000, activityId: null, categoryId: null, onSale: true, imageId: null, activityIssue: null });
     for (const who of ['Raksha', 'Baloo', 'Bagheera']) {
       const { status, data } = await shop(who);
       assert.equal(status, 200, who);
@@ -81,10 +84,11 @@ describe('Ventes: articles', () => {
   });
 
   test('an article has a name of its own in the section and a price', async () => {
-    const { article } = await withShop();
+    const { addList, article } = await withShop();
     const taken = await article({ name: ' gaufres ', price: 400 });
     assert.deepEqual([taken.status, taken.data.error], [409, 'article_name_taken']);
-    assert.equal((await article({ name: 'Gaufres', price: 400 }, 'Kaa', 'eclaireurs')).status, 201);
+    const ofTroupe = (await addList({ name: 'Souper' }, 'Kaa', 'eclaireurs')).data;
+    assert.equal((await article({ listId: ofTroupe.id, name: 'Gaufres', price: 400 }, 'Kaa', 'eclaireurs')).status, 201);
     for (const [field, body] of [['name', { name: ' ', price: 100 }], ['price', { name: 'Bougies', price: 0 }], ['price', { name: 'Bougies', price: 2.5 }]]) {
       const tried = await article(body);
       assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field }], JSON.stringify(body));
@@ -143,7 +147,7 @@ describe('Ventes: articles', () => {
     }
 
     test('it goes to « articles » in the linked Drive, in the folder of its section, under the article’s name, and whoever reads the section’s sales sees it', async () => {
-      const { call, tokens, article, editArticle, shop, drive, image } = await withDrive();
+      const { call, tokens, addList, article, editArticle, shop, drive, image } = await withDrive();
       const candles = (await article({ name: 'Bougies 1/2', price: 500, image: sent('candles') })).data;
       assert.deepEqual(drive(), ['articles/']);
       assert.deepEqual(drive('articles'), [`${SECTION}/`]);
@@ -160,7 +164,8 @@ describe('Ventes: articles', () => {
       assert.deepEqual(drive('articles', SECTION), ['Bougies.jpg']);
       assert.deepEqual((await image(candles.imageId)).bytes, jpeg('candles'));
 
-      const kaas = (await article({ name: 'Savons', price: 300, image: sent('soap') }, 'Kaa', 'eclaireurs')).data;
+      const ofTroupe = (await addList({ name: 'Bar' }, 'Kaa', 'eclaireurs')).data;
+      const kaas = (await article({ listId: ofTroupe.id, name: 'Savons', price: 300, image: sent('soap') }, 'Kaa', 'eclaireurs')).data;
       assert.equal((await image(kaas.imageId, 'Raksha')).status, 403);
       assert.equal(drive('articles').length, 2);
       assert.equal((await call(`/api/sales/articles/${candles.id}`, { method: 'DELETE', token: tokens.Raksha })).status, 200);
@@ -215,6 +220,110 @@ describe('Ventes: articles', () => {
       assert.deepEqual(drive(), []);
     });
   });
+});
+
+describe('Ventes: lists of articles', () => {
+  const editList = (s, id, body, who = 'Raksha') => s.call(`/api/sales/lists/${id}`, { method: 'PATCH', token: s.tokens[who], body });
+  const deleteList = (s, id, who = 'Raksha') => s.call(`/api/sales/lists/${id}`, { method: 'DELETE', token: s.tokens[who] });
+
+  test('a section’s animateurs name its lists, put them on sale or withdraw them; the unit staff reads them, and cannot change them', async () => {
+    const s = await withShop();
+    const bar = await s.addList({ name: ' Bar ', onSale: false });
+    assert.deepEqual([bar.status, bar.data], [201, { id: bar.data.id, name: 'Bar', onSale: false }]);
+    for (const who of ['Raksha', 'Baloo', 'Bagheera']) assert.deepEqual((await s.shop(who)).data.lists, [bar.data, s.list], who);
+
+    for (const who of ['Bagheera', 'Kaa', 'Mowgli']) {
+      assert.equal((await s.addList({ name: 'Souper' }, who)).status, 403, who);
+      assert.equal((await editList(s, bar.data.id, { name: 'Bar', onSale: true }, who)).status, 403, who);
+      assert.equal((await deleteList(s, bar.data.id, who)).status, 403, who);
+    }
+
+    const edited = await editList(s, bar.data.id, { name: 'Bar du souper', onSale: true }, 'Baloo');
+    assert.deepEqual(edited.data, { id: bar.data.id, name: 'Bar du souper', onSale: true });
+    const taken = await editList(s, bar.data.id, { name: 'fête d’unité', onSale: true });
+    assert.deepEqual([taken.status, taken.data.error], [409, 'list_name_taken']);
+    assert.equal((await s.addList({ name: 'Bar du souper' }, 'Kaa', 'eclaireurs')).status, 201);
+    for (const [field, body] of [['name', { name: ' ' }], ['onSale', { name: 'Souper', onSale: 'yes' }]]) {
+      const tried = await s.addList(body);
+      assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field }]);
+    }
+    assert.equal((await editList(s, 999, { name: 'Bar', onSale: true })).status, 404);
+  });
+
+  test('an article is in a list of its section, and goes from one to another', async () => {
+    const s = await withShop();
+    const bar = (await s.addList({ name: 'Bar' })).data;
+    const ofTroupe = (await s.addList({ name: 'Bar' }, 'Kaa', 'eclaireurs')).data;
+    for (const listId of [ofTroupe.id, null, undefined]) {
+      const tried = await s.article({ listId, name: 'Bougies', price: 500 });
+      assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field: 'listId' }], String(listId));
+    }
+    assert.equal((await s.editArticle(s.waffles.id, { listId: bar.id, name: 'Gaufres', price: 350 })).data.listId, bar.id);
+    assert.deepEqual((await s.shop('Raksha')).data.articles.map((a) => [a.name, a.listId]), [['Calendrier', s.list.id], ['Gaufres', bar.id]]);
+  });
+
+  test('while a list is withdrawn from sale, none of its articles is sold, unless the sale was made without a connection; one sale takes articles of several lists', async () => {
+    const s = await withShop();
+    const bar = (await s.addList({ name: 'Bar' })).data;
+    await s.editArticle(s.waffles.id, { listId: bar.id, name: 'Gaufres', price: 350 });
+    const lines = [{ articleId: s.calendar.id, quantity: 1 }, { articleId: s.waffles.id, quantity: 2 }];
+    assert.deepEqual([(await s.sell(lines)).data.amount], [1700]);
+
+    await editList(s, bar.id, { name: 'Bar', onSale: false });
+    const withdrawn = await s.sell(lines);
+    assert.deepEqual([withdrawn.status, withdrawn.data.error], [409, 'article_off_sale']);
+    assert.equal((await s.sell([lines[0]])).status, 201);
+    const offline = await s.call(`/api/sales/sections/${s.sections.louveteaux}/sales`, {
+      method: 'POST',
+      token: s.tokens.Raksha,
+      body: { date: '2026-12-12', lines, reference: 'K7Q2MX' },
+    });
+    assert.equal(offline.status, 201);
+    // The articles keep their own state for when the list is back on sale.
+    assert.deepEqual((await s.shop('Raksha')).data.articles.map((a) => a.onSale), [true, true]);
+
+    await editList(s, bar.id, { name: 'Bar', onSale: true });
+    assert.equal((await s.sell(lines)).status, 201);
+  });
+
+  test('a list is deleted once no article is in it', async () => {
+    const s = await withShop();
+    const full = await deleteList(s, s.list.id);
+    assert.deepEqual([full.status, full.data.error], [409, 'list_has_articles']);
+    for (const a of [s.calendar, s.waffles]) await s.call(`/api/sales/articles/${a.id}`, { method: 'DELETE', token: s.tokens.Raksha });
+    assert.equal((await deleteList(s, s.list.id)).status, 200);
+    assert.deepEqual((await s.shop('Raksha')).data.lists, []);
+  });
+
+  test('a section without sales is deleted with its lists and their articles', async () => {
+    const s = await withShop();
+    const id = s.db.prepare(`INSERT INTO sections (name, branch, created_at) VALUES ('Ronde', 'baladins', 0) RETURNING id`).get().id;
+    const listId = s.db.prepare(`INSERT INTO article_lists (section_id, name, on_sale, created_at) VALUES (?, 'Bar', 1, 0) RETURNING id`).get(id).id;
+    s.db.prepare(`INSERT INTO articles (section_id, list_id, name, price, created_at) VALUES (?, ?, 'Gaufres', 350, 0)`).run(id, listId);
+    assert.equal((await s.call(`/api/admin/sections/${id}`, { method: 'DELETE', token: s.admin })).status, 200);
+    assert.equal(s.db.prepare('SELECT COUNT(*) AS n FROM article_lists WHERE section_id = ?').get(id).n, 0);
+  });
+});
+
+test('the articles a section had before the lists are in a first one, « Articles », on sale; their images and their sales’ lines stay theirs', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 72);
+  db.exec(`INSERT INTO sections (id, name, branch, created_at) VALUES (1, 'Meute', 'louveteaux', 0), (2, 'Troupe', 'eclaireurs', 0), (3, 'Ronde', 'baladins', 0);
+    INSERT INTO articles (id, section_id, name, price, on_sale, created_at) VALUES (4, 1, 'Gaufres', 350, 1, 5), (5, 1, 'Bougies', 500, 0, 6), (6, 2, 'Gaufres', 400, 1, 7);
+    INSERT INTO article_images (id, article_id, drive_file_id) VALUES (3, 5, 'file-1');
+    INSERT INTO sales (id, section_id, date, created_at) VALUES (1, 1, '2026-12-12', 0);
+    INSERT INTO sale_lines (sale_id, article_id, name, price, quantity) VALUES (1, 4, 'Gaufres', 350, 1);`);
+  migrate(db);
+  const rows = (sql) => db.prepare(sql).all().map((x) => Object.values(x));
+  assert.deepEqual(rows('SELECT section_id, name, on_sale FROM article_lists ORDER BY section_id'), [[1, 'Articles', 1], [2, 'Articles', 1]]);
+  assert.deepEqual(
+    rows('SELECT a.id, l.section_id, a.name, a.price, a.on_sale, a.created_at FROM articles a JOIN article_lists l ON l.id = a.list_id ORDER BY a.id'),
+    [[4, 1, 'Gaufres', 350, 1, 5], [5, 1, 'Bougies', 500, 0, 6], [6, 2, 'Gaufres', 400, 1, 7]],
+  );
+  assert.deepEqual(rows('SELECT id, article_id FROM article_images'), [[3, 5]]);
+  db.exec('DELETE FROM articles WHERE id = 4');
+  assert.deepEqual(rows('SELECT article_id FROM sale_lines'), [[null]]);
 });
 
 describe('Ventes: selling', () => {
@@ -276,12 +385,13 @@ describe('Ventes: selling', () => {
   });
 
   test('without a holder for its account, or without an account, a sale has no QR code and is paid in cash only', async () => {
-    const { db, call, sections, tokens, sell, paid, calendar, article, account } = await withShop();
+    const { db, call, sections, tokens, sell, paid, calendar, addList, article, account } = await withShop();
     // Recorded before its holder was asked.
     db.prepare('UPDATE bank_accounts SET holder = NULL WHERE id = ?').run(account.id);
     const noHolder = (await sell([{ articleId: calendar.id, quantity: 1 }])).data;
     assert.deepEqual([noHolder.bankAccountId, noHolder.qr], [account.id, null]);
-    const candles = (await article({ name: 'Bougies', price: 500 }, 'Kaa', 'eclaireurs')).data;
+    const ofTroupe = (await addList({ name: 'Bar' }, 'Kaa', 'eclaireurs')).data;
+    const candles = (await article({ listId: ofTroupe.id, name: 'Bougies', price: 500 }, 'Kaa', 'eclaireurs')).data;
     const noAccount = (await call(`/api/sales/sections/${sections.eclaireurs}/sales`, {
       method: 'POST',
       token: tokens.Kaa,
@@ -579,7 +689,7 @@ describe('Ventes: an article’s activity and category', () => {
 
   test('a section’s animateur moves several of its articles into an activity at once', async () => {
     const s = await withShop();
-    const { call, admin, tokens, sections, editArticle, shop, article, calendar, waffles } = s;
+    const { call, admin, tokens, sections, addList, editArticle, shop, article, calendar, waffles } = s;
     const { activity } = await withBooks(s);
     for (const [a, name, price] of [[calendar, 'Calendrier', 1000], [waffles, 'Gaufres', 350]]) {
       await editArticle(a.id, { name, price, activityId: activity.id, categoryId: null });
@@ -592,7 +702,8 @@ describe('Ventes: an article’s activity and category', () => {
       call(`/api/sales/sections/${sections.louveteaux}/articles/activity`, { method: 'POST', token: tokens[who], body });
 
     for (const who of ['Bagheera', 'Kaa']) assert.equal((await move({ articleIds: [calendar.id], activityId: again.id }, who)).status, 403, who);
-    const candles = (await article({ name: 'Bougies', price: 500 }, 'Kaa', 'eclaireurs')).data;
+    const ofTroupe = (await addList({ name: 'Bar' }, 'Kaa', 'eclaireurs')).data;
+    const candles = (await article({ listId: ofTroupe.id, name: 'Bougies', price: 500 }, 'Kaa', 'eclaireurs')).data;
     for (const [field, body] of [
       ['articleIds', { articleIds: [], activityId: again.id }],
       ['articleIds', { articleIds: [calendar.id, candles.id], activityId: again.id }],

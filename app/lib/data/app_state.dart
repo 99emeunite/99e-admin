@@ -1824,6 +1824,20 @@ class AppState extends ChangeNotifier {
       canSell: data['canSell'] == true,
       canValidate: data['canValidate'] == true,
       driveLinked: data['driveLinked'] == true,
+      lists: [
+        // Absent from a page the device kept before the lists: its articles are all in this one.
+        for (final l
+            in (data['lists'] as List? ??
+                    const [
+                      {'id': 0, 'name': 'Articles', 'onSale': true},
+                    ])
+                .cast<Map>())
+          (
+            id: l['id'] as int,
+            name: l['name'] as String,
+            onSale: l['onSale'] as bool,
+          ),
+      ],
       articles: [
         for (final a in data['articles'] as List)
           Article.fromJson(a as Map<String, dynamic>),
@@ -1865,7 +1879,29 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> addList(int sectionId, String name) => _call(
+    () => api.post('/api/sales/sections/$sectionId/lists', {
+      'name': name,
+      'onSale': true,
+    }),
+  );
+
+  Future<void> updateList(
+    ArticleList list, {
+    required String name,
+    required bool onSale,
+  }) => _call(
+    () => api.patch('/api/sales/lists/${list.id}', {
+      'name': name,
+      'onSale': onSale,
+    }),
+  );
+
+  Future<void> deleteList(int id) =>
+      _call(() => api.delete('/api/sales/lists/$id'));
+
   Map<String, dynamic> _articleBody(ArticleFields f) => {
+    'listId': f.listId,
     'name': f.name,
     'price': f.price,
     'activityId': f.activityId,

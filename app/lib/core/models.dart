@@ -1528,11 +1528,15 @@ enum ActivityIssue {
       key == null ? null : values.firstWhere((i) => i.key == key);
 }
 
+/// A list of the section's articles, none of which is sold while it is not on sale.
+typedef ArticleList = ({int id, String name, bool onSale});
+
 /// An article a section sells, at [price] cents; each line of its sales takes its activity and its
 /// category, for the treasurer to validate it into by default.
 class Article {
   const Article({
     required this.id,
+    required this.listId,
     required this.name,
     required this.price,
     required this.activityId,
@@ -1544,6 +1548,8 @@ class Article {
 
   factory Article.fromJson(Map<String, dynamic> j) => Article(
     id: j['id'] as int,
+    // Absent, as the lists are (AppState.shop), from a page the device kept before them.
+    listId: j['listId'] as int? ?? 0,
     name: j['name'] as String,
     price: j['price'] as int,
     activityId: j['activityId'] as int?,
@@ -1555,6 +1561,7 @@ class Article {
   );
 
   final int id;
+  final int listId;
   final String name;
   final int price;
 
@@ -1576,6 +1583,7 @@ class Article {
 /// What an animateur enters of an article: [activityId] null for none, [categoryId] null for
 /// « Autre »; [image] null leaves the article the one it has, and its jpeg null takes it away.
 typedef ArticleFields = ({
+  int listId,
   String name,
   int price,
   int? activityId,
@@ -1724,7 +1732,7 @@ typedef SalesAccount = ({int id, String name, String? holder, String iban});
 /// closed.
 typedef SalesActivity = ({int id, int yearId, String name, bool closed});
 
-/// A section's page in the Ventes: its articles and every sale it made, the latest first; its
+/// A section's page in the Ventes: its lists of articles and every sale it made, the latest first; its
 /// activities of every year and the unit's income categories; the unit's [members], for its
 /// animateurs to sell to on credit. [driveLinked] false while no Drive is linked to put an article's
 /// image in.
@@ -1733,6 +1741,7 @@ typedef Shop = ({
   bool canSell,
   bool canValidate,
   bool driveLinked,
+  List<ArticleList> lists,
   List<Article> articles,
   SalesAccount? account,
   List<PersonSummary> members,

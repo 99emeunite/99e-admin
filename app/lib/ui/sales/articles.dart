@@ -10,13 +10,63 @@ import '../shell.dart';
 import 'article_dialog.dart';
 import 'article_image.dart';
 
-/// The section's articles, on sale or not, at their price, with the activity and the category their sales
-/// go into by default, which its animateurs add, change and delete.
+/// The section's lists, each put on sale or withdrawn at once, and their articles, on sale or not, at
+/// their price, with the activity and the category their sales go into by default. Its animateurs add,
+/// change and delete them.
 class ArticlesTab extends StatelessWidget {
   const ArticlesTab({super.key, required this.shop, required this.onChanged});
 
   final Shop shop;
   final Future<void> Function() onChanged;
+
+  Future<void> _editList(BuildContext context, [ArticleList? list]) async {
+    final app = context.readApp;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => NameDialog(
+        title: list == null
+            ? 'Nouvelle liste de ${shop.section.name}'
+            : 'Modifier la liste',
+        name: list?.name,
+        maxLength: 60,
+        save: (name) => list == null
+            ? app.addList(shop.section.id, name)
+            : app.updateList(list, name: name, onSale: list.onSale),
+      ),
+    );
+    if (saved == true) await onChanged();
+  }
+
+  Future<void> _putOnSale(
+    BuildContext context,
+    ArticleList list,
+    bool onSale,
+  ) async {
+    try {
+      await context.readApp.updateList(list, name: list.name, onSale: onSale);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+    await onChanged();
+  }
+
+  Future<void> _deleteList(BuildContext context, ArticleList list) async {
+    if (!await confirm(
+      context,
+      title: 'Supprimer la liste ${list.name} ?',
+      message: 'Une liste ne se supprime que vide, sans aucun article.',
+      action: 'Supprimer',
+    )) {
+      return;
+    }
+    if (!context.mounted) return;
+    try {
+      await context.readApp.deleteList(list.id);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+    await onChanged();
+  }
 
   Future<void> _edit(BuildContext context, [Article? article]) async {
     final app = context.readApp;
@@ -60,54 +110,98 @@ class ArticlesTab extends StatelessWidget {
     await onChanged();
   }
 
+  Widget _listHeader(BuildContext context, ArticleList list) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: Text(list.name, style: Theme.of(context).textTheme.titleMedium),
+    subtitle: Text(list.onSale ? 'Liste en vente' : 'Liste pas en vente'),
+    trailing: shop.canSell
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Tooltip(
+                message: list.onSale
+                    ? 'Retirer de la vente : ${list.name}'
+                    : 'Mettre en vente : ${list.name}',
+                child: Switch(
+                  value: list.onSale,
+                  onChanged: (onSale) => _putOnSale(context, list, onSale),
+                ),
+              ),
+              editButtons(
+                list.name,
+                () => _editList(context, list),
+                () => _deleteList(context, list),
+              ),
+            ],
+          )
+        : null,
+  );
+
+  Widget _articleTile(BuildContext context, Article a) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: ArticleImage(a.imageId),
+    title: Text(a.name),
+    subtitle: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          [
+            euros(a.price),
+            ?activityName(shop, a.activityId),
+            categoryName(shop, a.categoryId),
+          ].join(' · '),
+        ),
+        if (!a.onSale) const Text('Pas en vente'),
+        if (a.activityIssue != null)
+          Text(
+            'À éditer : ${activityIssueText(shop, a)}',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    ),
+    trailing: shop.canSell
+        ? editButtons(
+            a.name,
+            () => _edit(context, a),
+            () => _delete(context, a),
+          )
+        : null,
+  );
+
   @override
   Widget build(BuildContext context) {
-    final error = TextStyle(color: Theme.of(context).colorScheme.error);
     return RefreshIndicator(
       onRefresh: onChanged,
       child: PageBody(
         children: [
-          if (shop.articles.isEmpty)
-            const Text('Aucun article pour l’instant.'),
-          for (final a in shop.articles)
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: ArticleImage(a.imageId),
-              title: Text(a.name),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    [
-                      euros(a.price),
-                      ?activityName(shop, a.activityId),
-                      categoryName(shop, a.categoryId),
-                    ].join(' · '),
-                  ),
-                  if (!a.onSale) const Text('Pas en vente'),
-                  if (a.activityIssue != null)
-                    Text(
-                      'À éditer : ${activityIssueText(shop, a)}',
-                      style: error,
-                    ),
-                ],
-              ),
-              trailing: shop.canSell
-                  ? editButtons(
-                      a.name,
-                      () => _edit(context, a),
-                      () => _delete(context, a),
-                    )
-                  : null,
+          if (shop.lists.isEmpty)
+            Text(
+              shop.canSell
+                  ? 'Aucune liste pour l’instant : ajoute celle où ranger tes premiers articles.'
+                  : 'Aucun article pour l’instant.',
             ),
+          for (final l in shop.lists) ...[
+            _listHeader(context, l),
+            if (!shop.articles.any((a) => a.listId == l.id))
+              const Text('Aucun article dans cette liste.'),
+            for (final a in shop.articles)
+              if (a.listId == l.id) _articleTile(context, a),
+            const Divider(),
+          ],
           if (shop.canSell)
             Wrap(
               spacing: 8,
               children: [
+                if (shop.lists.isNotEmpty)
+                  TextButton.icon(
+                    icon: const Icon(LineIcons.plus),
+                    label: const Text('Ajouter un article'),
+                    onPressed: () => _edit(context),
+                  ),
                 TextButton.icon(
                   icon: const Icon(LineIcons.plus),
-                  label: const Text('Ajouter un article'),
-                  onPressed: () => _edit(context),
+                  label: const Text('Ajouter une liste'),
+                  onPressed: () => _editList(context),
                 ),
                 if (shop.articles.isNotEmpty)
                   TextButton.icon(

@@ -24,6 +24,7 @@ final today = isoDate(DateTime.now());
 
 const calendar = <String, Object?>{
   'id': 5,
+  'listId': 40,
   'name': 'Calendrier',
   'price': 1000,
   'activityId': null,
@@ -34,6 +35,7 @@ const calendar = <String, Object?>{
 };
 const waffles = <String, Object?>{
   'id': 6,
+  'listId': 40,
   'name': 'Gaufres',
   'price': 350,
   'activityId': null,
@@ -42,6 +44,7 @@ const waffles = <String, Object?>{
   'imageId': null,
   'activityIssue': null,
 };
+const bar = <String, Object?>{'id': 40, 'name': 'Bar', 'onSale': true};
 const meuteAccount = {
   'id': 7,
   'name': 'Compte de la meute',
@@ -130,6 +133,7 @@ Map<String, dynamic> shop({
   bool canSell = true,
   bool canValidate = false,
   bool driveLinked = true,
+  List<Map<String, Object?>> lists = const [bar],
   List<Map<String, Object?>> articles = const [calendar, waffles],
   Map<String, Object?>? account = meuteAccount,
   List<Map<String, dynamic>> sales = const [],
@@ -146,6 +150,7 @@ Map<String, dynamic> shop({
   'canSell': canSell,
   'canValidate': canValidate,
   'driveLinked': driveLinked,
+  'lists': lists,
   'articles': articles,
   'account': account,
   'members': canSell ? members : const [],
@@ -456,6 +461,235 @@ void main() {
     );
   });
 
+  group('lists of articles', () {
+    const souper = <String, Object?>{
+      'id': 41,
+      'name': 'Souper',
+      'onSale': true,
+    };
+    final soup = {...waffles, 'id': 8, 'listId': 41, 'name': 'Soupe'};
+
+    testWidgets(
+      'an animateur goes from a list to another while selling: each shows its own articles, and what the buyer takes of them all is one sale',
+      (tester) async {
+        final made = sale(12, [(calendar, 2), (soup, 1)], paid: false);
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (
+            200,
+            shop(lists: const [bar, souper], articles: [calendar, soup]),
+          ),
+          'POST /api/sales/sections/1/sales': (_) => (201, made),
+        });
+        await openShop(tester, server);
+        expect(find.text('Calendrier'), findsOneWidget);
+        expect(find.text('Soupe'), findsNothing);
+        for (var i = 0; i < 2; i++) {
+          await tester.tap(find.byTooltip('Un de plus : Calendrier'));
+          await tester.pump();
+        }
+
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Souper'));
+        await tester.pumpAndSettle();
+        expect(find.text('Calendrier'), findsNothing);
+        expect(find.widgetWithText(ChoiceChip, 'Bar · 2'), findsOneWidget);
+        await tester.tap(find.byTooltip('Un de plus : Soupe'));
+        await tester.pump();
+        await tester.tap(find.text('Encaisser ${euros(2350)}'));
+        await tester.pumpAndSettle();
+        expect(
+          server.bodiesOf('POST /api/sales/sections/1/sales').single['lines'],
+          [
+            {'articleId': 5, 'quantity': 2},
+            {'articleId': 8, 'quantity': 1},
+          ],
+        );
+
+        await tester.tap(
+          find.byTooltip('Fermer : la vente attend son paiement'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(ChoiceChip, 'Bar'), findsOneWidget);
+        expect(find.byTooltip('Un de plus : Soupe'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a list withdrawn from sale is no longer offered in « Vendre », with its articles, until it is on sale again; the only one left needs no choice',
+      (tester) async {
+        var lists = [bar, souper];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) =>
+              (200, shop(lists: lists, articles: [calendar, soup])),
+          'PATCH /api/sales/lists/40': (body) {
+            lists = [
+              {'id': 40, ...body},
+              souper,
+            ];
+            return (200, lists.first);
+          },
+        });
+        await openShop(tester, server);
+        expect(find.byType(ChoiceChip), findsNWidgets(2));
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Retirer de la vente : Bar'));
+        await tester.pumpAndSettle();
+        expect(find.text('Liste pas en vente'), findsOneWidget);
+        expect(find.text('Calendrier'), findsOneWidget);
+        await tester.tap(find.widgetWithText(Tab, 'Vendre'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ChoiceChip), findsNothing);
+        expect(find.text('Calendrier'), findsNothing);
+        expect(find.text('Soupe'), findsOneWidget);
+
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Mettre en vente : Bar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(Tab, 'Vendre'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ChoiceChip), findsNWidgets(2));
+        expect(server.bodiesOf('PATCH /api/sales/lists/40'), [
+          {'name': 'Bar', 'onSale': false},
+          {'name': 'Bar', 'onSale': true},
+        ]);
+      },
+    );
+
+    testWidgets(
+      'an animateur adds a first list, then an article in it, moves the article to another list, renames that list and deletes the one left empty',
+      (tester) async {
+        var lists = <Map<String, Object?>>[];
+        var articles = <Map<String, Object?>>[];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) =>
+              (200, shop(lists: lists, articles: articles)),
+          'POST /api/sales/sections/1/lists': (body) {
+            final list = {'id': 40 + lists.length, ...body};
+            lists = [...lists, list];
+            return (201, list);
+          },
+          'PATCH /api/sales/lists/41': (body) {
+            lists = [
+              lists.first,
+              {'id': 41, ...body},
+            ];
+            return (200, lists.last);
+          },
+          'DELETE /api/sales/lists/40': (_) {
+            if (articles.any((a) => a['listId'] == 40)) {
+              return (409, {'error': 'list_has_articles'});
+            }
+            lists = [lists.last];
+            return (200, {'ok': true});
+          },
+          'POST /api/sales/sections/1/articles': (body) {
+            articles = [
+              {'id': 5, ...body, 'activityIssue': null},
+            ];
+            return (201, articles.single);
+          },
+          'PATCH /api/sales/articles/5': (body) {
+            articles = [
+              {'id': 5, ...body, 'activityIssue': null},
+            ];
+            return (200, articles.single);
+          },
+        });
+        Future<void> name(String name) async {
+          await tester.enterText(find.widgetWithText(TextField, 'Nom'), name);
+          await tester.pump();
+        }
+
+        Future<void> tap(Finder what) async {
+          await tester.ensureVisible(what);
+          await tester.pumpAndSettle();
+          await tester.tap(what);
+          await tester.pumpAndSettle();
+        }
+
+        await openShop(tester, server);
+        await tap(find.widgetWithText(Tab, 'Articles'));
+        expect(find.textContaining('Aucune liste'), findsOneWidget);
+        expect(find.text('Ajouter un article'), findsNothing);
+        await tap(find.text('Ajouter une liste'));
+        await name('Bar');
+        await tap(find.text('Enregistrer'));
+
+        await tap(find.text('Ajouter un article'));
+        await name('Gaufres');
+        await tester.enterText(find.widgetWithText(TextField, 'Prix'), '3,5');
+        await tester.pump();
+        await tap(find.text('Enregistrer'));
+        expect(articles.single['listId'], 40);
+
+        await tap(find.byTooltip('Supprimer Bar'));
+        await tap(find.widgetWithText(FilledButton, 'Supprimer'));
+        expect(
+          find.textContaining('Cette liste a encore des articles'),
+          findsOneWidget,
+        );
+
+        await tap(find.text('Ajouter une liste'));
+        await name('Souper');
+        await tap(find.text('Enregistrer'));
+        await tap(find.byTooltip('Modifier Gaufres'));
+        await tap(find.widgetWithText(DropdownButtonFormField<int>, 'Bar'));
+        await tap(find.text('Souper').last);
+        await tap(find.text('Enregistrer'));
+        expect(articles.single['listId'], 41);
+
+        await tap(find.byTooltip('Modifier Souper'));
+        await name('Souper de section');
+        await tap(find.text('Enregistrer'));
+        await tap(find.byTooltip('Supprimer Bar'));
+        await tap(find.widgetWithText(FilledButton, 'Supprimer'));
+        expect(find.text('Bar'), findsNothing);
+        expect(find.text('Souper de section'), findsOneWidget);
+        expect(server.bodiesOf('POST /api/sales/sections/1/lists'), [
+          {'name': 'Bar', 'onSale': true},
+          {'name': 'Souper', 'onSale': true},
+        ]);
+        expect(server.bodiesOf('PATCH /api/sales/lists/41'), [
+          {'name': 'Souper de section', 'onSale': true},
+        ]);
+      },
+    );
+
+    testWidgets(
+      'among several lists, a new article is saved once its own is chosen',
+      (tester) async {
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) =>
+              (200, shop(lists: const [bar, souper])),
+        });
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Ajouter un article'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ajouter un article'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.widgetWithText(TextField, 'Nom'), 'Soupe');
+        await tester.enterText(find.widgetWithText(TextField, 'Prix'), '4');
+        await tester.pump();
+        final save = find.widgetWithText(FilledButton, 'Enregistrer');
+        expect(tester.widget<FilledButton>(save).onPressed, isNull);
+        await tester.tap(
+          find.widgetWithText(DropdownButtonFormField<int>, 'Liste'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Souper').last);
+        await tester.pumpAndSettle();
+        expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      },
+    );
+  });
+
   group('articles', () {
     testWidgets(
       'an animateur adds an article with its price, edits it and deletes it',
@@ -500,6 +734,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(server.bodiesOf('POST /api/sales/sections/1/articles'), [
           {
+            'listId': 40,
             'name': 'Gaufres',
             'price': 350,
             'activityId': null,
@@ -526,6 +761,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(server.bodiesOf('PATCH /api/sales/articles/5'), [
           {
+            'listId': 40,
             'name': 'Gaufres',
             'price': 400,
             'activityId': null,
@@ -539,7 +775,7 @@ void main() {
         await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
         await tester.pumpAndSettle();
         expect(server.bodiesOf('DELETE /api/sales/articles/5'), hasLength(1));
-        expect(find.text('Aucun article pour l’instant.'), findsOneWidget);
+        expect(find.text('Aucun article dans cette liste.'), findsOneWidget);
       },
     );
 
@@ -776,6 +1012,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(server.bodiesOf('PATCH /api/sales/articles/5'), [
           {
+            'listId': 40,
             'name': 'Calendrier',
             'price': 1000,
             'activityId': 34,
@@ -801,6 +1038,7 @@ void main() {
         ) => {...article, 'activityId': activityId, 'activityIssue': issue};
         const candles = <String, Object?>{
           'id': 7,
+          'listId': 40,
           'name': 'Bougies',
           'price': 500,
           'activityId': null,
@@ -852,7 +1090,11 @@ void main() {
           findsNWidgets(2),
         );
 
-        await tester.ensureVisible(find.text('Changer l’activité d’articles'));
+        await tester.scrollUntilVisible(
+          find.text('Changer l’activité d’articles'),
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Changer l’activité d’articles'));
         await tester.pumpAndSettle();

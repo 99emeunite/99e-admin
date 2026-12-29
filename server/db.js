@@ -1082,6 +1082,40 @@ const MIGRATIONS = [
   ALTER TABLE sales ADD COLUMN counterparty_id INTEGER REFERENCES counterparties(id);
   CREATE INDEX sales_counterparty ON sales(counterparty_id);
   `,
+  // v73. An article is in one of its section's lists, sold only while its list is on sale. Those a
+  // section had go into a first one, « Articles », that its animateurs rename or split.
+  `
+  CREATE TABLE article_lists (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    on_sale INTEGER NOT NULL CHECK (on_sale IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    UNIQUE (section_id, name)
+  );
+  INSERT INTO article_lists (section_id, name, on_sale, created_at)
+    SELECT section_id, 'Articles', 1, MIN(created_at) FROM articles GROUP BY section_id;
+  CREATE TABLE articles_v73 (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    list_id INTEGER NOT NULL REFERENCES article_lists(id),
+    name TEXT NOT NULL COLLATE NOCASE,
+    price INTEGER NOT NULL CHECK (price > 0),
+    activity_id INTEGER REFERENCES activities(id) ON DELETE SET NULL,
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    on_sale INTEGER NOT NULL DEFAULT 1 CHECK (on_sale IN (0, 1)),
+    created_at INTEGER NOT NULL,
+    UNIQUE (section_id, name)
+  );
+  INSERT INTO articles_v73 (id, section_id, list_id, name, price, activity_id, category_id, on_sale, created_at)
+    SELECT a.id, a.section_id, l.id, a.name, a.price, a.activity_id, a.category_id, a.on_sale, a.created_at
+    FROM articles a JOIN article_lists l ON l.section_id = a.section_id;
+  DROP TABLE articles;
+  ALTER TABLE articles_v73 RENAME TO articles;
+  CREATE INDEX articles_list ON articles(list_id);
+  CREATE INDEX articles_activity ON articles(activity_id);
+  CREATE INDEX articles_category ON articles(category_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

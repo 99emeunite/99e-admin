@@ -108,6 +108,9 @@ String errorText(Object error) {
     'section_has_sales' =>
       'Cette section a des ventes : elle ne peut pas être supprimée.',
     'article_off_sale' => 'Un article de cette vente n’est plus en vente.',
+    'list_name_taken' => 'La section a déjà une liste de ce nom.',
+    'list_has_articles' =>
+      'Cette liste a encore des articles : change-les de liste ou supprime-les d’abord.',
     'article_name_taken' => 'La section a déjà un article de ce nom.',
     'sale_paid' => 'Cette vente est déjà payée.',
     'sale_on_credit' =>

@@ -83,6 +83,34 @@ void main() {
   );
 
   testWidgets(
+    'without a connection, the articles a device kept before they were in lists are still sold',
+    (tester) async {
+      final before = shop(
+        articles: [
+          for (final a in [calendar, waffles]) {...a}..remove('listId'),
+        ],
+      )..remove('lists');
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': raksha}),
+        'GET /api/sales/sections/1': (_) => (200, before),
+      });
+      final store = MemoryStore();
+      await pumpApp(
+        tester,
+        server,
+        user: raksha,
+        store: store,
+        location: '/sales/sections/1',
+      );
+      server.offline = true;
+      await reopen(tester, server, store, location: '/sales/sections/1');
+      await tester.tap(find.byTooltip('Un de plus : Gaufres'));
+      await tester.pump();
+      expect(find.text('Encaisser ${euros(350)}'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'without a connection, a page never opened on the device says so, and is read once the banner is tapped with the server back',
     (tester) async {
       final server = FakeServer({

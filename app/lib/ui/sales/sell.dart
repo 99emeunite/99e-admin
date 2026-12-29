@@ -13,8 +13,9 @@ import 'article_image.dart';
 /// « 3 × Calendrier ».
 String lineText(SaleLine l) => '${l.quantity} × ${l.name}';
 
-/// The section's articles on sale, each with how many the buyer takes, and the button that sells them;
-/// then the sales still waiting to be paid. [onChanged] once a sale is made, paid, sold on credit or
+/// The articles on sale of one of the section's lists, each with how many the buyer takes, the chips
+/// that go from a list to another, and the button that sells what the buyer takes of them all; then the
+/// sales still waiting to be paid. [onChanged] once a sale is made, paid, sold on credit or
 /// cancelled.
 class SellTab extends StatefulWidget {
   const SellTab({super.key, required this.shop, required this.onChanged});
@@ -29,12 +30,26 @@ class SellTab extends StatefulWidget {
 class _SellTabState extends State<SellTab> {
   /// By article id.
   final _quantities = <int, int>{};
+  int? _listId;
   var _busy = false;
 
-  List<Article> get _onSale => [
-    for (final a in widget.shop.articles)
-      if (a.onSale) a,
-  ];
+  List<Article> get _onSale {
+    final lists = {
+      for (final l in widget.shop.lists)
+        if (l.onSale) l.id,
+    };
+    return [
+      for (final a in widget.shop.articles)
+        if (a.onSale && lists.contains(a.listId)) a,
+    ];
+  }
+
+  String _chipText(ArticleList list, List<Article> articles) {
+    final taken = articles
+        .where((a) => a.listId == list.id)
+        .fold(0, (sum, a) => sum + (_quantities[a.id] ?? 0));
+    return taken == 0 ? list.name : '${list.name} · $taken';
+  }
 
   void _change(Article a, int by) => setState(() {
     final n = (_quantities[a.id] ?? 0) + by;
@@ -67,6 +82,12 @@ class _SellTabState extends State<SellTab> {
     final shop = widget.shop;
     final account = shop.account;
     final articles = _onSale;
+    final lists = [
+      for (final l in shop.lists)
+        if (articles.any((a) => a.listId == l.id)) l,
+    ];
+    final list =
+        lists.where((l) => l.id == _listId).firstOrNull ?? lists.firstOrNull;
     final total = articles.fold(
       0,
       (sum, a) => sum + a.price * (_quantities[a.id] ?? 0),
@@ -93,10 +114,26 @@ class _SellTabState extends State<SellTab> {
               child: Text(
                 shop.articles.isEmpty
                     ? 'Aucun article pour l’instant : ajoute ceux que la section vend dans l’onglet « Articles ».'
-                    : 'Aucun article en vente pour l’instant : mets en vente, dans l’onglet « Articles », ceux que la section vend.',
+                    : 'Aucun article en vente pour l’instant : mets en vente, dans l’onglet « Articles », une liste et ceux de ses articles que la section vend.',
               ),
             ),
-          for (final a in articles)
+          if (lists.length > 1)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final l in lists)
+                    ChoiceChip(
+                      label: Text(_chipText(l, articles)),
+                      selected: l.id == list?.id,
+                      onSelected: (_) => setState(() => _listId = l.id),
+                    ),
+                ],
+              ),
+            ),
+          for (final a in articles.where((a) => a.listId == list?.id))
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: ArticleImage(a.imageId),

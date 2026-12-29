@@ -63,6 +63,11 @@ class _ArticleDialogState extends State<ArticleDialog> {
     },
   );
   late final _activities = articleActivities(widget.shop);
+  late var _listId = switch (widget.shop.lists) {
+    _ when widget.article != null => widget.article!.listId,
+    [final only] => only.id,
+    _ => null,
+  };
   // An activity it may no longer have is to choose again.
   late var _activityId = switch (widget.article) {
     Article(activityIssue: null, activityId: final int id) => id,
@@ -150,6 +155,7 @@ class _ArticleDialogState extends State<ArticleDialog> {
     });
     try {
       await widget.save((
+        listId: _listId!,
         name: _name.text.trim(),
         price: parseCents(_price.text)!,
         activityId: _activityId == _none ? null : _activityId,
@@ -174,6 +180,7 @@ class _ArticleDialogState extends State<ArticleDialog> {
     final article = widget.article;
     final ready =
         !_busy &&
+        _listId != null &&
         _name.text.trim().isNotEmpty &&
         parseCents(_price.text) != null;
     return AlertDialog(
@@ -207,6 +214,17 @@ class _ArticleDialogState extends State<ArticleDialog> {
             ),
             onChanged: (_) => setState(() {}),
             onSubmitted: (_) => ready ? _save() : null,
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<int>(
+            initialValue: _listId,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Liste'),
+            items: [
+              for (final l in widget.shop.lists)
+                DropdownMenuItem(value: l.id, child: Text(l.name)),
+            ],
+            onChanged: (id) => setState(() => _listId = id),
           ),
           const SizedBox(height: 16),
           _imageField(),
