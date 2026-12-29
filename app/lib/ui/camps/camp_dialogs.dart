@@ -7,6 +7,7 @@ import '../members_field.dart';
 import '../messages.dart';
 import '../rich_text.dart';
 import '../scope.dart';
+import 'camp_pass.dart';
 
 /// As long as the server takes a camp (server/camps.js).
 const _maxDays = 62;
@@ -289,6 +290,9 @@ class _CampActivityDialogState extends State<CampActivityDialog>
   };
   late var _ends = widget.activity == null || widget.activity!.endsAt != null;
   late final _leaderIds = <int>{...?widget.activity?.leaders.map((l) => l.id)};
+  late var _method = widget.activity?.method;
+  late var _ambition = widget.activity?.ambition;
+  late var _value = widget.activity?.value;
 
   /// Those of the camp's sections, and those already in charge who left them.
   late final _leaders = [
@@ -328,6 +332,9 @@ class _CampActivityDialogState extends State<CampActivityDialog>
                 place: _place.text.trim(),
                 description: richTextOf(_description),
                 material: _material.text.trim(),
+                method: _method,
+                ambition: _ambition,
+                value: _value,
                 leaderIds: [
                   for (final l in _leaders)
                     if (_leaderIds.contains(l.id)) l.id,
@@ -414,6 +421,34 @@ class _CampActivityDialogState extends State<CampActivityDialog>
             ],
           ),
         const SizedBox(height: 16),
+        Text('PASS', style: theme.textTheme.titleSmall),
+        Text(
+          'Ce que l’activité fait vivre du scoutisme : pour chacun, le choix le plus évident. Rien à choisir pour un lever ou un repas.',
+          style: theme.textTheme.bodySmall,
+        ),
+        PassField(
+          name: scoutMethodName,
+          all: ScoutMethod.values,
+          text: scoutMethodText,
+          chosen: _method,
+          onChanged: (method) => setState(() => _method = method),
+        ),
+        PassField(
+          name: scoutAmbitionName,
+          helper: 'Nous voulons une personne…',
+          all: ScoutAmbition.values,
+          text: scoutAmbitionText,
+          chosen: _ambition,
+          onChanged: (ambition) => setState(() => _ambition = ambition),
+        ),
+        PassField(
+          name: scoutValueName,
+          all: ScoutValue.values,
+          text: scoutValueText,
+          chosen: _value,
+          onChanged: (value) => setState(() => _value = value),
+        ),
+        const SizedBox(height: 16),
         RichTextField(controller: _description, label: 'Description'),
         const SizedBox(height: 16),
         TextField(
@@ -486,6 +521,18 @@ class CampActivityView extends StatelessWidget {
                     ? 'Publiée : les participants voient son titre et ses heures, rien d’autre.'
                     : 'Pas publiée : les participants ne la voient pas.',
               ),
+            if (passWords(a).isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('PASS', style: theme.textTheme.titleSmall),
+              const SizedBox(height: 4),
+              if (a.method case final method?)
+                Text('$scoutMethodName : ${scoutMethodText(method)}'),
+              if (a.ambition case final ambition?)
+                Text('$scoutAmbitionName : ${scoutAmbitionText(ambition)}'),
+              if (a.value case final value?)
+                Text('$scoutValueName : ${scoutValueText(value)}'),
+              const SizedBox(height: 8),
+            ],
             if (a.description case final description?) ...[
               const SizedBox(height: 8),
               Text('Description', style: theme.textTheme.titleSmall),

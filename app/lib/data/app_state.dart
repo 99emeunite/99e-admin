@@ -2572,6 +2572,7 @@ class AppState extends ChangeNotifier {
             note: j['note'] as String?,
           ),
       },
+      intentions: data['intentions'] as List?,
       leaders: [
         for (final l in (data['leaders'] as List).cast<Map<String, dynamic>>())
           (id: l['id'] as int, name: l['name'] as String),
@@ -2637,6 +2638,14 @@ class AppState extends ChangeNotifier {
       'note': note,
     }),
   );
+
+  /// What the organizers of a camp want for their scouts by its end; null for nothing yet.
+  Future<void> saveCampIntentions(int campId, List<dynamic>? intentions) =>
+      _call(
+        () => api.patch('/api/camps/$campId/intentions', {
+          'intentions': intentions,
+        }),
+      );
 
   List<SectionMember> _sectionMembers(dynamic list) => [
     for (final m in list as List)
@@ -2712,6 +2721,9 @@ class AppState extends ChangeNotifier {
     required String place,
     required List<dynamic>? description,
     required String material,
+    required ScoutMethod? method,
+    required ScoutAmbition? ambition,
+    required ScoutValue? value,
     required List<int> leaderIds,
   }) {
     final body = {
@@ -2723,6 +2735,9 @@ class AppState extends ChangeNotifier {
       'place': place,
       'description': description,
       'material': material,
+      'method': method?.key,
+      'ambition': ambition?.key,
+      'value': value?.key,
       'leaderIds': leaderIds,
     };
     return _call(

@@ -6,6 +6,7 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'camp_dialogs.dart';
+import 'camp_pass.dart';
 
 /// What is planned on [day] of a camp, or in its day type [dayTypeId], by hour. For its organizers,
 /// an activity opens at a tap, to be changed or deleted, an eye tells whether the participants see
@@ -120,6 +121,11 @@ class CampTimetable extends StatelessWidget {
                             case final about when about.isNotEmpty)
                           Text(
                             about.join(' · '),
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        if (passWords(a) case final words when words.isNotEmpty)
+                          Text(
+                            words.join(' · '),
                             style: theme.textTheme.bodySmall,
                           ),
                       ],

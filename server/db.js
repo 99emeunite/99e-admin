@@ -1283,6 +1283,16 @@ const MIGRATIONS = [
     PRIMARY KEY (person_id, scout_year_id)
   );
   `,
+  // v83. The PASS of a camp, Les Scouts' « Plan d'Animation de Section Scoute »: what its animateurs
+  // intend for their scouts, a rich text, and for an activity the element of the scout method, the
+  // aim of the educational ambition and the scout value it is tied to (camps.js). No CHECK on the
+  // three: the words are Les Scouts', who may revise them.
+  `
+  ALTER TABLE camps ADD COLUMN intentions TEXT;
+  ALTER TABLE camp_activities ADD COLUMN pass_method TEXT;
+  ALTER TABLE camp_activities ADD COLUMN pass_ambition TEXT;
+  ALTER TABLE camp_activities ADD COLUMN pass_value TEXT;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

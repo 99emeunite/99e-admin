@@ -49,6 +49,9 @@ Map<String, dynamic> activity(
   String? place,
   List<Map<String, dynamic>>? description,
   String? material,
+  String? method,
+  String? ambition,
+  String? value,
   List<Map<String, Object>> leaders = const [],
   bool published = false,
 }) => {
@@ -61,6 +64,9 @@ Map<String, dynamic> activity(
   'place': place,
   'description': description,
   'material': material,
+  'method': method,
+  'ambition': ambition,
+  'value': value,
   'leaders': leaders,
   'published': published,
 };
@@ -109,8 +115,10 @@ Map<String, dynamic> planning({
   List<Map<String, dynamic>>? activities,
   List<Map<String, dynamic>> participants = const [],
   List<Map<String, dynamic>> journeys = const [],
+  List<Map<String, dynamic>>? intentions,
 }) => {
   ...of ?? camp(),
+  'intentions': intentions,
   'decides': false,
   'today': today,
   'sections': sections,
@@ -392,6 +400,9 @@ void main() {
           'place': 'Réfectoire',
           'description': lines('Tartines'),
           'material': 'Bols',
+          'method': null,
+          'ambition': null,
+          'value': null,
           'leaderIds': [12],
         },
       ]);
@@ -433,6 +444,9 @@ void main() {
           'place': 'Prairie',
           'description': lines('Stratego géant'),
           'material': 'Foulards',
+          'method': null,
+          'ambition': null,
+          'value': null,
           'leaderIds': [12],
         },
       ]);
@@ -456,6 +470,162 @@ void main() {
         ),
         hasLength(1),
       );
+    },
+  );
+
+  testWidgets(
+    'an activity is tied to an element of the scout method, an aim of the educational ambition and a scout value, each or none, in the words of the PASS; its line and its page then say them',
+    (tester) async {
+      final planned = [lever, grandJeu];
+      final asked = server(
+        grandCamp: () => planning(activities: planned),
+        more: {
+          'PATCH /api/camps/1/activities/2': (body) {
+            planned[1] = {...grandJeu, ...body};
+            return (200, {'ok': true});
+          },
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/camps/1');
+      await wholePage(tester);
+      await press(tester, find.text('Grand jeu'));
+      expect(find.textContaining('Méthode scoute :'), findsNothing);
+      await press(tester, find.byTooltip('Modifier l’activité'));
+      expect(find.text('Nous voulons une personne…'), findsOneWidget);
+      for (final (name, word) in [
+        ('Méthode scoute', 'La nature'),
+        ('Ambition éducative', 'Autonome et libre'),
+        ('Valeur scoute', 'Persévérance'),
+      ]) {
+        await press(
+          tester,
+          find.descendant(
+            of: find.ancestor(
+              of: find.text(name),
+              matching: find.bySubtype<FormField<Object?>>(),
+            ),
+            matching: find.text('Aucune'),
+          ),
+        );
+        await press(tester, find.text(word).last);
+      }
+      await press(tester, find.text('Autonome et libre'));
+      await press(tester, find.text('Aucune').last);
+      await press(tester, find.text('Enregistrer'));
+      final sent = asked.bodiesOf('PATCH /api/camps/1/activities/2').single;
+      expect(
+        [sent['method'], sent['ambition'], sent['value']],
+        ['nature', null, 'perseverance'],
+      );
+
+      expect(find.text('La nature · Persévérance'), findsOneWidget);
+      await press(tester, find.text('Grand jeu'));
+      expect(find.text('Méthode scoute : La nature'), findsOneWidget);
+      expect(find.text('Valeur scoute : Persévérance'), findsOneWidget);
+      expect(find.textContaining('Ambition éducative :'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the PASS of a camp says how much of the scout method, of the educational ambition and of the scout values the activities of its days put to work, and what is still missing; nothing of it until an activity is tied',
+    (tester) async {
+      var activities = [lever, grandJeu, hike];
+      await pumpApp(
+        tester,
+        server(grandCamp: () => planning(activities: activities)),
+        user: baloo,
+        location: '/camps',
+      );
+      await wholePage(tester);
+      await press(tester, find.text('Grand camp'));
+      expect(
+        find.textContaining('Aucune activité du planning n’est encore reliée'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('sur 8'), findsNothing);
+
+      activities = [
+        lever,
+        {...grandJeu, 'method': 'nature', 'value': 'perseverance'},
+        {
+          ...hike,
+          'method': 'nature',
+          'ambition': 'autonomous',
+          'value': 'respect_for_nature',
+        },
+        activity(
+          9,
+          'Conseil',
+          '17:00',
+          dayTypeId: 4,
+          method: 'small_group',
+          ambition: 'inner',
+          value: 'optimism',
+        ),
+      ];
+      await press(tester, find.byTooltip('Retour'));
+      await press(tester, find.text('Grand camp'));
+      expect(find.text('Méthode scoute · 1 sur 8'), findsOneWidget);
+      expect(find.text('La nature (2)'), findsOneWidget);
+      expect(
+        find.text(
+          'Pas encore dans le programme : La relation éducative, L’action, Le petit groupe, La découverte, L’adhésion aux valeurs, La symbolique, L’engagement dans la communauté.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Ambition éducative · 1 sur 7'), findsOneWidget);
+      expect(find.text('Autonome et libre (1)'), findsOneWidget);
+      expect(find.text('Valeurs scoutes · 2 sur 18'), findsOneWidget);
+      expect(
+        find.text('Persévérance (1) · Respect de la nature (1)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Optimisme ('), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the organizers write what they intend for their scouts by the end of the camp, read it on the camp’s page, and find the PASS of Les Scouts from there',
+    (tester) async {
+      final launcher = fakeUrlLauncher();
+      List<Map<String, dynamic>>? intentions;
+      final asked = server(
+        grandCamp: () => planning(intentions: intentions),
+        more: {
+          'PATCH /api/camps/1/intentions': (body) {
+            intentions = (body['intentions'] as List).cast();
+            return (200, {'ok': true});
+          },
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/camps/1');
+      await wholePage(tester);
+      expect(find.text('Pas encore définies.'), findsOneWidget);
+      await press(tester, find.byTooltip('Modifier les intentions'));
+      await typeRichText(tester, 'Que chacun trouve sa place');
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('PATCH /api/camps/1/intentions'), [
+        {'intentions': lines('Que chacun trouve sa place')},
+      ]);
+      expect(find.text('Pas encore définies.'), findsNothing);
+      expect(
+        find.text(
+          'Pour aider nos scouts à grandir, d’ici la fin du camp, nous souhaitons :',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Que chacun trouve sa place', findRichText: true),
+        findsOneWidget,
+      );
+
+      await press(tester, find.text('Le PASS sur lesscouts.be'));
+      expect(launcher.opened, [
+        (
+          'https://www.lesscouts.be/fr/site-equipes-d-unite/etre-garant-du-scoutisme/pass',
+          PreferredLaunchMode.externalApplication,
+        ),
+      ]);
     },
   );
 
@@ -823,6 +993,7 @@ void main() {
         findsOneWidget,
       );
       for (final only in [
+        'PASS',
         'Participants',
         'Ajouter une activité',
         'Journées types',

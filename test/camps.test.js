@@ -29,7 +29,7 @@ async function withCamps() {
       moveActivities: false,
       ...fields,
     });
-  const activityBody = (fields) => ({ day: '2027-07-01', dayTypeId: null, title: 'Grand jeu', startsAt: '14:00', endsAt: '16:30', place: '', description: null, material: '', leaderIds: [], ...fields });
+  const activityBody = (fields) => ({ day: '2027-07-01', dayTypeId: null, title: 'Grand jeu', startsAt: '14:00', endsAt: '16:30', place: '', description: null, material: '', method: null, ambition: null, value: null, leaderIds: [], ...fields });
   const plan = (id, fields = {}, who = 'Baloo') => as(who, 'POST', `/api/camps/${id}/activities`, activityBody(fields));
   const dayType = async (id, name = 'Journée normale', who = 'Baloo') => (await as(who, 'POST', `/api/camps/${id}/day-types`, { name })).data.id;
   const apply = (id, typeId, days, replace, who = 'Baloo') => as(who, 'POST', `/api/camps/${id}/day-types/${typeId}/apply`, { days, replace });
@@ -44,8 +44,9 @@ async function withCamps() {
   const publish = (id, activityIds, published = true, who = 'Baloo') => as(who, 'PATCH', `/api/camps/${id}/published`, { activityIds, published });
   const settle = (id, way, fields = {}, who = 'Baloo') =>
     as(who, 'PATCH', `/api/camps/${id}/journeys/${way}`, { mode: null, meetingPlace: '', meetsAt: null, note: '', ...fields });
+  const intend = (id, intentions, who = 'Baloo') => as(who, 'PATCH', `/api/camps/${id}/intentions`, { intentions });
   const leader = async (id, firstName) => (await open(id, 'Hathi')).leaders.find((p) => p.name.startsWith(firstName)).id;
-  return { ...s, as, member, invite, publish, camp, change, activityBody, plan, dayType, apply, settle, open, listed, planned, leader };
+  return { ...s, as, member, invite, publish, camp, change, activityBody, plan, dayType, apply, settle, intend, open, listed, planned, leader };
 }
 
 describe('Camps: the camps of the sections', () => {
@@ -112,7 +113,7 @@ describe('Camps: the camps of the sections', () => {
     assert.deepEqual(await planned(id, '2027-07-01'), ['07:30 Lever', '14:00 Grand jeu', '23:00 Jeu de nuit']);
     assert.deepEqual(await planned(id, '2027-07-02'), ['09:00 Hike']);
     const [lever, jeu] = (await open(id, 'Raksha')).activities;
-    assert.deepEqual(lever, { id: 2, day: '2027-07-01', dayTypeId: null, title: 'Lever', startsAt: '07:30', endsAt: null, place: null, description: null, material: null, published: false, leaders: [] });
+    assert.deepEqual(lever, { id: 2, day: '2027-07-01', dayTypeId: null, title: 'Lever', startsAt: '07:30', endsAt: null, place: null, description: null, material: null, method: null, ambition: null, value: null, published: false, leaders: [] });
     assert.deepEqual(
       [jeu.endsAt, jeu.place, jeu.description, jeu.material, jeu.leaders],
       ['16:30', 'Prairie', lines('Stratego géant'), 'Foulards, cartes', [{ id: baloo, name: 'Baloo Ours' }, { id: raksha, name: 'Raksha Louve' }]],
@@ -229,6 +230,7 @@ describe('Camps: the camps of the sections', () => {
       ['POST', `/api/camps/${id}/activities`, activityBody()],
       ['PATCH', `/api/camps/${id}/activities/${activity}`, activityBody()],
       ['DELETE', `/api/camps/${id}/activities/${activity}`],
+      ['PATCH', `/api/camps/${id}/intentions`, { intentions: null }],
     ]) {
       assert.equal((await as('Kaa', method, path, body)).status, 403, `${method} ${path}`);
     }
@@ -300,7 +302,7 @@ describe('Camps: the camps of the sections', () => {
     assert.equal((await publish(id, [jeu, lever])).status, 200);
     for (const who of ['Mowgli', 'Kaa']) {
       assert.deepEqual((await open(id, who)).activities, [
-        { id: jeu, day: '2027-07-01', dayTypeId: null, title: 'Grand jeu', startsAt: '14:00', endsAt: '16:30', place: null, description: null, material: null, published: true, leaders: [] },
+        { id: jeu, day: '2027-07-01', dayTypeId: null, title: 'Grand jeu', startsAt: '14:00', endsAt: '16:30', place: null, description: null, material: null, method: null, ambition: null, value: null, published: true, leaders: [] },
       ]);
     }
     const organized = (await open(id)).activities;
@@ -352,6 +354,61 @@ describe('Camps: the camps of the sections', () => {
     assert.equal((await change(id)).status, 200);
     const emptied = await open(id, 'Mowgli');
     assert.deepEqual([emptied.address, emptied.journeys.map((j) => j.way)], [null, ['homeward']]);
+  });
+
+  test('an activity is tied to an element of the scout method, an aim of the educational ambition and a scout value, each or none, as the PASS of Les Scouts has it; a day type carries them onto the days it is applied to', async () => {
+    const { camp, plan, dayType, apply, open, activityBody, as } = await withCamps();
+    const id = (await camp()).data.id;
+    const tied = (a) => [a.title, a.method, a.ambition, a.value];
+    const jeu = (await plan(id, { title: 'Chasse au trésor dans les bois', method: 'nature', ambition: 'autonomous', value: 'perseverance' })).data.id;
+    await plan(id, { title: 'Lever', startsAt: '07:30', endsAt: null, value: 'self_respect' });
+    assert.deepEqual((await open(id, 'Raksha')).activities.map(tied), [['Lever', null, null, 'self_respect'], ['Chasse au trésor dans les bois', 'nature', 'autonomous', 'perseverance']]);
+
+    await as('Raksha', 'PATCH', `/api/camps/${id}/activities/${jeu}`, activityBody({ title: 'Journée piscine', method: 'relationship', ambition: 'sociable' }));
+    assert.deepEqual(tied((await open(id)).activities[1]), ['Journée piscine', 'relationship', 'sociable', null]);
+
+    const normal = await dayType(id);
+    await plan(id, { day: null, dayTypeId: normal, title: 'Conseil de sizaine', startsAt: '17:00', endsAt: null, method: 'small_group', ambition: 'inner', value: 'optimism' });
+    await apply(id, normal, ['2027-07-02', '2027-07-03'], false);
+    assert.deepEqual(
+      (await open(id)).activities.filter((a) => a.day > '2027-07-01').map((a) => [a.day, ...tied(a)]),
+      ['2027-07-02', '2027-07-03'].map((day) => [day, 'Conseil de sizaine', 'small_group', 'inner', 'optimism']),
+    );
+
+    for (const [fields, field] of [
+      [{ method: 'perseverance' }, 'method'],
+      [{ ambition: 'Sociable' }, 'ambition'],
+      [{ value: '' }, 'value'],
+    ]) {
+      const refused = await plan(id, fields);
+      assert.deepEqual([refused.status, refused.data.field], [400, field], JSON.stringify(fields));
+    }
+  });
+
+  test('the organizers write what they intend for their scouts by the end of the camp, and empty it; a participant reads neither it nor what a published activity is tied to', async () => {
+    const { camp, plan, invite, publish, intend, open } = await withCamps();
+    const id = (await camp()).data.id;
+    await invite(id, ['Mowgli', 'Kaa']);
+    assert.equal((await open(id)).intentions, null);
+
+    const intentions = [{ insert: 'Que chaque louveteau trouve sa place dans sa sizaine' }, { insert: '\n', attributes: { block: 'ul' } }];
+    assert.equal((await intend(id, intentions)).status, 200);
+    assert.deepEqual((await open(id, 'Raksha')).intentions, intentions);
+    assert.deepEqual((await open(id, 'Hathi')).intentions, intentions);
+
+    const jeu = (await plan(id, { method: 'action', ambition: 'partner', value: 'solidarity' })).data.id;
+    await publish(id, [jeu]);
+    for (const who of ['Mowgli', 'Kaa']) {
+      const read = await open(id, who);
+      assert.deepEqual([read.intentions, read.activities.map((a) => [a.title, a.method, a.ambition, a.value])], [null, [['Grand jeu', null, null, null]]], who);
+    }
+
+    assert.equal((await intend(id, intentions, 'Kaa')).status, 403);
+    for (const refused of [undefined, 'Grandir', [{ insert: 'sans fin de ligne' }]]) {
+      assert.equal((await intend(id, refused)).data.field, 'intentions', JSON.stringify(refused));
+    }
+    assert.equal((await intend(id, null, 'Raksha')).status, 200);
+    assert.equal((await open(id)).intentions, null);
   });
 
   test('a participant who is no longer a member the next scout year stays among those of the camp, in the section they were in', async () => {

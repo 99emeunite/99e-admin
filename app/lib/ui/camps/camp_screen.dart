@@ -12,13 +12,14 @@ import '../scope.dart';
 import '../shell.dart';
 import 'camp_dialogs.dart';
 import 'camp_journeys.dart';
+import 'camp_pass.dart';
 import 'camp_timetable.dart';
 
 enum _CampAction { edit, delete }
 
 /// A camp: its days, each with what is planned at each hour, published to its participants or not,
-/// those participants, and its day types, timetables to copy onto the days chosen. Whoever only
-/// takes part in it reads what is published.
+/// its PASS, those participants, and its day types, timetables to copy onto the days chosen. Whoever
+/// only takes part in it reads what is published.
 class CampScreen extends StatefulWidget {
   const CampScreen({super.key, required this.campId});
 
@@ -339,7 +340,14 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
         planning: p,
         onEdit: (way) => _open(CampJourneyDialog(planning: p, way: way)),
       ),
-      if (camp.organizes) ...[..._participants(p), ..._dayTypes(p)],
+      if (camp.organizes) ...[
+        CampPass(
+          planning: p,
+          onEdit: () => _open(CampIntentionsDialog(planning: p)),
+        ),
+        ..._participants(p),
+        ..._dayTypes(p),
+      ],
     ];
   }
 

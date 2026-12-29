@@ -2701,9 +2701,68 @@ typedef CampJourney = ({
   String? note,
 });
 
+/// An element of the scout method, as the PASS of Les Scouts (« Plan d'Animation de Section
+/// Scoute ») names the eight.
+enum ScoutMethod {
+  relationship('relationship'),
+  action('action'),
+  smallGroup('small_group'),
+  discovery('discovery'),
+  adherence('adherence'),
+  symbolism('symbolism'),
+  nature('nature'),
+  community('community');
+
+  const ScoutMethod(this.key);
+
+  final String key;
+}
+
+/// What the educational ambition of Les Scouts wants a person to be, as their PASS names the seven.
+enum ScoutAmbition {
+  confident('confident'),
+  sociable('sociable'),
+  autonomous('autonomous'),
+  inner('inner'),
+  partner('partner'),
+  critical('critical'),
+  balanced('balanced');
+
+  const ScoutAmbition(this.key);
+
+  final String key;
+}
+
+/// A value of the scout law, as the PASS of Les Scouts names the eighteen.
+enum ScoutValue {
+  trust('trust'),
+  welcome('welcome'),
+  equity('equity'),
+  fraternity('fraternity'),
+  curiosity('curiosity'),
+  commitment('commitment'),
+  justice('justice'),
+  optimism('optimism'),
+  fulfilment('fulfilment'),
+  solidarity('solidarity'),
+  responsibility('responsibility'),
+  loyalty('loyalty'),
+  perseverance('perseverance'),
+  respectForOthers('respect_for_others'),
+  sharing('sharing'),
+  selfRespect('self_respect'),
+  service('service'),
+  respectForNature('respect_for_nature');
+
+  const ScoutValue(this.key);
+
+  final String key;
+}
+
 /// A camp with all that is planned in it. [today] is the day in Belgium. [sections]: every section,
 /// for the camp to be of others; [leaders]: the animateurs of its own. [activities] holds those of
-/// its days and those of its [dayTypes], each by its hour. Whoever only takes part in it reads the
+/// its days and those of its [dayTypes], each by its hour. [intentions]: what its organizers want
+/// for their scouts by its end, for a `RichTextView`. Whoever only takes part in it reads the
 /// [journeys] and the activities published, without their details, and none of the rest.
 typedef CampPlanning = ({
   Camp camp,
@@ -2711,6 +2770,7 @@ typedef CampPlanning = ({
   DateTime today,
   List<CampSection> sections,
   Map<CampWay, CampJourney> journeys,
+  List<dynamic>? intentions,
   List<CampLeader> leaders,
   List<SectionMember> participants,
   List<CampDayType> dayTypes,
@@ -2729,6 +2789,9 @@ class CampActivity {
     required this.place,
     required this.description,
     required this.material,
+    required this.method,
+    required this.ambition,
+    required this.value,
     required this.published,
     required this.leaders,
   });
@@ -2746,6 +2809,18 @@ class CampActivity {
     place: j['place'] as String?,
     description: j['description'] as List?,
     material: j['material'] as String?,
+    method: switch (j['method']) {
+      final String key => ScoutMethod.values.firstWhere((m) => m.key == key),
+      _ => null,
+    },
+    ambition: switch (j['ambition']) {
+      final String key => ScoutAmbition.values.firstWhere((a) => a.key == key),
+      _ => null,
+    },
+    value: switch (j['value']) {
+      final String key => ScoutValue.values.firstWhere((v) => v.key == key),
+      _ => null,
+    },
     published: j['published'] as bool,
     leaders: [
       for (final l in (j['leaders'] as List).cast<Map<String, dynamic>>())
@@ -2770,6 +2845,11 @@ class CampActivity {
   /// For a `RichTextView`.
   final List<dynamic>? description;
   final String? material;
+
+  /// What of scouting its camp's PASS ties it to, each chosen or not.
+  final ScoutMethod? method;
+  final ScoutAmbition? ambition;
+  final ScoutValue? value;
 
   /// Whether the participants read its title and its hours; never in a day type.
   final bool published;
