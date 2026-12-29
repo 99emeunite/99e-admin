@@ -459,15 +459,9 @@ class EntryTile extends StatelessWidget {
   }
 }
 
-/// [entries] in their order, a tile each, but one for the incomes charged at once to members, where
-/// the first of them is; [edit] opens one for a treasurer, who may tick several with [selection].
-List<({DateTime date, Widget tile})> entryTiles(
-  SectionBooks books,
-  List<Entry> entries, {
-  required bool withActivity,
-  required void Function(Entry entry)? edit,
-  EntrySelection? selection,
-}) {
+/// [entries] in their order, each alone, but the incomes charged at once to members together, where
+/// the first of them is.
+List<List<Entry>> batchesOf(Iterable<Entry> entries) {
   final batches = <int, List<Entry>>{};
   final groups = <List<Entry>>[];
   for (final e in entries) {
@@ -481,37 +475,59 @@ List<({DateTime date, Widget tile})> entryTiles(
       groups.add([e]);
     }
   }
-  return [
-    for (final group in groups)
-      (
-        date: group.first.fields.date,
-        tile: group.length == 1
-            ? EntryTile(
-                books: books,
-                entry: group.single,
-                withActivity: withActivity,
-                onTap: _onTap(selection, group.single, edit),
-                selection: selection,
-              )
-            : EntryBatch(
-                books: books,
-                entries: group,
-                withActivity: withActivity,
-                edit: edit,
-                selection: selection,
-              ),
-      ),
-  ];
+  return groups;
 }
+
+/// [entries] in their order, a tile each, but one for the incomes charged at once to members;
+/// [edit] opens one for a treasurer, who may tick several with [selection].
+List<({DateTime date, Widget tile})> entryTiles(
+  SectionBooks books,
+  List<Entry> entries, {
+  required bool withActivity,
+  required void Function(Entry entry)? edit,
+  EntrySelection? selection,
+}) => [
+  for (final group in batchesOf(entries))
+    (
+      date: group.first.fields.date,
+      tile: group.length == 1
+          ? EntryTile(
+              books: books,
+              entry: group.single,
+              withActivity: withActivity,
+              onTap: _onTap(selection, group.single, edit),
+              selection: selection,
+            )
+          : EntryBatch(
+              books: books,
+              entries: group,
+              withActivity: withActivity,
+              edit: edit,
+              selection: selection,
+            ),
+    ),
+];
 
 /// The description of [entries], or when they differ what precedes « - », where the server puts what
 /// is particular to each member (« Cotisation 2026-2027 - Mowgli Jungle (3) »), or « : » in the dues
 /// generated before (« Cotisation 2026-2027 : animateur »).
-String _sharedDescription(List<Entry> entries) {
+String sharedDescription(List<Entry> entries) {
   final description = entries.first.fields.description;
   return entries.every((e) => e.fields.description == description)
       ? description
       : description.split(RegExp(' [-:] ')).first;
+}
+
+/// « 12 membres · 3 non payées », of incomes charged at once.
+String batchText(List<Entry> entries) {
+  final due = entries
+      .where((e) => e.counterpartyName != null && e.fields.repaidOn == null)
+      .length;
+  return '${entries.length} membres · ${switch (due) {
+    0 => 'toutes payées',
+    1 => '1 non payée',
+    _ => '$due non payées',
+  }}';
 }
 
 /// The incomes charged at once to members of the section, on one line that opens on each of them.
@@ -549,10 +565,7 @@ class _EntryBatchState extends State<EntryBatch> {
             (a.counterpartyName ?? '').compareTo(b.counterpartyName ?? ''),
       );
     final first = entries.first;
-    final title = _sharedDescription(entries);
-    final due = entries
-        .where((e) => e.counterpartyName != null && e.fields.repaidOn == null)
-        .length;
+    final title = sharedDescription(entries);
     final total = entries.fold(0, (sum, e) => sum + e.fields.amount);
     final titleSmall = Theme.of(context).textTheme.titleSmall;
     return Column(
@@ -571,11 +584,7 @@ class _EntryBatchState extends State<EntryBatch> {
                 first.fields,
                 withActivity: widget.withActivity,
               ),
-              '${entries.length} membres · ${switch (due) {
-                0 => 'toutes payées',
-                1 => '1 non payée',
-                _ => '$due non payées',
-              }}',
+              batchText(entries),
             ].join('\n'),
           ),
           isThreeLine: true,
