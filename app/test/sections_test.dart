@@ -1805,10 +1805,10 @@ void main() {
       expect(ys, orderedEquals([...ys]..sort()));
 
       await press(find.text('Nouvelle sizaine'));
-      expect(find.widgetWithText(FilterChip, 'Baloo Ours'), findsNothing);
+      expect(find.widgetWithText(CheckboxListTile, 'Baloo Ours'), findsNothing);
       await tester.enterText(field('Nom'), 'Blancs');
-      await press(find.widgetWithText(FilterChip, 'Mowgli Jungle'));
-      await press(find.widgetWithText(FilterChip, 'Rama Buffle · Gris'));
+      await press(find.widgetWithText(CheckboxListTile, 'Mowgli Jungle'));
+      await press(find.widgetWithText(CheckboxListTile, 'Rama Buffle'));
       await press(find.text('Enregistrer'));
       expect(sent().last, {
         'yearId': 1,
@@ -1819,7 +1819,7 @@ void main() {
 
       await press(find.byTooltip('Modifier : Sizaine Gris'));
       await tester.enterText(field('Nom'), 'Loups gris');
-      await press(find.widgetWithText(FilterChip, 'Rama Buffle'));
+      await press(find.widgetWithText(CheckboxListTile, 'Rama Buffle'));
       await press(find.text('Enregistrer'));
       expect(sent().last, {
         'yearId': 1,
@@ -1840,6 +1840,102 @@ void main() {
         'personIds': [],
       });
       expect(find.text('Nouvelle sizaine'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the animés of a new patrouille are listed with their totem, those in none first, and searched by first name, surname or totem; those ticked stay so out of the search',
+    (tester) async {
+      Map<String, dynamic> scout(
+        int id,
+        String first,
+        String last, {
+        String? totem,
+        String? patrouille,
+      }) => {
+        ...person(id, first, last, ['Scout'], totem: totem),
+        'patrol': patrouille,
+      };
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/members/sections/4': (_) => (
+          200,
+          {
+            'year': thisYear,
+            'section': troupe,
+            'people': [
+              scout(1, 'Zoé', 'Adam', patrouille: 'Aigles'),
+              scout(2, 'Léo', 'Dupont', totem: 'Écureuil'),
+              scout(3, 'Noa', 'Peeters', totem: 'Lynx', patrouille: 'Castors'),
+              scout(4, 'Lina', 'Willems'),
+            ],
+          },
+        ),
+        'PATCH /api/members/sections/4/patrols': (_) => (200, {'ok': true}),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/members/sections/4',
+      );
+      await wholePage(tester);
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Finder row(String name) => find.widgetWithText(CheckboxListTile, name);
+      Finder listed() => find.byType(CheckboxListTile);
+      double top(Finder finder) => tester.getTopLeft(finder).dy;
+      Future<void> search(String words) async {
+        await tester.enterText(field('Rechercher un nom ou un totem'), words);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.byTooltip('Modifier : Patrouille Castors'));
+      expect(top(row('Lina Willems')), lessThan(top(row('Noa Peeters · Lynx'))));
+      expect(top(row('Noa Peeters · Lynx')), lessThan(top(row('Zoé Adam'))));
+      await tap(find.byTooltip('Annuler'));
+
+      await tap(find.text('Nouvelle patrouille'));
+      final ys = [
+        for (final name in [
+          'Léo Dupont · Écureuil',
+          'Lina Willems',
+          'Zoé Adam',
+          'Noa Peeters · Lynx',
+        ])
+          top(row(name)),
+      ];
+      expect(ys, orderedEquals([...ys]..sort()));
+      expect(find.text('Sans patrouille (2)'), findsWidgets);
+
+      await tester.enterText(field('Nom'), 'Loutres');
+      for (final (words, name) in [
+        ('ecur', 'Léo Dupont · Écureuil'),
+        ('peet', 'Noa Peeters · Lynx'),
+        ('zoe', 'Zoé Adam'),
+      ]) {
+        await search(words);
+        expect(listed(), findsOneWidget, reason: words);
+        expect(row(name), findsOneWidget, reason: words);
+      }
+      await tap(row('Zoé Adam'));
+      await search('lynx');
+      await tap(row('Noa Peeters · Lynx'));
+      expect(find.text('2 animés choisis'), findsOneWidget);
+      await search('personne');
+      expect(find.text('Aucun animé ne correspond.'), findsOneWidget);
+      await tap(find.text('Enregistrer'));
+      expect(server.bodiesOf('PATCH /api/members/sections/4/patrols'), [
+        {
+          'yearId': 1,
+          'from': null,
+          'name': 'Loutres',
+          'personIds': [1, 3],
+        },
+      ]);
     },
   );
 

@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../core/search.dart';
 import '../dialogs.dart';
 import '../scope.dart';
+import '../search_field.dart';
+import 'section_screen.dart';
 
 /// Makes a sizaine or a patrouille of [section] in a scout year among its animés [led], or changes
-/// the name and the animés of the one called [name], or dissolves it. Pops true once done.
+/// the name and the animés of the one called [name], or dissolves it. The animés are searched by
+/// name and by totem, those in none first. Pops true once done.
 class PatrolDialog extends StatefulWidget {
   const PatrolDialog({
     super.key,
@@ -26,6 +30,7 @@ class PatrolDialog extends StatefulWidget {
 
 class _PatrolDialogState extends State<PatrolDialog> with SavesForm {
   late final _name = TextEditingController(text: widget.name);
+  final _search = TextEditingController();
   late final _ids = {
     for (final p in widget.led)
       if (widget.name != null && p.patrol == widget.name) p.id,
@@ -35,6 +40,7 @@ class _PatrolDialogState extends State<PatrolDialog> with SavesForm {
   @override
   void dispose() {
     _name.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -58,10 +64,29 @@ class _PatrolDialogState extends State<PatrolDialog> with SavesForm {
     if (sure && mounted) await _define(name, const []);
   }
 
+  /// Those the search finds, by the one they are in: none first, then the one to change.
+  List<(String?, List<Person>)> get _groups {
+    final groups = byPatrol([
+      for (final p in widget.led)
+        if (matches([p.name, ?p.totem].join(' '), _search.text)) p,
+    ], (p) => p.patrol);
+    int rank(String? patrol) => patrol == null
+        ? 0
+        : patrol == widget.name
+        ? 1
+        : 2;
+    return [
+      for (final at in [0, 1, 2])
+        for (final g in groups)
+          if (rank(g.$1) == at) g,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final name = _name.text.trim();
+    final groups = _groups;
     return FormDialog(
       title: widget.name == null ? 'Nouvelle $_kind' : 'Modifier la $_kind',
       save: busy || name.isEmpty || _ids.isEmpty
@@ -76,30 +101,42 @@ class _PatrolDialogState extends State<PatrolDialog> with SavesForm {
           decoration: const InputDecoration(labelText: 'Nom'),
           onChanged: (_) => setState(() {}),
         ),
-        Text('Animés (${_ids.length})', style: theme.textTheme.titleSmall),
-        const SizedBox(height: 4),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final p in widget.led)
-              FilterChip(
-                label: Text(switch (p.patrol) {
-                  final other? when other != widget.name =>
-                    '${p.name} · $other',
-                  _ => p.name,
-                }),
-                selected: _ids.contains(p.id),
-                onSelected: (on) =>
-                    setState(() => on ? _ids.add(p.id) : _ids.remove(p.id)),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
+        Text(switch (_ids.length) {
+          0 => 'Aucun animé choisi',
+          1 => '1 animé choisi',
+          final n => '$n animés choisis',
+        }, style: theme.textTheme.titleSmall),
         Text(
           'Un animé coché quitte la $_kind où il était. Le prochain import de Desk garde ce que tu définis ici, sauf pour un animé dont la $_kind a changé dans Desk entre-temps.',
           style: theme.textTheme.bodySmall,
         ),
+        const SizedBox(height: 8),
+        SearchField(
+          _search,
+          label: 'Rechercher un nom ou un totem',
+          onChanged: () => setState(() {}),
+        ),
+        if (groups.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 16),
+            child: Text('Aucun animé ne correspond.'),
+          ),
+        for (final (patrol, people) in groups) ...[
+          const SizedBox(height: 16),
+          Text(
+            '${patrol == null ? 'Sans $_kind' : '${widget.section.branch.patrol} $patrol'} (${people.length})',
+            style: theme.textTheme.titleSmall,
+          ),
+          for (final p in people)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: NameWithTotem(p.name, p.totem),
+              value: _ids.contains(p.id),
+              onChanged: (on) =>
+                  setState(() => on! ? _ids.add(p.id) : _ids.remove(p.id)),
+            ),
+        ],
         if (widget.name case final name?) ...[
           const SizedBox(height: 16),
           Align(
