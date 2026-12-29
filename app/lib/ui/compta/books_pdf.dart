@@ -70,7 +70,7 @@ Future<Uint8List> booksPdf(
           children: [
             Expanded(child: _figure('Dépenses', expenses, _orange)),
             SizedBox(width: 8),
-            Expanded(child: _figure('Recettes', income, _mint)),
+            Expanded(child: _figure('Recettes', income, _pink)),
             SizedBox(width: 8),
             Expanded(child: _figure('Bénéfice', income - expenses, _gold)),
           ],
@@ -143,14 +143,14 @@ class _TwoUp extends MultiPage {
 }
 
 // The colours of the Compta's crest (assets/modules/compta.svg): its ground and its rim, its
-// stitches, the wallet, the coins and the notes.
+// stitches, the slot, the coin and the pig.
 const _ground = PdfColor.fromInt(0xff5a57b4);
 const _rim = PdfColor.fromInt(0xff423f92);
 const _thread = PdfColor.fromInt(0xfffff6e2);
 const _ink = PdfColor.fromInt(0xff1f2260);
 const _gold = PdfColor.fromInt(0xffffc94f);
 const _orange = PdfColor.fromInt(0xffe8925a);
-const _mint = PdfColor.fromInt(0xff5fb59a);
+const _pink = PdfColor.fromInt(0xffe0709c);
 
 // The crest has no red: the CU's (assets/modules/cu.svg), deepened to be read as text on white.
 const _loss = PdfColor.fromInt(0xffc4353a);
@@ -433,7 +433,7 @@ Widget _categories(SectionBooks books, Iterable<Entry> entries) {
     children: [
       Partition(child: kind(CategoryKind.expense, 'Dépenses', _orange)),
       Partition(width: 16, child: Table()),
-      Partition(child: kind(CategoryKind.income, 'Recettes', _mint)),
+      Partition(child: kind(CategoryKind.income, 'Recettes', _pink)),
     ],
   );
 }
