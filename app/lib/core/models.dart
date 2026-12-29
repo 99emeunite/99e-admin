@@ -7,6 +7,7 @@ class User {
     required this.name,
     required this.isAdmin,
     required this.unitStaff,
+    this.branch,
     required this.hasPassword,
     this.googleEmail,
   });
@@ -17,6 +18,10 @@ class User {
     name: j['name'] as String,
     isAdmin: j['isAdmin'] == true,
     unitStaff: j['unitStaff'] == true,
+    branch: switch (j['branch']) {
+      final String name => Branch.values.byName(name),
+      _ => null,
+    },
     hasPassword: j['hasPassword'] == true,
     googleEmail: j['googleEmail'] as String?,
   );
@@ -28,6 +33,10 @@ class User {
 
   /// Told of the account signed in only: false for every account the administration lists.
   final bool unitStaff;
+
+  /// Of the oldest age among the sections of the member the account is linked to; null without
+  /// one, and, as [unitStaff], for every account the administration lists.
+  final Branch? branch;
   final bool hasPassword;
 
   /// The Google account linked to this one, null when none is.
@@ -39,6 +48,7 @@ class User {
     'name': name,
     'isAdmin': isAdmin,
     'unitStaff': unitStaff,
+    'branch': branch?.name,
     'hasPassword': hasPassword,
     'googleEmail': googleEmail,
   };

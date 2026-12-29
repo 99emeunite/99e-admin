@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_info.dart';
+import '../core/models.dart';
 import 'branch_logo.dart';
 import 'icons.dart';
 import 'modules.dart';
@@ -63,7 +64,11 @@ class Shell extends StatelessWidget {
           NotificationsButton(location: location),
           BarButton(
             tooltip: 'Mon compte',
-            icon: 'account',
+            icon: switch (context.app.user?.branch) {
+              null => 'account',
+              Branch.route || Branch.iama => 'account_route',
+              final branch => 'account_${branch.name}',
+            },
             isSelected: location == '/account',
             onPressed: () => context.go('/account'),
           ),

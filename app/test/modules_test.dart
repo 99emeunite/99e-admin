@@ -125,6 +125,35 @@ void main() {
   });
 
   testWidgets(
+    'the scout of Mon compte wears the shirt of the member’s branch, the Route’s t-shirt for the Iama too, and the shirt of before for an account linked to no member',
+    (tester) async {
+      for (final (branch, icon) in [
+        (null, 'account'),
+        ('baladins', 'account_baladins'),
+        ('louveteaux', 'account_louveteaux'),
+        ('eclaireurs', 'account_eclaireurs'),
+        ('pionniers', 'account_pionniers'),
+        ('route', 'account_route'),
+        ('iama', 'account_route'),
+        ('staff', 'account_staff'),
+      ]) {
+        final user = userJson(branch: branch);
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': user}),
+          'GET /api/auth/status': (_) => (200, status()),
+          'GET /api/notifications': (_) => (200, {'notifications': []}),
+        });
+        await pumpApp(tester, server, user: user);
+        expect(
+          await _barIcon(tester, 'Mon compte'),
+          'assets/bar/$icon.svg',
+          reason: '$branch',
+        );
+      }
+    },
+  );
+
+  testWidgets(
     'the bar has its icons in colour, the shield lighter on the dark theme, and a ring around the one that is open',
     (tester) async {
       final server = FakeServer({

@@ -50,6 +50,7 @@ describe('sign-up', () => {
       name: 'Baloo',
       isAdmin: false,
       unitStaff: false,
+      branch: null,
       hasPassword: true,
       googleEmail: null,
     });

@@ -467,6 +467,19 @@ describe('Desk import', () => {
     assert.equal(deskImportedAt, (await call('/api/members', { token: admin })).data.lastDeskImport.at);
   });
 
+  test('an account is told the branch of its member, for the shirt of its icon: of the oldest age when they are in several sections, the unit staff before the Route and the Route before the others, and none when it is linked to no member', async () => {
+    const { call, admin, tokens, importDesk } = await startUnit(servers);
+    const branch = async (name) => (await call('/api/me', { token: tokens[name] ?? admin })).data.user.branch;
+    const branches = async (...names) => Promise.all(names.map(branch));
+    assert.deepEqual(await branches('Mowgli', 'Baloo', 'Kaa', 'Hathi', 'Akela'), ['louveteaux', 'louveteaux', 'eclaireurs', 'staff', null]);
+
+    const also = { 'Fonction principale': 'false' };
+    await importDesk(
+      csv(...UNIT, line(raksha, 'troupe', 'Animateur', also), line(baloo, 'iama', 'Iama local', also), line(kaa, 'clan', 'Animateur', also), line(hathi, 'clan', 'Animateur', also)),
+    );
+    assert.deepEqual(await branches('Raksha', 'Baloo', 'Kaa', 'Hathi'), ['eclaireurs', 'iama', 'route', 'staff']);
+  });
+
   test('an animateur invited by name has the account they open with the code linked to them, and is invited once', async () => {
     const { call, register, admin, importDesk, sections, people } = await start();
     await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur'), line(kaa, 'meute', 'Animateur')), true);
