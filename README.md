@@ -9,7 +9,7 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 | **Membres** | Le registre importé de Desk, par année scoute, par section et par fonction, avec les contacts, les familles et une recherche. Un administrateur y ajoute les années scoutes et choisit l'année en cours. |
 | **Compta** | Les comptes de chaque section, par année scoute et par activité, tenus par ses comptables : dépenses et recettes, comptes bancaires, débiteurs et créditeurs, récapitulatif par e-mail de ce qu'un tiers doit encore et de ce que la section lui doit, tickets de caisse scannés, lus et rangés dans un Google Drive ; factures de plusieurs pages, scannées ou importées en PDF, qui sont des dépenses dues à un fournisseur jusqu'à leur échéance ; [extraits de compte](#extraits-de-compte) importés de la banque et rapprochés des opérations. Plusieurs opérations d'une activité se sélectionnent pour être supprimées ou déplacées ensemble vers une autre. L'année d'une section s'exporte en PDF : récapitulatif et état de ses activités, totaux, catégories, puis le détail de chaque activité. |
 | **Attestations** | Les attestations fiscales de frais de garde que les Scouts envoient à l’unité, toutes dans un PDF : importé, il est découpé par enfant, chaque attestation va au membre de son nom (et de sa date de naissance), puis part par e-mail à ses parents, en pièce jointe. Pour le staff d’unité ; l’accueil ne le montre qu’à lui et aux administrateurs. |
-| **Ventes** | Les articles qu'une section vend, avec leur image (dans le Google Drive relié, sous « articles », puis la section), mis en vente ou retirés de la vente sans être supprimés, payés par un QR code de virement SEPA ou en espèces, puis validés en recettes par un comptable. |
+| **Ventes** | Les articles qu'une section vend, avec leur image (dans le Google Drive relié, sous « articles », puis la section), mis en vente ou retirés de la vente sans être supprimés, payés par un QR code de virement SEPA ou en espèces, ou vendus à crédit à un membre, que l'animateur choisit parmi toute l'unité (nom, totem et sections seulement), puis validés en recettes par un comptable : à crédit, la recette est due par le membre jusqu'à ce que son paiement soit noté dans la Compta. |
 | **Cotisations** | Ce que chaque membre doit pour l'année, selon le nombre d'animés de sa famille, un montant à part pour les animateurs et pour la Route, ou celui que le comptable fixe pour un membre en particulier, même 0 €, généré en recettes du staff d'unité, puis demandé par un e-mail avec ses QR codes de paiement et par des rappels ; qui a payé, qui n'a pas payé, et ce qui est reçu en solidarité. Pour le staff d'unité ; l'accueil ne le montre qu'à lui et aux administrateurs. |
 | **Locaux** | Les locaux de l'unité, que le staff d'unité définit et que les animateurs réservent pour leur section, d'une heure à une autre, sur un ou plusieurs jours ; selon le local, la réservation est confirmée d'office ou attend l'accord du staff d'unité. Un calendrier les montre mois par mois, parmi les réunions de l'unité. Les réservations confirmées s'affichent dans un Google Agenda. |
 | **Tâches** | Les [tâches des locaux](#tâches) (sortie des poubelles, nettoyage des communs), que le staff d'unité définit et planifie, à tour de rôle entre les sections ou une seule fois pour une ou plusieurs d'entre elles, qui les cochent une fois faites et se les échangent par un QR code ou par un lien. |
@@ -31,7 +31,7 @@ L'application et la webapp s'ouvrent sans connexion. Un bandeau, au-dessus de ch
 | Sans connexion | |
 | --- | --- |
 | **Lire** | Toute page déjà ouverte sur l'appareil, telle que le serveur l'a donnée la dernière fois. |
-| **Saisir** | Une vente (avec son QR code), son paiement et son annulation ; une dépense ou une recette, avec un nouveau tiers ; un ticket photographié et sa dépense ; une facture ; le paiement d'une cotisation et un montant solidaire. |
+| **Saisir** | Une vente (avec son QR code), son paiement, sa vente à crédit à un membre et son annulation ; une dépense ou une recette, avec un nouveau tiers ; un ticket photographié et sa dépense ; une facture ; le paiement d'une cotisation et un montant solidaire. |
 | **Le reste** | Demande une connexion : l'application le dit. |
 
 Le même bandeau dit « Nouvelle version disponible » dans une webapp restée ouverte pendant un déploiement : elle le demande au serveur en s'ouvrant, quand on y revient et quand la connexion revient. Touché, il charge la nouvelle version puis recharge la page ; un formulaire en cours est perdu, pas les saisies en attente.
@@ -127,7 +127,7 @@ Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage, et
 | Réservation à approuver | quelqu'un y réponde, ou qu'elle soit annulée ou passée |
 | Argent à payer | le membre ne doive plus rien à la section |
 | Facture à payer | toutes les factures annoncées soient payées |
-| Ventes à valider | toutes les ventes payées de la section soient dans la Compta |
+| Ventes à valider | toutes les ventes de la section, payées ou à crédit, soient dans la Compta |
 | Sauvegarde ou compte Google en panne | une copie soit faite, ou le compte lié à nouveau |
 
 Les autres notifications informent seulement : elles ne comptent que dans la rouge.

@@ -637,7 +637,7 @@ describe('The notifications of the money', () => {
     assert.deepEqual(await toDo('Baloo'), ['5 factures à payer']);
   });
 
-  test('on Mondays, a section’s treasurers are told of its paid sales still to validate', async () => {
+  test('on Mondays, a section’s treasurers are told of its sales, paid or on credit, still to validate', async () => {
     const { as, sections, activity, at, toDo } = await withBooks();
     const shop = `/api/sales/sections/${sections.louveteaux}`;
     const article = (await as('Raksha', 'POST', `${shop}/articles`, { name: 'Gaufres', price: 350, activityId: null, categoryId: null, onSale: true })).data;
@@ -645,7 +645,7 @@ describe('The notifications of the money', () => {
     assert.ok(sale.id);
     assert.deepEqual(await at('2099-01-05T09:00'), []);
     await as('Raksha', 'POST', `/api/sales/${sale.id}/paid`, { cash: true });
-    const said = `Baloo: Une vente à valider | MEUTE FLEUR ROUGE : elle est payée, et pas encore dans la Compta. | /sales/sections/${sections.louveteaux}`;
+    const said = `Baloo: Une vente à valider | MEUTE FLEUR ROUGE : elle n’est pas encore dans la Compta. | /sales/sections/${sections.louveteaux}`;
     assert.deepEqual(await at('2099-01-06T09:00'), []);
     assert.deepEqual(await at('2099-01-12T09:00'), [said]);
     assert.deepEqual(await at('2099-01-12T10:00'), []);
@@ -654,6 +654,11 @@ describe('The notifications of the money', () => {
     const { status } = await as('Baloo', 'POST', `${shop}/validate`, { lines: [{ id: sale.lines[0].id, activityId: activity.id, categoryId: null }] });
     assert.equal(status, 200);
     assert.deepEqual(await toDo('Baloo'), []);
+
+    const { members } = (await as('Raksha', 'GET', shop)).data;
+    const onCredit = (await as('Raksha', 'POST', `${shop}/sales`, { date: '2026-12-12', lines: [{ articleId: article.id, quantity: 1 }] })).data;
+    await as('Raksha', 'POST', `/api/sales/${onCredit.id}/credit`, { personId: members[0].id });
+    assert.deepEqual(await at('2099-01-26T09:00'), [said]);
   });
 });
 

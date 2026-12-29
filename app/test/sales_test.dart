@@ -49,6 +49,26 @@ const meuteAccount = {
   'iban': 'BE68539007547034',
 };
 
+/// As the server names the unit's members to an animateur who sells.
+const members = [
+  {
+    'id': 21,
+    'firstName': 'Kaa',
+    'lastName': 'Python',
+    'totem': null,
+    'cubTotem': null,
+    'sections': ['Troupe'],
+  },
+  {
+    'id': 22,
+    'firstName': 'Mowgli',
+    'lastName': 'Seeonee',
+    'totem': null,
+    'cubTotem': 'Grenouille',
+    'sections': ['Meute'],
+  },
+];
+
 String qrOf(int id, int amount, String text) => [
   'BCD',
   '002',
@@ -72,6 +92,7 @@ Map<String, dynamic> sale(
   bool cash = false,
   int? entryId,
   bool withQr = true,
+  String? debtor,
 }) {
   final amount = lines.fold(0, (sum, l) => sum + (l.$1['price'] as int) * l.$2);
   final what = [for (final (a, n) in lines) '$n × ${a['name']}'].join(', ');
@@ -95,9 +116,11 @@ Map<String, dynamic> sale(
     ],
     'description': 'Vente $id : $what',
     'bankAccountId': cash ? null : 7,
-    'paid': paid,
+    'paid': paid && debtor == null,
+    'debtorId': debtor == null ? null : 90,
+    'debtor': debtor,
     'seller': 'Raksha',
-    'qr': !paid && withQr
+    'qr': !paid && withQr && debtor == null
         ? qrOf(id, amount, 'Vente $id : ${what.replaceAll('×', 'x')}')
         : null,
   };
@@ -125,6 +148,7 @@ Map<String, dynamic> shop({
   'driveLinked': driveLinked,
   'articles': articles,
   'account': account,
+  'members': canSell ? members : const [],
   'sales': sales,
   'years': years,
   'activities': activities,
@@ -330,12 +354,72 @@ void main() {
         expect(server.bodiesOf('DELETE /api/sales/13'), isEmpty);
         await tester.tap(find.text('1 × Gaufres'));
         await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Annuler la vente'));
         await tester.tap(find.widgetWithText(TextButton, 'Annuler la vente'));
         await tester.pumpAndSettle();
         await tester.tap(find.widgetWithText(FilledButton, 'Annuler la vente'));
         await tester.pumpAndSettle();
         expect(server.bodiesOf('DELETE /api/sales/13'), hasLength(1));
         expect(find.text('En attente de paiement'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'an animateur sells on credit to a member of the unit, searched by totem: the sale no longer waits to be paid, and waits to be validated under the member’s name',
+      (tester) async {
+        var sales = <Map<String, dynamic>>[];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(sales: sales)),
+          'POST /api/sales/sections/1/sales': (_) {
+            sales = [
+              sale(12, [(calendar, 1)], paid: false),
+            ];
+            return (201, sales.single);
+          },
+          'POST /api/sales/12/credit': (_) {
+            sales = [
+              sale(12, [(calendar, 1)], debtor: 'Mowgli Seeonee'),
+            ];
+            return (200, sales.single);
+          },
+        });
+        await openShop(tester, server);
+        await tester.tap(find.byTooltip('Un de plus : Calendrier'));
+        await tester.pump();
+        await tester.tap(find.text('Encaisser ${euros(1000)}'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('À crédit, à un membre'));
+        await tester.tap(find.text('À crédit, à un membre'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Kaa Python'), findsOneWidget);
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Rechercher'),
+          'grenouille',
+        );
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Kaa Python'), findsNothing);
+        await tester.tap(find.textContaining('Mowgli Seeonee'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/sales/12/credit'), [
+          {'personId': 22},
+        ]);
+        expect(find.text('Vente 12'), findsNothing);
+        expect(find.text('En attente de paiement'), findsNothing);
+
+        await tester.tap(find.widgetWithText(Tab, 'Ventes'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Vente 12 · Raksha · À crédit : Mowgli Seeonee'),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            '1 vente en ${scoutYearLabel(current)}, dont ${euros(1000)} à crédit',
+          ),
+          findsOneWidget,
+        );
+        expect(find.text('À valider'), findsOneWidget);
       },
     );
 
@@ -870,7 +954,9 @@ void main() {
         await tester.tap(find.text(scoutYearLabel(current + 1)));
         await tester.pumpAndSettle();
         expect(
-          find.text('Aucune vente payée en ${scoutYearLabel(current + 1)}.'),
+          find.text(
+            'Aucune vente payée ou à crédit en ${scoutYearLabel(current + 1)}.',
+          ),
           findsOneWidget,
         );
       },
@@ -949,6 +1035,60 @@ void main() {
         expect(find.text('Validées'), findsOneWidget);
         expect(find.textContaining('Dans la comptabilité'), findsOneWidget);
         expect(find.text('Valider 1 vente · ${euros(350)}'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a treasurer validates a sale on credit, told which member owes what',
+      (tester) async {
+        final calendars = {...calendar, 'activityId': 30};
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (
+            200,
+            shop(
+              canValidate: true,
+              sales: [
+                sale(12, [(calendars, 2)], debtor: 'Kaa Python'),
+              ],
+              activities: [
+                {
+                  'id': 30,
+                  'yearId': 1,
+                  'name': 'Vente de calendriers',
+                  'closed': false,
+                },
+              ],
+            ),
+          ),
+          'POST /api/sales/sections/1/validate': (_) => (200, {'sales': []}),
+        });
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Ventes'));
+        await tester.pumpAndSettle();
+        final validate = find.text('Valider 1 vente · ${euros(2000)}');
+        await tester.scrollUntilVisible(
+          validate,
+          200,
+          scrollable: find.byType(Scrollable).last,
+        );
+        await tester.tap(validate);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Vente 12 : Kaa Python doit ${euros(2000)}, jusqu’à ce que son paiement soit noté dans la Compta.',
+          ),
+          findsOneWidget,
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Valider'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/sales/sections/1/validate'), [
+          {
+            'lines': [
+              {'id': 120, 'activityId': 30, 'categoryId': null},
+            ],
+          },
+        ]);
       },
     );
 

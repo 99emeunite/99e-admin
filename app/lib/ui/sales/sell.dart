@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
+import '../person_picker.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'article_image.dart';
@@ -13,7 +14,8 @@ import 'article_image.dart';
 String lineText(SaleLine l) => '${l.quantity} × ${l.name}';
 
 /// The section's articles on sale, each with how many the buyer takes, and the button that sells them;
-/// then the sales still waiting to be paid. [onChanged] once a sale is made, paid or cancelled.
+/// then the sales still waiting to be paid. [onChanged] once a sale is made, paid, sold on credit or
+/// cancelled.
 class SellTab extends StatefulWidget {
   const SellTab({super.key, required this.shop, required this.onChanged});
 
@@ -50,7 +52,7 @@ class _SellTabState extends State<SellTab> {
         _busy = false;
         _quantities.clear();
       });
-      await collect(context, sale);
+      await collect(context, sale, widget.shop.members);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
@@ -71,7 +73,7 @@ class _SellTabState extends State<SellTab> {
     );
     final unpaid = [
       for (final s in shop.sales)
-        if (!s.paid) s,
+        if (!s.over) s,
     ];
     return RefreshIndicator(
       onRefresh: widget.onChanged,
@@ -152,7 +154,7 @@ class _SellTabState extends State<SellTab> {
                   style: theme.textTheme.titleSmall,
                 ),
                 onTap: () async {
-                  await collect(context, s);
+                  await collect(context, s, shop.members);
                   await widget.onChanged();
                 },
               ),
@@ -164,16 +166,21 @@ class _SellTabState extends State<SellTab> {
 }
 
 /// Shows [sale]'s payment QR code to the buyer, until the seller says it is paid, by the transfer
-/// or in cash, or cancels it; closed, it waits to be paid.
-Future<void> collect(BuildContext context, Sale sale) => showDialog<void>(
+/// or in cash, sells it on credit to one of [members], or cancels it; closed, it waits to be paid.
+Future<void> collect(
+  BuildContext context,
+  Sale sale,
+  List<PersonSummary> members,
+) => showDialog<void>(
   context: context,
-  builder: (_) => PaymentDialog(sale: sale),
+  builder: (_) => PaymentDialog(sale: sale, members: members),
 );
 
 class PaymentDialog extends StatefulWidget {
-  const PaymentDialog({super.key, required this.sale});
+  const PaymentDialog({super.key, required this.sale, required this.members});
 
   final Sale sale;
+  final List<PersonSummary> members;
 
   @override
   State<PaymentDialog> createState() => _PaymentDialogState();
@@ -198,6 +205,22 @@ class _PaymentDialogState extends State<PaymentDialog> {
           _error = errorText(e);
         });
       }
+    }
+  }
+
+  Future<void> _sellOnCredit() async {
+    final app = context.readApp;
+    final choice = await showDialog<PersonChoice>(
+      context: context,
+      builder: (_) => PersonPicker(
+        title: 'À crédit : à qui ?',
+        intro:
+            'Le membre choisi devra ${euros(widget.sale.amount)} à la section dès qu’un comptable aura validé la vente.',
+        people: widget.members,
+      ),
+    );
+    if (choice is PickedPerson) {
+      await _do(() => app.sellOnCredit(widget.sale, choice.person));
     }
   }
 
@@ -304,6 +327,12 @@ class _PaymentDialogState extends State<PaymentDialog> {
               onPressed: _busy
                   ? null
                   : () => _do(() => app.salePaid(sale, cash: true)),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const AppIcon(AppIcons.user),
+              label: const Text('À crédit, à un membre'),
+              onPressed: _busy || widget.members.isEmpty ? null : _sellOnCredit,
             ),
             const SizedBox(height: 8),
             TextButton(

@@ -236,6 +236,8 @@ describe('Ventes: selling', () => {
       description: `Vente ${id} : 3 × Calendrier, 2 × Gaufres`,
       bankAccountId: account.id,
       paid: false,
+      debtorId: null,
+      debtor: null,
       seller: 'Raksha',
       qr: ['BCD', '002', '1', 'SCT', '', 'Unité scoute 99e', 'BE68539007547034', 'EUR37.00', '', '', `Vente ${id} : 3 x Calendrier, 2 x Gaufres`].join('\n'),
     });
@@ -398,6 +400,111 @@ describe('Ventes: selling', () => {
     const refused = await call(`/api/sales/${validated.id}`, { method: 'DELETE', token: tokens.Raksha });
     assert.deepEqual([refused.status, refused.data.error], [409, 'sale_validated']);
     assert.deepEqual((await shop('Raksha')).data.sales.map((x) => x.id), [validated.id]);
+  });
+});
+
+describe('Ventes: on credit', () => {
+  // As the app sends it, the member chosen among those of the section's page.
+  async function withCredit() {
+    const s = await withShop();
+    const members = (await s.shop('Raksha')).data.members;
+    const member = (firstName) => members.find((m) => m.firstName === firstName);
+    const credit = (sale, personId, who = 'Raksha') => s.call(`/api/sales/${sale.id}/credit`, { method: 'POST', token: s.tokens[who], body: { personId } });
+    const debts = async (who) => (await s.call('/api/me/debts', { token: s.tokens[who] })).data.sections;
+    return { ...s, member, credit, debts };
+  }
+
+  test('a section’s animateurs choose the debtor among the whole unit, of which they read the names, the totems and the sections only', async () => {
+    const { shop, member, sell, credit, calendar } = await withCredit();
+    const { data } = await shop('Raksha');
+    assert.deepEqual(data.members.map((m) => m.firstName).sort(), ['Bagheera', 'Baloo', 'Hathi', 'Kaa', 'Mowgli', 'Raksha']);
+    for (const m of data.members) assert.deepEqual(Object.keys(m), ['id', 'firstName', 'lastName', 'totem', 'cubTotem', 'sections']);
+    assert.deepEqual((await shop('Bagheera')).data.members, []);
+
+    const sale = (await sell([{ articleId: calendar.id, quantity: 1 }])).data;
+    assert.equal((await credit(sale, member('Mowgli').id, 'Kaa')).status, 403);
+    for (const personId of [null, 999, `${member('Mowgli').id}`]) {
+      const tried = await credit(sale, personId);
+      assert.deepEqual([tried.status, tried.data], [400, { error: 'invalid', field: 'personId' }], `${personId}`);
+    }
+  });
+
+  test('sold on credit, a sale is no longer to pay but to validate; a treasurer makes it an income the member owes until they pay it', async () => {
+    const s = await withCredit();
+    const { call, tokens, sell, credit, debts, member, calendar, account } = s;
+    const { activity, validate, into, books } = await withBooks(s);
+    const made = (await sell([{ articleId: calendar.id, quantity: 2 }])).data;
+    const { status, data: sale } = await credit(made, member('Kaa').id);
+    const debtor = `Kaa ${member('Kaa').lastName}`;
+    assert.deepEqual([status, sale.paid, sale.debtor, sale.qr, sale.bankAccountId], [200, false, debtor, null, account.id]);
+    const [listed] = (await call('/api/sales', { token: tokens.Baloo })).data.sections;
+    assert.deepEqual([listed.unpaid, listed.toValidate], [0, 1]);
+    assert.deepEqual(await debts('Kaa'), []);
+
+    assert.equal((await validate(into([sale], activity.id))).status, 200);
+    const [entry] = (await books()).entries;
+    assert.deepEqual(
+      [entry.kind, entry.amount, entry.description, entry.counterpartyName, entry.personId, entry.repaidOn, entry.bankAccountId],
+      ['income', 2000, sale.description, debtor, member('Kaa').id, null, account.id],
+    );
+    const [owed] = await debts('Kaa');
+    assert.deepEqual([owed.balance, owed.due.map((e) => e.description)], [2000, [sale.description]]);
+
+    await call(`/api/compta/entries/${entry.id}/repaid`, { method: 'PATCH', token: tokens.Baloo, body: { repaidOn: '2026-12-20' } });
+    assert.deepEqual(await debts('Kaa'), []);
+  });
+
+  test('a sale on credit of articles of two activities is an income of each, both due by the member, who is once among the debtors', async () => {
+    const s = await withCredit();
+    const { year, activity, validate, books } = await withBooks(s);
+    const other = (await s.call(`/api/compta/sections/${s.sections.louveteaux}/activities`, { method: 'POST', token: s.tokens.Baloo, body: { yearId: year.id, name: 'Vente de gaufres' } })).data;
+    const sale = (await s.credit((await s.sell([{ articleId: s.calendar.id, quantity: 1 }, { articleId: s.waffles.id, quantity: 1 }])).data, s.member('Mowgli').id)).data;
+    const [calendars, waffleLine] = sale.lines;
+    await validate({ lines: [{ id: calendars.id, activityId: activity.id, categoryId: null }, { id: waffleLine.id, activityId: other.id, categoryId: null }] });
+    const { entries, counterparties } = await books();
+    assert.deepEqual(entries.map((e) => [e.amount, e.personId]).sort((a, b) => b[0] - a[0]), [[1000, s.member('Mowgli').id], [350, s.member('Mowgli').id]]);
+    assert.equal(counterparties.filter((c) => c.kind === 'income' && c.personId === s.member('Mowgli').id).length, 1);
+  });
+
+  test('a sale is paid or on credit, not both; on credit, an animateur deletes it until it is in the books', async () => {
+    const { call, tokens, sell, paid, credit, member, shop, calendar } = await withCredit();
+    const lines = [{ articleId: calendar.id, quantity: 1 }];
+    const settled = (await paid((await sell(lines)).data, true)).data;
+    const late = await credit(settled, member('Mowgli').id);
+    assert.deepEqual([late.status, late.data.error], [409, 'sale_paid']);
+
+    const owed = (await credit((await sell(lines)).data, member('Mowgli').id)).data;
+    for (const again of [await paid(owed, true), await credit(owed, member('Kaa').id)]) {
+      assert.deepEqual([again.status, again.data.error], [409, 'sale_on_credit']);
+    }
+    assert.equal((await call(`/api/sales/${owed.id}`, { method: 'DELETE', token: tokens.Raksha })).status, 200);
+    assert.deepEqual((await shop('Raksha')).data.sales.map((x) => x.id), [settled.id]);
+  });
+
+  test('a sale made on credit without a connection arrives with its debtor; refused, nothing of it stays', async () => {
+    const { call, sections, tokens, member, shop, waffles } = await withCredit();
+    const offline = (reference, personId) =>
+      call(`/api/sales/sections/${sections.louveteaux}/sales`, {
+        method: 'POST',
+        token: tokens.Raksha,
+        body: { date: '2026-12-12', lines: [{ articleId: waffles.id, quantity: 2 }], reference, credit: { personId } },
+      });
+    const made = await offline('AAAAAA', member('Mowgli').id);
+    assert.deepEqual([made.status, made.data.paid, made.data.debtor, made.data.qr], [201, false, `Mowgli ${member('Mowgli').lastName}`, null]);
+    const unknown = await offline('BBBBBB', 999);
+    assert.deepEqual([unknown.status, unknown.data.field], [400, 'personId']);
+    assert.deepEqual((await shop('Raksha')).data.sales.map((x) => x.reference), ['AAAAAA']);
+  });
+
+  test('a member gone from Desk before their sale is validated still owes it, under their name', async () => {
+    const s = await withCredit();
+    const { activity, validate, into, books } = await withBooks(s);
+    const mowgli = s.member('Mowgli');
+    const sale = (await s.credit((await s.sell([{ articleId: s.calendar.id, quantity: 1 }])).data, mowgli.id)).data;
+    await s.importDesk(csv(...UNIT.slice(1)));
+    assert.equal((await s.shop('Raksha')).data.members.some((m) => m.id === mowgli.id), false);
+    assert.equal((await validate(into([sale], activity.id))).status, 200);
+    assert.deepEqual((await books()).entries.map((e) => [e.counterpartyName, e.personId, e.repaidOn]), [[`Mowgli ${mowgli.lastName}`, null, null]]);
   });
 });
 

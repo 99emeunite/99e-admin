@@ -110,6 +110,8 @@ String errorText(Object error) {
     'article_off_sale' => 'Un article de cette vente n’est plus en vente.',
     'article_name_taken' => 'La section a déjà un article de ce nom.',
     'sale_paid' => 'Cette vente est déjà payée.',
+    'sale_on_credit' =>
+      'Cette vente est déjà à crédit : un comptable de la section la valide, puis note son paiement dans la Compta.',
     'sale_validated' =>
       'Cette vente est déjà dans la comptabilité de la section : supprimes-y la recette d’abord.',
     'nothing_due' =>

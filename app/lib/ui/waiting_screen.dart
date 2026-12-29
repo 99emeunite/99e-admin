@@ -20,6 +20,8 @@ String _what(Waiting w) {
       'Vente ${s['reference']} · ${euros(s['amount'] as int)}',
     WaitingKind.salePaid =>
       'Vente ${s['number']} payée ${s['cash'] == true ? 'en espèces' : 'par virement'}',
+    WaitingKind.saleOnCredit =>
+      'Vente ${s['number']} à crédit : ${s['debtor']}',
     WaitingKind.saleCancelled => 'Vente ${s['number']} annulée',
     WaitingKind.counterparty => 'Tiers : ${s['name']}',
     WaitingKind.receipt => [

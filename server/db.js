@@ -1076,6 +1076,12 @@ const MIGRATIONS = [
   CREATE VIRTUAL TABLE cu_document_search USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2');
   CREATE VIRTUAL TABLE cu_agenda_search USING fts5(body, tokenize = 'unicode61 remove_diacritics 2');
   `,
+  // v72. A sale made on credit to a member, never paid itself: a treasurer makes it incomes due by
+  // that debtor. The debtor, not the person: it keeps its name when a Desk import removes the person.
+  `
+  ALTER TABLE sales ADD COLUMN counterparty_id INTEGER REFERENCES counterparties(id);
+  CREATE INDEX sales_counterparty ON sales(counterparty_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

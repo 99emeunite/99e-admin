@@ -28,7 +28,7 @@ const TYPES = {
   debt: { group: 'Argent', title: 'Argent à payer', detail: 'Quand tu dois de l’argent à une section : le lendemain, puis toutes les deux semaines jusqu’au paiement. Le montant ne s’affiche que dans l’application.', concerns: linked },
   repaid: { group: 'Argent', title: 'Dépense remboursée', detail: 'Quand une section te rembourse une dépense que tu as avancée.', concerns: linked },
   invoice: { group: 'Argent', title: 'Facture à payer', detail: 'Trois jours avant l’échéance d’une facture de ta section, puis si elle est dépassée.', concerns: treasurer },
-  sales_to_validate: { group: 'Argent', title: 'Ventes à valider', detail: 'Le lundi, s’il reste des ventes payées à mettre dans la Compta de ta section.', concerns: treasurer },
+  sales_to_validate: { group: 'Argent', title: 'Ventes à valider', detail: 'Le lundi, s’il reste des ventes payées ou à crédit à mettre dans la Compta de ta section.', concerns: treasurer },
   upkeep: { group: 'Administration', title: 'Sauvegarde ou compte Google en panne', detail: 'Après deux jours sans sauvegarde, ou si Google refuse l’accès à un compte lié ; puis chaque semaine.', concerns: admin },
   account_created: { group: 'Administration', title: 'Nouveau compte', detail: 'Quand une personne invitée a créé son compte.', concerns: admin },
 };

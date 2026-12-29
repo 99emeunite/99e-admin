@@ -1836,6 +1836,11 @@ class AppState extends ChangeNotifier {
               holder: account['holder'] as String?,
               iban: account['iban'] as String,
             ),
+      members: [
+        // Absent from a page the device kept before the sales on credit.
+        for (final m in data['members'] as List? ?? const [])
+          PersonSummary.fromJson(m as Map<String, dynamic>),
+      ],
       sales: [
         for (final s in data['sales'] as List)
           Sale.fromJson(s as Map<String, dynamic>),
@@ -1962,6 +1967,7 @@ class AppState extends ChangeNotifier {
         'description': cutDescription(description),
         'bankAccountId': account?.id,
         'paid': false,
+        'debtor': null,
         'seller': user!.name,
         'qr': switch (account) {
           (:final holder?, :final iban, id: _, name: _) => epc(
@@ -2008,6 +2014,30 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// On credit to [member], who owes it to the section once a treasurer validates it.
+  Future<void> sellOnCredit(Sale sale, PersonSummary member) async {
+    if (_waitingThat(sale.id) case final w?) {
+      w.body!['credit'] = {'personId': member.id};
+      w.shown.addAll({'debtor': member.name, 'qr': null});
+      return _saveWaiting();
+    }
+    final id = _named(sale.id);
+    await _enter(
+      _write(
+        WaitingKind.saleOnCredit,
+        'POST',
+        '/api/sales/$id/credit',
+        {'personId': member.id},
+        (_) => {
+          'saleId': id,
+          'sectionId': sale.sectionId,
+          'number': sale.number,
+          'debtor': member.name,
+        },
+      ),
+    );
+  }
+
   Future<void> cancelSale(Sale sale) async {
     if (_waitingThat(sale.id) case final w?) {
       _waiting.remove(w);
@@ -2024,7 +2054,7 @@ class AppState extends ChangeNotifier {
           'saleId': id,
           'sectionId': sale.sectionId,
           'number': sale.number,
-          'paid': sale.paid,
+          'over': sale.over,
         },
       ),
     );

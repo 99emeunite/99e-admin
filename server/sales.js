@@ -1,7 +1,8 @@
 import { HttpError, JPEG_START, fileBytes, int, startsWith, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { comptaRights, insertEntry, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
+import { comptaRights, debtorOf, insertEntry, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
+import { currentYearId, listPeople } from './desk.js';
 import { inFileName } from './drive.js';
 import { epc, sepa } from './epc.js';
 
@@ -37,18 +38,23 @@ function saleJson(s) {
     description: cut(description, DESCRIPTION),
     bankAccountId: s.bank_account_id,
     paid: s.paid === 1,
+    debtorId: s.counterparty_id,
+    debtor: s.debtor,
     seller: s.seller,
     // Only while it waits to be paid, to an account whose holder the QR code can name.
-    qr: s.paid === 0 && s.holder !== null ? epc(s, amount, sepa(description)) : null,
+    qr: s.paid === 0 && s.counterparty_id === null && s.holder !== null ? epc(s, amount, sepa(description)) : null,
   };
 }
+
+// Paid, or on credit to a member: for a treasurer to validate.
+const OVER = '(s.paid = 1 OR s.counterparty_id IS NOT NULL)';
 
 /** How many sales of the section wait to be paid, and to be validated into its books. */
 export const salesCount = (db, sectionId) =>
   db
     .prepare(
-      `SELECT COUNT(*) FILTER (WHERE paid = 0) AS unpaid,
-              COUNT(*) FILTER (WHERE paid = 1 AND EXISTS (SELECT 1 FROM sale_lines l WHERE l.sale_id = s.id AND l.entry_id IS NULL)) AS toValidate
+      `SELECT COUNT(*) FILTER (WHERE NOT ${OVER}) AS unpaid,
+              COUNT(*) FILTER (WHERE ${OVER} AND EXISTS (SELECT 1 FROM sale_lines l WHERE l.sale_id = s.id AND l.entry_id IS NULL)) AS toValidate
        FROM sales s WHERE section_id = ?`,
     )
     .get(sectionId);
@@ -104,11 +110,12 @@ export function addSalesRoutes(r, db, drive) {
   const sales = (where, ...args) =>
     db
       .prepare(
-        `SELECT s.id, s.reference, s.section_id, s.date, s.bank_account_id, s.paid, u.name AS seller, b.holder, b.iban,
+        `SELECT s.id, s.reference, s.section_id, s.date, s.bank_account_id, s.paid, s.counterparty_id, c.name AS debtor, u.name AS seller, b.holder, b.iban,
                 (SELECT json_group_array(json_object('id', l.id, 'articleId', l.article_id, 'name', l.name, 'price', l.price, 'quantity', l.quantity,
                                                    'activityId', l.activity_id, 'categoryId', l.category_id, 'entryId', l.entry_id) ORDER BY l.id)
                  FROM sale_lines l WHERE l.sale_id = s.id) AS lines
          FROM sales s LEFT JOIN users u ON u.id = s.sold_by LEFT JOIN bank_accounts b ON b.id = s.bank_account_id
+              LEFT JOIN counterparties c ON c.id = s.counterparty_id
          WHERE ${where} ORDER BY s.date DESC, s.id DESC`,
       )
       .all(...args)
@@ -146,6 +153,11 @@ export function addSalesRoutes(r, db, drive) {
       driveLinked: !!drive.linked(),
       articles: articles(section.id),
       account: account ?? null,
+      // Those its animateurs may sell to on credit: the whole unit, of which they read no more here
+      // than what tells one member from another.
+      members: rights.leads(section.id)
+        ? listPeople(db, currentYearId(db)).map(({ id, firstName, lastName, totem, cubTotem, sections }) => ({ id, firstName, lastName, totem, cubTotem, sections }))
+        : [],
       sales: sales('s.section_id = ?', section.id),
       years: db.prepare('SELECT id, start_year, is_current FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
       activities: db
@@ -263,14 +275,26 @@ export function addSalesRoutes(r, db, drive) {
     return { ok: true };
   });
 
+  const waitsForPayment = (sale) => {
+    if (sale.paid) throw new HttpError(409, 'sale_paid');
+    if (sale.debtorId !== null) throw new HttpError(409, 'sale_on_credit');
+  };
   const pay = (sale, cash) => {
+    waitsForPayment(sale);
     if (typeof cash !== 'boolean' || (!cash && sale.qr === null)) throw new HttpError(400, 'invalid', { field: 'cash' });
     db.prepare('UPDATE sales SET paid = 1, bank_account_id = CASE WHEN ? THEN NULL ELSE bank_account_id END WHERE id = ?').run(cash ? 1 : 0, sale.id);
+  };
+  const sellOnCredit = (sale, personId) => {
+    waitsForPayment(sale);
+    const member =
+      Number.isInteger(personId) && db.prepare('SELECT 1 FROM registrations WHERE person_id = ? AND scout_year_id = ?').get(personId, currentYearId(db));
+    if (!member) throw new HttpError(400, 'invalid', { field: 'personId' });
+    db.prepare('UPDATE sales SET counterparty_id = ? WHERE id = ?').run(debtorOf(db, personId), sale.id);
   };
   r.add('POST', '/api/sales/sections/:id/sales', (ctx) => {
     const { id: sectionId } = sectionOf(ctx);
     leader(ctx, sectionId);
-    const { date, lines, reference, paid } = ctx.body ?? {};
+    const { date, lines, reference, paid, credit } = ctx.body ?? {};
     if (!isDate(date)) throw new HttpError(400, 'invalid', { field: 'date' });
     if (reference !== undefined && !(typeof reference === 'string' && REFERENCE.test(reference))) throw new HttpError(400, 'invalid', { field: 'reference' });
     if (reference !== undefined && db.prepare('SELECT 1 FROM sales WHERE reference = ?').get(reference)) throw new HttpError(409, 'sale_reference_taken');
@@ -298,16 +322,21 @@ export function addSalesRoutes(r, db, drive) {
         const activityId = l.activity_id !== null && activityIssue(l.activity_id, sectionId) === null ? l.activity_id : null;
         line.run(id, l.id, l.name, l.price, l.quantity, activityId, l.category_id);
       }
-      // Made and paid without a connection, it arrives with how it was paid.
+      // Made and paid without a connection, it arrives with how it was paid, or on whose credit.
       if (paid !== undefined) pay(sales('s.id = ?', id)[0], paid?.cash);
+      if (credit !== undefined) sellOnCredit(sales('s.id = ?', id)[0], credit?.personId);
       return id;
     });
     return { status: 201, body: sales('s.id = ?', id)[0] };
   });
   r.add('POST', '/api/sales/:id/paid', (ctx) => {
     const sale = saleOf(ctx);
-    if (sale.paid) throw new HttpError(409, 'sale_paid');
     pay(sale, ctx.body?.cash);
+    return sales('s.id = ?', sale.id)[0];
+  });
+  r.add('POST', '/api/sales/:id/credit', (ctx) => {
+    const sale = saleOf(ctx);
+    tx(db, () => sellOnCredit(sale, ctx.body?.personId));
     return sales('s.id = ?', sale.id)[0];
   });
   // Once an income, the sale goes with its entry.
@@ -319,14 +348,15 @@ export function addSalesRoutes(r, db, drive) {
   });
 
   // Each line goes into the activity and the category the treasurer chose for it, by default its
-  // article's: a sale becomes one income per activity, split among its lines' categories.
+  // article's: a sale becomes one income per activity, split among its lines' categories, due by its
+  // debtor when it was made on credit.
   r.add('POST', '/api/sales/sections/:id/validate', (ctx) => {
     const { id: sectionId } = sectionOf(ctx);
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
     const { lines } = ctx.body ?? {};
     // A sale whose income was deleted from the books has its lines to validate again.
     const waiting = new Map();
-    for (const sale of sales('s.section_id = ? AND s.paid = 1', sectionId)) {
+    for (const sale of sales(`s.section_id = ? AND ${OVER}`, sectionId)) {
       for (const line of sale.lines) if (line.entryId === null) waiting.set(line.id, sale);
     }
     const chosen = new Map(Array.isArray(lines) ? lines.map((l) => [l?.id, l]) : []);
@@ -358,7 +388,7 @@ export function addSalesRoutes(r, db, drive) {
             activityId,
             categories: [...byCategory].map(([categoryId, ls]) => ({ categoryId, amount: total(ls) })),
             description: cut(describe(sale, group), DESCRIPTION),
-            counterpartyId: null,
+            counterpartyId: sale.debtorId,
             repaidOn: null,
             bankAccountId: sale.bankAccountId,
           });

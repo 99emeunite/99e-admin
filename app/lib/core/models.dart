@@ -116,8 +116,9 @@ class PersonSummary {
     totem: j['totem'] as String?,
     cubTotem: j['cubTotem'] as String?,
     sections: [for (final s in j['sections'] as List) s as String],
-    leader: j['leader'] as bool,
-    invited: j['invited'] as bool,
+    // A page of the Ventes says neither: its animateurs choose a member, and invite no one.
+    leader: j['leader'] == true,
+    invited: j['invited'] == true,
     userId: (j['user'] as Map<String, dynamic>?)?['id'] as int?,
   );
 
@@ -1610,6 +1611,7 @@ class Sale {
     required this.description,
     required this.bankAccountId,
     required this.paid,
+    required this.debtor,
     required this.seller,
     required this.qr,
   });
@@ -1637,6 +1639,7 @@ class Sale {
     description: j['description'] as String,
     bankAccountId: j['bankAccountId'] as int?,
     paid: j['paid'] as bool,
+    debtor: j['debtor'] as String?,
     seller: j['seller'] as String?,
     qr: j['qr'] as String?,
   );
@@ -1664,6 +1667,9 @@ class Sale {
   final int? bankAccountId;
   final bool paid;
 
+  /// The name of the member it was sold to on credit; null for a sale paid, or to pay, at once.
+  final String? debtor;
+
   /// The name of the account that sold it; null once that account is deleted.
   final String? seller;
 
@@ -1673,8 +1679,11 @@ class Sale {
   /// Each of its lines is in an income of the section.
   bool get inBooks => lines.every((l) => l.entryId != null);
 
-  /// Paid, received by the server, and not yet wholly in incomes of the section.
-  bool get toValidate => paid && !inBooks && !waiting;
+  /// Paid, or on credit to a member: nothing more is asked of its buyer in the Ventes.
+  bool get over => paid || debtor != null;
+
+  /// Over, received by the server, and not yet wholly in incomes of the section.
+  bool get toValidate => over && !inBooks && !waiting;
 
   /// What its lines not yet in the books amount to.
   int get amountToValidate => lines
@@ -1716,8 +1725,9 @@ typedef SalesAccount = ({int id, String name, String? holder, String iban});
 typedef SalesActivity = ({int id, int yearId, String name, bool closed});
 
 /// A section's page in the Ventes: its articles and every sale it made, the latest first; its
-/// activities of every year and the unit's income categories. [driveLinked] false while no Drive is
-/// linked to put an article's image in.
+/// activities of every year and the unit's income categories; the unit's [members], for its
+/// animateurs to sell to on credit. [driveLinked] false while no Drive is linked to put an article's
+/// image in.
 typedef Shop = ({
   Section section,
   bool canSell,
@@ -1725,6 +1735,7 @@ typedef Shop = ({
   bool driveLinked,
   List<Article> articles,
   SalesAccount? account,
+  List<PersonSummary> members,
   List<Sale> sales,
   List<ScoutYear> years,
   List<SalesActivity> activities,

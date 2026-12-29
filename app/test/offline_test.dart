@@ -17,6 +17,15 @@ Future<void> comeBack(WidgetTester tester, FakeServer server) async {
   await tester.pumpAndSettle();
 }
 
+/// From the payment of a sale, shown.
+Future<void> sellOnCreditToKaa(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('À crédit, à un membre'));
+  await tester.tap(find.text('À crédit, à un membre'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.textContaining('Kaa Python'));
+  await tester.pumpAndSettle();
+}
+
 /// What a sale made without a connection is called, read on the page.
 String referenceShown(WidgetTester tester) => tester
     .widget<Text>(find.textContaining(RegExp(r'^Vente [A-HJ-NP-Z2-9]{6}$')))
@@ -388,6 +397,91 @@ void main() {
         expect(server.bodiesOf('POST /api/sales/12/paid'), [
           {'cash': false},
           {'cash': false},
+        ]);
+        expect(find.textContaining('en attente'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'is made on credit to a member, whose name shows at once, and sent whole',
+      (tester) async {
+        var sales = <Map<String, dynamic>>[];
+        final server = await shopOffline(
+          tester,
+          sales: () => sales,
+          more: {
+            'POST /api/sales/sections/1/sales': (body) {
+              sales = [
+                {
+                  ...sale(12, [(waffles, 1)], debtor: 'Kaa Python'),
+                  'reference': body['reference'],
+                },
+              ];
+              return (201, sales.single);
+            },
+          },
+        );
+        await tester.tap(find.byTooltip('Un de plus : Gaufres'));
+        await tester.pump();
+        await tester.tap(find.text('Encaisser ${euros(350)}'));
+        await tester.pumpAndSettle();
+        final reference = referenceShown(tester);
+        await sellOnCreditToKaa(tester);
+        expect(find.text('En attente de paiement'), findsNothing);
+        await tester.tap(find.text('Ventes'));
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining(
+            'Vente $reference · Raksha · À crédit : Kaa Python · En attente d’envoi',
+          ),
+          findsOneWidget,
+        );
+
+        await comeBack(tester, server);
+        expect(server.bodiesOf('POST /api/sales/sections/1/sales').last, {
+          'date': today,
+          'lines': [
+            {'articleId': 6, 'quantity': 1},
+          ],
+          'reference': reference,
+          'credit': {'personId': 21},
+        });
+        expect(find.textContaining('En attente d’envoi'), findsNothing);
+        expect(find.textContaining('À crédit : Kaa Python'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'one the server already has is put on a member’s credit without a connection, which the server learns later',
+      (tester) async {
+        var sales = [
+          sale(12, [(calendar, 1)], paid: false),
+        ];
+        final server = await shopOffline(
+          tester,
+          sales: () => sales,
+          more: {
+            'POST /api/sales/12/credit': (_) {
+              sales = [
+                sale(12, [(calendar, 1)], debtor: 'Kaa Python'),
+              ];
+              return (200, sales.single);
+            },
+          },
+        );
+        await tester.tap(find.text('1 × Calendrier'));
+        await tester.pumpAndSettle();
+        await sellOnCreditToKaa(tester);
+        expect(find.text('En attente de paiement'), findsNothing);
+        await tester.tap(find.text('Ventes'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('À crédit : Kaa Python'), findsOneWidget);
+
+        await comeBack(tester, server);
+        // Tried at once, in vain, then sent.
+        expect(server.bodiesOf('POST /api/sales/12/credit'), [
+          {'personId': 21},
+          {'personId': 21},
         ]);
         expect(find.textContaining('en attente'), findsNothing);
       },

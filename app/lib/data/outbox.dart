@@ -5,6 +5,7 @@ import 'dart:math';
 enum WaitingKind {
   sale,
   salePaid,
+  saleOnCredit,
   saleCancelled,
   counterparty,
   receipt,
@@ -145,7 +146,7 @@ bool showWaiting(Waiting w, String path, Map<String, dynamic> page) {
   final dues = _dues.firstMatch(path)?.group(1);
   switch (w.kind) {
     case WaitingKind.sale:
-      final paid = shown['paid'] == true;
+      final over = shown['paid'] == true || shown['debtor'] != null;
       if (path == '/api/sales/sections/${shown['sectionId']}') {
         (page['sales'] as List).insert(0, _copy(shown));
         return true;
@@ -154,8 +155,8 @@ bool showWaiting(Waiting w, String path, Map<String, dynamic> page) {
           _count(
             page,
             shown['sectionId'],
-            unpaid: paid ? 0 : 1,
-            toValidate: paid ? 1 : 0,
+            unpaid: over ? 0 : 1,
+            toValidate: over ? 1 : 0,
           );
 
     case WaitingKind.salePaid:
@@ -170,6 +171,17 @@ bool showWaiting(Waiting w, String path, Map<String, dynamic> page) {
       return path == '/api/sales' &&
           _count(page, shown['sectionId'], unpaid: -1, toValidate: 1);
 
+    case WaitingKind.saleOnCredit:
+      if (path == '/api/sales/sections/${shown['sectionId']}') {
+        final sale = _withId(page['sales'], shown['saleId']);
+        if (sale == null || sale['debtor'] != null) return false;
+        sale['debtor'] = shown['debtor'];
+        sale['qr'] = null;
+        return true;
+      }
+      return path == '/api/sales' &&
+          _count(page, shown['sectionId'], unpaid: -1, toValidate: 1);
+
     case WaitingKind.saleCancelled:
       if (path == '/api/sales/sections/${shown['sectionId']}') {
         final sales = page['sales'] as List;
@@ -177,13 +189,14 @@ bool showWaiting(Waiting w, String path, Map<String, dynamic> page) {
         sales.removeWhere((s) => (s as Map)['id'] == shown['saleId']);
         return sales.length < before;
       }
-      final paid = shown['paid'] == true;
+      // 'paid': kept by the app as it was before the sales on credit.
+      final over = shown['over'] == true || shown['paid'] == true;
       return path == '/api/sales' &&
           _count(
             page,
             shown['sectionId'],
-            unpaid: paid ? 0 : -1,
-            toValidate: paid ? -1 : 0,
+            unpaid: over ? 0 : -1,
+            toValidate: over ? -1 : 0,
           );
 
     case WaitingKind.counterparty:

@@ -9,8 +9,8 @@ import '../scope.dart';
 import '../shell.dart';
 import 'sell.dart';
 
-/// What the section sold in a scout year, the sales paid in it: their total, by article, and each
-/// of them, those waiting to become incomes first, which its treasurers validate.
+/// What the section sold in a scout year, the sales paid or on credit in it: their total, by
+/// article, and each of them, those waiting to become incomes first, which its treasurers validate.
 class ResultsTab extends StatefulWidget {
   const ResultsTab({super.key, required this.shop, required this.onChanged});
 
@@ -68,7 +68,10 @@ class _ResultsTabState extends State<ResultsTab> {
           frDate(s.date),
           'Vente ${s.number}',
           ?s.seller,
-          s.bankAccountId == null ? 'Espèces' : 'Virement',
+          if (s.debtor case final debtor?)
+            'À crédit : $debtor'
+          else
+            s.bankAccountId == null ? 'Espèces' : 'Virement',
           if (s.inBooks) 'Dans la comptabilité',
           if (s.waiting) 'En attente d’envoi',
         ].join(' · '),
@@ -90,7 +93,7 @@ class _ResultsTabState extends State<ResultsTab> {
     final year = shop.years.where((y) => y.id == _yearId).firstOrNull;
     final sales = [
       for (final s in shop.sales)
-        if (s.paid && scoutYearOf(s.date) == year?.startYear) s,
+        if (s.over && scoutYearOf(s.date) == year?.startYear) s,
     ];
     final waiting = [
       for (final s in sales)
@@ -115,7 +118,14 @@ class _ResultsTabState extends State<ResultsTab> {
     int total(Iterable<Sale> of) => of.fold(0, (sum, s) => sum + s.amount);
     int toValidate(Iterable<Sale> of) =>
         of.fold(0, (sum, s) => sum + s.amountToValidate);
-    final cash = total(sales.where((s) => s.bankAccountId == null));
+    final cash = total(
+      sales.where((s) => s.debtor == null && s.bankAccountId == null),
+    );
+    final credit = total(sales.where((s) => s.debtor != null));
+    final apart = [
+      if (cash > 0) '${euros(cash)} en espèces',
+      if (credit > 0) '${euros(credit)} à crédit',
+    ];
     return RefreshIndicator(
       onRefresh: widget.onChanged,
       child: PageBody(
@@ -139,13 +149,13 @@ class _ResultsTabState extends State<ResultsTab> {
             ),
             const SizedBox(height: 16),
             if (sales.isEmpty)
-              Text('Aucune vente payée en ${year.label}.')
+              Text('Aucune vente payée ou à crédit en ${year.label}.')
             else ...[
               Text(euros(total(sales)), style: theme.textTheme.headlineMedium),
               Text(
                 [
                   '${salesText(sales.length)} en ${year.label}',
-                  if (cash > 0) 'dont ${euros(cash)} en espèces',
+                  if (apart.isNotEmpty) 'dont ${apart.join(' et ')}',
                 ].join(', '),
               ),
               if (waiting.isNotEmpty)
@@ -173,7 +183,7 @@ class _ResultsTabState extends State<ResultsTab> {
               Text('À valider', style: theme.textTheme.titleSmall),
               Text(
                 shop.canValidate
-                    ? 'Chaque vente cochée devient une recette de la section par activité de ses articles, à sa date, sur le compte où elle a été payée.'
+                    ? 'Chaque vente cochée devient une recette de la section par activité de ses articles, à sa date, sur le compte où elle a été payée ; à crédit, le membre la doit jusqu’à ce qu’un comptable note son paiement dans la Compta.'
                     : 'Un comptable de la section en fait des recettes de sa comptabilité.',
                 style: theme.textTheme.bodySmall,
               ),
@@ -339,6 +349,7 @@ class _ValidateDialogState extends State<ValidateDialog> {
     final section = widget.shop.section;
     final n = widget.sales.length;
     final total = widget.sales.fold(0, (sum, s) => sum + s.amountToValidate);
+    final onCredit = widget.sales.any((s) => s.debtor != null);
     return AlertDialog(
       title: Text('Valider ${salesText(n)}'),
       scrollable: true,
@@ -349,8 +360,15 @@ class _ValidateDialogState extends State<ValidateDialog> {
           Text(
             n > 1
                 ? '$n ventes de ${section.name}, ${euros(total)} en tout : chacune devient une recette par activité, à la date de la vente et sur le compte où elle a été payée.'
+                : onCredit
+                ? 'Une vente à crédit de ${section.name} de ${euros(total)} : elle devient une recette par activité, à sa date.'
                 : 'Une vente de ${section.name} de ${euros(total)} : elle devient une recette par activité, à sa date et sur le compte où elle a été payée.',
           ),
+          for (final s in widget.sales)
+            if (s.debtor case final debtor?)
+              Text(
+                'Vente ${s.number} : $debtor doit ${euros(s.amountToValidate)}, jusqu’à ce que son paiement soit noté dans la Compta.',
+              ),
           const SizedBox(height: 8),
           if (_activities.isEmpty)
             Text(
