@@ -1242,6 +1242,21 @@ const MIGRATIONS = [
   ALTER TABLE training_steps_v79 RENAME TO training_steps;
   CREATE INDEX training_steps_person ON training_steps(person_id);
   `,
+  // v80. The sizaine or the patrouille of an animé in their section, for a scout year (desk.js).
+  // patrol: the one they are in, null once taken out of Desk's; desk_patrol: Desk's at the last
+  // import, by which the next one tells what changed in Desk from what was changed in the app.
+  `
+  CREATE TABLE patrol_members (
+    scout_year_id INTEGER NOT NULL,
+    person_id INTEGER NOT NULL,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    patrol TEXT,
+    desk_patrol TEXT,
+    PRIMARY KEY (scout_year_id, person_id, section_id),
+    FOREIGN KEY (scout_year_id, person_id) REFERENCES registrations(scout_year_id, person_id) ON DELETE CASCADE
+  );
+  CREATE INDEX patrol_members_section ON patrol_members(section_id, scout_year_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

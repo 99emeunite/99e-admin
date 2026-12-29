@@ -351,7 +351,12 @@ class _DeskPreview extends StatelessWidget {
         for (final m in members)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: NameWithTotem(m.name, m.totem),
+            child: Row(
+              children: [
+                Expanded(child: NameWithTotem(m.name, m.totem)),
+                if (m.patrol case final patrol?) Text(patrol, style: muted),
+              ],
+            ),
           ),
       ],
     ];

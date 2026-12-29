@@ -535,7 +535,7 @@ class _CampParticipantsDialogState extends State<CampParticipantsDialog>
       children: [
         if (error case final error?) FormError(error),
         const Text(
-          'Coche ceux qui participent, un par un ou par section entière. Avec un compte relié à leur fiche, ils voient le camp dans leur module Camps, et les activités que tu publies.',
+          'Coche ceux qui participent, un par un, par sizaine ou patrouille, ou par section entière. Avec un compte relié à leur fiche, ils voient le camp dans leur module Camps, et les activités que tu publies.',
         ),
         const SizedBox(height: 8),
         Text(

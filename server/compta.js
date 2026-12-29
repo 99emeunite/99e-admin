@@ -661,7 +661,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
       // Their e-mail addresses and accounts are the treasurers' to repay them by.
       counterparties: canWrite ? counterpartiesOf(sectionId, yearId) : [],
       // Those its treasurers may charge an income each.
-      members: canWrite ? chargeableBy(sectionId, yearId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader })) : [],
+      members: canWrite ? chargeableBy(sectionId, yearId).map((m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader, patrol: m.patrol })) : [],
       entries: ofYear,
       // Its treasurers may choose anyone of the unit as a counterparty.
       totems: Object.fromEntries(totems(yearId).filter(([id]) => canWrite || inEntries.has(id))),

@@ -459,6 +459,7 @@ class AppState extends ChangeNotifier {
                   functions: [
                     for (final f in m['functions'] as List) f as String,
                   ],
+                  patrol: m['patrol'] as String?,
                   treasurer: m['treasurer'] == true,
                 ),
             ],
@@ -484,6 +485,23 @@ class AppState extends ChangeNotifier {
       ],
     );
   }
+
+  /// Makes the sizaine or patrouille [name] of [personIds] in the scout year [yearId]: a new one, or
+  /// the one named [from] until now, which no one left in it dissolves.
+  Future<void> definePatrol(
+    int sectionId, {
+    required int yearId,
+    required String? from,
+    required String name,
+    required List<int> personIds,
+  }) => _call(
+    () => api.patch('/api/members/sections/$sectionId/patrols', {
+      'yearId': yearId,
+      'from': from,
+      'name': name,
+      'personIds': personIds,
+    }),
+  );
 
   /// The délégués and suppléants délégués, [Person.functions] their roles, with the sections they
   /// lead.

@@ -47,7 +47,8 @@ class MembersChoice {
   int get hidden => ids.difference({for (final m in shown) m.id}).length;
 }
 
-/// Ticks members of the unit one by one or a whole section at once, filtered by section and by role.
+/// Ticks members of the unit one by one, or a whole section, sizaine or patrouille at once, filtered
+/// by section and by role.
 class MembersField extends StatelessWidget {
   const MembersField(this.choice, {super.key, required this.onChanged});
 
@@ -56,8 +57,37 @@ class MembersField extends StatelessWidget {
   /// Once [choice] is no longer the one shown.
   final VoidCallback onChanged;
 
-  Widget _section(String name, List<SectionMember> people) {
+  /// Ticks all of [people] at once, or none.
+  Widget _all(String name, List<SectionMember> people, {TextStyle? style}) {
     final chosen = people.where((m) => choice.ids.contains(m.id)).length;
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      tristate: true,
+      value: chosen == people.length
+          ? true
+          : chosen == 0
+          ? false
+          : null,
+      title: Text(name, style: style),
+      secondary: Text('$chosen sur ${people.length}'),
+      onChanged: (_) {
+        final ids = [for (final m in people) m.id];
+        chosen == people.length
+            ? choice.ids.removeAll(ids)
+            : choice.ids.addAll(ids);
+        onChanged();
+      },
+    );
+  }
+
+  Widget _section(
+    BuildContext context,
+    String name,
+    List<SectionMember> people,
+  ) {
+    final groups = byPatrol(people, (m) => m.patrol);
+    final divided = groups.any((g) => g.$1 != null);
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
       child: Padding(
@@ -65,40 +95,30 @@ class MembersField extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              tristate: true,
-              value: chosen == people.length
-                  ? true
-                  : chosen == 0
-                  ? false
-                  : null,
-              title: Text(name),
-              secondary: Text('$chosen sur ${people.length}'),
-              onChanged: (_) {
-                final ids = [for (final m in people) m.id];
-                chosen == people.length
-                    ? choice.ids.removeAll(ids)
-                    : choice.ids.addAll(ids);
-                onChanged();
-              },
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final m in people)
-                  FilterChip(
-                    label: Text(m.name),
-                    selected: choice.ids.contains(m.id),
-                    onSelected: (on) {
-                      on ? choice.ids.add(m.id) : choice.ids.remove(m.id);
-                      onChanged();
-                    },
-                  ),
-              ],
-            ),
+            _all(name, people),
+            for (final (patrol, members) in groups) ...[
+              if (divided)
+                _all(
+                  patrol ?? 'Autres',
+                  members,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final m in members)
+                    FilterChip(
+                      label: Text(m.name),
+                      selected: choice.ids.contains(m.id),
+                      onSelected: (on) {
+                        on ? choice.ids.add(m.id) : choice.ids.remove(m.id);
+                        onChanged();
+                      },
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -156,7 +176,7 @@ class MembersField extends StatelessWidget {
             child: Text('Aucun membre ne correspond.'),
           ),
         for (final section in {for (final m in shown) m.sectionName})
-          _section(section, [
+          _section(context, section, [
             for (final m in shown)
               if (m.sectionName == section) m,
           ]),

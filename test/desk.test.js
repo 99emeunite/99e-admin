@@ -62,8 +62,8 @@ describe('Desk import', () => {
           members: 2,
           state: 'created',
           people: [
-            { firstName: 'Mowgli', lastName: 'Jungle', totem: null, cubTotem: null, functions: ['Scout'] },
-            { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', cubTotem: 'Akela', functions: ['Animateur responsable'] },
+            { firstName: 'Mowgli', lastName: 'Jungle', totem: null, cubTotem: null, functions: ['Scout'], patrol: null },
+            { firstName: 'Baloo', lastName: 'Ours', totem: 'Ours brun', cubTotem: 'Akela', functions: ['Animateur responsable'], patrol: null },
           ],
         },
       ],
@@ -116,6 +116,7 @@ describe('Desk import', () => {
       family: [],
       cubTotem: { name: 'Akela', fixed: true },
       functions: ['Animateur responsable'],
+      patrol: null,
       treasurer: false,
     });
     assert.deepEqual((await people(list[3].id)).map((p) => [p.firstName, p.functions]), [['Baloo', ["Equipier d'unité"]]]);
@@ -145,8 +146,8 @@ describe('Desk import', () => {
           members: 2,
           state: 'kept',
           people: [
-            { firstName: 'Hathi', lastName: 'Éléphant', totem: null, cubTotem: null, functions: ['Scout'] },
-            { firstName: 'Mowgli', lastName: 'Jungle-Loup', totem: null, cubTotem: null, functions: ['Scout'] },
+            { firstName: 'Hathi', lastName: 'Éléphant', totem: null, cubTotem: null, functions: ['Scout'], patrol: null },
+            { firstName: 'Mowgli', lastName: 'Jungle-Loup', totem: null, cubTotem: null, functions: ['Scout'], patrol: null },
           ],
         },
         {
@@ -154,7 +155,7 @@ describe('Desk import', () => {
           branch: 'eclaireurs',
           members: 1,
           state: 'kept',
-          people: [{ firstName: 'Kaa', lastName: 'Python', totem: null, cubTotem: null, functions: ['Scout'] }],
+          people: [{ firstName: 'Kaa', lastName: 'Python', totem: null, cubTotem: null, functions: ['Scout'], patrol: null }],
         },
       ],
     });
@@ -572,10 +573,10 @@ describe('the members, a module', () => {
     const found = async (firstName) => (await call('/api/members', { token: tokens[firstName] })).data.people;
     const inMeute = await people('louveteaux');
     const asListed = (firstName, memberships) => {
-      const { treasurer, ...card } = inMeute.find((p) => p.firstName === firstName);
+      const { treasurer, patrol, ...card } = inMeute.find((p) => p.firstName === firstName);
       return { ...card, functions: memberships.flatMap((m) => m.functions), sections: memberships.map((m) => m.name), memberships };
     };
-    const inThe = (branch, name, functions, treasurer) => ({ sectionId: ids[branch], name, branch, functions, treasurer });
+    const inThe = (branch, name, functions, treasurer) => ({ sectionId: ids[branch], name, branch, functions, patrol: null, treasurer });
     const [cub, animateur, lead, ...others] = await found('Raksha');
     assert.deepEqual(cub, asListed('Mowgli', [inThe('louveteaux', 'MEUTE FLEUR ROUGE', ['Scout'], false)]));
     assert.deepEqual(cub.contacts.map((c) => [c.kind, c.firstName, c.mobile]), [['Mère', 'Raksha', '0470 11 22 33']]);
@@ -803,4 +804,85 @@ test('the sections imported before Desk’s name was kept apart take their name 
     ['Staff d’unité', null],
     ['Clan', null],
   ]);
+});
+
+describe('sizaines and patrouilles', () => {
+  const patrol = (name) => ({ 'Sizaine/Patrouillle': name });
+  const ikki = { 'ID Membre': '1000007', 'Membre : Nom': 'Porc-épic', 'Membre : Prénom': 'Ikki' };
+  /** The unit with a second cub, Ikki; [desk] gives the cubs' sizaines at an import. */
+  async function withCubs() {
+    const s = await startUnit(servers);
+    const { call, tokens, sections, year } = s;
+    const desk = (mowglis, ikkis) => s.importDesk(csv(line(mowgli, 'meute', 'Scout', patrol(mowglis)), line(ikki, 'meute', 'Scout', patrol(ikkis)), ...UNIT.slice(1)));
+    const read = async (who = 'Baloo') => (await call(`/api/members/sections/${sections.louveteaux}`, { token: tokens[who] })).data.people;
+    /** « Mowgli Bruns » for each cub. */
+    const sizaines = async () => (await read()).filter((p) => p.functions.includes('Scout')).map((p) => `${p.firstName} ${p.patrol}`);
+    const ids = async (...names) => (await read()).filter((p) => names.includes(p.firstName)).map((p) => p.id);
+    const define = async (name, names, { from = null, who = 'Baloo', section = sections.louveteaux } = {}) =>
+      call(`/api/members/sections/${section}/patrols`, { method: 'PATCH', token: who === 'Akela' ? s.admin : tokens[who], body: { yearId: year.id, from, name, personIds: await ids(...names) } });
+    return { ...s, desk, read, sizaines, ids, define };
+  }
+
+  test('an import gives each cub and each scout the one Desk has for them, shown before it is applied and wherever they are listed; an animateur has none', async () => {
+    const { desk, sizaines, read, call, admin, importDesk, sections, tokens } = await withCubs();
+    const preview = (await importDesk(csv(line(mowgli, 'meute', 'Scout', patrol('Bruns')), ...UNIT.slice(1)))).data;
+    assert.deepEqual(
+      preview.sections.find((s) => s.branch === 'louveteaux').people.map((p) => [p.firstName, p.patrol]),
+      [['Mowgli', 'Bruns'], ['Raksha', null], ['Baloo', null]],
+    );
+    await desk('Bruns', '');
+    assert.deepEqual(await sizaines(), ['Mowgli Bruns', 'Ikki null']);
+    assert.equal((await read()).find((p) => p.firstName === 'Baloo').patrol, null);
+    const registry = (await call('/api/members', { token: admin })).data.people.find((p) => p.firstName === 'Mowgli');
+    assert.equal(registry.memberships[0].patrol, 'Bruns');
+
+    const camp = (await call('/api/camps', { method: 'POST', token: tokens.Baloo, body: { name: 'Camp', place: '', fromDay: '2027-07-01', toDay: '2027-07-02', sectionIds: [sections.louveteaux] } })).data.id;
+    const members = (await call(`/api/camps/${camp}/members`, { token: tokens.Baloo })).data.members;
+    assert.deepEqual(members.filter((m) => !m.leader).map((m) => [m.name, m.patrol]), [['Ikki Porc-épic', null], ['Mowgli Jungle', 'Bruns']]);
+  });
+
+  test('the animateurs of the section, the unit staff and the administrators define one of its animés, rename it, move an animé to another and dissolve it; nobody else does', async () => {
+    const { define, sizaines, ids, call, tokens, year, sections } = await withCubs();
+    assert.equal((await define('Bruns', ['Mowgli'])).status, 200);
+    assert.deepEqual(await sizaines(), ['Mowgli Bruns']);
+    assert.equal((await define('Gris', ['Mowgli'], { from: 'Bruns', who: 'Hathi' })).status, 200);
+    assert.deepEqual(await sizaines(), ['Mowgli Gris']);
+    assert.equal((await define('Gris', [], { from: 'Gris', who: 'Akela' })).status, 200);
+    assert.deepEqual(await sizaines(), ['Mowgli null']);
+
+    for (const who of ['Kaa', 'Mowgli']) assert.equal((await define('Bruns', ['Mowgli'], { who })).status, 403, who);
+    assert.equal((await define('Bruns', [], { who: 'Hathi', section: sections.staff })).status, 404);
+    const refused = await define('Bruns', ['Baloo']);
+    assert.deepEqual([refused.status, refused.data.field], [400, 'personIds']);
+    assert.equal((await define(' ', ['Mowgli'])).data.field, 'name');
+    const elsewhere = await call(`/api/members/sections/${sections.eclaireurs}/patrols`, { method: 'PATCH', token: tokens.Kaa, body: { yearId: year.id, from: null, name: 'Aigles', personIds: await ids('Mowgli') } });
+    assert.equal(elsewhere.data.field, 'personIds');
+  });
+
+  test('two of a section do not have the same name; an animé put in one leaves the other', async () => {
+    const { desk, define, sizaines } = await withCubs();
+    await desk('Bruns', 'Gris');
+    assert.equal((await define('BRUNS', ['Ikki'])).data.error, 'patrol_name_taken');
+    assert.equal((await define('bruns', ['Ikki'], { from: 'Gris' })).data.error, 'patrol_name_taken');
+    assert.equal((await define('Bruns', ['Mowgli', 'Ikki'], { from: 'Bruns' })).status, 200);
+    assert.deepEqual(await sizaines(), ['Mowgli Bruns', 'Ikki Bruns']);
+  });
+
+  test('the next import keeps what was defined in the app, until Desk itself changes; emptied there, Desk takes away its own alone', async () => {
+    const { desk, define, sizaines } = await withCubs();
+    await desk('Bruns', '');
+    await define('Gris', ['Mowgli', 'Ikki']);
+    await desk('Bruns', '');
+    assert.deepEqual(await sizaines(), ['Mowgli Gris', 'Ikki Gris'], 'Desk says the same as before');
+    await desk('Blancs', '');
+    assert.deepEqual(await sizaines(), ['Mowgli Blancs', 'Ikki Gris'], 'Desk moved Mowgli');
+    await desk('', '');
+    assert.deepEqual(await sizaines(), ['Mowgli null', 'Ikki Gris'], 'Desk emptied its own');
+
+    // Dissolved in the app, one of Desk's does not come back by itself.
+    await desk('Noirs', '');
+    await define('Noirs', [], { from: 'Noirs' });
+    await desk('Noirs', '');
+    assert.deepEqual(await sizaines(), ['Mowgli null', 'Ikki Gris']);
+  });
 });

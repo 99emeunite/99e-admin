@@ -80,7 +80,14 @@ Map<String, dynamic> member(
   String name,
   String sectionName, {
   bool leader = false,
-}) => {'id': id, 'name': name, 'sectionName': sectionName, 'leader': leader};
+  String? patrol,
+}) => {
+  'id': id,
+  'name': name,
+  'sectionName': sectionName,
+  'leader': leader,
+  'patrol': patrol,
+};
 
 final unit = [
   member(10, 'Mowgli Jungle', 'Meute'),
@@ -825,4 +832,40 @@ void main() {
       expect(find.text('Rien n’est publié pour ce jour-là.'), findsOneWidget);
     },
   );
+
+  testWidgets('a whole patrouille takes part at once', (tester) async {
+    final asked = server(
+      grandCamp: () => planning(of: camp(sectionIds: [2])),
+      more: {
+        'GET /api/camps/1/members': (_) => (
+          200,
+          {
+            'members': [
+              member(20, 'Ikki Porc-épic', 'Troupe', patrol: 'Castors'),
+              member(21, 'Rama Buffle', 'Troupe', patrol: 'Aigles'),
+              member(22, 'Rikki Mangouste', 'Troupe', patrol: 'Castors'),
+              member(23, 'Kaa Python', 'Troupe', leader: true),
+            ],
+          },
+        ),
+        'PATCH /api/camps/1/participants': (_) => (200, {'ok': true}),
+      },
+    );
+    await pumpApp(tester, asked, user: baloo, location: '/camps/1');
+    await wholePage(tester);
+    await press(tester, find.text('Choisir les participants'));
+    final ys = [
+      for (final g in ['Aigles', 'Castors', 'Autres'])
+        tester.getTopLeft(find.widgetWithText(CheckboxListTile, g)).dy,
+    ];
+    expect(ys, orderedEquals([...ys]..sort()));
+    await press(tester, find.widgetWithText(CheckboxListTile, 'Castors'));
+    expect(find.text('2 participants'), findsOneWidget);
+    await press(tester, find.text('Enregistrer'));
+    expect(asked.bodiesOf('PATCH /api/camps/1/participants'), [
+      {
+        'personIds': [20, 22],
+      },
+    ]);
+  });
 }

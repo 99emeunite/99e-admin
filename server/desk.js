@@ -14,6 +14,8 @@ const BRANCH_OF = {
   'iama locaux': 'iama',
   '': 'staff',
 };
+/** The branches whose animés are in sizaines or in patrouilles; the baladins and the pionniers have none that last. */
+const PATROL_BRANCHES = ['louveteaux', 'eclaireurs'];
 const UNIT_STAFF_NAME = 'Staff d’unité';
 const REQUIRED = [
   'ID Membre', 'Membre : Nom', 'Membre : Prénom', 'Type de contact', 'FONCTION', 'Branche', 'Section', 'SECTION',
@@ -140,6 +142,9 @@ function read(bytes) {
   if (missing.length) throw new HttpError(400, 'desk_columns_missing', { columns: missing });
   const rows = lines.map((cells) => Object.fromEntries(names.map((n, i) => [n, (cells[i] ?? '').trim()])));
 
+  // « Sizaine/Patrouillle », as Desk spells it in December 2026.
+  const patrolColumn = names.find((n) => plain(n).startsWith('sizaine/patrouil'));
+
   const invalid = [];
   const unknownBranches = new Set();
   const people = new Map();
@@ -154,7 +159,7 @@ function read(bytes) {
     if (!branch) unknownBranches.add(r.Branche);
     let person = people.get(r['ID Membre']);
     if (!person) {
-      person = { deskId: r['ID Membre'], rows: [], functions: new Set(), delegations: new Set() };
+      person = { deskId: r['ID Membre'], rows: [], functions: new Set(), delegations: new Set(), patrols: new Map() };
       people.set(r['ID Membre'], person);
     }
     person.rows.push(r);
@@ -176,6 +181,7 @@ function read(bytes) {
     }
     sections.get(code).people.add(r['ID Membre']);
     person.functions.add(`${code}\u0000${r.FONCTION}`);
+    if (r.FONCTION === LED && r[patrolColumn]) person.patrols.set(code, r[patrolColumn]);
   });
   if (invalid.length) throw new HttpError(400, 'desk_invalid_rows', { lines: invalid });
   if (unknownBranches.size) throw new HttpError(400, 'desk_unknown_branch', { values: [...unknownBranches] });
@@ -230,6 +236,10 @@ export const LED = 'Scout';
  * « Iama local » or « Animateur », are not « Scout », though they lead nobody.
  */
 export const IN_ROUTE = "s.branch IN ('route', 'iama')";
+
+/** Of a membership m, in SQL: the row of its sizaine or patrouille, as o. */
+const WITH_PATROL =
+  'LEFT JOIN patrol_members o ON o.scout_year_id = m.scout_year_id AND o.person_id = m.person_id AND o.section_id = m.section_id';
 
 /** Null before an administrator makes the first scout year. */
 export const currentYearId = (db) => db.prepare('SELECT id FROM scout_years WHERE is_current').get()?.id ?? null;
@@ -332,6 +342,17 @@ export const recipientsOf = (themself, own, parents) => {
 export const byPerson = (a, b) => byName.compare(a.lastName, b.lastName) || byName.compare(a.firstName, b.firstName);
 
 /**
+ * The sizaine or patrouille of an animé after an import that gives [desk], null for none, from the
+ * row [kept] before it: Desk's once it changed there, else the one the app has. Desk no longer
+ * giving one takes away its own, not one chosen in the app.
+ */
+function patrolAfter(kept, desk) {
+  if (!kept) return desk;
+  const changedHere = kept.patrol !== kept.desk_patrol;
+  return desk === kept.desk_patrol || (desk === null && changedHere) ? kept.patrol : desk;
+}
+
+/**
  * The registry of the scout [year] becomes the file's: its people are those registered in it, with
  * the file's sections and functions; the other years keep theirs. Someone registered in no year any
  * more is removed. What a year has once, a person's details and contacts and a section's name in
@@ -379,6 +400,17 @@ function importDesk(db, file, year, userId, apply) {
       );
       const stored = db.prepare('SELECT cub_totem FROM people WHERE desk_id = ?');
       const storedCubTotem = (d) => stored.get(d)?.cub_totem ?? null;
+      const patrolsKept = new Map(
+        db
+          .prepare('SELECT p.desk_id, m.section_id, m.patrol, m.desk_patrol FROM patrol_members m JOIN people p ON p.id = m.person_id WHERE m.scout_year_id = ?')
+          .all(year.id)
+          .map((m) => [`${m.desk_id} ${m.section_id}`, m]),
+      );
+      const patrolIn = (p, code, section) => {
+        const led = p.functions.has(`${code}\u0000${LED}`) && PATROL_BRANCHES.includes(section.branch);
+        const desk = led ? (p.patrols.get(code) ?? null) : null;
+        return { desk, patrol: led ? patrolAfter(patrolsKept.get(`${p.deskId} ${section.id}`), desk) : null };
+      };
       const sections = [];
       const sectionId = new Map();
       for (const s of file.sections.values()) {
@@ -412,6 +444,7 @@ function importDesk(db, file, year, userId, apply) {
             totem: p.totem,
             cubTotem: cubTotem(functions.map((f) => ({ branch: row.branch, function: f })), storedCubTotem(d))?.name ?? null,
             functions,
+            patrol: patrolIn(p, s.code, row).patrol,
           };
         });
         sections.push({ id: row.id, code: s.code, name: row.name, branch: row.branch, members: s.people.size, state, people: people.sort(byPerson) });
@@ -434,6 +467,7 @@ function importDesk(db, file, year, userId, apply) {
       );
       const register = db.prepare('INSERT INTO registrations (scout_year_id, person_id, family) VALUES (?, ?, ?)');
       const member = db.prepare('INSERT INTO memberships (scout_year_id, person_id, section_id, function) VALUES (?, ?, ?, ?)');
+      const inPatrol = db.prepare('INSERT INTO patrol_members (scout_year_id, person_id, section_id, patrol, desk_patrol) VALUES (?, ?, ?, ?, ?)');
       const delegate = db.prepare('INSERT INTO delegates (scout_year_id, person_id, function) VALUES (?, ?, ?)');
       const contact = db.prepare(
         'INSERT INTO contacts (person_id, kind, last_name, first_name, email, phone, mobile) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -454,6 +488,10 @@ function importDesk(db, file, year, userId, apply) {
         for (const f of p.functions) {
           const [code, fn] = f.split('\u0000');
           member.run(year.id, id, sectionId.get(code), fn);
+        }
+        for (const s of sections.filter((s) => file.sections.get(s.code).people.has(p.deskId))) {
+          const { desk, patrol } = patrolIn(p, s.code, s);
+          if (desk !== null || patrol !== null) inPatrol.run(year.id, id, s.id, patrol, desk);
         }
         for (const fn of p.delegations) delegate.run(year.id, id, fn);
       }
@@ -593,20 +631,21 @@ export const listPeople = (db, yearId) => peopleIn(db, '?', yearId);
 
 /**
  * Every member of a section in a scout year, once for each section they are in: there an animé or an
- * animateur ([leader]), as all of the Route and of the unit staff are. The youngest branch first.
+ * animateur ([leader]), as all of the Route and of the unit staff are, with their sizaine or their
+ * patrouille if any. The youngest branch first.
  */
 export const listBySection = (db, yearId) =>
   db
     .prepare(
-      `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, MAX(m.function <> ? OR s.branch = 'staff' OR ${IN_ROUTE}) AS leader
-       FROM memberships m JOIN people p ON p.id = m.person_id JOIN sections s ON s.id = m.section_id
+      `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, o.patrol, MAX(m.function <> ? OR s.branch = 'staff' OR ${IN_ROUTE}) AS leader
+       FROM memberships m JOIN people p ON p.id = m.person_id JOIN sections s ON s.id = m.section_id ${WITH_PATROL}
        WHERE m.scout_year_id = ?
        GROUP BY p.id, s.id
        ORDER BY s.name COLLATE NOCASE, s.id, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
     )
     .all(LED, yearId)
     .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
-    .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, sectionId: p.section_id, sectionName: p.section_name, leader: p.leader === 1 }));
+    .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, sectionId: p.section_id, sectionName: p.section_name, leader: p.leader === 1, patrol: p.patrol }));
 
 /** Everyone who is or was a member, as in the last scout year they were. */
 export const listEveryone = (db) =>
@@ -661,9 +700,9 @@ export function addDeskRoutes(r, db) {
     const held = Map.groupBy(
       db
         .prepare(
-          `SELECT m.person_id, m.section_id, m.function, s.name, s.branch,
+          `SELECT m.person_id, m.section_id, m.function, s.name, s.branch, o.patrol,
                   EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = m.person_id AND t.section_id = m.section_id) AS treasurer
-           FROM memberships m JOIN sections s ON s.id = m.section_id WHERE m.scout_year_id = ?`,
+           FROM memberships m JOIN sections s ON s.id = m.section_id ${WITH_PATROL} WHERE m.scout_year_id = ?`,
         )
         .all(year.id)
         .sort(bySection),
@@ -689,6 +728,7 @@ export function addDeskRoutes(r, db) {
           name: ms[0].name,
           branch: ms[0].branch,
           functions: ms.map((m) => m.function),
+          patrol: ms[0].patrol,
           treasurer: !!(year.is_current && ms[0].treasurer),
         })),
       }))
@@ -743,9 +783,9 @@ export function addDeskRoutes(r, db) {
     const card = cardsIn(yearId);
     const people = db
       .prepare(
-        `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions,
+        `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions, o.patrol,
                 EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
-         FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id
+         FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id ${WITH_PATROL}
          WHERE m.section_id = ? AND m.scout_year_id = ? GROUP BY p.id`,
       )
       .all(id, yearId)
@@ -755,11 +795,41 @@ export function addDeskRoutes(r, db) {
           ...card(p),
           cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
           functions,
+          patrol: p.patrol,
           treasurer: !!(year.is_current && p.treasurer),
         };
       })
       .sort(byPerson);
     return { year: year && scoutYearJson(year), section: sectionJson(section), people };
+  });
+  // The sizaine or patrouille [name] of the section is made of [personIds], whatever one they were in:
+  // a new one, or the one named [from] until now, which none of them left in it dissolves. Whoever
+  // reads the section's members defines them.
+  r.add('PATCH', '/api/members/sections/:id/patrols', (ctx) => {
+    const id = readId(ctx);
+    const section = db.prepare('SELECT branch FROM sections WHERE id = ?').get(id);
+    if (!section || !PATROL_BRANCHES.includes(section.branch)) throw new HttpError(404, 'not_found');
+    if (!rightsOf(ctx.user).reads(id)) throw new HttpError(403, 'forbidden');
+    const { yearId, from, personIds } = ctx.body;
+    const name = str(ctx.body.name, { min: 1, max: 60, field: 'name' });
+    if (from !== null && typeof from !== 'string') throw new HttpError(400, 'invalid', { field: 'from' });
+    const led = db
+      .prepare(`SELECT m.person_id AS id, o.patrol FROM memberships m ${WITH_PATROL} WHERE m.section_id = ? AND m.scout_year_id = ? AND m.function = ?`)
+      .all(id, int(yearId, 1, Number.MAX_SAFE_INTEGER, 'yearId'), LED);
+    if (!Array.isArray(personIds) || !personIds.every((p) => led.some((m) => m.id === p))) throw new HttpError(400, 'invalid', { field: 'personIds' });
+    if (led.some((m) => m.patrol !== null && m.patrol !== from && plain(m.patrol) === plain(name))) throw new HttpError(409, 'patrol_name_taken');
+    const put = db.prepare(
+      `INSERT INTO patrol_members (scout_year_id, person_id, section_id, patrol) VALUES (?, ?, ?, ?)
+       ON CONFLICT (scout_year_id, person_id, section_id) DO UPDATE SET patrol = excluded.patrol`,
+    );
+    tx(db, () => {
+      for (const m of led) {
+        if (personIds.includes(m.id)) put.run(yearId, m.id, id, name);
+        else if (m.patrol !== null && m.patrol === from) put.run(yearId, m.id, id, null);
+      }
+      db.exec('DELETE FROM patrol_members WHERE patrol IS NULL AND desk_patrol IS NULL');
+    });
+    return { ok: true };
   });
   r.add('GET', '/api/members/delegates', (ctx) => {
     if (!rightsOf(ctx.user).all) throw new HttpError(403, 'forbidden');

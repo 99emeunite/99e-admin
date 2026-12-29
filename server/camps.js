@@ -72,7 +72,7 @@ export function addCampRoutes(r, db) {
     const gone = Map.groupBy(participantIds(camp).filter((id) => !known.has(id)), (id) => lastYear.get(id)?.id ?? null);
     return [...members, ...[...gone].flatMap(([yearId, ids]) => listBySection(db, yearId).filter((m) => ids.includes(m.id)))];
   };
-  const memberJson = (m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader });
+  const memberJson = (m) => ({ id: m.id, name: m.name, sectionName: m.sectionName, leader: m.leader, patrol: m.patrol });
   const participantsOf = (camp) => {
     const ids = new Set(participantIds(camp));
     return mayParticipate(camp).filter((m) => ids.has(m.id));

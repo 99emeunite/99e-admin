@@ -13,8 +13,10 @@ import '../shell.dart';
 import 'member_search.dart';
 import 'members_screen.dart';
 import 'members_year.dart';
+import 'patrol_dialog.dart';
 
-/// A section and its members in a scout year, as Desk lists them, grouped by function.
+/// A section and its members in a scout year, as Desk lists them, grouped by function, the animés by
+/// sizaine or patrouille, which whoever reads the page may define.
 class SectionScreen extends StatefulWidget {
   const SectionScreen({super.key, required this.sectionId, this.yearId});
 
@@ -100,6 +102,93 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
     await _load();
   }
 
+  Widget _member(Person p) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    title: NameWithTotem(p.name, p.shownTotem),
+    subtitle: p.birthDate == null ? null : Text(bornText(p.birthDate!)),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (p.treasurer)
+          const Tooltip(
+            message: 'Comptable de la section',
+            child: AppIcon(AppIcons.wallet),
+          ),
+        if (p.userName != null)
+          Tooltip(
+            message: 'Compte : ${p.userName}',
+            child: const AppIcon(AppIcons.userCircle),
+          ),
+      ],
+    ),
+    onTap: () => _show(p),
+  );
+
+  /// Opens the sizaine or patrouille [name] of [section], or a new one.
+  Future<void> _define(
+    Section section,
+    List<Person> people, [
+    String? name,
+  ]) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => PatrolDialog(
+        section: section,
+        yearId: _year!.id,
+        name: name,
+        led: [
+          for (final p in people)
+            if (p.functions.contains(ledFunction)) p,
+        ],
+      ),
+    );
+    if (saved == true) await _load();
+  }
+
+  /// The animés [found] among [people], by sizaine or patrouille.
+  List<Widget> _patrols(
+    Section section,
+    List<Person> people,
+    List<Person> found,
+  ) {
+    final kind = section.branch.patrol!;
+    final theme = Theme.of(context);
+    final groups = byPatrol(found, (p) => p.patrol);
+    return [
+      for (final (name, members) in groups) ...[
+        if (name != null || groups.length > 1)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  name == null
+                      ? 'Sans ${kind.toLowerCase()} (${members.length})'
+                      : '$kind $name (${members.length})',
+                  style: theme.textTheme.labelLarge,
+                ),
+              ),
+              if (name != null)
+                IconButton(
+                  tooltip: 'Modifier : $kind $name',
+                  icon: const AppIcon(AppIcons.pencilSimple),
+                  onPressed: () => _define(section, people, name),
+                ),
+            ],
+          ),
+        for (final p in members) _member(p),
+      ],
+      const SizedBox(height: 8),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          icon: const Icon(LineIcons.plus),
+          label: Text('Nouvelle ${kind.toLowerCase()}'),
+          onPressed: () => _define(section, people),
+        ),
+      ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final section = _section;
@@ -176,30 +265,10 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
                       '$function (${members.length})',
                       style: Theme.of(context).textTheme.titleSmall,
                     ),
-                    for (final p in members)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: NameWithTotem(p.name, p.shownTotem),
-                        subtitle: p.birthDate == null
-                            ? null
-                            : Text(bornText(p.birthDate!)),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (p.treasurer)
-                              const Tooltip(
-                                message: 'Comptable de la section',
-                                child: AppIcon(AppIcons.wallet),
-                              ),
-                            if (p.userName != null)
-                              Tooltip(
-                                message: 'Compte : ${p.userName}',
-                                child: const AppIcon(AppIcons.userCircle),
-                              ),
-                          ],
-                        ),
-                        onTap: () => _show(p),
-                      ),
+                    if (function == _led && section.branch.patrol != null)
+                      ..._patrols(section, people, members)
+                    else
+                      for (final p in members) _member(p),
                   ],
                 ],
               ),
@@ -211,8 +280,9 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
 /// Desk's functions that lead the section, or the unit, first.
 const _leads = ['Animateur responsable', "Animateur d'unité"];
 
-/// Desk's « Scout »: the members led, shown last.
+/// Desk's « Scout »: the members led, shown last, under [_led].
 const ledFunction = 'Scout';
+const _led = 'Animés';
 
 /// Desk names a function in the singular. One missing here keeps Desk's name.
 const _plurals = {
@@ -245,7 +315,7 @@ List<(String, List<T>)> byFunction<T>(
       return byRank != 0 ? byRank : a.compareTo(b);
     });
   String title(String f) {
-    if (f == ledFunction) return 'Animés';
+    if (f == ledFunction) return _led;
     if (f.isEmpty) return 'Sans fonction';
     return groups[f]!.length > 1 ? _plurals[f] ?? f : f;
   }

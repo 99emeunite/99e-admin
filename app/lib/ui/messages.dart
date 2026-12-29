@@ -39,6 +39,7 @@ String errorText(Object error) {
       'Importe d’abord de Desk les membres de cette année, dans le module Membres : les accès de chacun viennent des membres de l’année en cours.',
     'activity_name_taken' =>
       'Cette année, une activité de ce nom existe déjà dans la section.',
+    'patrol_name_taken' => 'La section en a déjà une de ce nom.',
     'section_name_taken' => 'Une section porte déjà ce nom.',
     'category_name_taken' => 'Une catégorie de cette liste porte déjà ce nom.',
     'category_in_use' =>

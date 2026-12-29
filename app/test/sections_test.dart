@@ -1743,4 +1743,142 @@ void main() {
       expect(find.text('Baloo Ours · Akela'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'the animés of a meute are listed by sizaine, those in none last; a reader of the page makes a new one, or changes one, and dissolves it once confirmed',
+    (tester) async {
+      Map<String, dynamic> cub(
+        int id,
+        String first,
+        String last, [
+        String? sizaine,
+      ]) => {
+        ...person(id, first, last, ['Scout']),
+        'patrol': sizaine,
+      };
+      final server = FakeServer({
+        'GET /api/me': (_) =>
+            (200, {'user': userJson(id: 2, name: 'Baloo', isAdmin: false)}),
+        'GET /api/members/sections/3': (_) => (
+          200,
+          {
+            'year': thisYear,
+            'section': meute,
+            'people': [
+              cub(1, 'Mowgli', 'Jungle'),
+              cub(2, 'Rikki', 'Mangouste', 'Gris'),
+              cub(3, 'Ikki', 'Porc-épic', 'Bruns'),
+              cub(4, 'Rama', 'Buffle', 'Gris'),
+              person(5, 'Baloo', 'Ours', ['Animateur']),
+            ],
+          },
+        ),
+        'PATCH /api/members/sections/3/patrols': (_) => (200, {'ok': true}),
+      });
+      Future<void> press(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      List<Map<String, dynamic>> sent() =>
+          server.bodiesOf('PATCH /api/members/sections/3/patrols');
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(id: 2, name: 'Baloo', isAdmin: false),
+        location: '/members/sections/3',
+      );
+      await wholePage(tester);
+      final ys = [
+        for (final h in [
+          'Animés (4)',
+          'Sizaine Bruns (1)',
+          'Ikki Porc-épic',
+          'Sizaine Gris (2)',
+          'Rikki Mangouste',
+          'Sans sizaine (1)',
+          'Mowgli Jungle',
+        ])
+          tester.getTopLeft(find.text(h)).dy,
+      ];
+      expect(ys, orderedEquals([...ys]..sort()));
+
+      await press(find.text('Nouvelle sizaine'));
+      expect(find.widgetWithText(FilterChip, 'Baloo Ours'), findsNothing);
+      await tester.enterText(field('Nom'), 'Blancs');
+      await press(find.widgetWithText(FilterChip, 'Mowgli Jungle'));
+      await press(find.widgetWithText(FilterChip, 'Rama Buffle · Gris'));
+      await press(find.text('Enregistrer'));
+      expect(sent().last, {
+        'yearId': 1,
+        'from': null,
+        'name': 'Blancs',
+        'personIds': [1, 4],
+      });
+
+      await press(find.byTooltip('Modifier : Sizaine Gris'));
+      await tester.enterText(field('Nom'), 'Loups gris');
+      await press(find.widgetWithText(FilterChip, 'Rama Buffle'));
+      await press(find.text('Enregistrer'));
+      expect(sent().last, {
+        'yearId': 1,
+        'from': 'Gris',
+        'name': 'Loups gris',
+        'personIds': [2],
+      });
+
+      await press(find.byTooltip('Modifier : Sizaine Bruns'));
+      await press(find.text('Supprimer la sizaine'));
+      expect(find.text('Supprimer la sizaine Bruns ?'), findsOneWidget);
+      expect(sent(), hasLength(2));
+      await press(find.text('Supprimer'));
+      expect(sent().last, {
+        'yearId': 1,
+        'from': 'Bruns',
+        'name': 'Bruns',
+        'personIds': [],
+      });
+      expect(find.text('Nouvelle sizaine'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a member’s page says their patrouille beside what they are in the troupe; a section of another branch has none to define',
+    (tester) async {
+      final kaa = registered(person(4, 'Kaa', 'Python', ['Scout']), [troupe]);
+      (kaa['memberships'] as List).cast<Map>().single['patrol'] = 'Aigles';
+      const poste = {'id': 6, 'name': 'Poste', 'branch': 'pionniers'};
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/auth/status': (_) => (200, status()),
+        'GET /api/members': (_) => (200, registryJson([troupe], people: [kaa])),
+        'GET /api/members/sections/6': (_) => (
+          200,
+          {
+            'year': thisYear,
+            'section': poste,
+            'people': [
+              person(7, 'Akru', 'Aigle', ['Scout']),
+            ],
+          },
+        ),
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/members/people/4',
+      );
+      await wholePage(tester);
+      expect(find.text('Animé · Patrouille : Aigles'), findsOneWidget);
+
+      GoRouter.of(
+        tester.element(find.text('Animé · Patrouille : Aigles')),
+      ).go('/members/sections/6');
+      await tester.pumpAndSettle();
+      expect(find.text('Akru Aigle'), findsOneWidget);
+      expect(find.textContaining('Nouvelle'), findsNothing);
+    },
+  );
 }

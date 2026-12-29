@@ -228,8 +228,11 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
           leading: BranchLogo(m.branch, size: 40),
           title: Text(m.name),
           subtitle: [
-            for (final f in m.functions) f == ledFunction ? 'Animé' : f,
-          ].join(', '),
+            [
+              for (final f in m.functions) f == ledFunction ? 'Animé' : f,
+            ].join(', '),
+            if (m.patrol case final patrol?) '${m.branch.patrol} : $patrol',
+          ].join(' · '),
           to: registry.sections.any((s) => s.id == m.sectionId)
               ? membersPath('sections/${m.sectionId}', widget.yearId)
               : null,

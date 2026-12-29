@@ -1,5 +1,7 @@
 import 'dart:typed_data';
 
+import 'search.dart';
+
 class User {
   const User({
     required this.id,
@@ -191,6 +193,31 @@ enum Branch {
 
   final String label;
   final String logo;
+
+  /// What its animés are in, by their name for one; null for a branch without groups that last.
+  String? get patrol => switch (this) {
+    louveteaux => 'Sizaine',
+    eclaireurs => 'Patrouille',
+    _ => null,
+  };
+}
+
+/// [members] by the sizaine or patrouille [patrolOf] gives them, by name, those in none last.
+List<(String?, List<T>)> byPatrol<T>(
+  List<T> members,
+  String? Function(T) patrolOf,
+) {
+  final names = {for (final m in members) ?patrolOf(m)}.toList()
+    ..sort((a, b) => plain(a).compareTo(plain(b)));
+  return [
+    for (final name in [...names, null])
+      if ([
+            for (final m in members)
+              if (patrolOf(m) == name) m,
+          ]
+          case final inIt when inIt.isNotEmpty)
+        (name, inIt),
+  ];
 }
 
 class Section {
@@ -232,12 +259,14 @@ class Section {
 /// A member with the names of the sections they are in.
 typedef PersonInSections = ({Person person, List<String> sections});
 
-/// What a member is in one of their sections; [treasurer]: they keep its books.
+/// What a member is in one of their sections, with their sizaine or their patrouille ([patrol]);
+/// [treasurer]: they keep its books.
 typedef Membership = ({
   int sectionId,
   String name,
   Branch branch,
   List<String> functions,
+  String? patrol,
   bool treasurer,
 });
 
@@ -315,6 +344,7 @@ class Person {
     this.userId,
     this.userName,
     this.functions = const [],
+    this.patrol,
     this.treasurer = false,
   });
 
@@ -368,6 +398,7 @@ class Person {
       userId: user?['id'] as int?,
       userName: user?['name'] as String?,
       functions: [for (final f in j['functions'] as List) f as String],
+      patrol: j['patrol'] as String?,
       treasurer: j['treasurer'] == true,
     );
   }
@@ -406,6 +437,9 @@ class Person {
 
   /// In the section listed.
   final List<String> functions;
+
+  /// Their sizaine or their patrouille in the section listed.
+  final String? patrol;
 
   /// Keeps the books of the section listed.
   final bool treasurer;
@@ -1069,13 +1103,15 @@ typedef BankAccountFields = ({
 typedef Balance = ({int income, int expenses});
 
 /// A member of the unit in one of their sections, there an animé or else an animateur ([leader]), as
-/// all of the Route and of the unit staff are; listed once for each section they are in.
+/// all of the Route and of the unit staff are, with their sizaine or their patrouille ([patrol]);
+/// listed once for each section they are in.
 class SectionMember {
   const SectionMember({
     required this.id,
     required this.name,
     required this.sectionName,
     required this.leader,
+    this.patrol,
   });
 
   factory SectionMember.fromJson(Map<String, dynamic> j) => SectionMember(
@@ -1083,12 +1119,14 @@ class SectionMember {
     name: j['name'] as String,
     sectionName: j['sectionName'] as String,
     leader: j['leader'] as bool,
+    patrol: j['patrol'] as String?,
   );
 
   final int id;
   final String name;
   final String sectionName;
   final bool leader;
+  final String? patrol;
 }
 
 /// A section's page for a scout year: its expenses and income and its transfers, the latest first,
@@ -1390,7 +1428,12 @@ typedef DeskChanging = ({
 });
 
 /// A member as a Desk file lists them in a section.
-typedef DeskListed = ({String name, String? totem, List<String> functions});
+typedef DeskListed = ({
+  String name,
+  String? totem,
+  List<String> functions,
+  String? patrol,
+});
 
 /// What a Desk import does, or would do.
 class DeskImport {
@@ -1413,6 +1456,7 @@ class DeskImport {
       name: name(p),
       totem: totemShown(p['totem'] as String?, p['cubTotem'] as String?),
       functions: strings(p['functions']),
+      patrol: p['patrol'] as String?,
     );
     List<DeskMoving> moving(Object? list) => [
       for (final p in (list as List).cast<Map<String, dynamic>>())

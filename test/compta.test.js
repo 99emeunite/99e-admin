@@ -688,9 +688,9 @@ describe('Compta: a section’s expenses and income', () => {
     const id = (firstName) => meute.find((p) => p.firstName === firstName).id;
     const meuteOf = { sectionName: 'MEUTE FLEUR ROUGE' };
     assert.deepEqual((await books('Baloo')).data.members.filter((m) => m.sectionName === meuteOf.sectionName), [
-      { id: id('Baloo'), name: 'Baloo Ours', ...meuteOf, leader: true },
-      { id: id('Mowgli'), name: 'Mowgli Jungle', ...meuteOf, leader: false },
-      { id: id('Raksha'), name: 'Raksha Louve', ...meuteOf, leader: true },
+      { id: id('Baloo'), name: 'Baloo Ours', ...meuteOf, leader: true, patrol: null },
+      { id: id('Mowgli'), name: 'Mowgli Jungle', ...meuteOf, leader: false, patrol: null },
+      { id: id('Raksha'), name: 'Raksha Louve', ...meuteOf, leader: true, patrol: null },
     ], 'its own');
     assert.deepEqual((await books('Raksha')).data.members, [], 'not a treasurer');
 
