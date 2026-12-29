@@ -72,6 +72,12 @@ void main() {
       await tester.tap(find.byTooltip('Passer en mode admin'));
       await tester.pumpAndSettle();
       expect(find.text('Agenda des locaux : non relié'), findsOneWidget);
+
+      // Android's back gesture leaves it too.
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Compta'), findsOneWidget);
+      expect(find.text('Connexions'), findsNothing);
     },
   );
 

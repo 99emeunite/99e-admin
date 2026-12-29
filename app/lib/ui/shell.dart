@@ -39,42 +39,50 @@ class Shell extends StatelessWidget {
     final module = modules
         .where((m) => location == m.path || location.startsWith('${m.path}/'))
         .firstOrNull;
-    return Scaffold(
-      appBar: PageBar(
-        leading: location == '/'
-            ? const Center(child: UnitLogo(size: 36))
-            : Center(
-                child: BarButton(
-                  tooltip: 'Modules',
-                  icon: 'modules',
-                  onPressed: () => context.go('/'),
+    // A page of the bar takes the place of the home page: with none beneath it, Android's back
+    // gesture would close the app.
+    return PopScope(
+      canPop: location == '/',
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) context.go('/');
+      },
+      child: Scaffold(
+        appBar: PageBar(
+          leading: location == '/'
+              ? const Center(child: UnitLogo(size: 36))
+              : Center(
+                  child: BarButton(
+                    tooltip: 'Modules',
+                    icon: 'modules',
+                    onPressed: () => context.go('/'),
+                  ),
                 ),
-              ),
-        title: Text(
-          module?.name ??
-              switch (location) {
-                '/account' => 'Mon compte',
-                notificationsPath => 'Notifications',
-                _ => appName,
-              },
-        ),
-        actions: [
-          if (context.app.user?.isAdmin ?? false)
-            _AdminModeButton(memory: memory),
-          NotificationsButton(location: location),
-          BarButton(
-            tooltip: 'Mon compte',
-            icon: switch (context.app.user?.branch) {
-              null => 'account',
-              Branch.route || Branch.iama => 'account_route',
-              final branch => 'account_${branch.name}',
-            },
-            isSelected: location == '/account',
-            onPressed: () => context.go('/account'),
+          title: Text(
+            module?.name ??
+                switch (location) {
+                  '/account' => 'Mon compte',
+                  notificationsPath => 'Notifications',
+                  _ => appName,
+                },
           ),
-        ],
+          actions: [
+            if (context.app.user?.isAdmin ?? false)
+              _AdminModeButton(memory: memory),
+            NotificationsButton(location: location),
+            BarButton(
+              tooltip: 'Mon compte',
+              icon: switch (context.app.user?.branch) {
+                null => 'account',
+                Branch.route || Branch.iama => 'account_route',
+                final branch => 'account_${branch.name}',
+              },
+              isSelected: location == '/account',
+              onPressed: () => context.go('/account'),
+            ),
+          ],
+        ),
+        body: child,
       ),
-      body: child,
     );
   }
 }
@@ -111,48 +119,57 @@ class AdminShell extends StatelessWidget {
     );
     void go(int i) => context.go(_destinations[i].path);
     final wide = MediaQuery.sizeOf(context).width >= 720;
-    return Scaffold(
-      appBar: PageBar(
-        backgroundColor: scheme.primaryContainer,
-        foregroundColor: scheme.onPrimaryContainer,
-        beside: wide ? _railWidth + _railLine : 0,
-        title: const Text('Administration'),
-        actions: [
-          NotificationsButton(location: location),
-          _AdminModeButton(memory: memory, on: true),
-        ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) context.go(memory.usual ?? '/');
+      },
+      child: Scaffold(
+        appBar: PageBar(
+          backgroundColor: scheme.primaryContainer,
+          foregroundColor: scheme.onPrimaryContainer,
+          beside: wide ? _railWidth + _railLine : 0,
+          title: const Text('Administration'),
+          actions: [
+            NotificationsButton(location: location),
+            _AdminModeButton(memory: memory, on: true),
+          ],
+        ),
+        body: wide
+            ? Row(
+                children: [
+                  NavigationRail(
+                    minWidth: _railWidth,
+                    selectedIndex: selected < 0 ? null : selected,
+                    onDestinationSelected: go,
+                    labelType: NavigationRailLabelType.all,
+                    destinations: [
+                      for (final d in _destinations)
+                        NavigationRailDestination(
+                          icon: AppIcon(d.icon),
+                          label: Text(d.label),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: _railLine),
+                  Expanded(child: child),
+                ],
+              )
+            : child,
+        bottomNavigationBar: wide
+            ? null
+            : NavigationBar(
+                selectedIndex: selected < 0 ? 0 : selected,
+                onDestinationSelected: go,
+                destinations: [
+                  for (final d in _destinations)
+                    NavigationDestination(
+                      icon: AppIcon(d.icon),
+                      label: d.label,
+                    ),
+                ],
+              ),
       ),
-      body: wide
-          ? Row(
-              children: [
-                NavigationRail(
-                  minWidth: _railWidth,
-                  selectedIndex: selected < 0 ? null : selected,
-                  onDestinationSelected: go,
-                  labelType: NavigationRailLabelType.all,
-                  destinations: [
-                    for (final d in _destinations)
-                      NavigationRailDestination(
-                        icon: AppIcon(d.icon),
-                        label: Text(d.label),
-                      ),
-                  ],
-                ),
-                const VerticalDivider(width: _railLine),
-                Expanded(child: child),
-              ],
-            )
-          : child,
-      bottomNavigationBar: wide
-          ? null
-          : NavigationBar(
-              selectedIndex: selected < 0 ? 0 : selected,
-              onDestinationSelected: go,
-              destinations: [
-                for (final d in _destinations)
-                  NavigationDestination(icon: AppIcon(d.icon), label: d.label),
-              ],
-            ),
     );
   }
 }

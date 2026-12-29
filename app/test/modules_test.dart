@@ -1,4 +1,5 @@
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:admin_scouts/data/app_state.dart';
@@ -68,6 +69,80 @@ void main() {
       await tester.tap(find.byTooltip('Modules'));
       await tester.pumpAndSettle();
       expect(find.text('Bonjour Baloo'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Android’s back gesture closes a dialog, then the page over a module, then the module; it leaves the app from the home page alone',
+    (tester) async {
+      // Android closes the app by itself, without asking it, once told that nothing is left to go
+      // back to.
+      bool? handlesBack;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'SystemNavigator.setFrameworkHandlesBack') {
+            handlesBack = call.arguments as bool;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      Future<void> back() async {
+        expect(handlesBack, isTrue);
+        expect(await tester.binding.handlePopRoute(), isTrue);
+        await tester.pumpAndSettle();
+      }
+
+      final staff = userJson(isAdmin: false, unitStaff: true);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': staff}),
+        'GET /api/rooms': (_) => (
+          200,
+          {
+            'reads': true,
+            'decides': true,
+            'linked': true,
+            'calendarLinked': true,
+            'meetingsLinked': false,
+            'today': '2099-01-06',
+            'sections': [],
+            'rooms': [],
+            'bookings': [],
+          },
+        ),
+        'GET /api/rooms/bookings': (_) => (200, {'bookings': []}),
+      });
+      await pumpApp(tester, server, user: staff, location: '/rooms/list');
+      await tester.tap(find.text('Nouveau local'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      await back();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('Liste des locaux'), findsOneWidget);
+
+      await back();
+      expect(find.text('Liste des locaux'), findsNothing);
+      expect(find.byTooltip('Modules'), findsOneWidget);
+
+      await back();
+      expect(find.text('Bonjour Akela'), findsOneWidget);
+      expect(handlesBack, isFalse);
+      expect(await tester.binding.handlePopRoute(), isFalse);
+
+      for (final page in ['Mon compte', 'Notifications']) {
+        await tester.tap(find.byTooltip(page));
+        await tester.pumpAndSettle();
+        await back();
+        expect(find.text('Bonjour Akela'), findsOneWidget);
+      }
     },
   );
 
