@@ -101,21 +101,24 @@ export function insertEntry(db, sectionId, kind, e) {
   return id;
 }
 
+/** The id of a member among the unit's debtors: one not yet among them becomes one, with their name and e-mail address from Desk. */
+export const debtorOf = (db, personId) =>
+  (
+    db.prepare(`SELECT id FROM counterparties WHERE kind = 'income' AND person_id = ?`).get(personId) ??
+    db
+      .prepare(
+        `INSERT INTO counterparties (kind, person_id, name, email, iban, created_at)
+         SELECT 'income', id, first_name || ' ' || last_name, email, NULL, ? FROM people WHERE id = ? RETURNING id`,
+      )
+      .get(Date.now(), personId)
+  ).id;
+
 /**
- * An income of the section due by each member of [incomes], its fields read as readEntry reads them:
- * one not yet among the debtors becomes one, with their name and e-mail address from Desk. The
- * incomes share the id of the first, for the books to show them together; their ids.
+ * An income of the section due by each member of [incomes], its fields read as readEntry reads them.
+ * The incomes share the id of the first, for the books to show them together; their ids.
  */
 export function insertMemberIncomes(db, sectionId, incomes) {
-  const debtorOf = db.prepare(`SELECT id FROM counterparties WHERE kind = 'income' AND person_id = ?`);
-  const addDebtor = db.prepare(
-    `INSERT INTO counterparties (kind, person_id, name, email, iban, created_at)
-     SELECT 'income', id, first_name || ' ' || last_name, email, NULL, ? FROM people WHERE id = ? RETURNING id`,
-  );
-  const made = incomes.map(({ personId, ...e }) => {
-    const debtor = debtorOf.get(personId) ?? addDebtor.get(Date.now(), personId);
-    return insertEntry(db, sectionId, 'income', { ...e, counterpartyId: debtor.id });
-  });
+  const made = incomes.map(({ personId, ...e }) => insertEntry(db, sectionId, 'income', { ...e, counterpartyId: debtorOf(db, personId) }));
   db.prepare('UPDATE entries SET batch_id = ? WHERE id IN (SELECT value FROM json_each(?))').run(made[0], JSON.stringify(made));
   return made;
 }
