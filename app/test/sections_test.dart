@@ -619,7 +619,7 @@ void main() {
   );
 
   testWidgets(
-    'a section opens on its members, each with their totem, Akela for the meute’s lead: its lead first, then the other staff, the Animés last; with its name in Desk',
+    'a section opens on its members, each with their totem, Akela for the meute’s lead: the animateurs first, the animateur responsable, named so, at their head, the Animés last; with its name in Desk',
     (tester) async {
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
@@ -672,9 +672,8 @@ void main() {
         findsOneWidget,
       );
       final headers = [
-        'Animateur responsable (1)',
+        'Animateurs (2)',
         'Baloo Ours · Akela',
-        'Animateur (1)',
         // No louveteau totem entered yet: Desk's.
         'Akru Aigle · Aigle royal',
         'Animés (2)',
@@ -683,6 +682,14 @@ void main() {
       final ys = [for (final h in headers) tester.getTopLeft(find.text(h)).dy];
       expect(ys, orderedEquals([...ys]..sort()));
       expect(find.textContaining('Scout'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Baloo Ours · Akela'),
+          matching: find.textContaining('Animateur responsable · 04/03/2016'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Animateur responsable'), findsOneWidget);
       // A member without a totem shows only their name.
       expect(find.text('Mowgli Jungle'), findsOneWidget);
 
@@ -697,14 +704,16 @@ void main() {
     (tester) async {
       const plurals = {
         'Animateur': 'Animateurs',
-        'Animateur responsable': 'Animateurs responsables',
         "Animateur d'unité": "Animateurs d'unité",
         "Equipier d'unité": "Equipiers d'unité",
         'Délégué': 'Délégués',
         'Suppléant délégué': 'Suppléants délégués',
       };
       final functions = plurals.keys.toList();
-      var people = [person(1, 'Akru', 'Aigle', functions)];
+      // Counted once among the animateurs, though they hold both functions.
+      var people = [
+        person(1, 'Akru', 'Aigle', [...functions, 'Animateur responsable']),
+      ];
       final server = FakeServer({
         'GET /api/me': (_) => (200, {'user': userJson()}),
         'GET /api/members/sections/3': (_) => (
@@ -1096,13 +1105,14 @@ void main() {
                 {
                   'name': 'MEUTE FLEUR ROUGE',
                   'branch': 'louveteaux',
-                  'members': 3,
+                  'members': 4,
                   'state': 'created',
                   'people': [
                     member('Mowgli', 'Jungle', null, 'functions', ['Scout']),
                     member('Akru', 'Aigle', 'Aigle royal', 'functions', [
                       'Scout',
                     ]),
+                    member('Raksha', 'Louve', null, 'functions', ['Animateur']),
                     member('Baloo', 'Ours', 'Ours brun', 'functions', [
                       'Animateur responsable',
                     ], cubTotem: 'Akela'),
@@ -1146,7 +1156,7 @@ void main() {
       expect(find.text('Raksha Louve · Louve grise'), findsOneWidget);
       expect(find.text('1 membre change de section.'), findsOneWidget);
       expect(find.text('MEUTE FLEUR ROUGE → LA TROUPE'), findsOneWidget);
-      expect(find.text('3 membres · nouvelle section'), findsOneWidget);
+      expect(find.text('4 membres · nouvelle section'), findsOneWidget);
       expect(
         find.text('8 membres · rejoint la section du même nom'),
         findsOneWidget,
@@ -1161,10 +1171,12 @@ void main() {
 
       // A section unfolds on its members, its lead first, the Animés last.
       expect(find.text('Akru Aigle · Aigle royal'), findsNothing);
-      await tester.tap(find.text('3 membres · nouvelle section'));
+      await tester.tap(find.text('4 membres · nouvelle section'));
       await tester.pumpAndSettle();
       final lines = [
-        'Animateur responsable (1)',
+        'Animateurs (2)',
+        'Animateur responsable',
+        'Raksha Louve',
         'Animés (2)',
         'Akru Aigle · Aigle royal',
       ];
@@ -1699,7 +1711,7 @@ void main() {
 
       await search('akela');
       expect(find.text('Baloo Ours · Akela'), findsOneWidget);
-      expect(find.text('Animateur responsable (1)'), findsOneWidget);
+      expect(find.text('Animateur (1)'), findsOneWidget);
       expect(find.textContaining('Animés'), findsNothing);
       expect(find.text('Mowgli Jungle'), findsNothing);
 

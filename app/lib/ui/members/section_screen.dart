@@ -102,35 +102,34 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
     await _load();
   }
 
-  Widget _member(Person p) => ListTile(
-    contentPadding: EdgeInsets.zero,
-    title: NameWithTotem(p.name, p.shownTotem),
-    subtitle: p.birthDate == null && p.sectionYear == null
-        ? null
-        : Text(
-            [
-              if (p.birthDate case final born?) bornText(born),
-              if (p.sectionYear case final sectionYear?)
-                sectionYearText(sectionYear),
-            ].join(' · '),
-          ),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (p.treasurer)
-          const Tooltip(
-            message: 'Comptable de la section',
-            child: AppIcon(AppIcons.wallet),
-          ),
-        if (p.userName != null)
-          Tooltip(
-            message: 'Compte : ${p.userName}',
-            child: const AppIcon(AppIcons.userCircle),
-          ),
-      ],
-    ),
-    onTap: () => _show(p),
-  );
+  Widget _member(Person p) {
+    final details = [
+      if (p.functions.contains(animateurResponsable)) animateurResponsable,
+      if (p.birthDate case final born?) bornText(born),
+      if (p.sectionYear case final sectionYear?) sectionYearText(sectionYear),
+    ];
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: NameWithTotem(p.name, p.shownTotem),
+      subtitle: details.isEmpty ? null : Text(details.join(' · ')),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (p.treasurer)
+            const Tooltip(
+              message: 'Comptable de la section',
+              child: AppIcon(AppIcons.wallet),
+            ),
+          if (p.userName != null)
+            Tooltip(
+              message: 'Compte : ${p.userName}',
+              child: const AppIcon(AppIcons.userCircle),
+            ),
+        ],
+      ),
+      onTap: () => _show(p),
+    );
+  }
 
   /// Opens the sizaine or patrouille [name] of [section], or a new one.
   Future<void> _define(
@@ -285,8 +284,11 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
   }
 }
 
-/// Desk's functions that lead the section, or the unit, first.
-const _leads = ['Animateur responsable', "Animateur d'unité"];
+/// Desk's function for who leads a section, listed first among its [_animateur]s.
+const animateurResponsable = 'Animateur responsable';
+const _animateur = 'Animateur';
+
+const _shownFirst = ["Animateur d'unité", _animateur];
 
 /// Desk's « Scout »: the members led, shown last, under [_led].
 const ledFunction = 'Scout';
@@ -294,29 +296,36 @@ const _led = 'Animés';
 
 /// Desk names a function in the singular. One missing here keeps Desk's name.
 const _plurals = {
-  'Animateur': 'Animateurs',
-  'Animateur responsable': 'Animateurs responsables',
+  _animateur: 'Animateurs',
   "Animateur d'unité": "Animateurs d'unité",
   "Equipier d'unité": "Equipiers d'unité",
   'Délégué': 'Délégués',
   'Suppléant délégué': 'Suppléants délégués',
 };
 
-/// The leads first, then the other functions in alphabetical order, the members led (« Animés »)
+/// [_shownFirst], then the other functions in alphabetical order, the members led (« Animés »)
 /// last.
 List<(String, List<T>)> byFunction<T>(
   List<T> members,
   List<String> Function(T) functionsOf,
 ) {
   final groups = <String, List<T>>{};
-  for (final m in members) {
-    for (final f in functionsOf(m)) {
+  bool leads(T m) => functionsOf(m).contains(animateurResponsable);
+  for (final m in [
+    ...members.where(leads),
+    ...members.where((m) => !leads(m)),
+  ]) {
+    // A set: Desk may give someone both functions in one section.
+    for (final f in {
+      for (final f in functionsOf(m))
+        f == animateurResponsable ? _animateur : f,
+    }) {
       (groups[f] ??= []).add(m);
     }
   }
   int rank(String f) => f == ledFunction
-      ? _leads.length + 1
-      : (_leads.contains(f) ? _leads.indexOf(f) : _leads.length);
+      ? _shownFirst.length + 1
+      : (_shownFirst.contains(f) ? _shownFirst.indexOf(f) : _shownFirst.length);
   final functions = groups.keys.toList()
     ..sort((a, b) {
       final byRank = rank(a).compareTo(rank(b));

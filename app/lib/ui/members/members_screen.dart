@@ -354,6 +354,8 @@ class _DeskPreview extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(child: NameWithTotem(m.name, m.totem)),
+                if (m.functions.contains(animateurResponsable))
+                  Text(animateurResponsable, style: muted),
                 if (m.patrol case final patrol?) Text(patrol, style: muted),
               ],
             ),
