@@ -259,6 +259,24 @@ class Section {
 /// A member with the names of the sections they are in.
 typedef PersonInSections = ({Person person, List<String> sections});
 
+/// The year an animé is in, in their section, of how many ([of]), and the one their birth date gives
+/// ([byBirth]), another when it was changed in the app; each null when it is not known.
+typedef SectionYear = ({int? year, int? byBirth, int of});
+
+/// Null for an animateur, and in a branch without a set number of years.
+SectionYear? sectionYearFrom(dynamic json) => switch (json) {
+  {
+    'year': final int? year,
+    'byBirth': final int? byBirth,
+    'of': final int of,
+  } =>
+    (year: year, byBirth: byBirth, of: of),
+  _ => null,
+};
+
+/// « 1re », « 2e ».
+String ordinal(int n) => n == 1 ? '1re' : '${n}e';
+
 /// What a member is in one of their sections, with their sizaine or their patrouille ([patrol]);
 /// [treasurer]: they keep its books.
 typedef Membership = ({
@@ -267,6 +285,7 @@ typedef Membership = ({
   Branch branch,
   List<String> functions,
   String? patrol,
+  SectionYear? sectionYear,
   bool treasurer,
 });
 
@@ -345,6 +364,7 @@ class Person {
     this.userName,
     this.functions = const [],
     this.patrol,
+    this.sectionYear,
     this.treasurer = false,
   });
 
@@ -399,6 +419,7 @@ class Person {
       userName: user?['name'] as String?,
       functions: [for (final f in j['functions'] as List) f as String],
       patrol: j['patrol'] as String?,
+      sectionYear: sectionYearFrom(j['sectionYear']),
       treasurer: j['treasurer'] == true,
     );
   }
@@ -440,6 +461,9 @@ class Person {
 
   /// Their sizaine or their patrouille in the section listed.
   final String? patrol;
+
+  /// In the section listed.
+  final SectionYear? sectionYear;
 
   /// Keeps the books of the section listed.
   final bool treasurer;

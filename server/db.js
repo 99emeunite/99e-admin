@@ -1272,6 +1272,17 @@ const MIGRATIONS = [
     PRIMARY KEY (camp_id, way)
   );
   `,
+  // v82. The birth year an animé's year in their section is counted from, instead of their own, in
+  // a scout year and those after it, until another row (desk.js); null: their own again. Of the
+  // person, not of their registration, which each import of the scout year writes anew.
+  `
+  CREATE TABLE counted_birth_years (
+    scout_year_id INTEGER NOT NULL REFERENCES scout_years(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    birth_year INTEGER,
+    PRIMARY KEY (person_id, scout_year_id)
+  );
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

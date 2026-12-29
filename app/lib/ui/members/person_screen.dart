@@ -142,6 +142,55 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
     if (saved == true) await _load();
   }
 
+  Future<void> _chooseSectionYear(
+    Registry registry,
+    Person person,
+    Membership membership,
+    SectionYear sectionYear,
+  ) async {
+    final chosen = await showDialog<int>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('Année de ${person.firstName} dans la section'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              'Par défaut, elle dépend de l’année de naissance. Les années scoutes suivantes se comptent à partir de celle que tu choisis.',
+            ),
+          ),
+          for (var n = 1; n <= sectionYear.of; n++)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, n),
+              child: ListTile(
+                contentPadding: EdgeInsets.zero,
+                selected: n == sectionYear.year,
+                title: Text('${ordinal(n)} année'),
+                subtitle: n == sectionYear.byBirth
+                    ? const Text('D’après l’année de naissance')
+                    : null,
+                trailing: n == sectionYear.year
+                    ? const Icon(LineIcons.check)
+                    : null,
+              ),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null || chosen == sectionYear.year || !mounted) return;
+    try {
+      await context.readApp.setSectionYear(
+        membership.sectionId,
+        person.id,
+        chosen,
+        yearId: registry.year!.id,
+      );
+      await _load();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
   Future<void> _setTreasurer(
     Person person,
     int sectionId,
@@ -259,6 +308,28 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
               ? membersPath('sections/${m.sectionId}', widget.yearId)
               : null,
         ),
+        if (m.sectionYear case final sectionYear?)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const AppIcon(AppIcons.calendarDots),
+            title: Text(switch (sectionYear.year) {
+              final year? => 'Année : ${ordinal(year)}',
+              null => 'Année : à définir',
+            }),
+            subtitle: switch (sectionYear) {
+              (:final year, :final byBirth?, of: _) when year != byBirth =>
+                Text('${ordinal(byBirth)} d’après l’année de naissance'),
+              _ => null,
+            },
+            trailing: registry.sections.any((s) => s.id == m.sectionId)
+                ? IconButton(
+                    tooltip: 'Modifier l’année',
+                    icon: const AppIcon(AppIcons.pencilSimple),
+                    onPressed: () =>
+                        _chooseSectionYear(registry, p, m, sectionYear),
+                  )
+                : null,
+          ),
         if (m.branch.patrol case final kind?
             when m.functions.contains(ledFunction))
           ListTile(

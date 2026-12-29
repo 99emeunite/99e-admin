@@ -460,6 +460,7 @@ class AppState extends ChangeNotifier {
                     for (final f in m['functions'] as List) f as String,
                   ],
                   patrol: m['patrol'] as String?,
+                  sectionYear: sectionYearFrom(m['sectionYear']),
                   treasurer: m['treasurer'] == true,
                 ),
             ],
@@ -497,6 +498,20 @@ class AppState extends ChangeNotifier {
     () => api.patch(
       '/api/members/sections/$sectionId/people/$personId/patrol',
       {'yearId': yearId, 'patrol': patrol},
+    ),
+  );
+
+  /// Says which year an animé is in, in a section, in the scout year [yearId]; the later ones count
+  /// from it.
+  Future<void> setSectionYear(
+    int sectionId,
+    int personId,
+    int sectionYear, {
+    required int yearId,
+  }) => _call(
+    () => api.patch(
+      '/api/members/sections/$sectionId/people/$personId/section-year',
+      {'yearId': yearId, 'sectionYear': sectionYear},
     ),
   );
 

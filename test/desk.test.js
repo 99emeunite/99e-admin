@@ -117,6 +117,7 @@ describe('Desk import', () => {
       cubTotem: { name: 'Akela', fixed: true },
       functions: ['Animateur responsable'],
       patrol: null,
+      sectionYear: null,
       treasurer: false,
     });
     assert.deepEqual((await people(list[3].id)).map((p) => [p.firstName, p.functions]), [['Baloo', ["Equipier d'unité"]]]);
@@ -573,12 +574,12 @@ describe('the members, a module', () => {
     const found = async (firstName) => (await call('/api/members', { token: tokens[firstName] })).data.people;
     const inMeute = await people('louveteaux');
     const asListed = (firstName, memberships) => {
-      const { treasurer, patrol, ...card } = inMeute.find((p) => p.firstName === firstName);
+      const { treasurer, patrol, sectionYear, ...card } = inMeute.find((p) => p.firstName === firstName);
       return { ...card, functions: memberships.flatMap((m) => m.functions), sections: memberships.map((m) => m.name), memberships };
     };
-    const inThe = (branch, name, functions, treasurer) => ({ sectionId: ids[branch], name, branch, functions, patrol: null, treasurer });
+    const inThe = (branch, name, functions, treasurer) => ({ sectionId: ids[branch], name, branch, functions, patrol: null, sectionYear: null, treasurer });
     const [cub, animateur, lead, ...others] = await found('Raksha');
-    assert.deepEqual(cub, asListed('Mowgli', [inThe('louveteaux', 'MEUTE FLEUR ROUGE', ['Scout'], false)]));
+    assert.deepEqual(cub, asListed('Mowgli', [{ ...inThe('louveteaux', 'MEUTE FLEUR ROUGE', ['Scout'], false), sectionYear: { year: 3, byBirth: 3, of: 4 } }]));
     assert.deepEqual(cub.contacts.map((c) => [c.kind, c.firstName, c.mobile]), [['Mère', 'Raksha', '0470 11 22 33']]);
     assert.deepEqual([animateur.firstName, animateur.cubTotem], ['Raksha', { name: null, fixed: false }]);
     assert.deepEqual(lead, asListed('Baloo', [
@@ -904,5 +905,96 @@ describe('sizaines and patrouilles', () => {
     await define('Noirs', [], { from: 'Noirs' });
     await desk('Noirs', '');
     assert.deepEqual(await sizaines(), ['Mowgli null', 'Ikki Gris']);
+  });
+});
+
+describe('the year an animé is in, in their section', () => {
+  const born = (id, firstName, birthDate) => ({ 'ID Membre': id, 'Membre : Nom': 'Test', 'Membre : Prénom': firstName, 'Date de naissance': birthDate });
+  const poste = { Branche: 'Pionniers', SECTION: 'POSTE', Section: 'BH099P1' };
+  const ribambelle = { Branche: 'Baladins', SECTION: 'RIBAMBELLE', Section: 'BH099B1' };
+
+  /** The unit with [lines] more; [years]: « Mowgli 3 » for each animé of a section, as its page and the registry both give it. */
+  async function withAnimes(...lines) {
+    const s = await startUnit(servers);
+    const file = csv(...UNIT, ...lines);
+    await s.importDesk(file);
+    const registry = async (yearId = s.year.id) => (await s.call(`/api/members?yearId=${yearId}`, { token: s.admin })).data;
+    const { sections: listed } = await registry();
+    const sections = Object.fromEntries(listed.map((x) => [x.branch, x.id]));
+    const read = async (branch, yearId = s.year.id) =>
+      (await s.call(`/api/members/sections/${sections[branch]}?yearId=${yearId}`, { token: s.admin })).data.people;
+    const years = async (branch, yearId = s.year.id) => {
+      const { people } = await registry(yearId);
+      return (await read(branch, yearId)).filter((p) => p.functions.includes('Scout')).map((p) => {
+        const { memberships } = people.find((x) => x.id === p.id);
+        assert.deepEqual(memberships.find((m) => m.sectionId === sections[branch]).sectionYear, p.sectionYear);
+        return `${p.firstName} ${p.sectionYear?.year}`;
+      });
+    };
+    const put = async (firstName, sectionYear, { who = 'Baloo', branch = 'louveteaux', yearId = s.year.id } = {}) => {
+      const { id } = (await read(branch)).find((p) => p.firstName === firstName);
+      return s.call(`/api/members/sections/${sections[branch]}/people/${id}/section-year`, {
+        method: 'PATCH', token: who === 'Akela' ? s.admin : s.tokens[who], body: { yearId, sectionYear },
+      });
+    };
+    return { ...s, file, read, years, put };
+  }
+
+  test('depends on their birth year: two years as a baladin, four as a louveteau, four as an éclaireur and two as a pionnier; none is given outside these ages or without a birth date, nor to an animateur', async () => {
+    const { years, read } = await withAnimes(
+      line(born('2000001', 'A', '2020-12-31'), 'meute', 'Scout', ribambelle),
+      line(born('2000002', 'B', '2019-01-01'), 'meute', 'Scout', ribambelle),
+      line(born('2000003', 'C', '2018-12-31'), 'meute'),
+      line(born('2000004', 'D', '2015-01-01'), 'meute'),
+      line(born('2000005', 'E', '2019-01-01'), 'meute'),
+      line(born('2000006', 'F', '2014-12-31'), 'meute'),
+      line(born('2000007', 'G', ''), 'meute'),
+      line(born('2000008', 'H', '2014-12-31'), 'troupe'),
+      line(born('2000009', 'I', '2011-01-01'), 'troupe'),
+      line(born('2000010', 'J', '2010-12-31'), 'meute', 'Scout', poste),
+      line(born('2000011', 'K', '2009-01-01'), 'meute', 'Scout', poste),
+      line(born('2000012', 'L', '2008-01-01'), 'clan'),
+    );
+    assert.deepEqual(await years('baladins'), ['A 1', 'B 2']);
+    assert.deepEqual(await years('louveteaux'), ['Mowgli 3', 'C 1', 'D 4', 'E null', 'F null', 'G null']);
+    assert.deepEqual(await years('eclaireurs'), ['H 1', 'I 4']);
+    assert.deepEqual(await years('pionniers'), ['J 1', 'K 2']);
+    assert.deepEqual(await years('route'), ['L undefined']);
+    assert.equal((await read('louveteaux')).find((p) => p.firstName === 'Baloo').sectionYear, null);
+  });
+
+  test('is changed by the animateurs of the section, the unit staff and the administrators, and kept by the next import; nobody else changes it', async () => {
+    const { years, put, read, importDesk, file } = await withAnimes(line(born('2000001', 'Ikki', ''), 'meute'));
+    assert.equal((await put('Mowgli', 2)).status, 200);
+    assert.equal((await put('Ikki', 4, { who: 'Hathi' })).status, 200);
+    assert.deepEqual(await years('louveteaux'), ['Mowgli 2', 'Ikki 4']);
+    await importDesk(file);
+    assert.deepEqual(await years('louveteaux'), ['Mowgli 2', 'Ikki 4']);
+    assert.deepEqual((await read('louveteaux')).find((p) => p.firstName === 'Mowgli').sectionYear, { year: 2, byBirth: 3, of: 4 });
+    assert.equal((await put('Mowgli', 1, { who: 'Akela' })).status, 200);
+    assert.deepEqual(await years('louveteaux'), ['Mowgli 1', 'Ikki 4']);
+
+    for (const who of ['Kaa', 'Mowgli']) assert.equal((await put('Mowgli', 2, { who })).status, 403, who);
+    assert.equal((await put('Baloo', 2)).status, 404);
+    assert.equal((await put('Hathi', 2, { who: 'Hathi', branch: 'staff' })).status, 404);
+    for (const n of [0, 5]) assert.equal((await put('Mowgli', n)).data.field, 'sectionYear');
+  });
+
+  test('once changed, the next scout years count from it, in the next branch too, and those before keep theirs; back to the one of the birth year, they follow the rule again', async () => {
+    const { years, put, call, admin, importDesk, file } = await withAnimes(line(born('2000001', 'Ikki', '2015-05-05'), 'meute'));
+    const add = async (startYear) => (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear } })).data.id;
+    const [before, next] = [await add(2025), await add(2027)];
+    await importDesk(file, before);
+    // Ikki, a year behind the others of their age, goes to the troupe a year later than Desk's birth date says.
+    await put('Ikki', 3);
+    await put('Mowgli', 4);
+    await importDesk(csv(...UNIT.slice(1), line(mowgli, 'troupe'), line(born('2000001', 'Ikki', '2015-05-05'), 'meute')), next);
+    assert.deepEqual(await years('louveteaux', before), ['Mowgli 2', 'Ikki 3']);
+    assert.deepEqual(await years('louveteaux', next), ['Ikki 4']);
+    assert.deepEqual(await years('eclaireurs', next), ['Mowgli 1']);
+
+    await put('Ikki', 4);
+    assert.deepEqual(await years('louveteaux'), ['Mowgli 4', 'Ikki 4']);
+    assert.deepEqual(await years('louveteaux', next), ['Ikki null']);
   });
 });

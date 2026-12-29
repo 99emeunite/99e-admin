@@ -16,6 +16,16 @@ const BRANCH_OF = {
 };
 /** The branches whose animés are in sizaines or in patrouilles; the baladins and the pionniers have none that last. */
 const PATROL_BRANCHES = ['louveteaux', 'eclaireurs'];
+/**
+ * The branches an animé spends a set number of [years] in, [from] the age reached on 31 December of
+ * the scout year's start, as the federation counts it.
+ */
+const BRANCH_YEARS = {
+  baladins: { from: 6, years: 2 },
+  louveteaux: { from: 8, years: 4 },
+  eclaireurs: { from: 12, years: 4 },
+  pionniers: { from: 16, years: 2 },
+};
 const UNIT_STAFF_NAME = 'Staff d’unité';
 const REQUIRED = [
   'ID Membre', 'Membre : Nom', 'Membre : Prénom', 'Type de contact', 'FONCTION', 'Branche', 'Section', 'SECTION',
@@ -240,6 +250,27 @@ export const IN_ROUTE = "s.branch IN ('route', 'iama')";
 /** Of a membership m, in SQL: the row of its sizaine or patrouille, as o. */
 const WITH_PATROL =
   'LEFT JOIN patrol_members o ON o.scout_year_id = m.scout_year_id AND o.person_id = m.person_id AND o.section_id = m.section_id';
+
+/** Of a membership m, in SQL: the birth year its year in the section is counted from instead of the member's own, if any. */
+const COUNTED_BIRTH_YEAR = `(SELECT c.birth_year FROM counted_birth_years c JOIN scout_years y ON y.id = c.scout_year_id
+  WHERE c.person_id = m.person_id AND y.start_year <= (SELECT start_year FROM scout_years WHERE id = m.scout_year_id)
+  ORDER BY y.start_year DESC LIMIT 1)`;
+
+/**
+ * Which year an animé is in, in a section of [branch], of how many: the one chosen in the app, else
+ * the one their birth date gives ([byBirth]). Null outside the ages of the branch or without a birth
+ * date; no year at all for an animateur, or in a branch without a set number of them.
+ */
+function sectionYear(branch, functions, startYear, birthDate, countedBirthYear) {
+  const span = BRANCH_YEARS[branch];
+  if (!span || !functions.includes(LED)) return null;
+  const bornIn = (birthYear) => {
+    const n = startYear - birthYear - span.from + 1;
+    return n >= 1 && n <= span.years ? n : null;
+  };
+  const byBirth = birthDate && bornIn(Number(birthDate.slice(0, 4)));
+  return { year: countedBirthYear === null ? byBirth : bornIn(countedBirthYear), byBirth, of: span.years };
+}
 
 /** Null before an administrator makes the first scout year. */
 export const currentYearId = (db) => db.prepare('SELECT id FROM scout_years WHERE is_current').get()?.id ?? null;
@@ -700,7 +731,7 @@ export function addDeskRoutes(r, db) {
     const held = Map.groupBy(
       db
         .prepare(
-          `SELECT m.person_id, m.section_id, m.function, s.name, s.branch, o.patrol,
+          `SELECT m.person_id, m.section_id, m.function, s.name, s.branch, o.patrol, ${COUNTED_BIRTH_YEAR} AS counted_birth_year,
                   EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = m.person_id AND t.section_id = m.section_id) AS treasurer
            FROM memberships m JOIN sections s ON s.id = m.section_id ${WITH_PATROL} WHERE m.scout_year_id = ?`,
         )
@@ -723,14 +754,18 @@ export function addDeskRoutes(r, db) {
         cubTotem: cubTotem(held, p.cub_totem),
         functions: [...new Set(held.map((m) => m.function))],
         sections: [...new Set(held.map((m) => m.name))],
-        memberships: [...Map.groupBy(held, (m) => m.section_id).values()].map((ms) => ({
-          sectionId: ms[0].section_id,
-          name: ms[0].name,
-          branch: ms[0].branch,
-          functions: ms.map((m) => m.function),
-          patrol: ms[0].patrol,
-          treasurer: !!(year.is_current && ms[0].treasurer),
-        })),
+        memberships: [...Map.groupBy(held, (m) => m.section_id).values()].map((ms) => {
+          const functions = ms.map((m) => m.function);
+          return {
+            sectionId: ms[0].section_id,
+            name: ms[0].name,
+            branch: ms[0].branch,
+            functions,
+            patrol: ms[0].patrol,
+            sectionYear: sectionYear(ms[0].branch, functions, year.start_year, p.birth_date, ms[0].counted_birth_year),
+            treasurer: !!(year.is_current && ms[0].treasurer),
+          };
+        }),
       }))
       .sort(byPerson);
   };
@@ -783,7 +818,7 @@ export function addDeskRoutes(r, db) {
     const card = cardsIn(yearId);
     const people = db
       .prepare(
-        `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions, o.patrol,
+        `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions, o.patrol, ${COUNTED_BIRTH_YEAR} AS counted_birth_year,
                 EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
          FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id ${WITH_PATROL}
          WHERE m.section_id = ? AND m.scout_year_id = ? GROUP BY p.id`,
@@ -796,6 +831,7 @@ export function addDeskRoutes(r, db) {
           cubTotem: cubTotem(functions.map((f) => ({ branch: section.branch, function: f })), p.cub_totem),
           functions,
           patrol: p.patrol,
+          sectionYear: sectionYear(section.branch, functions, year.start_year, p.birth_date, p.counted_birth_year),
           treasurer: !!(year.is_current && p.treasurer),
         };
       })
@@ -803,19 +839,25 @@ export function addDeskRoutes(r, db) {
     return { year: year && scoutYearJson(year), section: sectionJson(section), people };
   });
   /**
-   * The animés of the section asked for in the scout year asked for, each with their sizaine or
-   * patrouille, for whoever defines these: those who read the section's members.
+   * The animés of the section asked for, of one of [branches], in the scout year asked for, each with
+   * their sizaine or patrouille, for whoever says what they are in it: those who read its members.
    */
-  const ledIn = (ctx) => {
+  const ledIn = (ctx, branches) => {
     const sectionId = readId(ctx);
     const section = db.prepare('SELECT branch FROM sections WHERE id = ?').get(sectionId);
-    if (!section || !PATROL_BRANCHES.includes(section.branch)) throw new HttpError(404, 'not_found');
+    if (!section || !branches.includes(section.branch)) throw new HttpError(404, 'not_found');
     if (!rightsOf(ctx.user).reads(sectionId)) throw new HttpError(403, 'forbidden');
     const yearId = int(ctx.body.yearId, 1, Number.MAX_SAFE_INTEGER, 'yearId');
     const led = db
       .prepare(`SELECT m.person_id AS id, o.patrol FROM memberships m ${WITH_PATROL} WHERE m.section_id = ? AND m.scout_year_id = ? AND m.function = ?`)
       .all(sectionId, yearId, LED);
-    return { sectionId, yearId, led };
+    return { sectionId, branch: section.branch, yearId, led };
+  };
+  /** The one of [led] the request is about. */
+  const oneOf = (led, ctx) => {
+    const person = led.find((m) => m.id === int(ctx.params.personId, 1, Number.MAX_SAFE_INTEGER, 'personId'));
+    if (!person) throw new HttpError(404, 'not_found');
+    return person;
   };
   const readPatrol = (v, field) => str(v, { min: 1, max: 60, field });
   const putInPatrol = (yearId, personId, sectionId, patrol) =>
@@ -829,7 +871,7 @@ export function addDeskRoutes(r, db) {
   // The sizaine or patrouille [name] of the section is made of [personIds], whatever one they were in:
   // a new one, or the one named [from] until now, which none of them left in it dissolves.
   r.add('PATCH', '/api/members/sections/:id/patrols', (ctx) => {
-    const { sectionId, yearId, led } = ledIn(ctx);
+    const { sectionId, yearId, led } = ledIn(ctx, PATROL_BRANCHES);
     const { from, personIds } = ctx.body;
     const name = readPatrol(ctx.body.name, 'name');
     if (from !== null && typeof from !== 'string') throw new HttpError(400, 'invalid', { field: 'from' });
@@ -845,13 +887,28 @@ export function addDeskRoutes(r, db) {
   });
   // One animé alone, put in a sizaine or patrouille of the section, in a new one, or in none (null).
   r.add('PATCH', '/api/members/sections/:id/people/:personId/patrol', (ctx) => {
-    const { sectionId, yearId, led } = ledIn(ctx);
-    const person = led.find((m) => m.id === int(ctx.params.personId, 1, Number.MAX_SAFE_INTEGER, 'personId'));
-    if (!person) throw new HttpError(404, 'not_found');
+    const { sectionId, yearId, led } = ledIn(ctx, PATROL_BRANCHES);
+    const person = oneOf(led, ctx);
     const typed = ctx.body.patrol === null ? null : readPatrol(ctx.body.patrol, 'patrol');
     // « bruns » typed beside « Bruns » is the same one.
     const patrol = typed && (led.find((m) => m.patrol !== null && plain(m.patrol) === plain(typed))?.patrol ?? typed);
     putInPatrol(yearId, person.id, sectionId, patrol);
+    return { ok: true };
+  });
+  // Which year an animé is in, in the section; the one their birth date gives is not kept, so that
+  // they follow the rule again.
+  r.add('PATCH', '/api/members/sections/:id/people/:personId/section-year', (ctx) => {
+    const { branch, yearId, led } = ledIn(ctx, Object.keys(BRANCH_YEARS));
+    const { id } = oneOf(led, ctx);
+    const { from, years } = BRANCH_YEARS[branch];
+    const n = int(ctx.body.sectionYear, 1, years, 'sectionYear');
+    const { start_year } = db.prepare('SELECT start_year FROM scout_years WHERE id = ?').get(yearId);
+    const { birth_date } = db.prepare('SELECT birth_date FROM people WHERE id = ?').get(id);
+    const { byBirth } = sectionYear(branch, [LED], start_year, birth_date, null);
+    db.prepare(
+      `INSERT INTO counted_birth_years (scout_year_id, person_id, birth_year) VALUES (?, ?, ?)
+       ON CONFLICT (person_id, scout_year_id) DO UPDATE SET birth_year = excluded.birth_year`,
+    ).run(yearId, id, n === byBirth ? null : start_year - from - n + 1);
     return { ok: true };
   });
   r.add('GET', '/api/members/delegates', (ctx) => {

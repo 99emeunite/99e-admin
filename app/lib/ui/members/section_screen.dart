@@ -105,7 +105,15 @@ class _SectionScreenState extends State<SectionScreen> with ReloadsWhenBack {
   Widget _member(Person p) => ListTile(
     contentPadding: EdgeInsets.zero,
     title: NameWithTotem(p.name, p.shownTotem),
-    subtitle: p.birthDate == null ? null : Text(bornText(p.birthDate!)),
+    subtitle: p.birthDate == null && p.sectionYear == null
+        ? null
+        : Text(
+            [
+              if (p.birthDate case final born?) bornText(born),
+              if (p.sectionYear case final sectionYear?)
+                sectionYearText(sectionYear),
+            ].join(' · '),
+          ),
     trailing: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -346,6 +354,12 @@ class NameWithTotem extends StatelessWidget {
     ),
   );
 }
+
+/// « 3e année ».
+String sectionYearText(SectionYear sectionYear) => switch (sectionYear.year) {
+  final year? => '${ordinal(year)} année',
+  null => 'année à définir',
+};
 
 /// « 04/03/2016 · 10 ans ».
 String bornText(DateTime birth) {

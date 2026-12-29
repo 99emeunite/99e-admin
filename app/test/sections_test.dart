@@ -2018,4 +2018,100 @@ void main() {
       expect(find.textContaining('Nouvelle'), findsNothing);
     },
   );
+
+  testWidgets(
+    'an animé’s year in the section is listed beside their age and searched; their page changes it, telling the one of their birth year, and one who does not read the section only reads it there',
+    (tester) async {
+      var mowglis = 3;
+      Map<String, dynamic> cub(int id, String first, int? year, int? byBirth) =>
+          {
+            ...person(id, first, 'Jungle', ['Scout']),
+            'sectionYear': {'year': year, 'byBirth': byBirth, 'of': 4},
+          };
+      List<Map<String, dynamic>> people() => [
+        cub(1, 'Mowgli', mowglis, 3),
+        cub(2, 'Ikki', null, null),
+        {
+          ...person(3, 'Baloo', 'Ours', ['Animateur']),
+          'sectionYear': null,
+        },
+      ];
+      var read = [meute];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': userJson()}),
+        'GET /api/members': (_) => (
+          200,
+          registryJson(
+            read,
+            people: [
+              for (final p in people())
+                {
+                  ...registered(p),
+                  'memberships': [
+                    {
+                      ...(registered(p)['memberships'] as List).single as Map,
+                      'sectionYear': p['sectionYear'],
+                    },
+                  ],
+                },
+            ],
+          ),
+        ),
+        'GET /api/members/sections/3': (_) =>
+            (200, {'year': thisYear, 'section': meute, 'people': people()}),
+        'PATCH /api/members/sections/3/people/1/section-year': (body) {
+          mowglis = body['sectionYear'] as int;
+          return (200, {'ok': true});
+        },
+      });
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      Finder row(String name, String text) => find.descendant(
+        of: find.widgetWithText(ListTile, name),
+        matching: find.textContaining(text),
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/members/sections/3',
+      );
+      await wholePage(tester);
+      expect(row('Mowgli Jungle', ' · 3e année'), findsOneWidget);
+      expect(row('Ikki Jungle', ' · année à définir'), findsOneWidget);
+      expect(row('Baloo Ours', 'année'), findsNothing);
+      await tester.enterText(field('Rechercher un membre'), '3e année');
+      await tester.pumpAndSettle();
+      expect(find.text('Mowgli Jungle'), findsOneWidget);
+      expect(find.text('Ikki Jungle'), findsNothing);
+
+      await tap(find.text('Mowgli Jungle'));
+      expect(find.text('Année : 3e'), findsOneWidget);
+      expect(find.textContaining('d’après'), findsNothing);
+      await tap(find.byTooltip('Modifier l’année'));
+      expect(find.text('Année de Mowgli dans la section'), findsOneWidget);
+      expect(find.text('5e année'), findsNothing);
+      expect(row('3e année', 'D’après l’année de naissance'), findsOneWidget);
+      await tap(find.text('1re année'));
+      expect(
+        server.bodiesOf('PATCH /api/members/sections/3/people/1/section-year'),
+        [
+          {'yearId': 1, 'sectionYear': 1},
+        ],
+      );
+      expect(find.text('Année : 1re'), findsOneWidget);
+      expect(find.text('3e d’après l’année de naissance'), findsOneWidget);
+
+      read = [];
+      GoRouter.of(
+        tester.element(find.byType(Scaffold).first),
+      ).go('/members/people/2');
+      await tester.pumpAndSettle();
+      expect(find.text('Année : à définir'), findsOneWidget);
+      expect(find.byTooltip('Modifier l’année'), findsNothing);
+    },
+  );
 }
