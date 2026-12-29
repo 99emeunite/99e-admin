@@ -222,7 +222,9 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
         'Les participants ne voient que les activités publiées (l’œil ouvert) : leur titre et leurs heures, pas les détails.${planned.isEmpty ? '' : ' $published sur ${planned.length} publiée${published > 1 ? 's' : ''}.'}',
         style: Theme.of(context).textTheme.bodySmall,
       ),
-      if (planned.isNotEmpty)
+      if (planned.isEmpty)
+        const SizedBox(height: 8)
+      else
         Wrap(
           spacing: 8,
           children: [
