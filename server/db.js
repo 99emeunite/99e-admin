@@ -1043,6 +1043,39 @@ const MIGRATIONS = [
   DROP TABLE article_images;
   ALTER TABLE article_images_v70 RENAME TO article_images;
   `,
+  // v71. The unit's councils (CU, cu.js), each known by its day. cu_meetings: what the app holds of
+  // one: added, with its hours and its place, when the meetings' calendar does not have it; its
+  // agenda, a rich text (rich-text.js), that everyone reads once it is published. cu_documents: the
+  // PDFs imported for a council, files of the linked Drive; readable: the app read a text in it;
+  // told: its readers were told of it, or never will be. The two search tables hold the words of
+  // the documents and of the agendas, each under its id: a rowid that is no column would change in
+  // a backup (VACUUM INTO).
+  `
+  CREATE TABLE cu_meetings (
+    id INTEGER PRIMARY KEY,
+    day TEXT NOT NULL UNIQUE,
+    added INTEGER NOT NULL DEFAULT 0,
+    starts_at TEXT,
+    ends_at TEXT,
+    place TEXT,
+    agenda TEXT,
+    agenda_published_at INTEGER
+  );
+  CREATE TABLE cu_documents (
+    id INTEGER PRIMARY KEY,
+    day TEXT NOT NULL,
+    title TEXT NOT NULL,
+    drive_file_id TEXT NOT NULL,
+    readable INTEGER NOT NULL,
+    told INTEGER NOT NULL,
+    imported_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    imported_at INTEGER NOT NULL
+  );
+  CREATE INDEX cu_documents_day ON cu_documents(day);
+  CREATE INDEX cu_documents_imported_by ON cu_documents(imported_by);
+  CREATE VIRTUAL TABLE cu_document_search USING fts5(title, body, tokenize = 'unicode61 remove_diacritics 2');
+  CREATE VIRTUAL TABLE cu_agenda_search USING fts5(body, tokenize = 'unicode61 remove_diacritics 2');
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

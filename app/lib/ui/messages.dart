@@ -95,11 +95,14 @@ String errorText(Object error) {
     'drive_folder_inside' =>
       'Ce dossier est un de ceux que 99e Admin range dans le sien : choisis un autre dossier.',
     'drive_in_use' =>
-      'Des tickets, des attestations ou des images d’articles sont dans le Drive relié : relie ce même compte Google.',
+      'Des tickets, des attestations, des images d’articles ou des rapports de CU sont dans le Drive relié : relie ce même compte Google.',
     'receipt_file_gone' =>
       'La photo de ce ticket n’est plus dans le Google Drive.',
     'attestation_file_gone' =>
       'Le PDF de cette attestation n’est plus dans le Google Drive : importe-la à nouveau.',
+    'cu_file_gone' =>
+      'Ce document n’est plus dans le Google Drive : importe-le à nouveau.',
+    'cu_exists' => 'Un CU est déjà prévu ce jour-là.',
     'section_has_receipts' =>
       'Cette section a des tickets : elle ne peut pas être supprimée.',
     'section_has_sales' =>
@@ -180,6 +183,10 @@ String errorText(Object error) {
     'invalid' when error.data['field'] == 'name' => 'Indique un nom.',
     'invalid' when error.data['field'] == 'description' =>
       'La description est trop longue : 20 000 caractères au plus.',
+    'invalid' when error.data['field'] == 'agenda' =>
+      'L’ordre du jour est trop long : 20 000 caractères au plus.',
+    'invalid' when error.data['field'] == 'pdf' =>
+      'Ce fichier n’est pas un PDF.',
     'invalid' when error.data['field'] == 'endsAt' =>
       'La fin doit venir après le début, et ne pas être passée.',
     'invalid' when error.data['field'] == 'toDay' =>

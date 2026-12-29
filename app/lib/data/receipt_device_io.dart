@@ -18,7 +18,7 @@ final TakePhotos? takePhotos = Platform.isAndroid ? _scanPhotos : null;
 Future<List<Uint8List>> _pdfPages(Uint8List pdf) async =>
     (await const MethodChannel('admin-scouts/pdf').invokeListMethod<Uint8List>(
       'pages',
-      {'pdf': pdf, 'maxPages': 20, 'side': 2000},
+      {'pdf': pdf, 'maxPages': maxPdfPages, 'side': 2000},
     ))!;
 
 /// ML Kit's text recognition (Latin script), on the phone, offline.

@@ -10,6 +10,8 @@ const API = 'https://www.googleapis.com/calendar/v3';
 // « Pour les chefs - TU », « Pour les staff, CU »: what the title of a meeting of the animateurs starts with.
 const FOR_LEADERS = /^pour\s+les\s+(?:chefs|staffs?|animateurs)\s*[-–—,:]\s*/i;
 const SOUPER = /^souper\b/i;
+// « CU », « Pour les staff, CU de rentrée », « Conseil d'unité »: the unit's council (cu.js).
+const CU = /(?<![\p{L}\p{N}])CU(?![\p{L}\p{N}])|conseil\s+d\W{0,2}unit[ée]/iu;
 
 /**
  * The unit's meetings, kept in a Google Calendar: an administrator links an account, which may be
@@ -80,16 +82,17 @@ export function createMeetings(db, { google, fetchCalendar }) {
     };
   };
   // Its title says whom a meeting is for, without the words that say it, and whose souper it is:
-  // the section's whose name it holds, the longest if several do.
+  // the section's whose name it holds, the longest if several do. Of a council alone the place is read.
   const meetingOf = (event, sections) => {
     const summary = event.summary ?? '';
+    const cu = CU.test(summary);
     const title = summary.replace(FOR_LEADERS, '').trim();
     const [section = null] = SOUPER.test(title) ? sections.filter((s) => plain(title).includes(plain(s.name))).sort((a, b) => b.name.length - a.name.length) : [];
-    return { title: title || null, forLeaders: FOR_LEADERS.test(summary), section, ...periodOf(event) };
+    return { title: title || null, forLeaders: FOR_LEADERS.test(summary), section, cu, place: (cu && event.location?.trim()) || null, ...periodOf(event) };
   };
 
-  /** The meetings held on a day from [fromDay] to [toDay], in Belgium, the first to start first. */
-  async function between(fromDay, toDay) {
+  /** The calendar's meetings held on a day from [fromDay] to [toDay], in Belgium, the first to start first. */
+  async function inCalendar(fromDay, toDay) {
     const calendarId = linked()?.calendar_id;
     if (!calendarId) throw new HttpError(409, 'calendar_not_linked');
     const events = await all(`calendars/${encodeURIComponent(calendarId)}/events`, {
@@ -105,7 +108,23 @@ export function createMeetings(db, { google, fetchCalendar }) {
     return events.map((event) => meetingOf(event, sections)).filter((m) => m.toDay >= fromDay && m.fromDay <= toDay);
   }
 
-  return { linked, accessLost, link, unlink, calendars, choose, between };
+  const startOf = (m) => `${m.fromDay}T${m.startsAt ?? ''}`;
+  /**
+   * The meetings held on a day from [fromDay] to [toDay]: the calendar's, and each council added in
+   * the app (cu.js) on a day the calendar has none.
+   */
+  async function between(fromDay, toDay) {
+    const held = await inCalendar(fromDay, toDay);
+    const councilDays = new Set(held.filter((m) => m.cu).map((m) => m.fromDay));
+    const added = db
+      .prepare('SELECT day, starts_at, ends_at, place FROM cu_meetings WHERE added AND day BETWEEN ? AND ?')
+      .all(fromDay, toDay)
+      .filter((c) => !councilDays.has(c.day))
+      .map((c) => ({ title: 'CU', forLeaders: true, section: null, cu: true, place: c.place, fromDay: c.day, toDay: c.day, startsAt: c.starts_at, endsAt: c.ends_at }));
+    return [...held, ...added].sort((a, b) => (startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0));
+  }
+
+  return { linked, accessLost, link, unlink, calendars, choose, inCalendar, between };
 }
 
 /**

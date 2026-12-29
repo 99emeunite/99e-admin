@@ -34,7 +34,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const account = await accept(code);
     const before = linked();
     // Their files are in the Drive linked: another account's would not show them.
-    if (before && !account.same && db.prepare('SELECT 1 FROM receipts UNION ALL SELECT 1 FROM attestations WHERE drive_file_id IS NOT NULL UNION ALL SELECT 1 FROM article_images').get()) throw new HttpError(409, 'drive_in_use');
+    if (before && !account.same && db.prepare('SELECT 1 FROM receipts UNION ALL SELECT 1 FROM attestations WHERE drive_file_id IS NOT NULL UNION ALL SELECT 1 FROM article_images UNION ALL SELECT 1 FROM cu_documents').get()) throw new HttpError(409, 'drive_in_use');
     const kept = account.same ? await standing(account.accessToken, before.folder_id, 'name') : null;
     const folder = kept ? { id: before.folder_id, name: kept.name } : { id: await createFolder(account.accessToken, { name: folderName }), name: folderName };
     db.prepare('INSERT OR REPLACE INTO drive (id, email, refresh_token, folder_id, folder_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
@@ -130,6 +130,16 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     const articles = await folderIn(token, linked().folder_id, 'module', 'articles', 'articles');
     return upload(token, await folderIn(token, articles, 'section', String(section.id), section.name), file);
   }
+  // In « CU », the folder of the scout year starting in [startYear] (« 2026-2027 »).
+  async function cuFolder(token, startYear) {
+    const cu = await folderIn(token, linked().folder_id, 'module', 'cu', 'CU');
+    return folderIn(token, cu, 'year', String(startYear), `${startYear}-${startYear + 1}`);
+  }
+  /** Puts [file], as putReceipt() does, in the folder of the councils of the scout year starting in [startYear]; its id in the Drive. */
+  async function putCuDocument(startYear, file) {
+    const token = await accessToken();
+    return upload(token, await cuFolder(token, startYear), file);
+  }
   // Their folder rather than each file: a hundred calls or more would outlast the app's wait.
   async function trashAttestations(year) {
     const attestations = await findFolder(await accessToken(), linked().folder_id, 'module', 'attestations');
@@ -180,6 +190,8 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
   }
   /** Names the file [name] and moves it where putReceipt() would put it now. */
   const place = (id, section, startYear, name) => moveTo(id, name, (token) => receiptFolder(token, section, startYear));
+  /** Names the file [name] and moves it where putCuDocument() would put it now. */
+  const placeCuDocument = (id, startYear, name) => moveTo(id, name, (token) => cuFolder(token, startYear));
   // One someone removed has no name to change.
   const rename = async (id, name) => {
     await call(await accessToken(), fileUrl(id), json('PATCH', { name }));
@@ -195,7 +207,7 @@ export function createDrive(db, { google, fetchDrive, folderName }) {
     return file && Buffer.from(await file.arrayBuffer());
   }
 
-  return { linked, accessLost, link, unlink, choose, putReceipt, putAttestation, putArticleImage, putBackup, backups, place, rename, trash, trashAttestations, read };
+  return { linked, accessLost, link, unlink, choose, putReceipt, putAttestation, putArticleImage, putCuDocument, putBackup, backups, place, placeCuDocument, rename, trash, trashAttestations, read };
 }
 
 /** [backsUp]: whether this server copies its database to the Drive. */

@@ -66,11 +66,13 @@ List<String> attestationPages({
 
 /// A PDF whose pages draw [contents] (Windows-1252), each compressed; their size, fonts and picture
 /// come from the page tree. With [compressed], its cross-references are a stream, with PNG
-/// predictors, and its fonts are in an object stream.
+/// predictors, and its fonts are in an object stream. [widths]: how wide the first font says its
+/// characters are.
 Uint8List handMadePdf(
   List<String> contents, {
   bool compressed = false,
   String trailer = '',
+  String widths = '',
 }) {
   final objects = <int, List<int>>{};
   final kids = <String>[];
@@ -97,7 +99,7 @@ Uint8List handMadePdf(
     '/Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /img0 5 0 R >> >> >>',
   );
   final fonts = [
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding $widths >>',
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
   ];
   objects[5] = stream(

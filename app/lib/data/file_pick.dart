@@ -9,6 +9,9 @@ abstract class FilePick {
   /// The bytes of the PDF file chosen; null if cancelled.
   Future<Uint8List?> pdf();
 
+  /// The PDF files chosen, by their names; none if cancelled.
+  Future<List<({String name, Uint8List bytes})>> pdfs();
+
   /// The bytes of the Excel workbook (.xlsx) chosen; null if cancelled.
   Future<Uint8List?> xlsx();
 
@@ -41,6 +44,15 @@ class PluginFilePick implements FilePick {
     );
     return file?.readAsBytes();
   }
+
+  @override
+  Future<List<({String name, Uint8List bytes})>> pdfs() async => [
+    for (final f in await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['pdf'],
+    ))
+      (name: f.name, bytes: await f.readAsBytes()),
+  ];
 
   @override
   Future<Uint8List?> xlsx() async {

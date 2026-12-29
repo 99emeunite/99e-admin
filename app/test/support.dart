@@ -261,10 +261,15 @@ class FakePushDevice implements PushDevice {
 /// for receipts; [pdfsAsked] tells, for each of these, whether PDFs could be chosen; [saved] is what the
 /// app saved.
 class FakeFilePick implements FilePick {
-  FakeFilePick(this.files, {this.receiptPicks = const []});
+  FakeFilePick(
+    this.files, {
+    this.receiptPicks = const [],
+    this.named = const [],
+  });
 
   final List<Uint8List?> files;
   final List<List<Uint8List>> receiptPicks;
+  final List<({String name, Uint8List bytes})> named;
   final pdfsAsked = <bool>[];
   final saved = <({String name, Uint8List pdf})>[];
   var opened = 0;
@@ -278,6 +283,9 @@ class FakeFilePick implements FilePick {
 
   @override
   Future<Uint8List?> pdf() async => files[opened++];
+
+  @override
+  Future<List<({String name, Uint8List bytes})>> pdfs() async => named;
 
   @override
   Future<Uint8List?> xlsx() async => files[opened++];

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<defs>
+<clipPath id="ground">
+<circle cx="48" cy="47" r="38.6"/>
+</clipPath>
+</defs>
+<circle cx="48" cy="48" r="47" fill="#a8700c"/>
+<circle cx="48" cy="47" r="45.5" fill="#d5951c"/>
+<circle cx="48" cy="47" r="41.5" fill="none" stroke="#fff6e2" stroke-width="1.9" stroke-dasharray="5.2 3.49" stroke-linecap="round"/>
+<g clip-path="url(#ground)">
+<g transform="rotate(-4 40 44)">
+<rect x="19" y="20" width="46" height="45" rx="5" fill="#7a4e08" opacity=".35" transform="translate(2 2.5)"/>
+<rect x="19" y="20" width="46" height="45" rx="5" fill="#fff"/>
+<path d="M19 25a5 5 0 0 1 5-5H60a5 5 0 0 1 5 5V33H19Z" fill="#e5484d"/>
+<path d="M30 16V24M54 16V24" stroke="#27306f" stroke-width="3" stroke-linecap="round"/>
+<g fill="#d3dae6"><circle cx="27" cy="41" r="2.3"/><circle cx="36.5" cy="41" r="2.3"/><circle cx="46" cy="41" r="2.3"/><circle cx="55.5" cy="41" r="2.3"/>
+<circle cx="27" cy="50" r="2.3"/><circle cx="46" cy="50" r="2.3"/><circle cx="55.5" cy="50" r="2.3"/>
+<circle cx="27" cy="59" r="2.3"/><circle cx="36.5" cy="59" r="2.3"/><circle cx="46" cy="59" r="2.3"/></g>
+<circle cx="36.5" cy="50" r="2.6" fill="#27306f"/>
+<circle cx="36.5" cy="50" r="5.2" fill="none" stroke="#ff7a4d" stroke-width="1.8"/>
+</g>
+<g transform="rotate(7 64 62)">
+<rect x="48" y="42" width="30" height="38" rx="2.5" fill="#7a4e08" opacity=".35" transform="translate(1.6 2)"/>
+<path d="M48 44.5a2.5 2.5 0 0 1 2.5-2.5H70L78 50V77.5a2.5 2.5 0 0 1-2.5 2.5H50.5a2.5 2.5 0 0 1-2.5-2.5Z" fill="#fff6e2"/>
+<path d="M70 42L78 50H72a2 2 0 0 1-2-2Z" fill="#e8c98a"/>
+<path d="M57.6 47.4A3.4 3.4 0 1 0 57.6 52.6M61.2 46.6V50.6A2.8 2.8 0 0 0 66.8 50.6V46.6" fill="none" stroke="#27306f" stroke-width="2" stroke-linecap="round"/>
+<path d="M52.5 58.5H73.5M52.5 63.5H73.5M52.5 68.5H73.5M52.5 73.5H64" stroke="#b9a37c" stroke-width="2" stroke-linecap="round"/>
+</g>
+</g>
+</svg>

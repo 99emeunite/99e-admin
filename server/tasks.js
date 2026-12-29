@@ -12,7 +12,7 @@ import { readRichText, richTextJson } from './rich-text.js';
 const WEEKDAYS = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
 const MAX_TURN_WEEKS = 52;
 
-const isHour = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+export const isHour = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
 const today = () => belgianNow().slice(0, 10);
 
 /** The days from [from] to [to] that fall on [weekday]; every one for a task of any day. */
@@ -110,7 +110,7 @@ const whenOf = (t) => (t.from_day === t.to_day ? `le ${frDay(t.from_day)}` : `du
 const ofSection = ({ branch, section }) => (branch === 'staff' ? 'du SU' : branch === 'route' ? 'de la Route' : `de la section ${section}`);
 
 // Time to correct what was planned before anyone is told of it.
-const CORRECTING_MS = 30 * 60_000;
+export const CORRECTING_MS = 30 * 60_000;
 
 /**
  * What the unit staff changes in the turns, told to their sections once a task was left as it is

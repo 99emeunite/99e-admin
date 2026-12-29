@@ -75,8 +75,11 @@ class Api {
       );
 
   /// The bytes of the file at [path].
-  Future<Uint8List> getBytes(String path) async {
-    final res = await _send(() => _client.get(_uri(path), headers: _headers()));
+  Future<Uint8List> getBytes(String path, [Duration within = timeout]) async {
+    final res = await _send(
+      () => _client.get(_uri(path), headers: _headers()),
+      within,
+    );
     if (res.statusCode >= 400) _decode(res);
     return res.bodyBytes;
   }

@@ -293,9 +293,18 @@ String _ansi(Iterable<int> bytes) => String.fromCharCodes([
 ]);
 
 class _Font {
-  _Font({required this.twoBytes, required this.unicode});
+  _Font({required this.twoBytes, required this.unicode, required this.width});
 
   final bool twoBytes;
+
+  /// Of the character of a code, in thousandths of the font's size; null where the PDF does not say
+  /// it.
+  final double? Function(int code) width;
+
+  /// The codes of [s], one or two bytes each.
+  Iterable<int> codes(Uint8List s) => twoBytes
+      ? [for (var i = 0; i + 1 < s.length; i += 2) s[i] << 8 | s[i + 1]]
+      : s;
 
   /// From its ToUnicode table; null without one.
   final Map<int, String>? unicode;
@@ -368,8 +377,9 @@ class _Page {
 
 const _inheritable = ['Resources', 'MediaBox', 'CropBox', 'Rotate'];
 
-/// A piece of text drawn on a page, where it starts.
-typedef _Text = ({double x, double y, String text});
+/// A piece of text drawn on a page, where it starts, how far it goes ([end], null where the PDF does
+/// not say how wide its characters are) and the size of its font.
+typedef _Text = ({double x, double y, double? end, double size, String text});
 
 /// A PDF read from [bytes]: its pages, the lines of text on each, and a PDF of some of them.
 class PdfFile {
@@ -715,8 +725,9 @@ class PdfFile {
   }
 
   /// The lines of text of page [index], from the top: the pieces drawn at about the same height,
-  /// from left to right, a space between each.
-  List<String> lines(int index) {
+  /// from left to right, a space between each. With [wholeWords], none between two that touch: a
+  /// word processor may draw a word in several pieces, to bring its letters closer.
+  List<String> lines(int index, {bool wholeWords = false}) {
     final page = _pages[index];
     final texts = <_Text>[];
     try {
@@ -753,14 +764,25 @@ class PdfFile {
         rows.add([d]);
       }
     }
-    return [
-      for (final row in rows)
-        (row..sort(rightwards))
-            .map((d) => d.t.text)
-            .join(' ')
-            .replaceAll(RegExp(r'[\s\u00a0]+'), ' ')
-            .trim(),
-    ];
+    // A space is a fifth of the font's size at least; letters brought closer or apart move by less.
+    bool touch(_Text a, _Text b) => switch (a.end) {
+      final end? => b.x - end < 0.15 * a.size,
+      null => false,
+    };
+    String joined(List<({int i, _Text t})> row) {
+      final line = StringBuffer();
+      _Text? before;
+      for (final (i: _, :t) in row) {
+        if (before != null && !(wholeWords && touch(before, t))) {
+          line.write(' ');
+        }
+        line.write(t.text);
+        before = t;
+      }
+      return '$line'.replaceAll(RegExp(r'[\s\u00a0]+'), ' ').trim();
+    }
+
+    return [for (final row in rows) joined(row..sort(rightwards))];
   }
 
   Uint8List _content(Object? contents) {
@@ -790,8 +812,50 @@ class PdfFile {
       return _Font(
         twoBytes: twoBytes,
         unicode: toUnicode is _Stream ? _cmap(_decode(toUnicode)) : null,
+        width: twoBytes ? _cidWidths(f) : _widths(f),
       );
     }();
+  }
+
+  double? Function(int) _widths(Map<String, Object?> font) {
+    final widths = _resolve(font['Widths']);
+    // The characters of a Type 3 font have a scale of their own.
+    if (widths is! List || font['Subtype'] == const _Name('Type3')) {
+      return (_) => null;
+    }
+    final first = _num(_resolve(font['FirstChar'])).toInt();
+    return (code) => code >= first && code - first < widths.length
+        ? _num(_resolve(widths[code - first]))
+        : null;
+  }
+
+  /// Of a composite font whose codes are its characters' numbers, as all those writers embed are.
+  double? Function(int) _cidWidths(Map<String, Object?> font) {
+    if (_resolve(font['Encoding']) != const _Name('Identity-H')) {
+      return (_) => null;
+    }
+    final inside = _dict((_resolve(font['DescendantFonts'])! as List).first);
+    final widths = <int, double>{};
+    final w = _resolve(inside['W']) as List? ?? const [];
+    // « 12 [500 600] »: from 12 on; « 12 20 500 »: from 12 to 20.
+    for (var i = 0; i + 1 < w.length;) {
+      final from = _num(_resolve(w[i])).toInt();
+      if (_resolve(w[i + 1]) case final List<Object?> each) {
+        for (final (n, width) in each.indexed) {
+          widths[from + n] = _num(_resolve(width));
+        }
+        i += 2;
+      } else {
+        if (i + 2 >= w.length) break;
+        final to = math.min(_num(_resolve(w[i + 1])).toInt(), 0xffff);
+        for (var c = from; c <= to; c++) {
+          widths[c] = _num(_resolve(w[i + 2]));
+        }
+        i += 3;
+      }
+    }
+    final other = inside['DW'] == null ? 1000.0 : _num(_resolve(inside['DW']));
+    return (code) => widths[code] ?? other;
   }
 
   void _run(
@@ -802,10 +866,16 @@ class PdfFile {
     int depth,
   ) {
     final fonts = _dict(resources['Font']);
-    final saved = <(_Matrix, _Font?, double)>[];
+    final saved = <(_Matrix, _Font?, double, double, double, double, double)>[];
     var ctm = start;
     _Font? font;
-    var leading = 0.0;
+    var (size, leading, spacing, wordSpacing, stretch) = (
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+    );
     _Matrix tm = _identity;
     _Matrix tlm = _identity;
     final operands = <Object?>[];
@@ -816,13 +886,43 @@ class PdfFile {
       tm = tlm;
     }
 
-    void show(String text) {
-      final at = _times(tm, ctm);
-      out.add((x: at[4], y: at[5], text: text));
-    }
-
     String shown(Object? s) =>
         s is _Str && font != null ? font.text(s.bytes) : '';
+
+    /// How far [part] of a text moves what follows it, null where the PDF does not say it.
+    double? advance(Object? part) {
+      if (part is num) return -part / 1000 * size * stretch;
+      if (part is! _Str || font == null) return 0;
+      var far = 0.0;
+      for (final code in font.codes(part.bytes)) {
+        final width = font.width(code);
+        if (width == null) return null;
+        far += width / 1000 * size + spacing;
+        if (!font.twoBytes && code == 32) far += wordSpacing;
+      }
+      return far * stretch;
+    }
+
+    void show(List<Object?> parts) {
+      final at = _times(tm, ctm);
+      double? far = 0;
+      for (final part in parts) {
+        final more = advance(part);
+        far = far == null || more == null ? null : far + more;
+      }
+      if (far != null) tm = _times([1, 0, 0, 1, far, 0], tm);
+      out.add((
+        x: at[4],
+        y: at[5],
+        end: far == null ? null : _times(tm, ctm)[4],
+        size: size * at[0].abs(),
+        text: [
+          for (final part in parts)
+            // A gap of a quarter of the font's size or more stands for a space.
+            part is num ? (part < -250 ? ' ' : '') : shown(part),
+        ].join(),
+      ));
+    }
 
     while (true) {
       final v = l.value(refs: false);
@@ -834,15 +934,25 @@ class PdfFile {
       final a = operands;
       switch (v.word) {
         case 'q':
-          saved.add((ctm, font, leading));
+          saved.add((ctm, font, size, leading, spacing, wordSpacing, stretch));
         case 'Q':
-          if (saved.isNotEmpty) (ctm, font, leading) = saved.removeLast();
+          if (saved.isNotEmpty) {
+            (ctm, font, size, leading, spacing, wordSpacing, stretch) = saved
+                .removeLast();
+          }
         case 'cm':
           if (_matrix(a) case final m?) ctm = _times(m, ctm);
         case 'BT':
           tm = tlm = _identity;
         case 'Tf' when a.length == 2:
           font = _font(fonts[(a[0] as _Name).value]);
+          size = _num(a[1]);
+        case 'Tc' when a.length == 1:
+          spacing = _num(a[0]);
+        case 'Tw' when a.length == 1:
+          wordSpacing = _num(a[0]);
+        case 'Tz' when a.length == 1:
+          stretch = _num(a[0]) / 100;
         case 'TL' when a.length == 1:
           leading = _num(a[0]);
         case 'Td' when a.length == 2:
@@ -855,21 +965,16 @@ class PdfFile {
         case 'T*':
           moveTo(0, -leading);
         case 'Tj' when a.length == 1:
-          show(shown(a[0]));
+          show([a[0]]);
         case "'" when a.length == 1:
           moveTo(0, -leading);
-          show(shown(a[0]));
+          show([a[0]]);
         case '"' when a.length == 3:
+          (wordSpacing, spacing) = (_num(a[0]), _num(a[1]));
           moveTo(0, -leading);
-          show(shown(a[2]));
+          show([a[2]]);
         case 'TJ' when a.length == 1 && a[0] is List:
-          show(
-            [
-              for (final part in a[0] as List)
-                // A gap of a quarter of the font's size or more stands for a space.
-                part is num ? (part < -250 ? ' ' : '') : shown(part),
-            ].join(),
-          );
+          show(a[0] as List);
         case 'Do' when a.length == 1 && depth < 5:
           final form = _resolve(
             _dict(resources['XObject'])[(a[0] as _Name).value],

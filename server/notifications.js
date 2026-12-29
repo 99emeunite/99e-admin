@@ -23,6 +23,8 @@ const TYPES = {
   booking_answer: { group: 'Locaux', title: 'Réponse à une réservation', detail: 'Quand une réservation de ta section est acceptée, refusée ou annulée.', concerns: leader },
   room_booked: { group: 'Locaux', title: 'Local réservé par une autre section', detail: 'Quand la réservation d’une autre section est confirmée, d’office ou une fois approuvée.', concerns: leader },
   booking_reminder: { group: 'Locaux', title: 'Réservation du lendemain', detail: 'La veille à 18 h, pour les locaux que ta section a réservés.', concerns: leader },
+  cu_agenda: { group: 'CU', title: 'Ordre du jour du CU', detail: 'Quand le staff d’unité publie l’ordre du jour d’un CU à venir.', concerns: leader },
+  cu_report: { group: 'CU', title: 'Nouveau rapport de CU', detail: 'Quand le rapport d’un CU de l’année est importé : une demi-heure après le dernier import.', concerns: leader },
   debt: { group: 'Argent', title: 'Argent à payer', detail: 'Quand tu dois de l’argent à une section : le lendemain, puis toutes les deux semaines jusqu’au paiement. Le montant ne s’affiche que dans l’application.', concerns: linked },
   repaid: { group: 'Argent', title: 'Dépense remboursée', detail: 'Quand une section te rembourse une dépense que tu as avancée.', concerns: linked },
   invoice: { group: 'Argent', title: 'Facture à payer', detail: 'Trois jours avant l’échéance d’une facture de ta section, puis si elle est dépassée.', concerns: treasurer },

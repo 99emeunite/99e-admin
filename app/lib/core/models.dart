@@ -2426,6 +2426,105 @@ typedef AttestationEmail = ({
   String attachment,
 });
 
+/// The module of the unit's councils (CU). [reads] is false for whoever leads no section; [writes]:
+/// the unit staff and the administrators. [calendarFailed]: Google did not give the councils of the
+/// meetings' calendar. [today] is the day in Belgium, [upcoming] the councils from it on, and
+/// [years] the scout years, by their first year, to read those over in, the latest first.
+typedef CuPage = ({
+  bool reads,
+  bool writes,
+  bool linked,
+  bool driveLinked,
+  bool calendarFailed,
+  DateTime today,
+  List<Cu> upcoming,
+  List<int> years,
+});
+
+/// A council of the unit, known by its [day].
+class Cu {
+  const Cu({
+    required this.day,
+    required this.title,
+    required this.startsAt,
+    required this.endsAt,
+    required this.place,
+    required this.inCalendar,
+    required this.added,
+    required this.agenda,
+    required this.agendaPublished,
+    required this.documents,
+  });
+
+  factory Cu.fromJson(Map<String, dynamic> j) => Cu(
+    day: DateTime.parse(j['day'] as String),
+    title: j['title'] as String?,
+    startsAt: j['startsAt'] as String?,
+    endsAt: j['endsAt'] as String?,
+    place: j['place'] as String?,
+    inCalendar: j['inCalendar'] as bool,
+    added: j['added'] as bool,
+    agenda: j['agenda'] as List?,
+    agendaPublished: j['agendaPublished'] as bool,
+    documents: [
+      for (final d in j['documents'] as List)
+        CuDocument.fromJson(d as Map<String, dynamic>),
+    ],
+  );
+
+  final DateTime day;
+
+  /// The meetings' calendar's for it; null for a council the calendar does not have.
+  final String? title;
+
+  /// « 20:00 »; null, as [endsAt], for one without hours.
+  final String? startsAt;
+  final String? endsAt;
+  final String? place;
+  final bool inCalendar;
+
+  /// Whether the unit staff added it in the app.
+  final bool added;
+
+  /// For a `RichTextView`; null without one, and for whoever may not read it before it is published.
+  final List<dynamic>? agenda;
+  final bool agendaPublished;
+  final List<CuDocument> documents;
+}
+
+/// A PDF imported for the council of [day].
+class CuDocument {
+  const CuDocument({
+    required this.id,
+    required this.day,
+    required this.title,
+    required this.readable,
+  });
+
+  factory CuDocument.fromJson(Map<String, dynamic> j) => CuDocument(
+    id: j['id'] as int,
+    day: DateTime.parse(j['day'] as String),
+    title: j['title'] as String,
+    readable: j['readable'] as bool,
+  );
+
+  final int id;
+  final DateTime day;
+  final String title;
+
+  /// Whether the app read a text in it, for the search; not in a scan.
+  final bool readable;
+}
+
+/// What a search found for the council of [day]: a [document], or its [agenda]. [excerpt] is the text
+/// around the words found, piece by piece.
+typedef CuFound = ({
+  DateTime day,
+  ({int id, String title})? document,
+  List<dynamic>? agenda,
+  List<({String text, bool found})> excerpt,
+});
+
 /// What the server told the member, and the page it opens. [toDo]: what it asks for is still to do.
 typedef AppNotification = ({
   int id,

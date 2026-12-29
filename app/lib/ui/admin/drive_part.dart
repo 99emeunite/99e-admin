@@ -90,7 +90,7 @@ class _DrivePartState extends State<DrivePart> {
         Text(driveTitle, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
-          'Les tickets et les factures de la Compta, les attestations fiscales et les images des articles des Ventes vont dans le Google Drive du compte relié ici, dans le dossier de $appName ou celui que tu choisis, sous « Compta », « Attestations » et « articles ». Qui a accès à ce dossier voit les trois.',
+          'Les tickets et les factures de la Compta, les attestations fiscales, les images des articles des Ventes et les rapports des CU vont dans le Google Drive du compte relié ici, dans le dossier de $appName ou celui que tu choisis, sous « Compta », « Attestations », « articles » et « CU ». Qui a accès à ce dossier les voit tous.',
           style: small,
         ),
         const SizedBox(height: 16),

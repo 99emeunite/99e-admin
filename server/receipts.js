@@ -26,7 +26,7 @@ const receiptJson = (r) => ({
 });
 
 /** The first year of the scout year [date] is in, which starts on 1 September; null for null. */
-const scoutYearOf = (date) => (date === null ? null : Number(date.slice(0, 4)) - (date.slice(5, 7) < '09' ? 1 : 0));
+export const scoutYearOf = (date) => (date === null ? null : Number(date.slice(0, 4)) - (date.slice(5, 7) < '09' ? 1 : 0));
 
 /** « 2026-11-03 Colruyt 42,50.jpg », as the Drive lists it: by date. */
 function fileName({ name, date, amount }, mediaType) {

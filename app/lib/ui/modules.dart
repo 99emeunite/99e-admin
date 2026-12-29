@@ -11,6 +11,7 @@ import 'compta/common_activities_screen.dart';
 import 'compta/compta_screen.dart';
 import 'compta/counterparty_screen.dart';
 import 'compta/families_screen.dart';
+import 'cu/cu_screen.dart';
 import 'dues/dues_screen.dart';
 import 'members/delegates_screen.dart';
 import 'members/members_screen.dart';
@@ -183,6 +184,14 @@ final modules = <Module>[
         (route) => OfferScreen(token: route.pathParameters['token']!),
       ),
     },
+  ),
+  (
+    path: '/cu',
+    crest: 'assets/modules/cu.svg',
+    name: 'CU',
+    unitStaffOnly: false,
+    page: const CuScreen(),
+    pages: {},
   ),
 ];
 

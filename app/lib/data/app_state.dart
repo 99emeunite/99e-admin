@@ -2297,6 +2297,123 @@ class AppState extends ChangeNotifier {
   Future<void> deleteAttestations(int year) =>
       _call(() => api.delete('/api/attestations/years/$year'));
 
+  Future<CuPage> cu() async {
+    final data = await _read('/api/cu') as Map;
+    return (
+      reads: data['reads'] as bool,
+      writes: data['writes'] as bool,
+      linked: data['linked'] as bool,
+      driveLinked: data['driveLinked'] as bool,
+      calendarFailed: data['calendarFailed'] as bool,
+      today: DateTime.parse(data['today'] as String),
+      upcoming: _cus(data['upcoming']),
+      years: (data['years'] as List).cast<int>(),
+    );
+  }
+
+  List<Cu> _cus(dynamic list) => [
+    for (final c in list as List) Cu.fromJson(c as Map<String, dynamic>),
+  ];
+
+  /// The councils over of the scout year starting in [startYear], the last one first.
+  Future<List<Cu>> cuYear(int startYear) async =>
+      _cus((await _read('/api/cu/years/$startYear') as Map)['cus']);
+
+  Future<List<CuFound>> searchCu(String query) async {
+    final data =
+        await _call(
+              () => api.get(
+                '/api/cu/search?q=${Uri.encodeQueryComponent(query)}',
+              ),
+            )
+            as Map;
+    return [
+      for (final f in (data['found'] as List).cast<Map<String, dynamic>>())
+        (
+          day: DateTime.parse(f['day'] as String),
+          document: switch (f['document']) {
+            final Map<String, dynamic> d => (
+              id: d['id'] as int,
+              title: d['title'] as String,
+            ),
+            _ => null,
+          },
+          agenda: f['agenda'] as List?,
+          excerpt: [
+            for (final part
+                in (f['excerpt'] as List).cast<Map<String, dynamic>>())
+              (text: part['text'] as String, found: part['found'] as bool),
+          ],
+        ),
+    ];
+  }
+
+  /// Adds a council on [day], or with [from] changes the one of that day.
+  Future<void> saveCu({
+    DateTime? from,
+    required DateTime day,
+    required String? startsAt,
+    required String? endsAt,
+    required String place,
+  }) {
+    final body = {
+      'day': isoDate(day),
+      'startsAt': startsAt,
+      'endsAt': endsAt,
+      'place': place,
+    };
+    return _call(
+      () => from == null
+          ? api.post('/api/cu/meetings', body)
+          : api.patch('/api/cu/meetings/${isoDate(from)}', body),
+    );
+  }
+
+  Future<void> deleteCu(DateTime day) =>
+      _call(() => api.delete('/api/cu/meetings/${isoDate(day)}'));
+
+  Future<void> saveCuAgenda(
+    DateTime day,
+    List<dynamic>? agenda, {
+    required bool published,
+  }) => _call(
+    () => api.patch('/api/cu/meetings/${isoDate(day)}/agenda', {
+      'agenda': agenda,
+      'published': published,
+    }),
+  );
+
+  /// [text]: what the app read in the [pdf], for the search; null when it read nothing.
+  Future<void> importCuDocument({
+    required DateTime day,
+    required String title,
+    required String? text,
+    required Uint8List pdf,
+  }) => _call(
+    () => api.post('/api/cu/documents', {
+      'day': isoDate(day),
+      'title': title,
+      'text': text,
+      'pdf': base64Encode(pdf),
+    }, Api.uploadTimeout),
+  );
+
+  Future<void> updateCuDocument(int id, DateTime day, String title) => _call(
+    () => api.patch('/api/cu/documents/$id', {
+      'day': isoDate(day),
+      'title': title,
+    }),
+  );
+
+  Future<Uint8List> cuDocumentPdf(int id) async =>
+      await _call(
+            () => api.getBytes('/api/cu/documents/$id/pdf', Api.uploadTimeout),
+          )
+          as Uint8List;
+
+  Future<void> deleteCuDocument(int id) =>
+      _call(() => api.delete('/api/cu/documents/$id'));
+
   /// What the server answers at [path], kept on the device; without a connection, what it
   /// answered last.
   Future<dynamic> _read(String path) async {

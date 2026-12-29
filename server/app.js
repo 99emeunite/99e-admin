@@ -15,6 +15,7 @@ import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
+import { addCuRoutes, createCuReminders } from './cu.js';
 import { addRoomRoutes, bookingEvents, createRoomReminders, roomRequests } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
 import { addTaskRoutes, createTaskReminders, taskEvents, taskRequests } from './tasks.js';
@@ -506,6 +507,7 @@ export function createApp({ db, config = {} }) {
   addFixedTaskRoutes(r, db, calendar);
   addDuesRoutes(r, db, mailer);
   addAttestationRoutes(r, db, mailer, drive);
+  addCuRoutes(r, db, { drive, meetings, notifications });
   addMailRoutes(r, mailer);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).
@@ -616,7 +618,7 @@ export function createApp({ db, config = {} }) {
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
   handle.sendToCalendar = calendar.sendLater;
   const reminders = [
-    ...[createTaskReminders, createRoomReminders, createDebtReminders, createInvoiceReminders, createSalesReminders].map((create) => create(db, notifications)),
+    ...[createTaskReminders, createRoomReminders, createDebtReminders, createInvoiceReminders, createSalesReminders, createCuReminders].map((create) => create(db, notifications)),
     createUpkeepReminders(db, notifications, { drive, calendar, meetings, backsUp: !!cfg.backupKey }),
   ];
   /** Tells what is due at [now] (« 2027-01-16T18:00 », in Belgium) and was not told yet. */

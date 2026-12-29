@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/receipt_reading.dart';
 import '../data/api.dart';
+import '../data/receipt_device.dart';
 import 'icons.dart';
 import 'messages.dart';
 import 'scope.dart';
@@ -17,6 +18,10 @@ enum FileKind {
   invoice(
     'de la facture',
     'Cette facture est un PDF : ouvre-la dans l’application web pour la voir.',
+  ),
+  document(
+    'du document',
+    'Cet appareil n’affiche pas les PDF ici : télécharge le document pour le lire.',
   );
 
   const FileKind(this.of, this.notDrawn);
@@ -29,10 +34,18 @@ enum FileKind {
 
 /// The photo that [file] gives, or the pages of its PDF, one at a time.
 class FilePages extends StatefulWidget {
-  const FilePages({super.key, required this.file, required this.kind});
+  const FilePages({
+    super.key,
+    required this.file,
+    required this.kind,
+    this.fills = false,
+  });
 
   final Future<Uint8List> Function() file;
   final FileKind kind;
+
+  /// Whether a page takes all the height there is, which must then be bounded.
+  final bool fills;
 
   @override
   State<FilePages> createState() => _FilePagesState();
@@ -60,31 +73,33 @@ class _FilePagesState extends State<FilePages> {
         return Text(widget.kind.notDrawn);
       }
       final of = widget.kind.of;
+      final page = got.hasError
+          ? Center(
+              child: Text(
+                got.error is ApiException
+                    ? errorText(got.error!)
+                    : 'Ce PDF ne s’affiche pas.',
+              ),
+            )
+          : pages == null
+          ? const Center(child: CircularProgressIndicator())
+          : InteractiveViewer(
+              maxScale: 6,
+              child: Image.memory(
+                pages[_page],
+                fit: BoxFit.contain,
+                semanticLabel:
+                    pages.length > 1 || widget.kind == FileKind.document
+                    ? 'Page ${_page + 1} $of'
+                    : 'Photo $of',
+              ),
+            );
       return Column(
         children: [
-          SizedBox(
-            height: 360,
-            child: got.hasError
-                ? Center(
-                    child: Text(
-                      got.error is ApiException
-                          ? errorText(got.error!)
-                          : 'Ce PDF ne s’affiche pas.',
-                    ),
-                  )
-                : pages == null
-                ? const Center(child: CircularProgressIndicator())
-                : InteractiveViewer(
-                    maxScale: 6,
-                    child: Image.memory(
-                      pages[_page],
-                      fit: BoxFit.contain,
-                      semanticLabel: pages.length > 1
-                          ? 'Page ${_page + 1} $of'
-                          : 'Photo $of',
-                    ),
-                  ),
-          ),
+          if (widget.fills)
+            Expanded(child: page)
+          else
+            SizedBox(height: 360, child: page),
           if (pages != null && pages.length > 1)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -103,6 +118,11 @@ class _FilePagesState extends State<FilePages> {
                       : () => setState(() => _page++),
                 ),
               ],
+            ),
+          if (pages?.length == maxPdfPages)
+            Text(
+              'Au plus $maxPdfPages pages s’affichent ici.',
+              style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
       );

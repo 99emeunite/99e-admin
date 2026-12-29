@@ -7,6 +7,9 @@ import 'receipt_device_io.dart'
 /// Reads the text of a receipt's photo, one row per printed line.
 typedef ReadText = Future<String> Function(Uint8List photo);
 
+/// As many pages as a device draws of a PDF (web/ocr/pdf-pages.js has its own).
+const maxPdfPages = 20;
+
 /// Draws the first pages of a PDF, each as a JPEG image.
 typedef PdfPages = Future<List<Uint8List>> Function(Uint8List pdf);
 
