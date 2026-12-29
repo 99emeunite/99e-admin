@@ -124,6 +124,27 @@ describe('Ventes: articles', () => {
     assert.deepEqual([unsaid.status, unsaid.data], [400, { error: 'invalid', field: 'onSale' }]);
   });
 
+  test('an animateur withdraws an article from sale and puts it back on its own, one to edit too, whose activity a whole change refuses', async () => {
+    const s = await withShop();
+    const { activity } = await withBooks(s);
+    const fields = { name: 'Calendrier', price: 1000, activityId: activity.id };
+    await s.editArticle(s.calendar.id, fields);
+    await s.call(`/api/compta/sections/${s.sections.louveteaux}/activities/${activity.id}/closed`, { method: 'PATCH', token: s.tokens.Baloo, body: { closed: true } });
+    assert.equal((await s.editArticle(s.calendar.id, { ...fields, onSale: false })).status, 400);
+
+    // As the app sends it.
+    const put = (onSale, who = 'Raksha') => s.call(`/api/sales/articles/${s.calendar.id}/on-sale`, { method: 'POST', token: s.tokens[who], body: { onSale } });
+    const withdrawn = await put(false);
+    assert.deepEqual([withdrawn.status, withdrawn.data], [200, { ...s.calendar, activityId: activity.id, activityIssue: 'closed', onSale: false }]);
+    assert.equal((await s.sell([{ articleId: s.calendar.id, quantity: 1 }])).status, 409);
+    assert.equal((await put(true, 'Baloo')).data.onSale, true);
+    assert.equal((await s.sell([{ articleId: s.calendar.id, quantity: 1 }])).status, 201);
+
+    for (const who of ['Bagheera', 'Kaa', 'Mowgli']) assert.equal((await put(false, who)).status, 403, who);
+    const unsaid = await put('no');
+    assert.deepEqual([unsaid.status, unsaid.data], [400, { error: 'invalid', field: 'onSale' }]);
+  });
+
   describe('with an image', () => {
     const jpeg = (text) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.from(text)]);
     const sent = (text) => jpeg(text).toString('base64');

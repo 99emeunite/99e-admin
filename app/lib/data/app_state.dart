@@ -1936,6 +1936,10 @@ class AppState extends ChangeNotifier {
     ),
   );
 
+  Future<void> putArticleOnSale(int id, bool onSale) => _call(
+    () => api.post('/api/sales/articles/$id/on-sale', {'onSale': onSale}),
+  );
+
   /// Each of [articleIds] into the activity [activityId].
   Future<void> moveArticles(
     int sectionId,

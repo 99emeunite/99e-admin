@@ -316,6 +316,12 @@ export function addSalesRoutes(r, db, drive) {
     });
     return articlesWhere('a.id = ?', article.id)[0];
   });
+  // Alone: a whole change is refused to an article to edit until its activity is chosen again.
+  r.add('POST', '/api/sales/articles/:id/on-sale', (ctx) => {
+    const article = articleOf(ctx);
+    db.prepare('UPDATE articles SET on_sale = ? WHERE id = ?').run(readOnSale(ctx.body?.onSale), article.id);
+    return articlesWhere('a.id = ?', article.id)[0];
+  });
   r.add('GET', '/api/sales/images/:id', async (ctx) => {
     const image = db.prepare('SELECT a.section_id, i.drive_file_id FROM article_images i JOIN articles a ON a.id = i.article_id WHERE i.id = ?').get(readId(ctx));
     if (!image) throw new HttpError(404, 'not_found');

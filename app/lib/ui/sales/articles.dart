@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../data/app_state.dart';
 import '../compta/edit_buttons.dart';
 import '../dialogs.dart';
 import '../icons.dart';
@@ -37,18 +38,24 @@ class ArticlesTab extends StatelessWidget {
     if (saved == true) await onChanged();
   }
 
-  Future<void> _putOnSale(
+  /// The eye, open on what is on sale, that puts [name], a list or an article, on sale or withdraws it.
+  Widget _eye(
     BuildContext context,
-    ArticleList list,
+    String name,
     bool onSale,
-  ) async {
-    try {
-      await context.readApp.updateList(list, name: list.name, onSale: onSale);
-    } catch (e) {
-      if (context.mounted) showError(context, e);
-    }
-    await onChanged();
-  }
+    Future<void> Function(AppState app, bool onSale) put,
+  ) => IconButton(
+    tooltip: onSale ? 'Retirer de la vente : $name' : 'Mettre en vente : $name',
+    icon: AppIcon(onSale ? AppIcons.eye : AppIcons.eyeSlash),
+    onPressed: () async {
+      try {
+        await put(context.readApp, !onSale);
+      } catch (e) {
+        if (context.mounted) showError(context, e);
+      }
+      await onChanged();
+    },
+  );
 
   Future<void> _deleteList(BuildContext context, ArticleList list) async {
     if (!await confirm(
@@ -120,14 +127,12 @@ class ArticlesTab extends StatelessWidget {
         ? Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Tooltip(
-                message: list.onSale
-                    ? 'Retirer de la vente : ${list.name}'
-                    : 'Mettre en vente : ${list.name}',
-                child: Switch(
-                  value: list.onSale,
-                  onChanged: (onSale) => _putOnSale(context, list, onSale),
-                ),
+              _eye(
+                context,
+                list.name,
+                list.onSale,
+                (app, onSale) =>
+                    app.updateList(list, name: list.name, onSale: onSale),
               ),
               editButtons(
                 list.name,
@@ -162,10 +167,21 @@ class ArticlesTab extends StatelessWidget {
       ],
     ),
     trailing: shop.canSell
-        ? editButtons(
-            a.name,
-            () => _edit(context, a),
-            () => _delete(context, a),
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _eye(
+                context,
+                a.name,
+                a.onSale,
+                (app, onSale) => app.putArticleOnSale(a.id, onSale),
+              ),
+              editButtons(
+                a.name,
+                () => _edit(context, a),
+                () => _delete(context, a),
+              ),
+            ],
           )
         : null,
   );

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:admin_scouts/core/models.dart';
 import 'package:admin_scouts/data/device_store.dart';
+import 'package:admin_scouts/ui/icons.dart';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
@@ -543,6 +544,17 @@ void main() {
         await tester.tap(find.byTooltip('Retirer de la vente : Bar'));
         await tester.pumpAndSettle();
         expect(find.text('Liste pas en vente'), findsOneWidget);
+        expect(
+          tester
+              .widget<AppIcon>(
+                find.descendant(
+                  of: find.byTooltip('Mettre en vente : Bar'),
+                  matching: find.byType(AppIcon),
+                ),
+              )
+              .icon,
+          AppIcons.eyeSlash,
+        );
         expect(find.text('Calendrier'), findsOneWidget);
         await tester.tap(find.widgetWithText(Tab, 'Vendre'));
         await tester.pumpAndSettle();
@@ -986,6 +998,69 @@ void main() {
           ],
           [false, true],
         );
+      },
+    );
+
+    testWidgets(
+      'an animateur withdraws an article from sale by its eye, which is then barred, and puts it back: it is offered in « Vendre » only meanwhile on sale',
+      (tester) async {
+        var articles = <Map<String, Object?>>[calendar, waffles];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (200, shop(articles: articles)),
+          'POST /api/sales/articles/5/on-sale': (body) {
+            articles = [
+              {...calendar, ...body},
+              waffles,
+            ];
+            return (200, articles.first);
+          },
+        });
+        Future<void> tapIn(String tab, String tooltip) async {
+          await tester.tap(find.widgetWithText(Tab, tab));
+          await tester.pumpAndSettle();
+          if (tab == 'Vendre') return;
+          await tester.tap(find.byTooltip(tooltip));
+          await tester.pumpAndSettle();
+        }
+
+        Finder eyeOf(String tooltip) => find.descendant(
+          of: find.byTooltip(tooltip),
+          matching: find.byType(AppIcon),
+        );
+
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        expect(
+          tester
+              .widget<AppIcon>(eyeOf('Retirer de la vente : Calendrier'))
+              .icon,
+          AppIcons.eye,
+        );
+        expect(
+          tester.widget<AppIcon>(eyeOf('Retirer de la vente : Bar')).icon,
+          AppIcons.eye,
+        );
+        await tapIn('Articles', 'Retirer de la vente : Calendrier');
+        expect(
+          tester.widget<AppIcon>(eyeOf('Mettre en vente : Calendrier')).icon,
+          AppIcons.eyeSlash,
+        );
+        expect(find.text('Pas en vente'), findsOneWidget);
+        expect(find.byTooltip('Retirer de la vente : Gaufres'), findsOneWidget);
+        await tapIn('Vendre', '');
+        expect(find.text('Calendrier'), findsNothing);
+        expect(find.text('Gaufres'), findsOneWidget);
+
+        await tapIn('Articles', 'Mettre en vente : Calendrier');
+        expect(find.text('Pas en vente'), findsNothing);
+        await tapIn('Vendre', '');
+        expect(find.text('Calendrier'), findsOneWidget);
+        expect(server.bodiesOf('POST /api/sales/articles/5/on-sale'), [
+          {'onSale': false},
+          {'onSale': true},
+        ]);
       },
     );
 

@@ -70,6 +70,12 @@ enum AppIcons {
   envelopeSimple(
     '<rect x="8" y="20" width="80" height="58" rx="10" fill="#2f8fc0"/><path d="M14 28L48 54L82 28" fill="none" stroke="#fff6e2" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>',
   ),
+  eye(
+    '<path d="M5 48C17 28 31 19 48 19C65 19 79 28 91 48C79 68 65 77 48 77C31 77 17 68 5 48Z" fill="#fff6e2" stroke="#6b68d6" stroke-width="8" stroke-linejoin="round"/><circle cx="48" cy="48" r="17" fill="#2f8fc0"/><circle cx="48" cy="48" r="8" fill="#4b4994"/><circle cx="42" cy="42" r="4" fill="#fff6e2"/>',
+  ),
+  eyeSlash(
+    '<path d="M5 48C17 28 31 19 48 19C65 19 79 28 91 48C79 68 65 77 48 77C31 77 17 68 5 48Z" fill="#dde1fa" stroke="#aab4c4" stroke-width="8" stroke-linejoin="round"/><circle cx="48" cy="48" r="17" fill="#aab4c4"/><circle cx="48" cy="48" r="8" fill="#7d8798"/><path d="M18 10L78 86" fill="none" stroke="#ff7a4d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>',
+  ),
   fileArrowUp(
     '<path d="M20 14A6 6 0 0 1 26 8H56L78 30V82A6 6 0 0 1 72 88H26A6 6 0 0 1 20 82Z" fill="#dde1fa"/><path d="M56 8V24A6 6 0 0 0 62 30H78Z" fill="#b9b7f5"/><path d="M49 78L49 44M38.5 54.7L49 44L59.5 54.7" fill="none" stroke="#3a9a5c" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>',
   ),
