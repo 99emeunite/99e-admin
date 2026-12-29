@@ -181,7 +181,7 @@ function serveFile(root, req, res, pathname, headers) {
   const etag = `W/"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`;
   const lastModified = stat.mtime.toUTCString();
   const validators = { 'Cache-Control': 'no-cache', ETag: etag, 'Last-Modified': lastModified };
-  if (notModified(req, etag, stat.mtimeMs)) {
+  if (notModified(req, etag, lastModified)) {
     res.writeHead(304, { ...SECURITY_HEADERS, ...validators, ...headers });
     res.end();
     return true;
@@ -200,12 +200,12 @@ function serveFile(root, req, res, pathname, headers) {
 }
 
 // RFC 9110 §13.1: If-None-Match, when sent, decides alone; its comparison is weak.
-function notModified(req, etag, mtimeMs) {
+function notModified(req, etag, lastModified) {
   const noneMatch = req.headers['if-none-match'];
   if (noneMatch !== undefined) {
     const tag = etag.replace(/^W\//, '');
     return noneMatch.split(',').some((t) => t.trim() === '*' || t.trim().replace(/^W\//, '') === tag);
   }
   // The same date only, not an earlier one: a rollback serves files older than the browser's.
-  return Date.parse(req.headers['if-modified-since'] ?? '') === Math.floor(mtimeMs / 1000) * 1000;
+  return Date.parse(req.headers['if-modified-since'] ?? '') === Date.parse(lastModified);
 }

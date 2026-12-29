@@ -42,6 +42,16 @@ test('a browser that already has the app file is told it has not changed, withou
   assert.equal(byDate.status, 304);
 });
 
+test('a file written in the last half millisecond of a second is not sent again to a browser that only checks the date', async () => {
+  // Node gives such a file the date of the second after: `stat.mtime` rounds the half millisecond up.
+  const at = Math.floor(Date.now() / 1000) + 0.9997;
+  fs.utimesSync(path.join(webDir, 'main.dart.js'), at, at);
+  const first = await get('/main.dart.js');
+
+  const byDate = await get('/main.dart.js', { 'If-Modified-Since': first.headers.get('last-modified') });
+  assert.equal(byDate.status, 304);
+});
+
 test('an app file changed since the browser got it is sent again', async () => {
   const first = await get('/main.dart.js');
   const later = new Date(Date.now() + 60_000);
