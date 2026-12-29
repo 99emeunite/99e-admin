@@ -257,17 +257,18 @@ export const sectionsLed = (db, userId) =>
     .all(userId, LED, currentYearId(db));
 
 /**
- * The section of the oldest age, by its name and branch, among those the member an account is linked
- * to is in, in the current scout year, whatever they are there; null for an account linked to none.
+ * The branch of the oldest age among the sections the member an account is linked to is in, in the
+ * current scout year, whatever they are there; null for an account linked to none.
  */
-export const accountSection = (db, userId) =>
+export const accountBranch = (db, userId) =>
   db
     .prepare(
-      `SELECT s.name, s.branch FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id
+      `SELECT s.branch FROM people p JOIN memberships m ON m.person_id = p.id JOIN sections s ON s.id = m.section_id
        WHERE p.user_id = ? AND m.scout_year_id = ?`,
     )
     .all(userId, currentYearId(db))
-    .sort((a, b) => BRANCHES.indexOf(b.branch) - BRANCHES.indexOf(a.branch))[0] ?? null;
+    .map((s) => s.branch)
+    .sort((a, b) => BRANCHES.indexOf(b) - BRANCHES.indexOf(a))[0] ?? null;
 
 const accountsLeading = (db, sectionId, where = '1') =>
   db
