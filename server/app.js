@@ -6,7 +6,7 @@ import { Router, HttpError, readJson, sendJson, serveStatic, securityHeaders, in
 import { hashPassword, setPassword, verifyPassword, dummyVerify, refuseImpersonated, newToken, hashToken, RateLimiter, AccountThrottle } from './auth.js';
 import { tx } from './db.js';
 import { addAdminRoutes, adminsOf } from './admin.js';
-import { accountBranch, addDeskRoutes } from './desk.js';
+import { accountSection, addDeskRoutes } from './desk.js';
 import { addBankLineRoutes } from './bank-lines.js';
 import { addComptaRoutes, comptaRights } from './compta.js';
 import { createDrive, addDriveRoutes } from './drive.js';
@@ -51,7 +51,7 @@ export const publicUser = (u, db) => ({
   name: u.name,
   isAdmin: !!u.is_admin,
   unitStaff: comptaRights(db, u.id).unitStaff,
-  branch: accountBranch(db, u.id),
+  branch: accountSection(db, u.id)?.branch ?? null,
   hasPassword: u.password_hash !== '',
   googleEmail: db.prepare('SELECT email FROM google_identities WHERE user_id = ?').get(u.id)?.email ?? null,
 });
