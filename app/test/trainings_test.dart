@@ -745,6 +745,74 @@ void main() {
   );
 
   testWidgets(
+    'a member of the unit staff who was an animateur notes a step of the path they followed then, a T2 as well as a T1: that path then stands above the unit staff’s; an animateur is offered no such step',
+    (tester) async {
+      var hathi = hathiPath(canWrite: true);
+      final asked = server(
+        trainings: () => page(hathi: hathi),
+        more: {
+          'POST /api/trainings/people/15/steps': (_) => (201, {'id': 9}),
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/trainings');
+      await wholePage(tester);
+      await press(tester, find.text('Baloo Ours').first);
+      await wholePage(tester);
+      expect(find.text('Noter une étape'), findsOneWidget);
+      expect(
+        find.text('Noter une étape du parcours d’animateur'),
+        findsNothing,
+      );
+      await press(tester, find.byTooltip('Retour'));
+
+      await press(tester, find.text('Hathi Éléphant'));
+      await wholePage(tester);
+      await press(tester, find.text('Noter une étape du parcours d’animateur'));
+      expect(
+        [
+          for (final chip in tester.widgetList<ChoiceChip>(
+            find.byType(ChoiceChip),
+          ))
+            '${(chip.label as Text).data}${chip.selected ? ' ✓' : ''}',
+        ],
+        [
+          'T1',
+          'Pi-days',
+          'Équivalence au brevet',
+          'T2',
+          'T3',
+          'TU',
+          'Camp',
+          'Brevet d’animateur',
+        ],
+      );
+      expect(enabled(tester, 'Enregistrer'), isFalse);
+      await press(tester, find.widgetWithText(ChoiceChip, 'T2'));
+      hathi = path(
+        15,
+        'Hathi Éléphant',
+        canWrite: true,
+        steps: [step(9, 't2', '2026-12-29')],
+        paths: [
+          standing('leader', ['t1', 't3', 'tu', 'tu', 'camp']),
+          standing('unit', everythingOfUnit),
+        ],
+      );
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('POST /api/trainings/people/15/steps'), [
+        {'kind': 't2', 'day': '2026-12-29', 'days': null, 'title': ''},
+      ]);
+      expect(find.text('Parcours d’animateur'), findsOneWidget);
+      expect(told(tester, 'T2'), 'Le 29/12/2026');
+      expect(told(tester, 'T1 ou pi-days'), 'À faire');
+      expect(
+        find.text('Noter une étape du parcours d’animateur'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
     'whoever has both paths reads each under its name, each with its pills in the list, and notes a step of either',
     (tester) async {
       final both = path(

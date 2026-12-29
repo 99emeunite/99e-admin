@@ -55,14 +55,21 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
   }
 
   /// Notes a step of one of the member's paths, to start with the first one they still lack and
-  /// have not planned, or changes [step].
-  Future<void> _note(Training training, [TrainingStep? step]) async {
+  /// have not planned, or changes [step]. With [formerLeader], a step of the animateurs' path, for
+  /// a member of the unit staff who followed it before: it then becomes one of their paths.
+  Future<void> _note(
+    Training training, {
+    TrainingStep? step,
+    bool formerLeader = false,
+  }) async {
     final noted = {for (final s in training.steps) s.kind};
     final started = noted.any((kind) => kind.starts);
     final tracks = {for (final path in training.paths) path.track};
     final kinds = [
       for (final kind in TrainingKind.values)
-        if ((kind.track == null || tracks.contains(kind.track)) &&
+        if ((formerLeader
+                ? kind.track == TrainingTrack.leader
+                : kind.track == null || tracks.contains(kind.track)) &&
             !(kind.starts ? started : kind.once && noted.contains(kind)))
           kind,
     ];
@@ -108,7 +115,7 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
         ? const AppIcon(AppIcons.pencilSimple, size: 20)
         : null,
     onTap: step != null && training.canWrite
-        ? () => _note(training, step)
+        ? () => _note(training, step: step)
         : null,
   );
 
@@ -331,6 +338,15 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
             onPressed: () => _note(training),
           ),
         ),
+        if (training.paths.every((path) => path.track == TrainingTrack.unit))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(LineIcons.plus),
+              label: const Text('Noter une étape du parcours d’animateur'),
+              onPressed: () => _note(training, formerLeader: true),
+            ),
+          ),
       ],
     ];
   }
