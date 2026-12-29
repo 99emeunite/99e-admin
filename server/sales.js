@@ -94,7 +94,7 @@ export function addSalesRoutes(r, db, drive) {
       .map((l) => ({ id: l.id, name: l.name, onSale: l.on_sale === 1 }));
   const articleJson = (a) => ({
     id: a.id,
-    listId: a.list_id,
+    listIds: JSON.parse(a.lists),
     name: a.name,
     price: a.price,
     activityId: a.activity_id,
@@ -106,7 +106,8 @@ export function addSalesRoutes(r, db, drive) {
   const articlesWhere = (where, ...args) =>
     db
       .prepare(
-        `SELECT a.id, a.section_id, a.list_id, a.name, a.price, a.activity_id, a.category_id, a.on_sale, i.id AS image_id
+        `SELECT a.id, a.section_id, a.name, a.price, a.activity_id, a.category_id, a.on_sale, i.id AS image_id,
+                (SELECT json_group_array(l.list_id ORDER BY l.list_id) FROM listed_articles l WHERE l.article_id = a.id) AS lists
          FROM articles a LEFT JOIN article_images i ON i.article_id = a.id WHERE ${where} ORDER BY a.name COLLATE NOCASE, a.id`,
       )
       .all(...args)
@@ -213,21 +214,35 @@ export function addSalesRoutes(r, db, drive) {
   });
   r.add('DELETE', '/api/sales/lists/:id', (ctx) => {
     const list = listOf(ctx);
-    if (db.prepare('SELECT 1 FROM articles WHERE list_id = ?').get(list.id)) throw new HttpError(409, 'list_has_articles');
+    const alone = db.prepare(
+      `SELECT 1 FROM listed_articles l WHERE l.list_id = ?
+       AND NOT EXISTS (SELECT 1 FROM listed_articles o WHERE o.article_id = l.article_id AND o.list_id <> l.list_id)`,
+    );
+    if (alone.get(list.id)) throw new HttpError(409, 'list_has_articles');
     db.prepare('DELETE FROM article_lists WHERE id = ?').run(list.id);
     return { ok: true };
   });
 
-  const readListId = (listId, sectionId) => {
-    if (!(Number.isInteger(listId) && db.prepare('SELECT 1 FROM article_lists WHERE id = ? AND section_id = ?').get(listId, sectionId))) {
-      throw new HttpError(400, 'invalid', { field: 'listId' });
+  const readListIds = (listIds, sectionId) => {
+    const ofSection = db.prepare('SELECT 1 FROM article_lists WHERE id = ? AND section_id = ?');
+    if (
+      !Array.isArray(listIds) ||
+      !listIds.length ||
+      new Set(listIds).size !== listIds.length ||
+      !listIds.every((id) => Number.isInteger(id) && ofSection.get(id, sectionId))
+    ) {
+      throw new HttpError(400, 'invalid', { field: 'listIds' });
     }
-    return listId;
+    return listIds;
+  };
+  const setLists = (articleId, listIds) => {
+    db.prepare('DELETE FROM listed_articles WHERE article_id = ?').run(articleId);
+    db.prepare('INSERT INTO listed_articles (article_id, list_id) SELECT ?, value FROM json_each(?)').run(articleId, JSON.stringify(listIds));
   };
   const readArticle = (body, sectionId, id = 0) => {
-    const { listId, name, price, activityId, categoryId, onSale } = body ?? {};
+    const { listIds, name, price, activityId, categoryId, onSale } = body ?? {};
     const article = {
-      listId: readListId(listId, sectionId),
+      listIds: readListIds(listIds, sectionId),
       name: str(name, { min: 1, max: 60, field: 'name' }),
       price,
       activityId: activityId === null ? null : readArticleActivityId(activityId, sectionId),
@@ -268,12 +283,13 @@ export function addSalesRoutes(r, db, drive) {
   r.add('POST', '/api/sales/sections/:id/articles', async (ctx) => {
     const { id: sectionId } = sectionOf(ctx);
     leader(ctx, sectionId);
-    const { listId, name, price, activityId, categoryId, onSale } = readArticle(ctx.body, sectionId);
+    const { listIds, name, price, activityId, categoryId, onSale } = readArticle(ctx.body, sectionId);
     const fileId = await putImage(sectionId, name, readImage(ctx.body));
     const id = tx(db, () => {
       const { id } = db
-        .prepare('INSERT INTO articles (section_id, list_id, name, price, activity_id, category_id, on_sale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
-        .get(sectionId, listId, name, price, activityId, categoryId, onSale, Date.now());
+        .prepare('INSERT INTO articles (section_id, name, price, activity_id, category_id, on_sale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+        .get(sectionId, name, price, activityId, categoryId, onSale, Date.now());
+      setLists(id, listIds);
       setImage(id, fileId);
       return id;
     });
@@ -282,7 +298,7 @@ export function addSalesRoutes(r, db, drive) {
   // The sales made keep the name, the price, the activity and the category the article had then.
   r.add('PATCH', '/api/sales/articles/:id', async (ctx) => {
     const article = articleOf(ctx);
-    const { listId, name, price, activityId, categoryId, onSale } = readArticle(ctx.body, article.section_id, article.id);
+    const { listIds, name, price, activityId, categoryId, onSale } = readArticle(ctx.body, article.section_id, article.id);
     const image = readImage(ctx.body);
     const fileId = await putImage(article.section_id, name, image);
     if (article.drive_file_id !== null) {
@@ -290,7 +306,8 @@ export function addSalesRoutes(r, db, drive) {
       else if (name !== article.name) await drive.rename(article.drive_file_id, fileName(name));
     }
     tx(db, () => {
-      db.prepare('UPDATE articles SET list_id = ?, name = ?, price = ?, activity_id = ?, category_id = ?, on_sale = ? WHERE id = ?').run(listId, name, price, activityId, categoryId, onSale, article.id);
+      db.prepare('UPDATE articles SET name = ?, price = ?, activity_id = ?, category_id = ?, on_sale = ? WHERE id = ?').run(name, price, activityId, categoryId, onSale, article.id);
+      setLists(article.id, listIds);
       setImage(article.id, fileId);
     });
     return articlesWhere('a.id = ?', article.id)[0];
@@ -352,8 +369,9 @@ export function addSalesRoutes(r, db, drive) {
     if (reference !== undefined && !(typeof reference === 'string' && REFERENCE.test(reference))) throw new HttpError(400, 'invalid', { field: 'reference' });
     if (reference !== undefined && db.prepare('SELECT 1 FROM sales WHERE reference = ?').get(reference)) throw new HttpError(409, 'sale_reference_taken');
     const article = db.prepare(
-      `SELECT a.id, a.name, a.price, a.activity_id, a.category_id, a.on_sale AND l.on_sale AS on_sale
-       FROM articles a JOIN article_lists l ON l.id = a.list_id WHERE a.id = ? AND a.section_id = ?`,
+      `SELECT a.id, a.name, a.price, a.activity_id, a.category_id,
+              a.on_sale AND EXISTS (SELECT 1 FROM listed_articles x JOIN article_lists l ON l.id = x.list_id WHERE x.article_id = a.id AND l.on_sale) AS on_sale
+       FROM articles a WHERE a.id = ? AND a.section_id = ?`,
     );
     const sold =
       Array.isArray(lines) &&

@@ -641,7 +641,7 @@ describe('The notifications of the money', () => {
     const { as, sections, activity, at, toDo } = await withBooks();
     const shop = `/api/sales/sections/${sections.louveteaux}`;
     const list = (await as('Raksha', 'POST', `${shop}/lists`, { name: 'Bar', onSale: true })).data;
-    const article = (await as('Raksha', 'POST', `${shop}/articles`, { listId: list.id, name: 'Gaufres', price: 350, activityId: null, categoryId: null, onSale: true })).data;
+    const article = (await as('Raksha', 'POST', `${shop}/articles`, { listIds: [list.id], name: 'Gaufres', price: 350, activityId: null, categoryId: null, onSale: true })).data;
     const sale = (await as('Raksha', 'POST', `${shop}/sales`, { date: '2026-12-12', lines: [{ articleId: article.id, quantity: 1 }] })).data;
     assert.ok(sale.id);
     assert.deepEqual(await at('2099-01-05T09:00'), []);

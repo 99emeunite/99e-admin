@@ -54,7 +54,8 @@ class ArticlesTab extends StatelessWidget {
     if (!await confirm(
       context,
       title: 'Supprimer la liste ${list.name} ?',
-      message: 'Une liste ne se supprime que vide, sans aucun article.',
+      message:
+          'Ses articles restent dans leurs autres listes ; tant qu’un article n’est que dans celle-ci, elle ne se supprime pas.',
       action: 'Supprimer',
     )) {
       return;
@@ -95,8 +96,9 @@ class ArticlesTab extends StatelessWidget {
     if (!await confirm(
       context,
       title: 'Supprimer ${article.name} ?',
-      message:
-          'La section ne le vendra plus ; les ventes déjà faites le gardent.',
+      message: article.listIds.length > 1
+          ? 'La section ne le vendra plus, dans aucune de ses ${article.listIds.length} listes ; les ventes déjà faites le gardent. Pour le retirer d’une seule liste, modifie-le.'
+          : 'La section ne le vendra plus ; les ventes déjà faites le gardent.',
       action: 'Supprimer',
     )) {
       return;
@@ -182,10 +184,10 @@ class ArticlesTab extends StatelessWidget {
             ),
           for (final l in shop.lists) ...[
             _listHeader(context, l),
-            if (!shop.articles.any((a) => a.listId == l.id))
+            if (!shop.articles.any((a) => a.listIds.contains(l.id)))
               const Text('Aucun article dans cette liste.'),
             for (final a in shop.articles)
-              if (a.listId == l.id) _articleTile(context, a),
+              if (a.listIds.contains(l.id)) _articleTile(context, a),
             const Divider(),
           ],
           if (shop.canSell)

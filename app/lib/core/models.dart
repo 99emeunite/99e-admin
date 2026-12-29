@@ -1528,7 +1528,7 @@ enum ActivityIssue {
       key == null ? null : values.firstWhere((i) => i.key == key);
 }
 
-/// A list of the section's articles, none of which is sold while it is not on sale.
+/// A list of the section's articles; an article is sold while one of its lists is on sale.
 typedef ArticleList = ({int id, String name, bool onSale});
 
 /// An article a section sells, at [price] cents; each line of its sales takes its activity and its
@@ -1536,7 +1536,7 @@ typedef ArticleList = ({int id, String name, bool onSale});
 class Article {
   const Article({
     required this.id,
-    required this.listId,
+    required this.listIds,
     required this.name,
     required this.price,
     required this.activityId,
@@ -1548,8 +1548,12 @@ class Article {
 
   factory Article.fromJson(Map<String, dynamic> j) => Article(
     id: j['id'] as int,
-    // Absent, as the lists are (AppState.shop), from a page the device kept before them.
-    listId: j['listId'] as int? ?? 0,
+    // A page the device kept has the one list an article was in or, from before the lists, none
+    // (AppState.shop).
+    listIds: switch (j['listIds']) {
+      final List ids => ids.cast<int>(),
+      _ => [j['listId'] as int? ?? 0],
+    },
     name: j['name'] as String,
     price: j['price'] as int,
     activityId: j['activityId'] as int?,
@@ -1561,7 +1565,9 @@ class Article {
   );
 
   final int id;
-  final int listId;
+
+  /// One at least.
+  final List<int> listIds;
   final String name;
   final int price;
 
@@ -1583,7 +1589,7 @@ class Article {
 /// What an animateur enters of an article: [activityId] null for none, [categoryId] null for
 /// « Autre »; [image] null leaves the article the one it has, and its jpeg null takes it away.
 typedef ArticleFields = ({
-  int listId,
+  List<int> listIds,
   String name,
   int price,
   int? activityId,

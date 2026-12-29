@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:admin_scouts/core/models.dart';
 import 'package:admin_scouts/data/device_store.dart';
 import 'package:admin_scouts/ui/messages.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
@@ -24,7 +25,7 @@ final today = isoDate(DateTime.now());
 
 const calendar = <String, Object?>{
   'id': 5,
-  'listId': 40,
+  'listIds': [40],
   'name': 'Calendrier',
   'price': 1000,
   'activityId': null,
@@ -35,7 +36,7 @@ const calendar = <String, Object?>{
 };
 const waffles = <String, Object?>{
   'id': 6,
-  'listId': 40,
+  'listIds': [40],
   'name': 'Gaufres',
   'price': 350,
   'activityId': null,
@@ -467,7 +468,12 @@ void main() {
       'name': 'Souper',
       'onSale': true,
     };
-    final soup = {...waffles, 'id': 8, 'listId': 41, 'name': 'Soupe'};
+    final soup = {
+      ...waffles,
+      'id': 8,
+      'listIds': [41],
+      'name': 'Soupe',
+    };
 
     testWidgets(
       'an animateur goes from a list to another while selling: each shows its own articles, and what the buyer takes of them all is one sale',
@@ -580,7 +586,7 @@ void main() {
             return (200, lists.last);
           },
           'DELETE /api/sales/lists/40': (_) {
-            if (articles.any((a) => a['listId'] == 40)) {
+            if (articles.any((a) => listEquals(a['listIds'] as List, [40]))) {
               return (409, {'error': 'list_has_articles'});
             }
             lists = [lists.last];
@@ -624,12 +630,12 @@ void main() {
         await tester.enterText(find.widgetWithText(TextField, 'Prix'), '3,5');
         await tester.pump();
         await tap(find.text('Enregistrer'));
-        expect(articles.single['listId'], 40);
+        expect(articles.single['listIds'], [40]);
 
         await tap(find.byTooltip('Supprimer Bar'));
         await tap(find.widgetWithText(FilledButton, 'Supprimer'));
         expect(
-          find.textContaining('Cette liste a encore des articles'),
+          find.textContaining('Des articles ne sont que dans cette liste'),
           findsOneWidget,
         );
 
@@ -637,10 +643,10 @@ void main() {
         await name('Souper');
         await tap(find.text('Enregistrer'));
         await tap(find.byTooltip('Modifier Gaufres'));
-        await tap(find.widgetWithText(DropdownButtonFormField<int>, 'Bar'));
-        await tap(find.text('Souper').last);
+        await tap(find.widgetWithText(FilterChip, 'Souper'));
+        await tap(find.widgetWithText(FilterChip, 'Bar'));
         await tap(find.text('Enregistrer'));
-        expect(articles.single['listId'], 41);
+        expect(articles.single['listIds'], [41]);
 
         await tap(find.byTooltip('Modifier Souper'));
         await name('Souper de section');
@@ -679,13 +685,75 @@ void main() {
         await tester.pump();
         final save = find.widgetWithText(FilledButton, 'Enregistrer');
         expect(tester.widget<FilledButton>(save).onPressed, isNull);
-        await tester.tap(
-          find.widgetWithText(DropdownButtonFormField<int>, 'Liste'),
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Souper').last);
+        await tester.tap(find.widgetWithText(FilterChip, 'Souper'));
         await tester.pumpAndSettle();
         expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      },
+    );
+
+    testWidgets(
+      'an article put in a second list is offered in both, counted once in the sale, and still in the one left on sale when the other is withdrawn',
+      (tester) async {
+        var lists = [bar, souper];
+        var articles = [calendar, soup];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) =>
+              (200, shop(lists: lists, articles: articles)),
+          'PATCH /api/sales/articles/5': (body) {
+            articles = [
+              {...calendar, ...body},
+              soup,
+            ];
+            return (200, articles.first);
+          },
+          'PATCH /api/sales/lists/40': (body) {
+            lists = [
+              {'id': 40, ...body},
+              souper,
+            ];
+            return (200, lists.first);
+          },
+        });
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Modifier Calendrier'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilterChip, 'Souper'));
+        await tester.pump();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        expect(
+          server.bodiesOf('PATCH /api/sales/articles/5').single['listIds'],
+          [40, 41],
+        );
+        expect(find.text('Calendrier'), findsNWidgets(2));
+        await tester.tap(find.byTooltip('Supprimer Calendrier').first);
+        await tester.pumpAndSettle();
+        expect(find.textContaining('aucune de ses 2 listes'), findsOneWidget);
+        await tester.tap(find.text('Annuler'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(Tab, 'Vendre'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Un de plus : Calendrier'));
+        await tester.pump();
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Souper · 1'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Un de plus : Calendrier'));
+        await tester.pump();
+        expect(find.text('Encaisser ${euros(2000)}'), findsOneWidget);
+
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Retirer de la vente : Bar'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(Tab, 'Vendre'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ChoiceChip), findsNothing);
+        expect(find.text('Calendrier'), findsOneWidget);
+        expect(find.text('Soupe'), findsOneWidget);
       },
     );
   });
@@ -734,7 +802,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(server.bodiesOf('POST /api/sales/sections/1/articles'), [
           {
-            'listId': 40,
+            'listIds': [40],
             'name': 'Gaufres',
             'price': 350,
             'activityId': null,
@@ -761,7 +829,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(server.bodiesOf('PATCH /api/sales/articles/5'), [
           {
-            'listId': 40,
+            'listIds': [40],
             'name': 'Gaufres',
             'price': 400,
             'activityId': null,
@@ -1012,7 +1080,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(server.bodiesOf('PATCH /api/sales/articles/5'), [
           {
-            'listId': 40,
+            'listIds': [40],
             'name': 'Calendrier',
             'price': 1000,
             'activityId': 34,
@@ -1038,7 +1106,7 @@ void main() {
         ) => {...article, 'activityId': activityId, 'activityIssue': issue};
         const candles = <String, Object?>{
           'id': 7,
-          'listId': 40,
+          'listIds': [40],
           'name': 'Bougies',
           'price': 500,
           'activityId': null,

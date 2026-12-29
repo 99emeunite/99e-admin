@@ -1901,7 +1901,7 @@ class AppState extends ChangeNotifier {
       _call(() => api.delete('/api/sales/lists/$id'));
 
   Map<String, dynamic> _articleBody(ArticleFields f) => {
-    'listId': f.listId,
+    'listIds': f.listIds,
     'name': f.name,
     'price': f.price,
     'activityId': f.activityId,

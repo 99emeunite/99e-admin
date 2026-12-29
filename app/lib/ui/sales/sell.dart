@@ -40,13 +40,13 @@ class _SellTabState extends State<SellTab> {
     };
     return [
       for (final a in widget.shop.articles)
-        if (a.onSale && lists.contains(a.listId)) a,
+        if (a.onSale && a.listIds.any(lists.contains)) a,
     ];
   }
 
   String _chipText(ArticleList list, List<Article> articles) {
     final taken = articles
-        .where((a) => a.listId == list.id)
+        .where((a) => a.listIds.contains(list.id))
         .fold(0, (sum, a) => sum + (_quantities[a.id] ?? 0));
     return taken == 0 ? list.name : '${list.name} · $taken';
   }
@@ -84,7 +84,7 @@ class _SellTabState extends State<SellTab> {
     final articles = _onSale;
     final lists = [
       for (final l in shop.lists)
-        if (articles.any((a) => a.listId == l.id)) l,
+        if (l.onSale && articles.any((a) => a.listIds.contains(l.id))) l,
     ];
     final list =
         lists.where((l) => l.id == _listId).firstOrNull ?? lists.firstOrNull;
@@ -133,7 +133,7 @@ class _SellTabState extends State<SellTab> {
                 ],
               ),
             ),
-          for (final a in articles.where((a) => a.listId == list?.id))
+          for (final a in articles.where((a) => a.listIds.contains(list?.id)))
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: ArticleImage(a.imageId),

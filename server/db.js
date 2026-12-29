@@ -1116,6 +1116,19 @@ const MIGRATIONS = [
   CREATE INDEX articles_activity ON articles(activity_id);
   CREATE INDEX articles_category ON articles(category_id);
   `,
+  // v74. An article may be in several of its section's lists, always in one at least (sales.js), and
+  // is sold while one of them is on sale.
+  `
+  CREATE TABLE listed_articles (
+    article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+    list_id INTEGER NOT NULL REFERENCES article_lists(id) ON DELETE CASCADE,
+    PRIMARY KEY (article_id, list_id)
+  );
+  CREATE INDEX listed_articles_list ON listed_articles(list_id);
+  INSERT INTO listed_articles (article_id, list_id) SELECT id, list_id FROM articles;
+  DROP INDEX articles_list;
+  ALTER TABLE articles DROP COLUMN list_id;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

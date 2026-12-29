@@ -87,7 +87,7 @@ void main() {
     (tester) async {
       final before = shop(
         articles: [
-          for (final a in [calendar, waffles]) {...a}..remove('listId'),
+          for (final a in [calendar, waffles]) {...a}..remove('listIds'),
         ],
       )..remove('lists');
       final server = FakeServer({
