@@ -2679,6 +2679,116 @@ class CampActivity {
   final List<CampLeader> leaders;
 }
 
+/// What a step of the training of an animateur is (Les Scouts): a path starts with a T1, with the
+/// pi-days of a pionnier or with an equivalence to the brevet; [other] is a training outside it.
+enum TrainingKind {
+  t1('t1'),
+  piDays('pi_days'),
+  equivalence('equivalence'),
+  t2('t2'),
+  t3('t3'),
+  tu('tu'),
+  camp('camp'),
+  brevet('brevet'),
+  buchettes('buchettes'),
+  other('other');
+
+  const TrainingKind(this.key);
+
+  final String key;
+
+  /// Whether it is how a path starts.
+  bool get starts => this == t1 || this == piDays || this == equivalence;
+
+  /// Noted once in a path, as any of [starts] is.
+  bool get once => starts || const {t2, t3, brevet, buchettes}.contains(this);
+}
+
+/// What a path still lacks: [secondCamp] after one camp shorter than the 10 days that are enough.
+enum TrainingGap {
+  t1('t1'),
+  t2('t2'),
+  t3('t3'),
+  tu('tu'),
+  camp('camp'),
+  secondCamp('second_camp');
+
+  const TrainingGap(this.key);
+
+  final String key;
+}
+
+/// A step noted for a member: [day] is the first day of a training, or the day the brevet or the
+/// bûchettes were received. [days]: how long a camp lasted; [title]: what a training outside the
+/// path was.
+class TrainingStep {
+  const TrainingStep({
+    required this.id,
+    required this.kind,
+    required this.day,
+    required this.days,
+    required this.title,
+  });
+
+  factory TrainingStep.fromJson(Map<String, dynamic> j) => TrainingStep(
+    id: j['id'] as int,
+    kind: TrainingKind.values.firstWhere((k) => k.key == j['kind']),
+    day: DateTime.parse(j['day'] as String),
+    days: j['days'] as int?,
+    title: j['title'] as String?,
+  );
+
+  final int id;
+  final TrainingKind kind;
+  final DateTime day;
+  final int? days;
+  final String? title;
+}
+
+/// The training of an animateur: the [steps] noted, by date, those to come too, and where the path
+/// stands today: what it still lacks ([missing]), the day the brevet asks for it whole
+/// ([brevetBy], null before it starts and after an equivalence) and the day it was
+/// ([completedOn]). [canWrite]: the member notes these steps.
+typedef TrainingPath = ({
+  int id,
+  String name,
+  bool canWrite,
+  List<TrainingStep> steps,
+  List<TrainingGap> missing,
+  DateTime? brevetBy,
+  DateTime? completedOn,
+});
+
+/// The pi-days of a pionnier, the step [id] of the member [personId].
+typedef PiDays = ({int id, int personId, String name, DateTime day});
+
+/// The pi-days of a section of pionniers. [notes]: the member notes them, for one of [pionniers],
+/// those who have none yet.
+typedef SectionPiDays = ({
+  bool notes,
+  List<PiDays> noted,
+  List<({int id, String name})> pionniers,
+});
+
+/// A section and its animateurs, by their ids among the paths; [piDays] for the pionniers alone.
+typedef TrainingSection = ({
+  int id,
+  String name,
+  List<int> leaderIds,
+  SectionPiDays? piDays,
+});
+
+/// The module of the trainings. [reads] is false for whoever leads no section. [today] is the day
+/// in Belgium, and [me] the member's own path among [people], if they have one.
+typedef TrainingsPage = ({
+  bool reads,
+  bool linked,
+  DateTime today,
+  int? me,
+  List<TrainingSection> sections,
+  List<TrainingPath> people,
+});
+
 /// What the server told the member, and the page it opens. [toDo]: what it asks for is still to do.
 typedef AppNotification = ({
   int id,

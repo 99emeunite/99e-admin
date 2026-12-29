@@ -108,6 +108,7 @@ String errorText(Object error) {
     'camp_days_planned' =>
       'Des activités sont prévues un jour que le camp n’aurait plus : déplace-les ou supprime-les d’abord.',
     'day_type_name_taken' => 'Le camp a déjà une journée type de ce nom.',
+    'training_step_noted' => 'Cette étape est déjà notée dans ce parcours.',
     'section_has_receipts' =>
       'Cette section a des tickets : elle ne peut pas être supprimée.',
     'section_has_sales' =>

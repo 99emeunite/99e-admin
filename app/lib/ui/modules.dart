@@ -29,6 +29,8 @@ import 'sales/shop_screen.dart';
 import 'tasks/fixed_tasks_screen.dart';
 import 'tasks/tasks_screen.dart';
 import 'tasks/turn_offer.dart';
+import 'trainings/training_screen.dart';
+import 'trainings/trainings_screen.dart';
 
 /// A page opened over its module with a back button, under the address of the page it opens from.
 class ModulePage {
@@ -213,6 +215,19 @@ final modules = <Module>[
             ),
           ),
         },
+      ),
+    },
+  ),
+  (
+    path: '/trainings',
+    crest: 'assets/modules/trainings.svg',
+    name: 'Formations',
+    unitStaffOnly: false,
+    page: const TrainingsScreen(),
+    pages: {
+      'people/:id': ModulePage(
+        (route) =>
+            TrainingScreen(personId: int.parse(route.pathParameters['id']!)),
       ),
     },
   ),

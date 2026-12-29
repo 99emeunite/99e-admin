@@ -1198,6 +1198,21 @@ const MIGRATIONS = [
   );
   CREATE INDEX camp_activity_leaders_person ON camp_activity_leaders(person_id);
   `,
+  // v77. What a member did, or is to do, of the animateurs' training path (trainings.js): day is
+  // the first day of a training, or the day a brevet or the bûchettes were received. days: how long
+  // a camp lasted; title: what a training outside the path was.
+  `
+  CREATE TABLE training_steps (
+    id INTEGER PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('t1', 'pi_days', 'equivalence', 't2', 't3', 'tu', 'camp', 'brevet', 'buchettes', 'other')),
+    day TEXT NOT NULL,
+    days INTEGER,
+    title TEXT,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX training_steps_person ON training_steps(person_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

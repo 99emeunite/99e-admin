@@ -2626,6 +2626,89 @@ class AppState extends ChangeNotifier {
   Future<void> deleteCampActivity(int campId, int id) =>
       _call(() => api.delete('/api/camps/$campId/activities/$id'));
 
+  Future<TrainingsPage> trainings() async {
+    final data = await _read('/api/trainings') as Map;
+    DateTime? day(dynamic v) => v == null ? null : DateTime.parse(v as String);
+    return (
+      reads: data['reads'] as bool,
+      linked: data['linked'] as bool,
+      today: DateTime.parse(data['today'] as String),
+      me: data['me'] as int?,
+      sections: [
+        for (final s in (data['sections'] as List).cast<Map<String, dynamic>>())
+          (
+            id: s['id'] as int,
+            name: s['name'] as String,
+            leaderIds: (s['leaderIds'] as List).cast<int>(),
+            piDays: switch (s['piDays']) {
+              final Map<String, dynamic> p => (
+                notes: p['notes'] as bool,
+                noted: [
+                  for (final n
+                      in (p['noted'] as List).cast<Map<String, dynamic>>())
+                    (
+                      id: n['id'] as int,
+                      personId: n['personId'] as int,
+                      name: n['name'] as String,
+                      day: DateTime.parse(n['day'] as String),
+                    ),
+                ],
+                pionniers: [
+                  for (final n
+                      in (p['pionniers'] as List).cast<Map<String, dynamic>>())
+                    (id: n['id'] as int, name: n['name'] as String),
+                ],
+              ),
+              _ => null,
+            },
+          ),
+      ],
+      people: [
+        for (final p in (data['people'] as List).cast<Map<String, dynamic>>())
+          (
+            id: p['id'] as int,
+            name: p['name'] as String,
+            canWrite: p['canWrite'] as bool,
+            steps: [
+              for (final s in p['steps'] as List)
+                TrainingStep.fromJson(s as Map<String, dynamic>),
+            ],
+            missing: [
+              for (final key in p['missing'] as List)
+                TrainingGap.values.firstWhere((g) => g.key == key),
+            ],
+            brevetBy: day(p['brevetBy']),
+            completedOn: day(p['completedOn']),
+          ),
+      ],
+    );
+  }
+
+  /// Notes a step for the member [personId], or with [id] changes that one.
+  Future<void> saveTrainingStep({
+    int? id,
+    required int personId,
+    required TrainingKind kind,
+    required DateTime day,
+    required int? days,
+    required String title,
+  }) {
+    final body = {
+      'kind': kind.key,
+      'day': isoDate(day),
+      'days': days,
+      'title': title,
+    };
+    return _call(
+      () => id == null
+          ? api.post('/api/trainings/people/$personId/steps', body)
+          : api.patch('/api/trainings/steps/$id', body),
+    );
+  }
+
+  Future<void> deleteTrainingStep(int id) =>
+      _call(() => api.delete('/api/trainings/steps/$id'));
+
   /// What the server answers at [path], kept on the device; without a connection, what it
   /// answered last.
   Future<dynamic> _read(String path) async {
