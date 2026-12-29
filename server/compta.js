@@ -1,7 +1,7 @@
 import { HttpError, int, str, EMAIL_RE } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { IN_ROUTE, LED, cubTotems, currentYearId, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
+import { IN_ROUTE, LED, cubTotems, currentYearId, listBySection, listFamilies, listPeople, sectionsLed, yearAsked } from './desk.js';
 import { ADDRESS } from './smtp.js';
 import { reminderEmail } from './reminder.js';
 import { tellRepaid } from './debts.js';
@@ -551,18 +551,10 @@ export function addComptaRoutes(r, db, mailer, notifications) {
   // Whom the section may charge an income for a scout year, once for each section they are in then: its
   // members and the animateurs of the others, as all of the Route and of the unit staff are, or every
   // member of the unit for the unit staff's.
-  const chargeableBy = (sectionId, yearId) =>
-    db
-      .prepare(
-        `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, MAX(m.function <> ? OR s.branch = 'staff' OR ${IN_ROUTE}) AS leader
-         FROM memberships m JOIN people p ON p.id = m.person_id JOIN sections s ON s.id = m.section_id
-         WHERE m.scout_year_id = ?
-         GROUP BY p.id, s.id HAVING leader OR s.id = ? OR (SELECT branch FROM sections WHERE id = ?) = 'staff'
-         ORDER BY s.name COLLATE NOCASE, s.id, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
-      )
-      .all(LED, yearId, sectionId, sectionId)
-      .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
-      .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, sectionId: p.section_id, sectionName: p.section_name, leader: p.leader === 1 }));
+  const chargeableBy = (sectionId, yearId) => {
+    const { branch } = db.prepare('SELECT branch FROM sections WHERE id = ?').get(sectionId);
+    return listBySection(db, yearId).filter((p) => p.leader || p.sectionId === sectionId || branch === 'staff');
+  };
   // The unit's lists, and the section's debtors and creditors by default not yet in them, without an
   // id until a treasurer chooses one (POST /api/compta/counterparties): its members, or every member of
   // the unit for the unit staff's, are its debtors, and its animateurs its creditors.

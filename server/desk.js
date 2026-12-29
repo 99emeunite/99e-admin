@@ -591,6 +591,23 @@ const peopleIn = (db, year, ...args) =>
 /** Every member of the unit in a scout year. */
 export const listPeople = (db, yearId) => peopleIn(db, '?', yearId);
 
+/**
+ * Every member of a section in a scout year, once for each section they are in: there an animé or an
+ * animateur ([leader]), as all of the Route and of the unit staff are. The youngest branch first.
+ */
+export const listBySection = (db, yearId) =>
+  db
+    .prepare(
+      `SELECT p.id, p.first_name, p.last_name, p.email, s.id AS section_id, s.name AS section_name, s.branch, MAX(m.function <> ? OR s.branch = 'staff' OR ${IN_ROUTE}) AS leader
+       FROM memberships m JOIN people p ON p.id = m.person_id JOIN sections s ON s.id = m.section_id
+       WHERE m.scout_year_id = ?
+       GROUP BY p.id, s.id
+       ORDER BY s.name COLLATE NOCASE, s.id, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE, p.id`,
+    )
+    .all(LED, yearId)
+    .sort((a, b) => BRANCHES.indexOf(a.branch) - BRANCHES.indexOf(b.branch))
+    .map((p) => ({ id: p.id, name: `${p.first_name} ${p.last_name}`, email: p.email, sectionId: p.section_id, sectionName: p.section_name, leader: p.leader === 1 }));
+
 /** Everyone who is or was a member, as in the last scout year they were. */
 export const listEveryone = (db) =>
   peopleIn(

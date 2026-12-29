@@ -7,6 +7,7 @@ import '../../core/models.dart';
 import '../dialogs.dart';
 import '../file_pages.dart';
 import '../icons.dart';
+import '../members_field.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'counterparty_dialog.dart';
@@ -17,26 +18,7 @@ import 'section_bank_accounts.dart';
 const _other = 0;
 const _cash = 0;
 
-// No section has an empty name.
-const _everySection = '';
-
 enum _DueBy { nobody, debtor, members }
-
-enum _Role {
-  all('Tous'),
-  led('Animés'),
-  leaders('Animateurs');
-
-  const _Role(this.label);
-
-  final String label;
-
-  bool shows(SectionMember m) => switch (this) {
-    all => true,
-    led => !m.leader,
-    leaders => m.leader,
-  };
-}
 
 class _Line {
   _Line(this.categoryId, [int? amount])
@@ -140,13 +122,10 @@ class _EntryDialogState extends State<EntryDialog> {
             _cash
       : _fields.bankAccountId ?? _cash;
   late var _dueBy = _counterpartyId == null ? _DueBy.nobody : _DueBy.debtor;
-  late final _sections = {for (final m in widget.members) m.sectionName};
-  late var _section = _sections.contains(widget.sectionName)
-      ? widget.sectionName
-      : _everySection;
-  var _role = _Role.all;
-  // By person: whoever is ticked in several sections owes one income.
-  final _chosen = <int>{};
+  late final _chosen = MembersChoice(
+    widget.members,
+    section: widget.sectionName,
+  );
   var _busy = false;
   String? _error;
 
@@ -292,95 +271,6 @@ class _EntryDialogState extends State<EntryDialog> {
     });
   }
 
-  List<SectionMember> get _shownMembers => [
-    for (final m in widget.members)
-      if ((_section == _everySection || m.sectionName == _section) &&
-          _role.shows(m))
-        m,
-  ];
-
-  List<Widget> _memberFilters() => [
-    if (_sections.length > 1) ...[
-      const SizedBox(height: 16),
-      DropdownButtonFormField<String>(
-        initialValue: _section,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Section'),
-        items: [
-          const DropdownMenuItem(
-            value: _everySection,
-            child: Text('Toutes les sections'),
-          ),
-          for (final s in _sections) DropdownMenuItem(value: s, child: Text(s)),
-        ],
-        onChanged: (s) => setState(() => _section = s!),
-      ),
-    ],
-    if (widget.members.any(_Role.led.shows) &&
-        widget.members.any(_Role.leaders.shows)) ...[
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final r in _Role.values)
-            ChoiceChip(
-              label: Text(r.label),
-              selected: r == _role,
-              onSelected: (_) => setState(() => _role = r),
-            ),
-        ],
-      ),
-    ],
-  ];
-
-  Widget _members(String name, List<SectionMember> people) {
-    final chosen = people.where((m) => _chosen.contains(m.id)).length;
-    return Card.outlined(
-      margin: const EdgeInsets.only(top: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              tristate: true,
-              value: chosen == people.length
-                  ? true
-                  : chosen == 0
-                  ? false
-                  : null,
-              title: Text(name),
-              secondary: Text('$chosen sur ${people.length}'),
-              onChanged: (_) => setState(() {
-                final ids = [for (final m in people) m.id];
-                chosen == people.length
-                    ? _chosen.removeAll(ids)
-                    : _chosen.addAll(ids);
-              }),
-            ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final m in people)
-                  FilterChip(
-                    label: Text(m.name),
-                    selected: _chosen.contains(m.id),
-                    onSelected: (on) => setState(
-                      () => on ? _chosen.add(m.id) : _chosen.remove(m.id),
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   List<DropdownMenuItem<int>> _choices(_Line line) => [
     for (final id in [_other, for (final c in _categories) c.id])
       if (id == line.categoryId || !_lines.any((l) => l.categoryId == id))
@@ -452,9 +342,8 @@ class _EntryDialogState extends State<EntryDialog> {
         : _counterparties.where((c) => c.id == counterpartyId).firstOrNull;
     final activityId = _activityId;
     final forMembers = _dueBy == _DueBy.members;
-    final chosen = _chosen.length;
-    final shownMembers = _shownMembers;
-    final hidden = _chosen.difference({for (final m in shownMembers) m.id});
+    final chosen = _chosen.ids.length;
+    final hidden = _chosen.hidden;
     final ready =
         !_busy &&
         split != null &&
@@ -493,7 +382,7 @@ class _EntryDialogState extends State<EntryDialog> {
                 widget.invoice != null
                     ? () => widget.saveInvoice!(fields, counterparty!.name)
                     : forMembers
-                    ? () => widget.saveForMembers!(fields, [..._chosen])
+                    ? () => widget.saveForMembers!(fields, [..._chosen.ids])
                     : () => widget.save(fields),
               );
             }
@@ -636,22 +525,12 @@ class _EntryDialogState extends State<EntryDialog> {
           const Text(
             'Une recette par membre coché, à son nom, non payée : tu noteras ensuite le paiement de chacun.',
           ),
-          ..._memberFilters(),
-          if (shownMembers.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 16),
-              child: Text('Aucun membre ne correspond.'),
-            ),
-          for (final section in {for (final m in shownMembers) m.sectionName})
-            _members(section, [
-              for (final m in shownMembers)
-                if (m.sectionName == section) m,
-            ]),
+          MembersField(_chosen, onChanged: () => setState(() {})),
           if (total != null && chosen > 0)
             Padding(
               padding: const EdgeInsets.only(top: 8),
               child: Text(
-                '$chosen ${chosen > 1 ? 'recettes' : 'recette'} de ${euros(total)} · ${euros(total * chosen)} en tout${hidden.isEmpty ? '' : ', dont ${hidden.length} hors du filtre'}',
+                '$chosen ${chosen > 1 ? 'recettes' : 'recette'} de ${euros(total)} · ${euros(total * chosen)} en tout${hidden == 0 ? '' : ', dont $hidden hors du filtre'}',
               ),
             ),
         ] else if (!_canChargeMembers || _dueBy == _DueBy.debtor)
