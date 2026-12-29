@@ -250,7 +250,11 @@ export function addSalesRoutes(r, db, drive) {
       onSale: readOnSale(onSale),
     };
     if (!isAmount(price)) throw new HttpError(400, 'invalid', { field: 'price' });
-    if (db.prepare('SELECT 1 FROM articles WHERE section_id = ? AND name = ? AND id <> ?').get(sectionId, article.name, id)) {
+    const sameName = db.prepare(
+      `SELECT 1 FROM articles a JOIN listed_articles l ON l.article_id = a.id
+       WHERE a.name = ? AND a.id <> ? AND l.list_id IN (SELECT value FROM json_each(?))`,
+    );
+    if (sameName.get(article.name, id, JSON.stringify(article.listIds))) {
       throw new HttpError(409, 'article_name_taken');
     }
     return article;

@@ -308,9 +308,14 @@ class _MoveArticlesDialogState extends State<MoveArticlesDialog> {
               value: _checked.contains(a.id),
               title: Text(a.name),
               subtitle: Text(
-                a.activityIssue != null
-                    ? 'À éditer'
-                    : activityName(shop, a.activityId)!,
+                [
+                  euros(a.price),
+                  for (final l in shop.lists)
+                    if (a.listIds.contains(l.id)) l.name,
+                  a.activityIssue != null
+                      ? 'À éditer'
+                      : activityName(shop, a.activityId)!,
+                ].join(' · '),
                 style: a.activityIssue != null
                     ? TextStyle(color: theme.colorScheme.error)
                     : null,

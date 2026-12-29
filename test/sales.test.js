@@ -83,7 +83,7 @@ describe('Ventes: articles', () => {
     assert.deepEqual((await shop('Raksha')).data.articles, [edited.data]);
   });
 
-  test('an article has a name of its own in the section and a price', async () => {
+  test('an article has a name of its own in each of its lists, and a price', async () => {
     const { addList, article } = await withShop();
     const taken = await article({ name: ' gaufres ', price: 400 });
     assert.deepEqual([taken.status, taken.data.error], [409, 'article_name_taken']);
@@ -287,6 +287,28 @@ describe('Ventes: lists of articles', () => {
 
     await editList(s, bar.id, { name: 'Bar', onSale: true });
     assert.equal((await s.sell(lines)).status, 201);
+  });
+
+  test('two lists each have an article of the same name at its own price, and one sale takes both', async () => {
+    const s = await withShop();
+    const bar = (await s.addList({ name: 'Bar' })).data;
+    const dear = await s.article({ listIds: [bar.id], name: 'Gaufres', price: 400 });
+    assert.equal(dear.status, 201);
+    const sale = (await s.sell([{ articleId: s.waffles.id, quantity: 1 }, { articleId: dear.data.id, quantity: 2 }])).data;
+    assert.deepEqual([sale.amount, sale.lines.map((l) => [l.name, l.price, l.quantity])], [1150, [['Gaufres', 350, 1], ['Gaufres', 400, 2]]]);
+
+    assert.equal((await s.editArticle(dear.data.id, { listIds: [bar.id], name: 'Gaufres', price: 450 })).data.price, 450);
+    for (const tried of [
+      await s.article({ listIds: [bar.id], name: 'gaufres', price: 500 }),
+      await s.editArticle(s.waffles.id, { listIds: [s.list.id, bar.id], name: 'Gaufres', price: 350 }),
+    ]) {
+      assert.deepEqual([tried.status, tried.data.error], [409, 'article_name_taken']);
+    }
+    assert.deepEqual((await s.shop('Raksha')).data.articles.map((a) => [a.name, a.price, a.listIds]), [
+      ['Calendrier', 1000, [s.list.id]],
+      ['Gaufres', 350, [s.list.id]],
+      ['Gaufres', 450, [bar.id]],
+    ]);
   });
 
   test('an article of several lists is sold while one of them is on sale', async () => {

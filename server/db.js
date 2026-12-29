@@ -1129,6 +1129,27 @@ const MIGRATIONS = [
   DROP INDEX articles_list;
   ALTER TABLE articles DROP COLUMN list_id;
   `,
+  // v75. An article's name is its own in each of its lists (sales.js), no longer in its section: two
+  // lists may each have a « Coca », at its own price.
+  `
+  CREATE TABLE articles_v75 (
+    id INTEGER PRIMARY KEY,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    name TEXT NOT NULL COLLATE NOCASE,
+    price INTEGER NOT NULL CHECK (price > 0),
+    activity_id INTEGER REFERENCES activities(id) ON DELETE SET NULL,
+    category_id INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+    on_sale INTEGER NOT NULL DEFAULT 1 CHECK (on_sale IN (0, 1)),
+    created_at INTEGER NOT NULL
+  );
+  INSERT INTO articles_v75 (id, section_id, name, price, activity_id, category_id, on_sale, created_at)
+    SELECT id, section_id, name, price, activity_id, category_id, on_sale, created_at FROM articles;
+  DROP TABLE articles;
+  ALTER TABLE articles_v75 RENAME TO articles;
+  CREATE INDEX articles_section ON articles(section_id);
+  CREATE INDEX articles_activity ON articles(activity_id);
+  CREATE INDEX articles_category ON articles(category_id);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

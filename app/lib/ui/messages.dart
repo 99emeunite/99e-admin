@@ -111,7 +111,7 @@ String errorText(Object error) {
     'list_name_taken' => 'La section a déjà une liste de ce nom.',
     'list_has_articles' =>
       'Des articles ne sont que dans cette liste : mets-les dans une autre ou supprime-les d’abord.',
-    'article_name_taken' => 'La section a déjà un article de ce nom.',
+    'article_name_taken' => 'Une des listes choisies a déjà un article de ce nom.',
     'sale_paid' => 'Cette vente est déjà payée.',
     'sale_on_credit' =>
       'Cette vente est déjà à crédit : un comptable de la section la valide, puis note son paiement dans la Compta.',

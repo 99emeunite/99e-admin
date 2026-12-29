@@ -234,6 +234,13 @@ class _ArticleDialogState extends State<ArticleDialog> {
                 ),
             ],
           ),
+          if (widget.shop.lists.length > 1) ...[
+            const SizedBox(height: 4),
+            Text(
+              'L’article a le même prix dans toutes ces listes. Pour un autre prix dans une autre liste, ajoutes-y un article du même nom.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
           const SizedBox(height: 16),
           _imageField(),
           if (!widget.shop.driveLinked)

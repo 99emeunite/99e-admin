@@ -692,6 +692,93 @@ void main() {
     );
 
     testWidgets(
+      'an animateur gives a second list an article of the same name at another price: each list sells its own, and the results tell them apart',
+      (tester) async {
+        var articles = [calendar, soup];
+        var sales = <Map<String, dynamic>>[];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': raksha}),
+          'GET /api/sales/sections/1': (_) => (
+            200,
+            shop(lists: const [bar, souper], articles: articles, sales: sales),
+          ),
+          'POST /api/sales/sections/1/articles': (body) {
+            articles = [
+              calendar,
+              {...calendar, 'id': 9, ...body},
+              soup,
+            ];
+            return (201, articles[1]);
+          },
+          'POST /api/sales/sections/1/sales': (_) {
+            sales = [
+              sale(12, [(articles[0], 1), (articles[1], 2)]),
+            ];
+            return (201, sales.single);
+          },
+        });
+        await openShop(tester, server);
+        await tester.tap(find.widgetWithText(Tab, 'Articles'));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Ajouter un article'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ajouter un article'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Nom'),
+          'Calendrier',
+        );
+        await tester.enterText(find.widgetWithText(TextField, 'Prix'), '12');
+        await tester.tap(find.widgetWithText(FilterChip, 'Souper'));
+        await tester.pump();
+        await tester.tap(find.text('Enregistrer'));
+        await tester.pumpAndSettle();
+        final sent = server
+            .bodiesOf('POST /api/sales/sections/1/articles')
+            .single;
+        expect(
+          [sent['name'], sent['price'], sent['listIds']],
+          [
+            'Calendrier',
+            1200,
+            [41],
+          ],
+        );
+
+        await tester.tap(find.widgetWithText(Tab, 'Vendre'));
+        await tester.pumpAndSettle();
+        expect(find.text(euros(1000)), findsOneWidget);
+        await tester.tap(find.byTooltip('Un de plus : Calendrier'));
+        await tester.pump();
+        await tester.tap(find.widgetWithText(ChoiceChip, 'Souper'));
+        await tester.pumpAndSettle();
+        expect(find.text(euros(1200)), findsOneWidget);
+        for (var i = 0; i < 2; i++) {
+          await tester.tap(find.byTooltip('Un de plus : Calendrier'));
+          await tester.pump();
+        }
+        expect(find.widgetWithText(ChoiceChip, 'Bar · 1'), findsOneWidget);
+        await tester.tap(find.text('Encaisser ${euros(3400)}'));
+        await tester.pumpAndSettle();
+        expect(
+          server.bodiesOf('POST /api/sales/sections/1/sales').single['lines'],
+          [
+            {'articleId': 5, 'quantity': 1},
+            {'articleId': 9, 'quantity': 2},
+          ],
+        );
+        await tester.tap(
+          find.byTooltip('Fermer : la vente attend son paiement'),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(Tab, 'Ventes'));
+        await tester.pumpAndSettle();
+        expect(find.text('1 × ${euros(1000)}'), findsOneWidget);
+        expect(find.text('2 × ${euros(1200)}'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
       'an article put in a second list is offered in both, counted once in the sale, and still in the one left on sale when the other is withdrawn',
       (tester) async {
         var lists = [bar, souper];
@@ -1168,6 +1255,10 @@ void main() {
         await tester.pumpAndSettle();
         final save = find.widgetWithText(FilledButton, 'Changer 2 articles');
         expect(tester.widget<FilledButton>(save).onPressed, isNull);
+        expect(
+          find.text('${euros(500)} · Bar · Sans activité'),
+          findsOneWidget,
+        );
         await tester.tap(find.text('Bougies').last);
         await tester.pump();
         expect(find.text('Changer 3 articles'), findsOneWidget);
