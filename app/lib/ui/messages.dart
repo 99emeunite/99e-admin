@@ -254,6 +254,24 @@ const _weekdays = [
 /// « lundi » for 1, « dimanche » for 7.
 String frWeekday(int weekday) => _weekdays[weekday - 1];
 
+const _months = [
+  'janvier',
+  'février',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juillet',
+  'août',
+  'septembre',
+  'octobre',
+  'novembre',
+  'décembre',
+];
+
+/// « janvier » for 1, « décembre » for 12.
+String frMonth(int month) => _months[month - 1];
+
 const _shortMonths = [
   'janv.',
   'févr.',

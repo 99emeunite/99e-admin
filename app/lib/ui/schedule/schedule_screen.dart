@@ -15,6 +15,7 @@ import '../scope.dart';
 import '../shell.dart';
 import '../year_bar.dart';
 import 'schedule_dialogs.dart';
+import 'schedule_pdf.dart';
 import 'schedule_texts.dart';
 
 enum _ActivityAction { edit, delete }
@@ -56,6 +57,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
 
   /// The activity whose bar is open, under the grid, on what the unit staff does with it.
   int? _opened;
+
+  var _exporting = false;
 
   @override
   void initState() {
@@ -132,6 +135,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
           if (mounted) showError(context, e);
         }
         if (mounted) await _load();
+    }
+  }
+
+  Future<void> _export(SchedulePage page) async {
+    final app = context.readApp;
+    setState(() => _exporting = true);
+    try {
+      final asOf = app.keptSince ?? DateTime.now();
+      await app.filePick.savePdf(
+        'Calendrier ${scoutYearLabel(page.year)} - ${isoDate(asOf)}.pdf',
+        await schedulePdf(page, asOf: asOf),
+      );
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -463,18 +482,31 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     Widget body(List<Widget> shown) => PlanningPage(
       onRefresh: _load,
       children: [
-        if (years.length > 1) ...[
-          padded(
-            YearBar(
-              years: years,
-              year: _year!,
-              current: scoutYearOf(page.today),
-              label: scoutYearLabel,
-              onShow: _choose,
-            ),
+        padded(
+          Row(
+            children: [
+              Expanded(
+                child: years.length > 1
+                    ? YearBar(
+                        years: years,
+                        year: _year!,
+                        current: scoutYearOf(page.today),
+                        label: scoutYearLabel,
+                        onShow: _choose,
+                      )
+                    : const SizedBox.shrink(),
+              ),
+              IconButton(
+                tooltip: 'Exporter en PDF',
+                // The bar of the years keeps its line on a phone of 320 px.
+                visualDensity: VisualDensity.compact,
+                icon: const AppIcon(AppIcons.filePdf),
+                onPressed: read && !_exporting ? () => _export(page) : null,
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-        ],
+        ),
+        const SizedBox(height: 16),
         padded(
           Row(
             children: [
