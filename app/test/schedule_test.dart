@@ -447,6 +447,35 @@ void main() {
   );
 
   testWidgets(
+    'the days of the meetings are first chosen in the month the schedule shows, in the scout year to come too',
+    (tester) async {
+      var read = page(writes: true);
+      final fake = server(
+        schedule: () => {
+          ...read,
+          'years': [2027, 2026, 2025],
+        },
+        more: {
+          'POST /api/schedule/activities': (_) => (201, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.byTooltip('Grille du mois'));
+      read = page(writes: true, year: 2027, activities: []);
+      await press(tester, find.byTooltip('Année suivante'));
+      await press(tester, find.byTooltip('Mois précédent'));
+      expect(find.text('novembre 2027'), findsOneWidget);
+      await press(tester, find.text('Ajouter une activité'));
+      await press(tester, find.widgetWithText(TextButton, '14'));
+      await press(tester, find.text('Enregistrer'));
+      expect(fake.bodiesOf('POST /api/schedule/activities').single['periods'], [
+        {'fromDay': '2027-11-14', 'toDay': '2027-11-14'},
+      ]);
+    },
+  );
+
+  testWidgets(
     'the unit staff adds an activity of whole days for the sections it chooses, under the text proposed for them or its own, which stays as written',
     (tester) async {
       final fake = server(

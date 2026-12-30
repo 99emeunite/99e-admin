@@ -25,9 +25,17 @@ int _daysBetween(DateTime from, DateTime to) => DateTime.utc(
 /// Plans an activity in the schedule of [page], a meeting on each of the days chosen, all at the
 /// same hours; or changes [activity].
 class ScheduleActivityDialog extends StatefulWidget {
-  const ScheduleActivityDialog({super.key, required this.page, this.activity});
+  const ScheduleActivityDialog({
+    super.key,
+    required this.page,
+    required this.month,
+    this.activity,
+  });
 
   final SchedulePage page;
+
+  /// The first day of the month the days of the meetings are first chosen in.
+  final DateTime month;
   final ScheduleActivity? activity;
 
   @override
@@ -41,7 +49,7 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
   late var _to = widget.activity?.toDay ?? widget.page.today;
   late var _templates = widget.page.templates;
   final _days = <DateTime>{};
-  late var _month = DateTime(widget.page.today.year, widget.page.today.month);
+  late var _month = widget.month;
   late var _timed =
       widget.activity == null || widget.activity!.startsAt != null;
   late var _start = hourOf(

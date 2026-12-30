@@ -114,7 +114,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
   ) async {
     switch (action) {
       case _ActivityAction.edit:
-        await _open(ScheduleActivityDialog(page: page, activity: a));
+        await _open(
+          ScheduleActivityDialog(page: page, month: _month!, activity: a),
+        );
       case _ActivityAction.delete:
         final sure = await confirm(
           context,
@@ -483,8 +485,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
                       ? FilledButton.icon(
                           icon: const Icon(LineIcons.plus),
                           label: const Text('Ajouter une activité'),
-                          onPressed: () =>
-                              _open(ScheduleActivityDialog(page: page)),
+                          onPressed: () => _open(
+                            ScheduleActivityDialog(page: page, month: _month!),
+                          ),
                         )
                       : null,
                 ),
