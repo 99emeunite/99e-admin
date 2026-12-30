@@ -89,6 +89,9 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
   }
 
   Future<void> _delete(Activity activity) async {
+    if (activity.usedSectionIds.isNotEmpty) {
+      return _split(activity, activity.usedSectionIds.toSet());
+    }
     if (!await confirm(
       context,
       title: 'Supprimer l’activité ${activity.name} ?',
@@ -103,6 +106,7 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
       await _load();
     } on ApiException catch (e) {
       if (!mounted) return;
+      // Used since the page was loaded.
       if (e.code != 'activity_in_use') return showError(context, e);
       await _split(activity, {...(e.data['sectionIds'] as List).cast<int>()});
     } catch (e) {

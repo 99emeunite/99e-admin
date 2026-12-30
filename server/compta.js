@@ -137,7 +137,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
       years: db.prepare('SELECT id, start_year, is_current FROM scout_years ORDER BY start_year DESC').all().map(scoutYearJson),
       activities: activities()
         .filter((a) => a.sectionIds.some(rights.reads))
-        .map((a) => ({ ...a, canEdit: mayEdit(rights, a) })),
+        .map((a) => ({ ...a, usedSectionIds: sectionsUsing(a.id), canEdit: mayEdit(rights, a) })),
       sections: db
         .prepare('SELECT id, name, branch, desk_code, desk_name FROM sections ORDER BY name COLLATE NOCASE')
         .all()

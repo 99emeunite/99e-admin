@@ -133,9 +133,10 @@ void main() {
     },
   );
 
-  for (final (using, message, done) in [
+  for (final (using, known, message, done) in [
     (
       [1, 2],
+      true,
       'Elle ne peut pas être supprimée : des dépenses ou des recettes y sont liées (Meute et Troupe).\n\n'
           'À la place, elle peut devenir une activité non commune dans chacune de ces sections, avec ses dépenses et ses recettes.\n\n'
           'Elle disparaîtra de la comptabilité des autres sections (Staff).',
@@ -143,6 +144,7 @@ void main() {
     ),
     (
       [1],
+      false,
       'Elle ne peut pas être supprimée : des dépenses ou des recettes y sont liées (Meute).\n\n'
           'À la place, elle peut devenir une activité non commune de cette section, avec ses dépenses et ses recettes.\n\n'
           'Elle disparaîtra de la comptabilité des autres sections (Troupe et Staff).',
@@ -150,7 +152,7 @@ void main() {
     ),
   ]) {
     testWidgets(
-      'deleting a common activity used by ${using.length} of its sections offers to make it one of their own instead, which is done once confirmed',
+      'deleting a common activity used by ${using.length} of its sections${known ? ' offers at once' : ', since the page was loaded, then offers'} to make it one of their own instead, which is done once confirmed',
       (tester) async {
         var activities = [
           activity(
@@ -160,6 +162,7 @@ void main() {
             [1, 2, 3],
             common: true,
             canEdit: true,
+            usedIn: known ? using : [],
           ),
         ];
         final server = FakeServer({
@@ -196,6 +199,7 @@ void main() {
         Future<void> delete() async {
           await tester.tap(find.byTooltip('Supprimer Souper d’unité'));
           await tester.pumpAndSettle();
+          if (known) return;
           await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
           await tester.pumpAndSettle();
         }
@@ -206,6 +210,10 @@ void main() {
           findsOneWidget,
         );
         expect(find.text(message), findsOneWidget);
+        expect(
+          server.bodiesOf('DELETE /api/compta/activities/7'),
+          hasLength(known ? 0 : 1),
+        );
         await tester.tap(find.text('Annuler'));
         await tester.pumpAndSettle();
         expect(server.bodiesOf('POST /api/compta/activities/7/split'), isEmpty);

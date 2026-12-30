@@ -732,6 +732,7 @@ class Activity {
     required this.common,
     required this.sectionIds,
     required this.closedSectionIds,
+    required this.usedSectionIds,
     required this.canEdit,
   });
 
@@ -742,6 +743,8 @@ class Activity {
     common: j['common'] as bool,
     sectionIds: [for (final s in j['sectionIds'] as List) s as int],
     closedSectionIds: [for (final s in j['closedSectionIds'] as List) s as int],
+    // The books of a section do not say it, nor does a page the device kept before it was said.
+    usedSectionIds: (j['usedSectionIds'] as List? ?? const []).cast<int>(),
     canEdit: j['canEdit'] as bool,
   );
 
@@ -756,6 +759,9 @@ class Activity {
   /// Those of [sectionIds] whose treasurers closed it: there, its expenses and income no longer
   /// change, but for the day their debtors and creditors are repaid, and none is added to it.
   final List<int> closedSectionIds;
+
+  /// Those of [sectionIds] with expenses or income in it.
+  final List<int> usedSectionIds;
 
   /// The member may rename or delete it.
   final bool canEdit;

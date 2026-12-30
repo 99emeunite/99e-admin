@@ -1255,6 +1255,8 @@ describe('Compta: a section’s expenses and income', () => {
     const inCamp = (await enter('Baloo', expense)).data;
     await call(`/api/compta/sections/${sections.louveteaux}/activities/${supper.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
 
+    const used = (await compta('Hathi')).activities.map((a) => [a.name, new Set(a.usedSectionIds)]);
+    assert.deepEqual(used, [['Camp', new Set([sections.louveteaux])], ['Souper d’unité', new Set([sections.louveteaux, sections.eclaireurs])]]);
     const refused = await call(`/api/compta/activities/${supper.id}`, { method: 'DELETE', token: tokens.Hathi });
     assert.deepEqual([refused.status, refused.data.error, new Set(refused.data.sectionIds)], [409, 'activity_in_use', new Set([sections.louveteaux, sections.eclaireurs])]);
 
