@@ -1855,6 +1855,11 @@ class AppState extends ChangeNotifier {
         ),
       );
 
+  /// Sends the calendar of the meetings what it has yet to receive of the schedule.
+  Future<MeetingsLink?> sendToMeetings() async => _meetingsLink(
+    await _call(() => api.post('/api/admin/meetings/send', {})),
+  );
+
   Future<void> unlinkMeetings() =>
       _call(() => api.delete('/api/admin/meetings'));
 
@@ -2566,6 +2571,120 @@ class AppState extends ChangeNotifier {
         led: s['led'] as bool,
       ),
   ];
+
+  /// The unit's schedule in the scout year that starts in [year], the one under way if null.
+  Future<SchedulePage> schedule([int? year]) async {
+    final data =
+        await _read(year == null ? '/api/schedule' : '/api/schedule?year=$year')
+            as Map;
+    final agenda = data['agenda'] as Map;
+    return (
+      writes: data['writes'] as bool,
+      today: DateTime.parse(data['today'] as String),
+      year: data['year'] as int,
+      years: (data['years'] as List).cast<int>(),
+      sections: [
+        for (final s in (data['sections'] as List).cast<Map<String, dynamic>>())
+          (
+            id: s['id'] as int,
+            name: s['name'] as String,
+            branch: Branch.values.byName(s['branch'] as String),
+            usual: s['usual'] as bool,
+          ),
+      ],
+      templates: [
+        for (final t
+            in (data['templates'] as List).cast<Map<String, dynamic>>())
+          (
+            id: t['id'] as int,
+            name: t['name'] as String,
+            startsAt: t['startsAt'] as String,
+            endsAt: t['endsAt'] as String,
+          ),
+      ],
+      activities: [
+        for (final a in data['activities'] as List)
+          ScheduleActivity.fromJson(a as Map<String, dynamic>),
+      ],
+      councils: [
+        for (final c in (data['councils'] as List).cast<Map<String, dynamic>>())
+          (
+            day: DateTime.parse(c['day'] as String),
+            startsAt: c['startsAt'] as String?,
+            endsAt: c['endsAt'] as String?,
+            place: c['place'] as String?,
+          ),
+      ],
+      agenda: (
+        linked: agenda['linked'] as bool,
+        receives: agenda['receives'] as bool,
+        due: agenda['due'] as int,
+      ),
+    );
+  }
+
+  /// Plans an activity on each of [periods], from a day to another; or with [id] changes that one,
+  /// which is held on the first of them.
+  Future<void> saveScheduleActivity({
+    int? id,
+    required ActivityKind kind,
+    required List<(DateTime, DateTime)> periods,
+    required String? startsAt,
+    required String? endsAt,
+    required String title,
+    required List<int> sectionIds,
+  }) {
+    final body = {
+      'kind': kind.name,
+      'startsAt': startsAt,
+      'endsAt': endsAt,
+      'title': title,
+      'sectionIds': sectionIds,
+    };
+    Map<String, String> days((DateTime, DateTime) period) => {
+      'fromDay': isoDate(period.$1),
+      'toDay': isoDate(period.$2),
+    };
+    return _call(
+      () => id == null
+          ? api.post('/api/schedule/activities', {
+              ...body,
+              'periods': [for (final period in periods) days(period)],
+            })
+          : api.patch('/api/schedule/activities/$id', {
+              ...body,
+              ...days(periods.first),
+            }),
+    );
+  }
+
+  Future<void> deleteScheduleActivity(int id) =>
+      _call(() => api.delete('/api/schedule/activities/$id'));
+
+  /// A new meeting template with [id] null.
+  Future<void> saveMeetingTemplate(
+    int? id, {
+    required String name,
+    required String startsAt,
+    required String endsAt,
+  }) {
+    final body = {'name': name, 'startsAt': startsAt, 'endsAt': endsAt};
+    return _call(
+      () => id == null
+          ? api.post('/api/schedule/templates', body)
+          : api.patch('/api/schedule/templates/$id', body),
+    );
+  }
+
+  Future<void> deleteMeetingTemplate(int id) =>
+      _call(() => api.delete('/api/schedule/templates/$id'));
+
+  /// Takes into the schedule the events the Google Calendar of the meetings holds in the scout
+  /// year that starts in [year]; how many it took.
+  Future<int> takeAgenda(int year) async =>
+      ((await _call(() => api.post('/api/schedule/import', {'year': year}))
+              as Map)['imported'])
+          as int;
 
   Future<CampsPage> camps() async {
     final data = await _read('/api/camps') as Map;

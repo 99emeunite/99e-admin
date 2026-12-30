@@ -29,7 +29,7 @@ export function createUpkeepReminders(db, notifications, { drive, calendar, meet
   const accounts = [
     { id: 'drive', of: drive, name: 'Google Drive', lost: 'les tickets, les attestations, les images des articles et la sauvegarde n’y arrivent plus' },
     { id: 'calendar', of: calendar, name: 'L’agenda des locaux', lost: 'les réservations et les tâches n’y arrivent plus' },
-    { id: 'meetings', of: meetings, name: 'L’agenda des réunions', lost: 'l’application ne lit plus les réunions' },
+    { id: 'meetings', of: meetings, name: 'L’agenda des réunions', lost: 'l’application ne lit plus les réunions, et le calendrier n’y arrive plus' },
   ];
   let checkedOn = null;
 

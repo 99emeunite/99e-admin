@@ -8,7 +8,7 @@ import { addDays, belgianNow, frDay } from '../server/calendar.js';
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
 
-const MEETINGS = 'openid email https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events.readonly';
+const MEETINGS = 'openid email https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events';
 const TODAY = belgianNow().slice(0, 10);
 const day = (n) => addDays(TODAY, n);
 const scoutYear = (on) => Number(on.slice(0, 4)) - (on.slice(5, 7) < '09' ? 1 : 0);

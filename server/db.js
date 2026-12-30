@@ -1322,6 +1322,42 @@ const MIGRATIONS = [
   DROP TABLE calendar;
   ALTER TABLE calendar_v86 RENAME TO calendar;
   `,
+  // v87. The unit's schedule (schedule.js): its activities, each for some sections, on its days, at
+  // its hours when it has some, under the title the unit reads it by; and the meeting templates,
+  // hours to plan meetings with. An activity is an event of the meetings' calendar (meetings.js):
+  // event_id is the one it was taken from, null for one the app makes there under an id of its own,
+  // never given twice (AUTOINCREMENT); calendar_due counts its changes the calendar has not received.
+  // meetings_gone_events: the events to take away from that calendar. meetings_calendar.writes is 0
+  // for an account linked when the app only read its calendar.
+  `
+  CREATE TABLE schedule_templates (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    starts_at TEXT NOT NULL,
+    ends_at TEXT NOT NULL
+  );
+  CREATE TABLE schedule_activities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('meeting', 'weekend', 'camp', 'other')),
+    from_day TEXT NOT NULL,
+    to_day TEXT NOT NULL CHECK (to_day >= from_day),
+    starts_at TEXT,
+    ends_at TEXT,
+    title TEXT NOT NULL,
+    event_id TEXT UNIQUE,
+    calendar_due INTEGER NOT NULL DEFAULT 1,
+    CHECK ((starts_at IS NULL) = (ends_at IS NULL))
+  );
+  CREATE INDEX schedule_activities_day ON schedule_activities(from_day);
+  CREATE TABLE schedule_activity_sections (
+    activity_id INTEGER NOT NULL REFERENCES schedule_activities(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    PRIMARY KEY (activity_id, section_id)
+  );
+  CREATE INDEX schedule_activity_sections_section ON schedule_activity_sections(section_id);
+  CREATE TABLE meetings_gone_events (event_id TEXT PRIMARY KEY);
+  ALTER TABLE meetings_calendar ADD COLUMN writes INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

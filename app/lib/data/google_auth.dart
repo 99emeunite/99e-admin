@@ -19,10 +19,10 @@ enum GoogleAccess {
     'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
   ]),
 
-  /// The list of its calendars, and their events, to read only.
+  /// The list of its calendars, and their events, to read and to write those of the schedule.
   meetings([
     'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
-    'https://www.googleapis.com/auth/calendar.events.readonly',
+    'https://www.googleapis.com/auth/calendar.events',
   ]);
 
   const GoogleAccess(this.scopes);

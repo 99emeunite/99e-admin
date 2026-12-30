@@ -1,10 +1,11 @@
 import { HttpError, str } from './http.js';
-import { createGoogleAccount, revokeUnused } from './google-account.js';
-import { addDays, belgianTime, TIME_ZONE } from './calendar.js';
+import { createGoogleAccount, json, revokeUnused } from './google-account.js';
+import { addDays, belgianTime, createSending, TIME_ZONE } from './calendar.js';
 import { plain } from './desk.js';
 
-// Read only, for an administrator to pick a calendar of the account's and the app to read its events.
-const SCOPES = ['https://www.googleapis.com/auth/calendar.calendarlist.readonly', 'https://www.googleapis.com/auth/calendar.events.readonly'];
+// For an administrator to pick a calendar of the account's, and the app to read its events and write
+// those of the schedule: Google has no narrower grant for a calendar the app did not make.
+const SCOPES = ['https://www.googleapis.com/auth/calendar.calendarlist.readonly', 'https://www.googleapis.com/auth/calendar.events'];
 const API = 'https://www.googleapis.com/calendar/v3';
 
 // « Pour les chefs - TU », « Pour les staff, CU »: what the title of a meeting of the animateurs starts with.
@@ -13,20 +14,33 @@ const SOUPER = /^souper\b/i;
 // « CU », « Pour les staff, CU de rentrée », « Conseil d'unité »: the unit's council (cu.js).
 const CU = /(?<![\p{L}\p{N}])CU(?![\p{L}\p{N}])|conseil\s+d\W{0,2}unit[ée]/iu;
 
+/** When an event is held, as Google takes it: whole days, until the day after the last, or hours in Belgium. */
+export const eventTimes = ({ fromDay, toDay, startsAt, endsAt }) =>
+  startsAt === null
+    ? { start: { date: fromDay }, end: { date: addDays(toDay, 1) } }
+    : { start: { dateTime: `${fromDay}T${startsAt}:00`, timeZone: TIME_ZONE }, end: { dateTime: `${toDay}T${endsAt}:00`, timeZone: TIME_ZONE } };
+
+/** Has the meetings' calendar lose the event [eventId], which showed something deleted here. */
+export const takeAway = (db, eventId) => db.prepare('INSERT OR IGNORE INTO meetings_gone_events (event_id) VALUES (?)').run(eventId);
+
 /**
  * The unit's meetings, kept in a Google Calendar: an administrator links an account, which may be
- * another than the rooms' (calendar.js), then chooses one of the calendars it reads.
+ * another than the rooms' (calendar.js), then chooses one of the calendars it reads. [shows] is what
+ * the app writes there, kind by kind (the activities of the schedule), as createSending takes them:
+ * - a change has the event's [id] in the calendar and the app's own for it, [ownId], and its
+ *   received() is given the one it is now under;
+ * - renew(): for another calendar to receive what is to come.
  */
-export function createMeetings(db, { google, fetchCalendar }) {
-  const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, calendar_name, linked_at FROM meetings_calendar').get();
-  const { callAll, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
+export function createMeetings(db, { google, fetchCalendar, shows }) {
+  const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, calendar_name, linked_at, writes FROM meetings_calendar').get();
+  const { call, callAll, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
 
   // The same account linked again keeps the calendar chosen.
   async function link(code) {
     const account = await accept(code);
     const before = linked();
     const { calendar_id, calendar_name } = account.same ? before : { calendar_id: null, calendar_name: null };
-    db.prepare('INSERT OR REPLACE INTO meetings_calendar (id, email, refresh_token, calendar_id, calendar_name, linked_at) VALUES (1, ?, ?, ?, ?, ?)').run(
+    db.prepare('INSERT OR REPLACE INTO meetings_calendar (id, email, refresh_token, calendar_id, calendar_name, linked_at, writes) VALUES (1, ?, ?, ?, ?, ?, 1)').run(
       account.email,
       account.refreshToken,
       calendar_id,
@@ -57,7 +71,9 @@ export function createMeetings(db, { google, fetchCalendar }) {
   async function choose(calendarId) {
     const chosen = (await calendars()).find((c) => c.id === calendarId);
     if (!chosen) throw new HttpError(400, 'invalid', { field: 'calendarId' });
+    const before = linked().calendar_id;
     db.prepare('UPDATE meetings_calendar SET calendar_id = ?, calendar_name = ?').run(chosen.id, chosen.name);
+    if (chosen.id !== before) shows.forEach((kind) => kind.renew());
   }
 
   // Google ends an event of whole days the day after its last, and one until midnight on the next day.
@@ -82,11 +98,14 @@ export function createMeetings(db, { google, fetchCalendar }) {
     return { title: title || null, forLeaders: FOR_LEADERS.test(summary), section, cu, place: (cu && event.location?.trim()) || null, ...periodOf(event) };
   };
 
-  /** The calendar's meetings held on a day from [fromDay] to [toDay], in Belgium, the first to start first. */
-  async function inCalendar(fromDay, toDay) {
+  /**
+   * The calendar's events held on a day from [fromDay] to [toDay], in Belgium, the first to start
+   * first: the [id] and the [summary] of each, and the [meeting] it is read as.
+   */
+  async function events(fromDay, toDay) {
     const calendarId = linked()?.calendar_id;
     if (!calendarId) throw new HttpError(409, 'calendar_not_linked');
-    const events = await all(`calendars/${encodeURIComponent(calendarId)}/events`, {
+    const held = await all(`calendars/${encodeURIComponent(calendarId)}/events`, {
       singleEvents: true,
       orderBy: 'startTime',
       // A day more at each end: these are UTC's days, not Belgium's.
@@ -96,8 +115,13 @@ export function createMeetings(db, { google, fetchCalendar }) {
       maxResults: 2500,
     });
     const sections = db.prepare('SELECT name, branch FROM sections').all();
-    return events.map((event) => meetingOf(event, sections)).filter((m) => m.toDay >= fromDay && m.fromDay <= toDay);
+    return held
+      .map((event) => ({ id: event.id, summary: event.summary?.trim() ?? '', meeting: meetingOf(event, sections) }))
+      .filter(({ meeting }) => meeting.toDay >= fromDay && meeting.fromDay <= toDay);
   }
+
+  /** The meetings of [events]. */
+  const inCalendar = async (fromDay, toDay) => (await events(fromDay, toDay)).map((event) => event.meeting);
 
   const startOf = (m) => `${m.fromDay}T${m.startsAt ?? ''}`;
   /**
@@ -115,16 +139,55 @@ export function createMeetings(db, { google, fetchCalendar }) {
     return [...held, ...added].sort((a, b) => (startOf(a) < startOf(b) ? -1 : startOf(a) > startOf(b) ? 1 : 0));
   }
 
-  return { linked, accessLost, link, unlink, calendars, choose, inCalendar, between };
+  /** Whether the calendar takes what the app writes: one is chosen, in an account that lets the app write. */
+  const receives = () => {
+    const m = linked();
+    return !!m?.calendar_id && m.writes === 1;
+  };
+
+  // PATCH keeps the day of an event that now has hours, and the other way round, unless told to lose it.
+  const only = (when) => ({ date: null, dateTime: null, timeZone: null, ...when });
+  /**
+   * An event taken from the calendar keeps what the app does not say of it, its description and its
+   * reminders. One the app makes is under its own id, to be there once when sent twice; so is one
+   * taken from the calendar and gone from it since, made anew.
+   */
+  async function deliver({ id, ownId, event }) {
+    const token = await accessToken();
+    const eventsUrl = `${API}/calendars/${encodeURIComponent(linked().calendar_id)}/events`;
+    const at = (eventId) => `${eventsUrl}/${encodeURIComponent(eventId)}`;
+    if (!event) {
+      await call(token, at(id), { method: 'DELETE' });
+      return null;
+    }
+    const taken = id !== ownId && (await call(token, at(id), json('PATCH', { status: 'confirmed', ...event, start: only(event.start), end: only(event.end) })));
+    if (taken) return id;
+    const own = { id: ownId, status: 'confirmed', ...event };
+    const sent = (await call(token, at(ownId), json('PUT', own))) ?? (await call(token, eventsUrl, json('POST', own)));
+    if (!sent) throw new HttpError(409, 'meetings_gone');
+    return ownId;
+  }
+
+  const gone = {
+    next() {
+      const e = db.prepare('SELECT event_id FROM meetings_gone_events LIMIT 1').get();
+      return e && { id: e.event_id, event: null, received: () => db.prepare('DELETE FROM meetings_gone_events WHERE event_id = ?').run(e.event_id) };
+    },
+    count: () => db.prepare('SELECT COUNT(*) AS due FROM meetings_gone_events').get().due,
+  };
+  const { send, sendLater, due } = createSending([gone, ...shows], { receives, deliver });
+
+  return { linked, accessLost, link, unlink, calendars, choose, events, inCalendar, between, receives, send, sendLater, due };
 }
 
 /**
  * The calendar of the meetings as an administrator reads it; its name is null until it is chosen.
  * [accessLost] is asked of Google by the page alone: an account just linked, or read, gives access.
+ * [writes]: whether the account lets the app write there, and [due] how many changes it has to.
  */
 const meetingsLinkJson = (meetings, accessLost = false) => {
   const m = meetings.linked();
-  return m ? { email: m.email, calendarId: m.calendar_id, calendarName: m.calendar_name, linkedAt: m.linked_at, accessLost } : null;
+  return m ? { email: m.email, calendarId: m.calendar_id, calendarName: m.calendar_name, linkedAt: m.linked_at, accessLost, writes: m.writes === 1, due: meetings.due() } : null;
 };
 
 export function addMeetingRoutes(r, meetings) {
@@ -136,6 +199,7 @@ export function addMeetingRoutes(r, meetings) {
     '/api/admin/meetings',
     async (ctx) => {
       await meetings.link(ctx.body.code);
+      meetings.sendLater();
       return answer();
     },
     admin,
@@ -146,6 +210,16 @@ export function addMeetingRoutes(r, meetings) {
     '/api/admin/meetings',
     async (ctx) => {
       await meetings.choose(str(ctx.body.calendarId, { min: 1, max: 1024, field: 'calendarId' }));
+      meetings.sendLater();
+      return answer();
+    },
+    admin,
+  );
+  r.add(
+    'POST',
+    '/api/admin/meetings/send',
+    async () => {
+      await meetings.send();
       return answer();
     },
     admin,

@@ -145,10 +145,25 @@ class _ConnectionsScreenState extends State<ConnectionsScreen>
           _State.failing,
           'aucun calendrier choisi',
         ),
-        MeetingsLink(:final email) => _line(
+        MeetingsLink(writes: false) => _line(
+          meetingsTitle,
+          _State.failing,
+          'à relier à nouveau, pour recevoir le calendrier',
+        ),
+        MeetingsLink(due: 0, :final email) => _line(
           meetingsTitle,
           _State.working,
           'relié à $email',
+        ),
+        MeetingsLink(due: 1) => _line(
+          meetingsTitle,
+          _State.failing,
+          '1 changement en attente',
+        ),
+        MeetingsLink(:final due) => _line(
+          meetingsTitle,
+          _State.failing,
+          '$due changements en attente',
         ),
       },
       switch (_drive) {

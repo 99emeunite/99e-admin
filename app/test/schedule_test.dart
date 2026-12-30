@@ -1,0 +1,515 @@
+import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/schedule/schedule_texts.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' hide Route;
+
+import 'support.dart';
+
+final hathi = userJson(id: 5, name: 'Hathi', isAdmin: false, unitStaff: true);
+final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
+
+const sections = [
+  {'id': 1, 'name': 'Baladins', 'branch': 'baladins', 'usual': true},
+  {'id': 2, 'name': 'Meute', 'branch': 'louveteaux', 'usual': true},
+  {'id': 3, 'name': 'Troupe', 'branch': 'eclaireurs', 'usual': true},
+  {'id': 4, 'name': 'Staff d’unité', 'branch': 'staff', 'usual': false},
+];
+
+const templates = [
+  {'id': 1, 'name': 'Grande réunion', 'startsAt': '09:30', 'endsAt': '17:00'},
+  {'id': 2, 'name': 'Petite réunion', 'startsAt': '14:00', 'endsAt': '18:00'},
+];
+
+Map<String, dynamic> activity(
+  int id,
+  String fromDay, {
+  String kind = 'meeting',
+  String? toDay,
+  String? startsAt = '14:00',
+  String? endsAt = '18:00',
+  String title = 'Réunion 14-18',
+  List<int> sectionIds = const [1, 2, 3],
+}) => {
+  'id': id,
+  'kind': kind,
+  'fromDay': fromDay,
+  'toDay': toDay ?? fromDay,
+  'startsAt': startsAt,
+  'endsAt': endsAt,
+  'title': title,
+  'sectionIds': sectionIds,
+};
+
+/// On 29 December 2026, in the scout year 2026-2027: a meeting and a weekend over, a meeting, a
+/// council and a camp to come.
+Map<String, dynamic> page({
+  bool writes = false,
+  int year = 2026,
+  List<Map<String, dynamic>>? activities,
+  Map<String, dynamic> agenda = const {
+    'linked': true,
+    'receives': true,
+    'due': 0,
+  },
+}) => {
+  'writes': writes,
+  'today': '2026-12-29',
+  'year': year,
+  'years': [2026, 2025],
+  'sections': sections,
+  'templates': templates,
+  'activities':
+      activities ??
+      [
+        activity(1, '2026-10-04'),
+        activity(
+          2,
+          '2026-10-16',
+          kind: 'weekend',
+          toDay: '2026-10-18',
+          startsAt: null,
+          endsAt: null,
+          title: 'Weekend de Toussaint',
+        ),
+        activity(
+          3,
+          '2027-01-10',
+          startsAt: '09:30',
+          endsAt: '17:00',
+          title: 'Réunion 9h30-17',
+        ),
+        activity(
+          4,
+          '2027-07-01',
+          kind: 'camp',
+          toDay: '2027-07-10',
+          startsAt: '10:00',
+          endsAt: '09:00',
+          title: 'Grand camp (Meute)',
+          sectionIds: [2],
+        ),
+      ],
+  'councils': year == 2026
+      ? [
+          {
+            'day': '2027-01-20',
+            'startsAt': '20:00',
+            'endsAt': '22:30',
+            'place': 'Local du SU',
+          },
+        ]
+      : [],
+  'agenda': agenda,
+};
+
+FakeServer server({
+  Map<String, dynamic> Function()? schedule,
+  Map<String, Route> more = const {},
+}) => FakeServer({
+  'GET /api/schedule': (_) => (200, (schedule ?? page)()),
+  ...more,
+});
+
+Future<void> press(WidgetTester tester, Finder finder) async {
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
+}
+
+String typedTitle(WidgetTester tester) => tester
+    .widget<TextField>(
+      find.widgetWithText(TextField, 'Texte dans Google Agenda'),
+    )
+    .controller!
+    .text;
+
+void main() {
+  testWidgets(
+    'a member reads the schedule of the scout year under way: what is to come month by month, a council of the CU « Pour les staffs » among it, then what is over, the last first; another year is a chip away, and nothing can be changed',
+    (tester) async {
+      final fake = server();
+      await pumpApp(tester, fake, user: baloo, location: '/schedule');
+      await wholePage(tester);
+      expect(find.text('janvier 2027'), findsOneWidget);
+      expect(find.text('Réunion 9h30-17'), findsOneWidget);
+      expect(find.text('dim. 10/01 · 09:30 – 17:00'), findsOneWidget);
+      expect(find.text('Pour les staffs, CU'), findsOneWidget);
+      expect(
+        find.text('mer. 20/01 · 20:00 – 22:30 · Local du SU'),
+        findsOneWidget,
+      );
+      expect(find.text('juillet 2027'), findsOneWidget);
+      expect(
+        find.text('du jeu. 01/07 à 10:00 au sam. 10/07 à 09:00 · Meute'),
+        findsOneWidget,
+      );
+      expect(find.text('Déjà passé'), findsOneWidget);
+      expect(find.text('du ven. 16/10 au dim. 18/10'), findsOneWidget);
+      expect(find.text('octobre 2026'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Weekend de Toussaint')).dy,
+        lessThan(tester.getTopLeft(find.text('Réunion 14-18')).dy),
+      );
+      for (final only in [
+        'Planifier des réunions',
+        'Ajouter une activité',
+        'Horaires types',
+        'Reprendre Google Agenda',
+      ]) {
+        expect(find.text(only), findsNothing);
+      }
+      expect(find.byType(PopupMenuButton<Object>), findsNothing);
+      expect(
+        find.byTooltip('Actions pour Réunion 14-18 du 04/10/2026'),
+        findsNothing,
+      );
+
+      await press(tester, find.text('2025-2026'));
+      expect(fake.requests.last.query, {'year': '2025'});
+    },
+  );
+
+  testWidgets(
+    'the unit staff plans a meeting on each of the days it touches, at the hours of a template, for the sections of the animés: the text for Google Agenda follows the hours',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(writes: true),
+        more: {
+          'POST /api/schedule/activities': (_) => (201, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.text('Planifier des réunions'));
+      expect(typedTitle(tester), 'Réunion 9h30-17');
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Enregistrer'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await press(tester, find.text('Petite réunion · 14-18'));
+      expect(typedTitle(tester), 'Réunion 14-18');
+      await press(tester, find.byTooltip('Mois suivant'));
+      expect(find.text('janvier 2027'), findsWidgets);
+      await press(tester, find.widgetWithText(TextButton, '17'));
+      await press(tester, find.widgetWithText(TextButton, '24'));
+      await press(tester, find.widgetWithText(TextButton, '31'));
+      await press(tester, find.widgetWithText(FilledButton, '24'));
+      expect(find.text('2 réunions : dim. 17/01, dim. 31/01'), findsOneWidget);
+      await press(tester, find.text('Enregistrer'));
+      expect(fake.bodiesOf('POST /api/schedule/activities'), [
+        {
+          'kind': 'meeting',
+          'startsAt': '14:00',
+          'endsAt': '18:00',
+          'title': 'Réunion 14-18',
+          'sectionIds': [1, 2, 3],
+          'periods': [
+            {'fromDay': '2027-01-17', 'toDay': '2027-01-17'},
+            {'fromDay': '2027-01-31', 'toDay': '2027-01-31'},
+          ],
+        },
+      ]);
+    },
+  );
+
+  testWidgets(
+    'the unit staff adds an activity of whole days for the sections it chooses, under the text proposed for them or its own, which stays as written',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(writes: true),
+        more: {
+          'POST /api/schedule/activities': (_) => (201, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.text('Ajouter une activité'));
+      await press(tester, find.widgetWithText(ChoiceChip, 'Weekend'));
+      expect(typedTitle(tester), 'Weekend');
+      expect(find.text('Dernier jour'), findsOneWidget);
+      await press(tester, find.widgetWithText(FilterChip, 'Troupe'));
+      expect(typedTitle(tester), 'Weekend (sauf Troupe)');
+      await press(tester, find.widgetWithText(FilterChip, 'Staff d’unité'));
+      expect(typedTitle(tester), 'Weekend (Baladins, Meute et Staff d’unité)');
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Texte dans Google Agenda'),
+        'Weekend de Pâques',
+      );
+      await tester.pumpAndSettle();
+      await press(tester, find.widgetWithText(FilterChip, 'Troupe'));
+      expect(typedTitle(tester), 'Weekend de Pâques');
+      expect(
+        find.text('Remettre « Weekend (avec Staff d’unité) »'),
+        findsOneWidget,
+      );
+      await press(tester, find.text('Enregistrer'));
+      expect(fake.bodiesOf('POST /api/schedule/activities'), [
+        {
+          'kind': 'weekend',
+          'startsAt': null,
+          'endsAt': null,
+          'title': 'Weekend de Pâques',
+          'sectionIds': [1, 2, 3, 4],
+          'periods': [
+            {'fromDay': '2026-12-29', 'toDay': '2026-12-29'},
+          ],
+        },
+      ]);
+    },
+  );
+
+  testWidgets(
+    'an activity of another kind has no text until the unit staff names it, and a section at least',
+    (tester) async {
+      final fake = server(schedule: () => page(writes: true));
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.text('Ajouter une activité'));
+      await press(tester, find.widgetWithText(ChoiceChip, 'Autre'));
+      expect(typedTitle(tester), '');
+      bool saves() =>
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Enregistrer'),
+              )
+              .onPressed !=
+          null;
+      expect(saves(), isFalse);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Texte dans Google Agenda'),
+        'Veillée de Noël',
+      );
+      await tester.pumpAndSettle();
+      expect(saves(), isTrue);
+      for (final name in ['Baladins', 'Meute', 'Troupe']) {
+        await press(tester, find.widgetWithText(FilterChip, name));
+      }
+      expect(find.text('Choisis au moins une section.'), findsOneWidget);
+      expect(saves(), isFalse);
+    },
+  );
+
+  testWidgets(
+    'the unit staff changes an activity, whose own text stays while the one proposed follows its hours, and deletes one',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(writes: true),
+        more: {
+          'PATCH /api/schedule/activities/3': (_) => (200, {'ok': true}),
+          'PATCH /api/schedule/activities/2': (_) => (200, {'ok': true}),
+          'DELETE /api/schedule/activities/1': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(
+        tester,
+        find.byTooltip('Actions pour Réunion 9h30-17 du 10/01/2027'),
+      );
+      await press(tester, find.text('Modifier'));
+      await press(tester, find.text('Petite réunion · 14-18'));
+      expect(typedTitle(tester), 'Réunion 14-18');
+      await press(tester, find.text('Enregistrer'));
+      expect(fake.bodiesOf('PATCH /api/schedule/activities/3'), [
+        {
+          'kind': 'meeting',
+          'startsAt': '14:00',
+          'endsAt': '18:00',
+          'title': 'Réunion 14-18',
+          'sectionIds': [1, 2, 3],
+          'fromDay': '2027-01-10',
+          'toDay': '2027-01-10',
+        },
+      ]);
+
+      await press(
+        tester,
+        find.byTooltip('Actions pour Weekend de Toussaint du 16/10/2026'),
+      );
+      await press(tester, find.text('Modifier'));
+      await press(tester, find.widgetWithText(FilterChip, 'Baladins'));
+      expect(typedTitle(tester), 'Weekend de Toussaint');
+      await press(tester, find.text('Enregistrer'));
+      expect(fake.bodiesOf('PATCH /api/schedule/activities/2').single, {
+        'kind': 'weekend',
+        'startsAt': null,
+        'endsAt': null,
+        'title': 'Weekend de Toussaint',
+        'sectionIds': [2, 3],
+        'fromDay': '2026-10-16',
+        'toDay': '2026-10-18',
+      });
+
+      await press(
+        tester,
+        find.byTooltip('Actions pour Réunion 14-18 du 04/10/2026'),
+      );
+      await press(tester, find.text('Supprimer'));
+      expect(
+        find.text(
+          'dim. 04/10 · 14:00 – 18:00. L’activité quitte le calendrier et Google Agenda.',
+        ),
+        findsOneWidget,
+      );
+      await press(tester, find.widgetWithText(FilledButton, 'Supprimer'));
+      expect(
+        fake.requests.where(
+          (r) => r.route == 'DELETE /api/schedule/activities/1',
+        ),
+        hasLength(1),
+      );
+    },
+  );
+
+  testWidgets(
+    'the unit staff keeps the meeting templates: it adds one under a name, and deletes another',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(writes: true),
+        more: {
+          'POST /api/schedule/templates': (_) => (201, {'ok': true}),
+          'DELETE /api/schedule/templates/1': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.text('Horaires types'));
+      expect(find.text('de 09:30 à 17:00'), findsOneWidget);
+      await press(tester, find.text('Ajouter un horaire type'));
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Nom'),
+        'Réunion du soir',
+      );
+      await tester.pumpAndSettle();
+      await press(tester, find.text('Enregistrer'));
+      expect(fake.bodiesOf('POST /api/schedule/templates'), [
+        {'name': 'Réunion du soir', 'startsAt': '14:00', 'endsAt': '18:00'},
+      ]);
+      await press(tester, find.byTooltip('Supprimer Grande réunion'));
+      expect(
+        fake.requests.where(
+          (r) => r.route == 'DELETE /api/schedule/templates/1',
+        ),
+        hasLength(1),
+      );
+    },
+  );
+
+  testWidgets(
+    'the unit staff takes the events of Google Agenda into the schedule of the year shown, once it confirmed, and reads how many came',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(writes: true),
+        more: {
+          'POST /api/schedule/import': (_) => (200, {'imported': 12}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.text('Reprendre Google Agenda'));
+      expect(
+        find.textContaining('en 2026-2027 devient une activité'),
+        findsOneWidget,
+      );
+      await press(tester, find.text('Reprendre'));
+      expect(fake.bodiesOf('POST /api/schedule/import'), [
+        {'year': 2026},
+      ]);
+      expect(find.text('12 activités reprises de l’agenda.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the unit staff reads why Google Agenda does not show the schedule: no calendar linked, one linked to be read only, or changes it has yet to receive',
+    (tester) async {
+      var agenda = {'linked': false, 'receives': false, 'due': 3};
+      final fake = server(schedule: () => page(writes: true, agenda: agenda));
+      Future<void> open() async {
+        await tester.pumpWidget(const SizedBox());
+        await pumpApp(tester, fake, user: hathi, location: '/schedule');
+        await wholePage(tester);
+      }
+
+      await open();
+      expect(
+        find.textContaining('Aucun Google Agenda ne reçoit ce calendrier'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Reprendre Google Agenda'),
+            )
+            .onPressed,
+        isNull,
+      );
+      agenda = {'linked': true, 'receives': false, 'due': 3};
+      await open();
+      expect(
+        find.textContaining('relié pour être lu seulement'),
+        findsOneWidget,
+      );
+      agenda = {'linked': true, 'receives': true, 'due': 3};
+      await open();
+      expect(
+        find.text('3 changements ne sont pas encore dans Google Agenda.'),
+        findsOneWidget,
+      );
+      agenda = {'linked': true, 'receives': true, 'due': 0};
+      await open();
+      expect(find.textContaining('Google Agenda.'), findsNothing);
+    },
+  );
+
+  test(
+    'the text proposed for an activity names its sections when they are not all those of the animés: those left out when they are few, those added, or those it is for',
+    () {
+      final all = [
+        for (final s in [
+          ...sections,
+          {'id': 5, 'name': 'Poste', 'branch': 'pionniers', 'usual': true},
+        ])
+          (
+            id: s['id']! as int,
+            name: s['name']! as String,
+            branch: Branch.values.byName(s['branch']! as String),
+            usual: s['usual']! as bool,
+          ),
+      ];
+      String? title(
+        ActivityKind kind,
+        Set<int> ids, [
+        String? from,
+        String? to,
+      ]) => activityTitle(
+        kind,
+        startsAt: from,
+        endsAt: to,
+        sections: all,
+        sectionIds: ids,
+      );
+      expect(title(ActivityKind.meeting, {1, 2, 3, 5}), 'Réunion');
+      expect(
+        title(ActivityKind.meeting, {1, 2, 3, 5}, '09:30', '17:00'),
+        'Réunion 9h30-17',
+      );
+      expect(
+        title(ActivityKind.meeting, {1, 2, 5}, '14:00', '18:00'),
+        'Réunion 14-18 (sauf Troupe)',
+      );
+      expect(title(ActivityKind.camp, {3, 5}), 'Grand camp (Troupe et Poste)');
+      expect(title(ActivityKind.camp, {5}), 'Grand camp (Poste)');
+      expect(
+        title(ActivityKind.weekend, {1, 2, 3, 4, 5}),
+        'Weekend (avec Staff d’unité)',
+      );
+      expect(title(ActivityKind.weekend, {4}), 'Weekend (Staff d’unité)');
+      expect(title(ActivityKind.other, {1, 2, 3, 5}), isNull);
+    },
+  );
+}

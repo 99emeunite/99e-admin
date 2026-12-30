@@ -34,7 +34,7 @@ Future<String> _barIcon(WidgetTester tester, String tooltip) async {
 
 void main() {
   testWidgets(
-    'the home page lists the modules, Compta, Membres, Ventes, Locaux, Tâches, CU, Camps and Formations: Compta opens from it, and the modules button comes back',
+    'the home page lists the modules, Compta, Membres, Ventes, Locaux, Tâches, Calendrier, CU, Camps and Formations: Compta opens from it, and the modules button comes back',
     (tester) async {
       final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
@@ -56,6 +56,7 @@ void main() {
       expect(find.text('Ventes'), findsOneWidget);
       expect(find.text('Locaux'), findsOneWidget);
       expect(find.text('Tâches'), findsOneWidget);
+      expect(find.text('Calendrier'), findsOneWidget);
       expect(find.text('CU'), findsOneWidget);
       expect(find.text('Camps'), findsOneWidget);
       expect(find.text('Formations'), findsOneWidget);
@@ -183,6 +184,7 @@ void main() {
       ('Ventes', 'sales'),
       ('Locaux', 'rooms'),
       ('Tâches', 'tasks'),
+      ('Calendrier', 'schedule'),
       ('CU', 'cu'),
       ('Camps', 'camps'),
       ('Formations', 'trainings'),

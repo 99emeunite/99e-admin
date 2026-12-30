@@ -22,12 +22,16 @@ void main() {
       Map<String, dynamic> meetings({
         String? calendarId = 'c1',
         bool accessLost = false,
+        bool writes = true,
+        int due = 0,
       }) => {
         'email': 'reunions@gmail.com',
         'calendarId': calendarId,
         'calendarName': calendarId == null ? null : 'Réunions',
         'linkedAt': linkedAt,
         'accessLost': accessLost,
+        'writes': writes,
+        'due': due,
       };
       Map<String, dynamic> drive({int? backedUpAt, bool accessLost = false}) =>
           {
@@ -150,6 +154,19 @@ void main() {
         expect(colorOf(refused), errorColor(refused), reason: refused);
       }
       expect(find.text(_accessLost), findsNWidgets(3));
+
+      for (final (link, waiting) in [
+        (
+          meetings(writes: false),
+          'Agenda des réunions : à relier à nouveau, pour recevoir le calendrier',
+        ),
+        (meetings(due: 1), 'Agenda des réunions : 1 changement en attente'),
+        (meetings(due: 4), 'Agenda des réunions : 4 changements en attente'),
+      ]) {
+        answers = {...answers, 'meetings': link};
+        await open();
+        expect(colorOf(waiting), errorColor(waiting), reason: waiting);
+      }
       expect(colorOf('E-mails : envoyés par smtp.example.be'), isNull);
     },
   );
@@ -311,6 +328,9 @@ void main() {
         'calendarId': id,
         'calendarName': name,
         'linkedAt': DateTime(2026, 12, 26).millisecondsSinceEpoch,
+        'accessLost': false,
+        'writes': true,
+        'due': 0,
       };
       final names = {'c1': 'Réunions', 'c2': 'Camps'};
       final server = FakeServer(
@@ -378,6 +398,68 @@ void main() {
       await tap(find.widgetWithText(FilledButton, 'Délier'));
       expect(
         find.text('Aucun calendrier des réunions n’est relié.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'an account linked for the meetings when the app only read them is to be linked again for the schedule; once it is, an administrator sends the changes Google Agenda has yet to receive',
+    (tester) async {
+      Map<String, dynamic> linked({bool writes = true, int due = 0}) => {
+        'email': 'unite@gmail.com',
+        'calendarId': 'c1',
+        'calendarName': 'Réunions',
+        'linkedAt': DateTime(2026, 12, 26).millisecondsSinceEpoch,
+        'accessLost': false,
+        'writes': writes,
+        'due': due,
+      };
+      var meetings = linked(writes: false, due: 2);
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) =>
+              (200, status(googleClientId: 'client-1', googleCode: true)),
+          'GET /api/admin/meetings': (_) => (200, {'meetings': meetings}),
+          'POST /api/admin/meetings': (_) =>
+              (200, {'meetings': meetings = linked(due: 2)}),
+          'POST /api/admin/meetings/send': (_) =>
+              (200, {'meetings': meetings = linked()}),
+        }),
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        google: FakeGoogleAuth(
+          [],
+          givesServerCode: true,
+          accessCodes: ['code-1'],
+        ),
+        location: '/admin/connections',
+      );
+      await wholePage(tester);
+      expect(
+        find.textContaining('relie-le à nouveau pour que le Calendrier'),
+        findsOneWidget,
+      );
+      expect(find.text('Envoyer maintenant'), findsNothing);
+
+      await tester.tap(find.text('Relier un autre compte pour les réunions'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          '2 changements du Calendrier ne sont pas encore dans l’agenda.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Envoyer maintenant'));
+      await tester.pumpAndSettle();
+      expect(server.bodiesOf('POST /api/admin/meetings/send'), hasLength(1));
+      expect(find.textContaining('changements du Calendrier'), findsNothing);
+      expect(
+        find.text('Agenda des réunions : relié à unite@gmail.com'),
         findsOneWidget,
       );
     },

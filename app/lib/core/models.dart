@@ -2381,6 +2381,8 @@ class MeetingsLink {
     required this.calendarName,
     required this.linkedAt,
     required this.accessLost,
+    required this.writes,
+    required this.due,
   });
 
   factory MeetingsLink.fromJson(Map<String, dynamic> j) => MeetingsLink(
@@ -2389,6 +2391,9 @@ class MeetingsLink {
     calendarName: j['calendarName'] as String?,
     linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
     accessLost: j['accessLost'] == true,
+    // A page kept on the device since before the schedule has neither.
+    writes: j['writes'] == true,
+    due: j['due'] as int? ?? 0,
   );
 
   final String email;
@@ -2396,6 +2401,13 @@ class MeetingsLink {
   final String? calendarName;
   final DateTime linkedAt;
   final bool accessLost;
+
+  /// Whether the account lets the app write the schedule in its calendar: not one linked when the
+  /// app only read it.
+  final bool writes;
+
+  /// How many changes of the schedule the calendar has yet to receive.
+  final int due;
 }
 
 /// A calendar an account reads.
@@ -2637,6 +2649,96 @@ typedef CuFound = ({
   List<dynamic>? agenda,
   List<({String text, bool found})> excerpt,
 });
+
+/// What an activity of the unit's schedule is.
+enum ActivityKind {
+  meeting('Réunion'),
+  weekend('Weekend'),
+  camp('Grand camp'),
+  other('Autre');
+
+  const ActivityKind(this.label);
+
+  final String label;
+}
+
+/// A section an activity may be for. [usual]: one of animés, which an activity is for unless the
+/// unit staff says otherwise.
+typedef ScheduleSection = ({int id, String name, Branch branch, bool usual});
+
+/// Hours under a [name], to plan meetings with: « 14:00 », « 18:00 ».
+typedef MeetingTemplate = ({
+  int id,
+  String name,
+  String startsAt,
+  String endsAt,
+});
+
+/// A council added in the CU, as the schedule shows it; without hours, [startsAt] and [endsAt]
+/// are null.
+typedef ScheduleCouncil = ({
+  DateTime day,
+  String? startsAt,
+  String? endsAt,
+  String? place,
+});
+
+/// The Google Calendar of the meetings as the schedule goes to it. [linked]: one is chosen;
+/// [receives]: its account lets the app write there; [due]: how many changes it has yet to receive.
+typedef ScheduleAgenda = ({bool linked, bool receives, int due});
+
+/// The unit's schedule in the scout year that starts in [year], one of [years], the latest first.
+/// [writes]: the unit staff and the administrators. [today] is the day in Belgium.
+typedef SchedulePage = ({
+  bool writes,
+  DateTime today,
+  int year,
+  List<int> years,
+  List<ScheduleSection> sections,
+  List<MeetingTemplate> templates,
+  List<ScheduleActivity> activities,
+  List<ScheduleCouncil> councils,
+  ScheduleAgenda agenda,
+});
+
+/// An activity of the unit from [fromDay] to [toDay], for the sections [sectionIds], under the
+/// [title] the Google Calendar of the meetings shows it by.
+class ScheduleActivity {
+  const ScheduleActivity({
+    required this.id,
+    required this.kind,
+    required this.fromDay,
+    required this.toDay,
+    required this.startsAt,
+    required this.endsAt,
+    required this.title,
+    required this.sectionIds,
+  });
+
+  factory ScheduleActivity.fromJson(Map<String, dynamic> j) => ScheduleActivity(
+    id: j['id'] as int,
+    kind: ActivityKind.values.byName(j['kind'] as String),
+    fromDay: DateTime.parse(j['fromDay'] as String),
+    toDay: DateTime.parse(j['toDay'] as String),
+    startsAt: j['startsAt'] as String?,
+    endsAt: j['endsAt'] as String?,
+    title: j['title'] as String,
+    sectionIds: (j['sectionIds'] as List).cast<int>(),
+  );
+
+  final int id;
+  final ActivityKind kind;
+  final DateTime fromDay;
+  final DateTime toDay;
+
+  /// « 14:00 », on its first day; null, as [endsAt], for one of whole days.
+  final String? startsAt;
+
+  /// On its last day.
+  final String? endsAt;
+  final String title;
+  final List<int> sectionIds;
+}
 
 /// A section that may organize a camp. [led]: by the member, whose own camps are of one such at least.
 typedef CampSection = ({int id, String name, Branch branch, bool led});

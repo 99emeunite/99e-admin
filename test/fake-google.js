@@ -14,6 +14,13 @@ function idToken(email) {
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+// As Google's PATCH: what is given replaces what was there, field by field, and null takes a field away.
+const patched = (before, given) =>
+  Object.fromEntries(
+    Object.entries({ ...before, ...given })
+      .filter(([, v]) => v !== null)
+      .map(([k, v]) => [k, typeof v === 'object' && typeof before?.[k] === 'object' && given[k] !== undefined ? patched(before[k], given[k]) : v]),
+  );
 
 /**
  * [codes]: what the popup's code stands for, by code: { email, scope, refreshToken }.
@@ -21,7 +28,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
  * trashed, bytes }; an account reads its own only. [enabled] false: the Drive API refuses every call, as
  * in a project where it is not enabled; [down]: it fails every call, and so does the Calendar.
  * [calendars] is what the accounts' Calendars hold, by id: { email, summary, timeZone, events, byApp };
- * the lists come two items a page. The app opens only those it made, [byApp], but reads the events of all.
+ * the lists come two items a page. The app opens only those it made, [byApp], but reads and writes the
+ * events of all.
  */
 export function fakeGoogle(codes) {
   const google = { files: new Map(), calendars: new Map(), revoked: [], refreshed: 0, enabled: true };
@@ -132,7 +140,12 @@ export function fakeGoogle(codes) {
     if (!init.method && list === 'events') {
       const at = (when) => Date.parse(when.dateTime ?? `${when.date}T00:00:00Z`);
       const [min, max] = ['timeMin', 'timeMax'].map((bound) => searchParams.has(bound) && Date.parse(searchParams.get(bound)));
-      return page([...calendar.events.values()].filter((e) => (min === false || at(e.end) > min) && (max === false || at(e.start) < max)).sort((a, b) => at(a.start) - at(b.start)));
+      return page(
+        [...calendar.events]
+          .map(([eventId, e]) => ({ id: eventId, ...e }))
+          .filter((e) => (min === false || at(e.end) > min) && (max === false || at(e.start) < max))
+          .sort((a, b) => at(a.start) - at(b.start)),
+      );
     }
     if (init.method === 'POST') {
       const event = JSON.parse(init.body);
@@ -142,6 +155,7 @@ export function fakeGoogle(codes) {
     } else if (init.method) {
       if (!calendar.events.has(eventId)) return json({}, 404);
       if (init.method === 'PUT') calendar.events.set(eventId, JSON.parse(init.body));
+      else if (init.method === 'PATCH') calendar.events.set(eventId, patched(calendar.events.get(eventId), JSON.parse(init.body)));
       else calendar.events.delete(eventId);
     }
     return init.method === 'DELETE' ? new Response(null, { status: 204 }) : json({ id: eventId ?? id });

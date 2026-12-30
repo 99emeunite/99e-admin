@@ -26,6 +26,7 @@ import 'rooms/room_list_screen.dart';
 import 'rooms/rooms_screen.dart';
 import 'sales/sales_screen.dart';
 import 'sales/shop_screen.dart';
+import 'schedule/schedule_screen.dart';
 import 'tasks/fixed_tasks_screen.dart';
 import 'tasks/tasks_screen.dart';
 import 'tasks/turn_offer.dart';
@@ -189,6 +190,14 @@ final modules = <Module>[
         (route) => OfferScreen(token: route.pathParameters['token']!),
       ),
     },
+  ),
+  (
+    path: '/schedule',
+    crest: 'assets/modules/schedule.svg',
+    name: 'Calendrier',
+    unitStaffOnly: false,
+    page: const ScheduleScreen(),
+    pages: {},
   ),
   (
     path: '/cu',

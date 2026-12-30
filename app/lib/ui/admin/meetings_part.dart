@@ -10,7 +10,7 @@ import '../scope.dart';
 const meetingsTitle = 'Agenda des réunions';
 
 /// The Google Calendar of the unit's meetings: an administrator links an account, then chooses one
-/// of its calendars.
+/// of its calendars, which the app reads and writes the schedule in.
 class MeetingsPart extends StatefulWidget {
   const MeetingsPart({
     super.key,
@@ -72,12 +72,17 @@ class _MeetingsPartState extends State<MeetingsPart> {
     if (mounted) widget.onChanged(link);
   }
 
+  Future<void> _send() async {
+    final link = await context.readApp.sendToMeetings();
+    if (mounted) widget.onChanged(link);
+  }
+
   Future<void> _unlink() async {
     if (!await confirm(
       context,
       title: 'Délier les réunions de ${widget.link!.email} ?',
       message:
-          'Les réunions n’apparaîtront plus dans $appName. Rien ne change dans Google Agenda.',
+          'Les réunions n’apparaîtront plus dans les Tâches et les Locaux, et Google Agenda ne suivra plus le Calendrier. Rien n’y est supprimé.',
       action: 'Délier',
     )) {
       return;
@@ -100,7 +105,7 @@ class _MeetingsPartState extends State<MeetingsPart> {
         Text(meetingsTitle, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
-          'Les réunions d’un calendrier Google de l’unité s’affichent dans le calendrier des tâches des locaux, que lisent les animateurs et le staff d’unité, et dans celui des jours d’une tâche à planifier. $appName les lit sans rien y changer.',
+          'Les réunions d’un calendrier Google de l’unité s’affichent dans le calendrier des tâches des locaux, que lisent les animateurs et le staff d’unité, et dans celui des jours d’une tâche à planifier. Le staff d’unité reprend ses événements dans le module Calendrier, et $appName y écrit ensuite ce qu’il planifie ; elle ne touche à aucun autre événement.',
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 16),
@@ -119,10 +124,29 @@ class _MeetingsPartState extends State<MeetingsPart> {
             ),
           ),
         if (link != null && link.accessLost)
+          Text(accessLostText, style: TextStyle(color: theme.colorScheme.error))
+        else if (link != null && !link.writes)
           Text(
-            accessLostText,
+            'Ce compte a été relié quand $appName ne faisait que lire l’agenda : relie-le à nouveau pour que le Calendrier s’y affiche.',
+            style: TextStyle(color: theme.colorScheme.error),
+          )
+        else if (link != null && link.calendarId != null && link.due > 0) ...[
+          Text(
+            link.due == 1
+                ? '1 changement du Calendrier n’est pas encore dans l’agenda.'
+                : '${link.due} changements du Calendrier ne sont pas encore dans l’agenda.',
             style: TextStyle(color: theme.colorScheme.error),
           ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : () => _run(_send),
+              icon: const Icon(LineIcons.arrowsClockwise),
+              label: const Text('Envoyer maintenant'),
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,

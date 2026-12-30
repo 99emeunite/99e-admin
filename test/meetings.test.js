@@ -7,7 +7,7 @@ const servers = [];
 after(() => servers.forEach((s) => s.close()));
 
 const LIST = 'https://www.googleapis.com/auth/calendar.calendarlist.readonly';
-const EVENTS = 'https://www.googleapis.com/auth/calendar.events.readonly';
+const EVENTS = 'https://www.googleapis.com/auth/calendar.events';
 const SCOPE = `openid email ${LIST} ${EVENTS}`;
 
 async function start(codes = {}) {

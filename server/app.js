@@ -17,6 +17,7 @@ import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addCuRoutes, createCuReminders } from './cu.js';
 import { addCampRoutes } from './camps.js';
+import { addScheduleRoutes, scheduleEvents } from './schedule.js';
 import { addTrainingRoutes } from './trainings.js';
 import { addRoomRoutes, bookingEvents, createRoomReminders, roomRequests } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
@@ -501,7 +502,7 @@ export function createApp({ db, config = {} }) {
     calendarName: cfg.roomsCalendar,
     shows: [bookingEvents(db), taskEvents(db)],
   });
-  const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar });
+  const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar, shows: [scheduleEvents(db)] });
   addMeetingRoutes(r, meetings);
   addNotificationRoutes(r, db, { ...taskRequests(db), ...roomRequests(db), ...debtRequests(db), ...treasurerRequests(db), ...upkeepRequests({ drive, calendar, meetings }) });
   addRoomRoutes(r, db, calendar, meetings, notifications);
@@ -511,6 +512,7 @@ export function createApp({ db, config = {} }) {
   addAttestationRoutes(r, db, mailer, drive);
   addCuRoutes(r, db, { drive, meetings, notifications });
   addCampRoutes(r, db);
+  addScheduleRoutes(r, db, meetings);
   addTrainingRoutes(r, db);
   addMailRoutes(r, mailer);
 

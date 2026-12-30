@@ -16,7 +16,8 @@ export const EVENT_COLORS = [11, 2, 5, 3, 1, 8, 6];
  * - next(): a change the calendar has not received, if any: { id, event, received() }, where [id] is
  *   the event's and [event] what it holds, null for one to take away;
  * - count(): how many such changes.
- * [receives]: whether a calendar takes them; [deliver] puts one change in it.
+ * [receives]: whether a calendar takes them; [deliver] puts one change in it, and what it answers is
+ * given to received().
  */
 export function createSending(shows, { receives, deliver }) {
   const next = () => {
@@ -29,8 +30,7 @@ export function createSending(shows, { receives, deliver }) {
   async function sendDue() {
     for (let change = next(); change; change = next()) {
       if (!receives()) throw new HttpError(409, 'calendar_not_linked');
-      await deliver(change);
-      change.received();
+      change.received(await deliver(change));
     }
   }
 
