@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../icons.dart';
+import 'turn_bar.dart';
 
 /// The name of the [month] shown, between the buttons that turn to another ([onShow]), and the one
 /// back to that of [today]; then [trailing].
@@ -57,31 +58,19 @@ class MonthBar extends StatelessWidget {
     builder: (context, box) => Row(
       children: [
         Expanded(
-          child: Row(
-            children: [
-              IconButton(
-                tooltip: 'Mois précédent',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(LineIcons.caretLeft),
-                onPressed: () => onShow(DateTime(month.year, month.month - 1)),
+          child: TurnBar(
+            name: Flexible(
+              child: Text(
+                MaterialLocalizations.of(context).formatMonthYear(month),
               ),
-              Flexible(
-                child: Text(
-                  MaterialLocalizations.of(context).formatMonthYear(month),
-                  softWrap: false,
-                  overflow: TextOverflow.fade,
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Mois suivant',
-                visualDensity: VisualDensity.compact,
-                icon: const Icon(LineIcons.caretRight),
-                onPressed: () => onShow(DateTime(month.year, month.month + 1)),
-              ),
-              if (!DateUtils.isSameMonth(month, today))
-                _todayButton(words: box.maxWidth >= 500),
-            ],
+            ),
+            previous: 'Mois précédent',
+            onPrevious: () => onShow(DateTime(month.year, month.month - 1)),
+            next: 'Mois suivant',
+            onNext: () => onShow(DateTime(month.year, month.month + 1)),
+            back: DateUtils.isSameMonth(month, today)
+                ? null
+                : _todayButton(words: box.maxWidth >= 500),
           ),
         ),
         ?trailing,
