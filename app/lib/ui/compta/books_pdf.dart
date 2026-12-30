@@ -7,6 +7,7 @@ import 'package:pdf/src/pdf/obj/object_stream.dart';
 import 'package:pdf/widgets.dart';
 
 import '../../core/models.dart';
+import '../crest_pdf.dart';
 import '../messages.dart';
 import 'category_breakdown.dart';
 import 'entries.dart';
@@ -21,11 +22,9 @@ Future<Uint8List> booksPdf(
   required DateTime asOf,
   required bool detailed,
 }) async {
-  Future<Font> font(String name) async =>
-      Font.ttf(await rootBundle.load('assets/fonts/$name.ttf'));
-  final regular = await font('Barlow-Regular');
-  final bold = await font('Barlow-SemiBold');
-  final titles = await font('BarlowSemiCondensed-SemiBold');
+  final regular = await appFont('Barlow-Regular');
+  final bold = await appFont('Barlow-SemiBold');
+  final titles = await appFont('BarlowSemiCondensed-SemiBold');
   final logo = MemoryImage(
     (await rootBundle.load(books.section.branch.logo)).buffer.asUint8List(),
   );
@@ -48,7 +47,7 @@ Future<Uint8List> booksPdf(
         padding: const EdgeInsets.only(top: 12),
         child: Column(
           children: [
-            _seam(_wash(_ground, .45)),
+            _seam(wash(_ground, .45)),
             SizedBox(height: 5),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -64,7 +63,17 @@ Future<Uint8List> booksPdf(
         ),
       ),
       build: (_) => [
-        _banner(books, asOf, titles: titles, logo: logo, crest: crest),
+        banner(
+          title: 'Comptabilité ${books.section.name}',
+          subtitle:
+              'Année scoute ${books.year.label} · situation au ${frDate(asOf)}',
+          titles: titles,
+          logo: logo,
+          crest: crest,
+          ground: _ground,
+          rim: _rim,
+          thread: _thread,
+        ),
         SizedBox(height: 10),
         Row(
           children: [
@@ -157,97 +166,15 @@ const _mint = PdfColor.fromInt(0xff5fb59a);
 // The crest has no red: the CU's (assets/modules/cu.svg), deepened to be read as text on white.
 const _loss = PdfColor.fromInt(0xffc4353a);
 
-/// [color] on white at [strength] of 1.
-PdfColor _wash(PdfColor color, double strength) => PdfColor(
-  1 - (1 - color.red) * strength,
-  1 - (1 - color.green) * strength,
-  1 - (1 - color.blue) * strength,
-);
-
 const _text = TextStyle(fontSize: 9.5, color: _ink);
 final _strong = _text.copyWith(fontWeight: FontWeight.bold);
-final _small = _text.copyWith(fontSize: 8, color: _wash(_ink, .72));
-
-const _stitch = BorderStyle(pattern: [3.2, 2.1]);
+final _small = _text.copyWith(fontSize: 8, color: wash(_ink, .72));
 
 Widget _seam(PdfColor color) =>
-    Divider(height: 1, thickness: .8, color: color, borderStyle: _stitch);
+    Divider(height: 1, thickness: .8, color: color, borderStyle: stitch);
 
-/// [child] on a [ground] sewn all around in [thread], as a crest.
-Widget _patch({
-  required PdfColor ground,
-  required PdfColor thread,
-  required EdgeInsets padding,
-  required Widget child,
-}) => Container(
-  padding: const EdgeInsets.all(3),
-  decoration: BoxDecoration(
-    color: ground,
-    borderRadius: BorderRadius.circular(9),
-  ),
-  child: Container(
-    padding: padding,
-    decoration: BoxDecoration(
-      border: Border.all(color: thread, width: .8, style: _stitch),
-      borderRadius: BorderRadius.circular(6.5),
-    ),
-    child: child,
-  ),
-);
-
-Widget _banner(
-  SectionBooks books,
-  DateTime asOf, {
-  required Font titles,
-  required ImageProvider logo,
-  required String crest,
-}) => Container(
-  // The darker edge under a crest.
-  padding: const EdgeInsets.only(bottom: 1.5),
-  decoration: BoxDecoration(
-    color: _rim,
-    borderRadius: BorderRadius.circular(9),
-  ),
-  child: _patch(
-    ground: _ground,
-    thread: _thread,
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-    child: Row(
-      children: [
-        // Cut as [BranchLogo] cuts it: the unit's is a square to its corners.
-        SizedBox.square(
-          dimension: 48,
-          child: ClipRRect(
-            horizontalRadius: 8,
-            verticalRadius: 8,
-            child: Image(logo),
-          ),
-        ),
-        SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Comptabilité ${books.section.name}',
-                style: TextStyle(font: titles, fontSize: 22, color: _thread),
-              ),
-              Text(
-                'Année scoute ${books.year.label} · situation au ${frDate(asOf)}',
-                style: _small.copyWith(color: _thread),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(width: 10),
-        SvgImage(svg: crest, width: 46, height: 46),
-      ],
-    ),
-  ),
-);
-
-Widget _figure(String label, int cents, PdfColor color) => _patch(
-  ground: _wash(color, .22),
+Widget _figure(String label, int cents, PdfColor color) => patch(
+  ground: wash(color, .22),
   thread: color,
   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
   child: Column(
@@ -271,7 +198,7 @@ Widget _heading(String text, Font titles) => Padding(
         style: TextStyle(font: titles, fontSize: 14, color: _rim),
       ),
       SizedBox(width: 8),
-      Expanded(child: _seam(_wash(_ground, .45))),
+      Expanded(child: _seam(wash(_ground, .45))),
     ],
   ),
 );
@@ -307,7 +234,7 @@ Table _table({
 }) => Table(
   columnWidths: widths,
   border: TableBorder(
-    horizontalInside: BorderSide(color: _wash(_ground, .25), width: .5),
+    horizontalInside: BorderSide(color: wash(_ground, .25), width: .5),
   ),
   children: [
     TableRow(
@@ -398,7 +325,7 @@ Widget _categories(SectionBooks books, Iterable<Entry> entries) {
       1: FixedColumnWidth(70),
       2: FixedColumnWidth(38),
     },
-    ground: _wash(color, .45),
+    ground: wash(color, .45),
     color: _ink,
     rows: [
       for (final s in categoryShares(books, entries, kind))
@@ -414,7 +341,7 @@ Widget _categories(SectionBooks books, Iterable<Entry> entries) {
                     children: [
                       for (final (part, ground) in [
                         (s.amount, color),
-                        (s.total - s.amount, _wash(color, .22)),
+                        (s.total - s.amount, wash(color, .22)),
                       ])
                         Expanded(
                           flex: part,
@@ -466,7 +393,7 @@ List<Widget> _activity(
     NewPage(freeSpace: 160),
     Padding(
       padding: const EdgeInsets.only(top: 12, bottom: 6),
-      child: _patch(
+      child: patch(
         ground: _thread,
         thread: _ground,
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
