@@ -1,6 +1,6 @@
 import { HttpError, int, str } from './http.js';
 import { isDate } from './compta.js';
-import { LED, currentYearId } from './desk.js';
+import { LED, currentYearId, membersOf, postsOf } from './desk.js';
 import { belgianNow } from './calendar.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 
@@ -93,32 +93,14 @@ export function addTrainingRoutes(r, db) {
     return rights;
   };
   const meOf = (ctx) => db.prepare('SELECT id FROM people WHERE user_id = ?').get(ctx.user.id)?.id ?? null;
-  /** The members of a section in the scout year under way, its animateurs or those they lead, by name. */
-  const membersOf = (sectionId, led) =>
-    db
-      .prepare(
-        `SELECT DISTINCT p.id, p.first_name || ' ' || p.last_name AS name
-         FROM people p JOIN memberships m ON m.person_id = p.id
-         WHERE m.section_id = ? AND m.scout_year_id = ? AND (m.function = ?) = ? ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
-      )
-      .all(sectionId, currentYearId(db), LED, led ? 1 : 0);
   const stepsOf = (personId) => db.prepare('SELECT id, kind, day, days, title FROM training_steps WHERE person_id = ? ORDER BY day, id').all(personId);
-  /** The pionniers sections a member is led in, in the scout year under way. */
-  const postsOf = (personId) =>
-    db
-      .prepare(
-        `SELECT m.section_id FROM memberships m JOIN sections s ON s.id = m.section_id
-         WHERE m.person_id = ? AND m.scout_year_id = ? AND m.function = ? AND s.branch = 'pionniers'`,
-      )
-      .all(personId, currentYearId(db), LED)
-      .map((m) => m.section_id);
   const leadsSomewhere = (personId) =>
     !!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND scout_year_id = ? AND function <> ?').get(personId, currentYearId(db), LED);
 
   /** Refuses whoever may not note [kinds] for the member [personId], who has a path or pi-days to follow. */
   const mayNote = (ctx, personId, kinds) => {
     const rights = rightsOf(ctx);
-    const posts = postsOf(personId);
+    const posts = postsOf(db, personId);
     const leader = leadsSomewhere(personId);
     if (!leader && !posts.length) throw new HttpError(404, 'not_found');
     const piDays = kinds.every((kind) => kind === 'pi_days');
@@ -155,11 +137,11 @@ export function addTrainingRoutes(r, db) {
     if (!rights.reads) return { reads: false, linked: me !== null, today: day, me: null, sections: [], people: [] };
     const people = new Map();
     const sections = sectionsByBranch(db).map((s) => {
-      const leaders = membersOf(s.id, false);
+      const leaders = membersOf(db, s.id, false);
       const track = s.branch === 'staff' ? 'unit' : 'leader';
       for (const p of leaders) people.set(p.id, { ...p, tracks: [...(people.get(p.id)?.tracks ?? []), track] });
       const notes = rights.decides || rights.leads(s.id);
-      const piDays = s.branch === 'pionniers' ? membersOf(s.id, true).map((p) => ({ ...p, step: stepsOf(p.id).find((step) => step.kind === 'pi_days') })) : [];
+      const piDays = s.branch === 'pionniers' ? membersOf(db, s.id, true).map((p) => ({ ...p, step: stepsOf(p.id).find((step) => step.kind === 'pi_days') })) : [];
       return {
         id: s.id,
         name: s.name,

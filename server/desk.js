@@ -325,6 +325,26 @@ export const leadersOf = (db, sectionId) => accountsLeading(db, sectionId);
 export const treasurersOf = (db, sectionId) =>
   accountsLeading(db, sectionId, 'EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id)');
 
+/** The members of a section in the scout year under way, its animateurs or those they lead, by name. */
+export const membersOf = (db, sectionId, led) =>
+  db
+    .prepare(
+      `SELECT DISTINCT p.id, p.first_name || ' ' || p.last_name AS name
+       FROM people p JOIN memberships m ON m.person_id = p.id
+       WHERE m.section_id = ? AND m.scout_year_id = ? AND (m.function = ?) = ? ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
+    )
+    .all(sectionId, currentYearId(db), LED, led ? 1 : 0);
+
+/** The pionniers sections a member is led in, in the scout year under way. */
+export const postsOf = (db, personId) =>
+  db
+    .prepare(
+      `SELECT m.section_id FROM memberships m JOIN sections s ON s.id = m.section_id
+       WHERE m.person_id = ? AND m.scout_year_id = ? AND m.function = ? AND s.branch = 'pionniers'`,
+    )
+    .all(personId, currentYearId(db), LED)
+    .map((m) => m.section_id);
+
 /**
  * The name a meute's animateur goes by there, from the functions held in louveteaux sections:
  * null for a cub or anyone outside the meutes.
