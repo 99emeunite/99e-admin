@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 
 /// The shirts of the branches that take pionniers in, as the pennants of the crest.
-Color _colorOf(Branch branch) => switch (branch) {
+Color hostColor(Branch branch) => switch (branch) {
   Branch.baladins => const Color(0xFF33435C),
   Branch.louveteaux => const Color(0xFF1F7A54),
   _ => const Color(0xFF2E3FA6),
@@ -36,7 +36,7 @@ class HostPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = _colorOf(host.branch);
+    final color = hostColor(host.branch);
     final done = state == ExploState.done;
     return Semantics(
       label: switch (state) {
@@ -73,4 +73,28 @@ class HostPill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A section under its name, in the colour of its branch.
+class SectionPill extends StatelessWidget {
+  const SectionPill(this.host, {super.key});
+
+  final ExploHost host;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: hostColor(host.branch),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(
+      host.name,
+      softWrap: false,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        color: Colors.white,
+        fontWeight: FontWeight.w600,
+      ),
+    ),
+  );
 }

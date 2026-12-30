@@ -16,6 +16,7 @@ import 'compta/counterparty_screen.dart';
 import 'compta/families_screen.dart';
 import 'cu/cu_screen.dart';
 import 'dues/dues_screen.dart';
+import 'explos/explo_pionnier_screen.dart';
 import 'explos/explos_screen.dart';
 import 'members/delegates_screen.dart';
 import 'members/members_screen.dart';
@@ -247,7 +248,13 @@ final modules = <Module>[
     name: 'Explos π',
     unitStaffOnly: false,
     page: const ExplosScreen(),
-    pages: {},
+    pages: {
+      'people/:id': ModulePage(
+        (route) => ExploPionnierScreen(
+          personId: int.parse(route.pathParameters['id']!),
+        ),
+      ),
+    },
   ),
 ];
 

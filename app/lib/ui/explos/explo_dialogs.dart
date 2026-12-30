@@ -171,6 +171,8 @@ class _ExploPlanDialogState extends State<ExploPlanDialog> with SavesForm {
                   final sent => '${host.name} · $sent',
                 }),
                 selected: _sectionId == host.id,
+                selectedColor: hostColor(host.branch),
+                side: BorderSide(color: hostColor(host.branch), width: 1.5),
                 onSelected: (_) => setState(() => _sectionId = host.id),
               ),
           ],

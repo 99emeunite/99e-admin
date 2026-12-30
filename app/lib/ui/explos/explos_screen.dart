@@ -1,6 +1,9 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../core/search.dart';
+import '../icons.dart';
 import '../members/section_screen.dart';
 import '../messages.dart';
 import '../offline.dart';
@@ -11,22 +14,17 @@ import '../planning/month_list.dart';
 import '../planning/month_planning.dart';
 import '../planning/month_swipe.dart';
 import '../rooms/event_colors.dart';
-import '../schedule/schedule_texts.dart';
 import '../scope.dart';
+import '../search_field.dart';
 import '../shell.dart';
 import 'explo_dialogs.dart';
 import 'explo_part.dart';
 import 'host_pill.dart';
 
-String _branchName(Branch branch) => switch (branch) {
-  Branch.baladins => 'les baladins',
-  Branch.louveteaux => 'les louveteaux',
-  _ => 'les éclaireurs',
-};
-
 /// The explos of the pionniers: for the animateurs of a section, the pionniers it takes in; for
-/// who plans, the month's meetings, weekends and camps, each to send pionniers to; then each
-/// pionnier with the sections they explored, those still to explore and their explos.
+/// who plans, the month's meetings, weekends and camps, each to send pionniers to; then the
+/// pionniers, searched by name and by totem, each with the sections they explored and opening on
+/// their explos.
 class ExplosScreen extends StatefulWidget {
   const ExplosScreen({super.key});
 
@@ -44,10 +42,18 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
   /// The month as a grid above its list.
   var _grid = true;
 
+  final _search = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   @override
@@ -77,60 +83,57 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
     if (saved == true && mounted) await _load();
   }
 
-  String _left(ExplosPage page, ExploPionnier pionnier) {
-    if (pionnier.missingBranches.isNotEmpty) {
-      return 'Reste à explorer : ${listed(pionnier.missingBranches.map(_branchName).toList())}.';
-    }
-    if (pionnier.missingSectionIds.isEmpty) {
-      return 'Toutes les sections explorées.';
-    }
-    return 'Toutes les branches explorées ; reste ${listed([for (final host in page.hosts)
-      if (pionnier.missingSectionIds.contains(host.id)) host.name])}.';
+  Future<void> _open(ExploPionnier pionnier) async {
+    await context.push('/explos/people/${pionnier.id}');
+    if (mounted) await _load();
   }
 
-  /// A pionnier at a glance: the sections as pills, what is left to explore, then their explos.
+  /// A pionnier at a glance: their totem, their year and the sections as pills; a tap opens their
+  /// explos.
   Widget _card(ExplosPage page, ExploPionnier pionnier) {
     final theme = Theme.of(context);
-    final hosts = {for (final host in page.hosts) host.id: host};
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            DefaultTextStyle.merge(
-              style: theme.textTheme.titleMedium,
-              child: NameWithTotem(pionnier.name, pionnier.totem),
-            ),
-            if (pionnier.year case final year?)
-              Text('${ordinal(year)} année', style: theme.textTheme.bodySmall),
-            if (page.hosts.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  for (final host in page.hosts)
-                    HostPill(
-                      host,
-                      state: exploStateIn(page, pionnier.id, host.id),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _open(pionnier),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DefaultTextStyle.merge(
+                      style: theme.textTheme.titleMedium,
+                      child: NameWithTotem(pionnier.name, pionnier.totem),
                     ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(_left(page, pionnier), style: theme.textTheme.bodySmall),
-            ],
-            for (final explo in page.explos)
-              if (explo.personId == pionnier.id)
-                ExploPart(
-                  explo,
-                  pionnier: pionnier,
-                  host: hosts[explo.sectionId]!,
-                  title: hosts[explo.sectionId]!.name,
-                  onChanged: _load,
+                    if (pionnier.year case final year?)
+                      Text(
+                        '${ordinal(year)} année',
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    if (page.hosts.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 4,
+                        runSpacing: 4,
+                        children: [
+                          for (final host in page.hosts)
+                            HostPill(
+                              host,
+                              state: exploStateIn(page, pionnier.id, host.id),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
-          ],
+              ),
+              const Icon(LineIcons.caretRight),
+            ],
+          ),
         ),
       ),
     );
@@ -194,8 +197,8 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
       for (final a in page.activities)
         if (!a.toDay.isBefore(month) && !a.fromDay.isAfter(lastDay)) a,
     ];
-    // « Meute : Ikki Porc-épic, Rama Buffle », section by section.
-    List<String> sent(ExploActivity a) {
+    // Who explores each section there, the youngest branch first.
+    List<(ExploHost, String)> sent(ExploActivity a) {
       final there = {
         for (final explo in page.explos)
           if (explo.meetings.any((m) => m.activityId == a.id))
@@ -208,7 +211,7 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
                   if (there[pionnier.id] == host.id) pionnier.name,
               ]
               case final names when names.isNotEmpty)
-            '${host.name} : ${names.join(', ')}',
+            (host, names.join(', ')),
       ];
     }
 
@@ -243,7 +246,9 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
               a.title,
               ...switch (sent(a)) {
                 [] => const ['personne en explo'],
-                final names => names,
+                final sections => [
+                  for (final (host, names) in sections) '${host.name} : $names',
+                ],
               },
             ].join(', '),
           ),
@@ -256,8 +261,26 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
             bar: EventBar(
               colors: colors(a),
               title: a.title,
-              detail: [?hours(a), ...sent(a)].join(' · '),
+              detail: hours(a) ?? '',
               onTap: () => _plan(page, a),
+              details: switch (sent(a)) {
+                [] => null,
+                final sections => Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 6,
+                  children: [
+                    for (final (host, names) in sections)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 8,
+                        children: [
+                          SectionPill(host),
+                          Expanded(child: Text(names)),
+                        ],
+                      ),
+                  ],
+                ),
+              },
             ),
           ),
       ],
@@ -287,6 +310,10 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
     }
     final theme = Theme.of(context);
     final plans = page.postes.any((poste) => poste.plans);
+    List<ExploPionnier> shown(ExploPoste poste) => [
+      for (final p in poste.pionniers)
+        if (matches([p.name, ?p.totem].join(' '), _search.text)) p,
+    ];
     Widget padded(Widget child, {double side = 16}) => Padding(
       padding: EdgeInsets.symmetric(horizontal: side),
       child: child,
@@ -337,21 +364,39 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
               ),
             ),
           ),
-        for (final poste in page.postes) ...[
-          padded(Text(poste.name, style: theme.textTheme.titleLarge)),
-          if (poste.pionniers.isEmpty)
+        if (page.postes.any((poste) => poste.pionniers.isNotEmpty)) ...[
+          padded(
+            SearchField(
+              _search,
+              label: 'Rechercher un pionnier par nom ou par totem',
+              onChanged: () => setState(() {}),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (!page.postes.any((poste) => shown(poste).isNotEmpty))
             padded(
               const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('Aucun pionnier dans cette section cette année.'),
+                padding: EdgeInsets.only(bottom: 24),
+                child: Text('Aucun pionnier ne correspond.'),
               ),
             ),
-          for (final pionnier in poste.pionniers) padded(_card(page, pionnier)),
-          const SizedBox(height: 24),
         ],
+        for (final poste in page.postes)
+          if (poste.pionniers.isEmpty || shown(poste).isNotEmpty) ...[
+            padded(Text(poste.name, style: theme.textTheme.titleLarge)),
+            if (poste.pionniers.isEmpty)
+              padded(
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text('Aucun pionnier dans cette section cette année.'),
+                ),
+              ),
+            for (final pionnier in shown(poste)) padded(_card(page, pionnier)),
+            const SizedBox(height: 24),
+          ],
         padded(
           Text(
-            'Une explo est un stage d’un pionnier dans une autre section, à des réunions, des weekends ou des camps de son calendrier, pour apprendre à animer. L’objectif : passer dans chaque branche, puis dans chaque section. Les animateurs des pionniers et le staff d’unité y envoient les pionniers depuis le calendrier ; la section qui accueille écrit ensuite comment ça s’est passé.',
+            'Une explo est un stage d’un pionnier dans une autre section, à des réunions, des weekends ou des camps de son calendrier, pour apprendre à animer. L’objectif : passer dans chaque branche, puis dans chaque section. Les animateurs des pionniers et le staff d’unité y envoient les pionniers depuis le calendrier ; la section qui accueille écrit ensuite comment ça s’est passé. Touche un pionnier pour voir ses explos et les retours.',
             style: theme.textTheme.bodySmall,
           ),
         ),
