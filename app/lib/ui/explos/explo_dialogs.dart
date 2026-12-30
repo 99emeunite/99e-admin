@@ -1,10 +1,14 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../core/search.dart';
 import '../dialogs.dart';
-import '../icons.dart';
+import '../members/section_screen.dart';
 import '../schedule/schedule_texts.dart';
 import '../scope.dart';
+import '../search_field.dart';
+import 'host_pill.dart';
 
 /// What the server takes as a feedback's length (server/explos.js).
 const _maxFeedback = 4000;
@@ -13,203 +17,186 @@ const _maxFeedback = 4000;
 String exploWhen(ExploMeeting m) =>
     scheduleWhen(m.fromDay, m.toDay, m.startsAt, m.endsAt);
 
-/// Plans an explo of [pionnier] in one of [hosts], at activities of its own among [activities],
-/// or changes those of [explo], or deletes it. [taken]: the activities the pionnier's other explos
-/// hold. Pops true once done.
-class ExploDialog extends StatefulWidget {
-  const ExploDialog({
+/// Sends pionniers in explo at [activity]: one of the sections it is for, then those who explore
+/// it there, among the pionniers the member plans for, section after section. Those who have no
+/// explo at the activity yet come first, then those who have none in the section's branch, then
+/// those who have none in the section. Pops true once saved.
+class ExploPlanDialog extends StatefulWidget {
+  const ExploPlanDialog({
     super.key,
-    required this.today,
-    required this.pionnier,
-    required this.hosts,
-    required this.activities,
-    required this.taken,
-    this.explo,
+    required this.page,
+    required this.activity,
   });
 
-  final DateTime today;
-  final ExploPionnier pionnier;
-  final List<ExploHost> hosts;
-  final List<ExploActivity> activities;
-  final Set<int> taken;
-  final Explo? explo;
+  final ExplosPage page;
+  final ExploActivity activity;
 
   @override
-  State<ExploDialog> createState() => _ExploDialogState();
+  State<ExploPlanDialog> createState() => _ExploPlanDialogState();
 }
 
-class _ExploDialogState extends State<ExploDialog> with SavesForm {
-  late int? _sectionId = widget.explo?.sectionId;
-  late final _chosen = {
-    for (final m in widget.explo?.meetings ?? const <ExploMeeting>[])
-      ?m.activityId,
+class _ExploPlanDialogState extends State<ExploPlanDialog> with SavesForm {
+  final _search = TextEditingController();
+
+  late final _hosts = [
+    for (final host in widget.page.hosts)
+      if (widget.activity.sectionIds.contains(host.id)) host,
+  ];
+  late final _pionniers = {
+    for (final poste in widget.page.postes)
+      if (poste.plans)
+        for (final pionnier in poste.pionniers) pionnier.id: pionnier,
+  }.values.toList();
+
+  /// Where each pionnier is at the activity as the page has it: the list keeps its order while
+  /// they are ticked.
+  late final _saved = {
+    for (final explo in widget.page.explos)
+      if (explo.meetings.any((m) => m.activityId == widget.activity.id))
+        explo.personId: explo.sectionId,
   };
+  late final _placed = {
+    for (final pionnier in _pionniers) pionnier.id: ?_saved[pionnier.id],
+  };
+  late final _before = {..._placed};
+  late int? _sectionId = _hosts.length == 1 ? _hosts.single.id : null;
 
-  /// The meetings that left the schedule, which stay those of the explo.
-  late final _kept = [
-    for (final m in widget.explo?.meetings ?? const <ExploMeeting>[])
-      if (m.activityId == null) m,
-  ];
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
-  /// The activities the explo holds: they stay to choose whatever the schedule made of them
-  /// since, which the page may no longer offer.
-  late final _held = <ExploActivity>[
-    for (final m in widget.explo?.meetings ?? const <ExploMeeting>[])
-      if (m.activityId case final id?)
-        (
-          id: id,
-          fromDay: m.fromDay,
-          toDay: m.toDay,
-          startsAt: m.startsAt,
-          endsAt: m.endsAt,
-          title: m.title,
-          sectionIds: [widget.explo!.sectionId],
-        ),
-  ];
+  ExploState? _state(ExploPionnier pionnier, ExploHost host) =>
+      exploStateIn(widget.page, pionnier.id, host.id);
 
-  /// Those to choose from for the section, by date.
-  List<ExploActivity> get _offered {
-    final held = {for (final a in _held) a.id};
+  /// Those the search leaves, the ones to send first on top.
+  List<ExploPionnier> _listed(ExploHost section) {
+    int rank(ExploPionnier p) =>
+        (_saved.containsKey(p.id) ? 4 : 0) +
+        (widget.page.hosts.any(
+              (host) =>
+                  host.branch == section.branch && _state(p, host) != null,
+            )
+            ? 2
+            : 0) +
+        (_state(p, section) != null ? 1 : 0);
+    final ranks = {for (final p in _pionniers) p.id: rank(p)};
     return [
-      ..._held,
-      for (final a in widget.activities)
-        if (!held.contains(a.id) &&
-            !widget.taken.contains(a.id) &&
-            a.sectionIds.contains(_sectionId))
-          a,
-    ]..sort((a, b) => a.fromDay.compareTo(b.fromDay));
-  }
-
-  Future<void> _delete() async {
-    final sure = await confirm(
-      context,
-      title: 'Supprimer cette explo ?',
-      message: widget.explo!.evaluated
-          ? 'L’explo de ${widget.pionnier.name} et le retour que la section a écrit seront supprimés.'
-          : 'L’explo de ${widget.pionnier.name} sera supprimée.',
-      action: 'Supprimer',
+      for (final p in _pionniers)
+        if (matches([p.name, ?p.totem].join(' '), _search.text)) p,
+    ]..sort(
+      (a, b) => ranks[a.id] != ranks[b.id]
+          ? ranks[a.id]! - ranks[b.id]!
+          : _pionniers.indexOf(a) - _pionniers.indexOf(b),
     );
-    if (!sure || !mounted) return;
-    await save(() => context.readApp.deleteExplo(widget.explo!.id));
   }
 
-  Widget _activity(ExploActivity a) => CheckboxListTile(
-    contentPadding: EdgeInsets.zero,
-    controlAffinity: ListTileControlAffinity.leading,
-    value: _chosen.contains(a.id),
-    title: Text(scheduleWhen(a.fromDay, a.toDay, a.startsAt, a.endsAt)),
-    subtitle: Text(a.title),
-    onChanged: (on) =>
-        setState(() => on! ? _chosen.add(a.id) : _chosen.remove(a.id)),
-  );
+  Widget _pionnier(ExploPionnier pionnier) {
+    final theme = Theme.of(context);
+    final elsewhere = _placed[pionnier.id];
+    final explored = [
+      for (final host in widget.page.hosts)
+        if (_state(pionnier, host) case final state?)
+          HostPill(host, state: state),
+    ];
+    return CheckboxListTile(
+      contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
+      value: elsewhere == _sectionId,
+      title: NameWithTotem(pionnier.name, pionnier.totem),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            [
+              if (pionnier.year case final year?) '${ordinal(year)} année',
+              if (explored.isEmpty) 'aucune explo jusqu’ici',
+              if (elsewhere != null && elsewhere != _sectionId)
+                'à cette activité : ${widget.page.hosts.firstWhere((host) => host.id == elsewhere).name}',
+            ].join(' · '),
+            style: theme.textTheme.bodySmall,
+          ),
+          if (explored.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(spacing: 4, runSpacing: 4, children: explored),
+            ),
+        ],
+      ),
+      onChanged: (on) => setState(
+        () => on!
+            ? _placed[pionnier.id] = _sectionId!
+            : _placed.remove(pionnier.id),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final offered = _offered;
-    final toCome = [
-      for (final a in offered)
-        if (!a.toDay.isBefore(widget.today)) a,
-    ];
-    final over = [
-      for (final a in offered.reversed)
-        if (a.toDay.isBefore(widget.today)) a,
-    ];
-    final missing = widget.pionnier.missingSectionIds.toSet();
+    final activity = widget.activity;
+    final section = _hosts.where((host) => host.id == _sectionId).firstOrNull;
+    final listed = section == null ? const <ExploPionnier>[] : _listed(section);
     return FormDialog(
-      title: widget.explo == null ? 'Planifier une explo' : 'Modifier l’explo',
-      save:
-          !busy &&
-              _sectionId != null &&
-              (_chosen.isNotEmpty || _kept.isNotEmpty)
-          ? () => save(
-              () => context.readApp.saveExplo(
-                id: widget.explo?.id,
-                personId: widget.pionnier.id,
-                sectionId: _sectionId!,
-                activityIds: _chosen.toList(),
-              ),
-            )
+      title: 'Envoyer en explo',
+      save: !busy && !mapEquals(_placed, _before)
+          ? () => save(() => context.readApp.placeExplos(activity.id, _placed))
           : null,
       children: [
         if (error case final error?) FormError(error),
-        Text(widget.pionnier.name, style: theme.textTheme.titleMedium),
-        const SizedBox(height: 12),
-        if (widget.explo == null) ...[
-          Text('Dans quelle section ?', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final host in widget.hosts)
-                ChoiceChip(
-                  label: Text(host.name),
-                  selected: _sectionId == host.id,
-                  onSelected: (_) => setState(() {
-                    _sectionId = host.id;
-                    _chosen.clear();
-                  }),
-                ),
-            ],
+        Text(activity.title, style: theme.textTheme.titleMedium),
+        Text(
+          scheduleWhen(
+            activity.fromDay,
+            activity.toDay,
+            activity.startsAt,
+            activity.endsAt,
           ),
-          if (missing.isNotEmpty && missing.length < widget.hosts.length) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Pas encore explorées : ${[for (final host in widget.hosts)
-                if (missing.contains(host.id)) host.name].join(', ')}.',
-              style: theme.textTheme.bodySmall,
-            ),
-          ],
-        ] else
-          Text(
-            widget.hosts.firstWhere((host) => host.id == _sectionId).name,
-            style: theme.textTheme.titleSmall,
-          ),
-        if (_sectionId != null) ...[
-          const SizedBox(height: 16),
-          Text(
-            'À quelles réunions, quels weekends ou quels camps ?',
-            style: theme.textTheme.titleSmall,
-          ),
-          if (offered.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                widget.explo == null
-                    ? 'Le Calendrier n’a ni réunion, ni weekend, ni camp libre pour cette section : le staff d’unité les y planifie.'
-                    : 'Le Calendrier n’a plus ni réunion, ni weekend, ni camp pour cette section.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 16),
+        Text('Dans quelle section ?', style: theme.textTheme.titleSmall),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final host in _hosts)
+              ChoiceChip(
+                label: Text(switch (_placed.values
+                    .where((id) => id == host.id)
+                    .length) {
+                  0 => host.name,
+                  final sent => '${host.name} · $sent',
+                }),
+                selected: _sectionId == host.id,
+                onSelected: (_) => setState(() => _sectionId = host.id),
               ),
-            ),
-          for (final a in toCome) _activity(a),
-          if (over.isNotEmpty)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              shape: const Border(),
-              collapsedShape: const Border(),
-              initiallyExpanded: over.any((a) => _chosen.contains(a.id)),
-              title: const Text('Activités passées'),
-              subtitle: const Text('Pour noter une explo déjà faite.'),
-              children: [for (final a in over) _activity(a)],
-            ),
-          if (_kept.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(
-              'Faites, et depuis retirées du calendrier : ${_kept.map(exploWhen).join(', ')}.',
-              style: theme.textTheme.bodySmall,
-            ),
           ],
-        ],
-        if (widget.explo != null) ...[
-          const SizedBox(height: 24),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              icon: const AppIcon(AppIcons.trash),
-              label: const Text('Supprimer cette explo'),
-              onPressed: busy ? null : _delete,
+        ),
+        if (section != null) ...[
+          const SizedBox(height: 16),
+          Text('Quels pionniers ?', style: theme.textTheme.titleSmall),
+          if (_pionniers.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('Aucun pionnier dans tes sections cette année.'),
+            )
+          else ...[
+            const SizedBox(height: 8),
+            SearchField(
+              _search,
+              label: 'Rechercher par nom ou par totem',
+              onChanged: () => setState(() {}),
             ),
-          ),
+            if (listed.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 16),
+                child: Text('Aucun pionnier ne correspond.'),
+              ),
+            for (final pionnier in listed) _pionnier(pionnier),
+          ],
         ],
       ],
     );

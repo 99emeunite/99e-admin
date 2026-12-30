@@ -335,6 +335,23 @@ export const membersOf = (db, sectionId, led) =>
     )
     .all(sectionId, currentYearId(db), LED, led ? 1 : 0);
 
+/**
+ * The animés of [section] in the scout year under way, by name, each with their totem and the year
+ * they are in there, null when their birth date does not tell it.
+ */
+export function ledOf(db, section) {
+  const year = db.prepare('SELECT id, start_year FROM scout_years WHERE is_current').get();
+  if (!year) return [];
+  return db
+    .prepare(
+      `SELECT p.id, p.first_name || ' ' || p.last_name AS name, p.totem, p.birth_date, ${COUNTED_BIRTH_YEAR} AS counted_birth_year
+       FROM memberships m JOIN people p ON p.id = m.person_id
+       WHERE m.section_id = ? AND m.scout_year_id = ? AND m.function = ? ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
+    )
+    .all(section.id, year.id, LED)
+    .map((p) => ({ id: p.id, name: p.name, totem: p.totem, year: sectionYear(section.branch, [LED], year.start_year, p.birth_date, p.counted_birth_year).year }));
+}
+
 /** The pionniers sections a member is led in, in the scout year under way. */
 export const postsOf = (db, personId) =>
   db

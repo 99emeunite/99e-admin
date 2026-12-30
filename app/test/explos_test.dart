@@ -1,5 +1,7 @@
 import 'package:admin_scouts/core/models.dart';
-import 'package:admin_scouts/ui/explos/explos_screen.dart';
+import 'package:admin_scouts/ui/explos/host_pill.dart';
+import 'package:admin_scouts/ui/members/section_screen.dart';
+import 'package:admin_scouts/ui/planning/month_list.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
 
@@ -75,16 +77,21 @@ Map<String, dynamic> explo(
 Map<String, dynamic> pionnier(
   int id,
   String name, {
+  String? totem,
+  int? year = 1,
   List<String> branches = const ['baladins', 'louveteaux', 'eclaireurs'],
   List<int> sectionIds = const [ribambelle, meute, waingunga, troupe],
 }) => {
   'id': id,
   'name': name,
+  'totem': totem,
+  'year': year,
   'missing': {'branches': branches, 'sectionIds': sectionIds},
 };
 
 /// The explos as Chil, who leads the poste, reads them on 15 October 2026: Rama went to the
-/// meute and goes to the troupe, Ikki has explored nothing yet.
+/// meute and goes to the troupe, Messua went to the meute, Tabaqui to the other one, and Ikki has
+/// explored nothing yet.
 Map<String, dynamic> page({
   bool reads = true,
   bool linked = true,
@@ -123,12 +130,27 @@ Map<String, dynamic> page({
             'pionniers':
                 pionniers ??
                 [
-                  pionnier(32, 'Ikki Porc-épic'),
+                  pionnier(32, 'Ikki Porc-épic', year: 2),
+                  pionnier(
+                    33,
+                    'Messua Dulia',
+                    totem: 'Biche',
+                    branches: ['baladins', 'eclaireurs'],
+                    sectionIds: [ribambelle, waingunga, troupe],
+                  ),
                   pionnier(
                     31,
                     'Rama Buffle',
+                    totem: 'Bison placide',
                     branches: ['baladins', 'eclaireurs'],
                     sectionIds: [ribambelle, waingunga, troupe],
+                  ),
+                  pionnier(
+                    34,
+                    'Tabaqui Chacal',
+                    year: null,
+                    branches: ['baladins', 'eclaireurs'],
+                    sectionIds: [ribambelle, meute, troupe],
                   ),
                 ],
           },
@@ -153,6 +175,12 @@ Map<String, dynamic> page({
               explo(2, 31, troupe, 'planned', [
                 meeting(103, '2026-10-18'),
                 meeting(104, '2026-10-25'),
+              ], canPlan: plans),
+              explo(3, 33, meute, 'done', [
+                meeting(101, '2026-10-04'),
+              ], canPlan: plans),
+              explo(4, 34, waingunga, 'done', [
+                meeting(100, '2026-09-27'),
               ], canPlan: plans),
             ]
       : [],
@@ -213,23 +241,71 @@ List<String> pills(WidgetTester tester, Finder within) => [
     }}',
 ];
 
-Finder card(String name) => find.widgetWithText(Card, name);
+Finder card(String name) => find.ancestor(
+  of: find.byWidgetPredicate((w) => w is NameWithTotem && w.name == name),
+  matching: find.byType(Card),
+);
 
-/// The activities a dialog offers, « dim. 18/10 · 14:00 – 18:00 ✓ » for one that is chosen.
+/// « Réunion 14-18 | 14-18 · Meute : Rama Buffle » for each activity the month lists.
+List<String> listed(WidgetTester tester) => [
+  for (final bar in tester.widgetList<EventBar>(find.byType(EventBar)))
+    '${bar.title} | ${bar.detail}',
+];
+
+/// The pionniers a dialog offers, in its order, « Rama Buffle ✓ » for one that is ticked.
 List<String> offered(WidgetTester tester) => [
   for (final tile in tester.widgetList<CheckboxListTile>(
     find.byType(CheckboxListTile),
   ))
-    '${(tile.title! as Text).data}${tile.value! ? ' ✓' : ''}',
+    '${(tile.title! as NameWithTotem).name}${tile.value! ? ' ✓' : ''}',
 ];
+
+Finder row(String name) => find.ancestor(
+  of: find.byWidgetPredicate((w) => w is NameWithTotem && w.name == name),
+  matching: find.byType(CheckboxListTile),
+);
+
+Finder chip(String label) => find.widgetWithText(ChoiceChip, label);
 
 void main() {
   testWidgets(
-    'each pionnier of a poste is listed with the sections that take pionniers in as pills, full once explored; what is left to explore is told, whole branches first, then sections; then their explos, with their meetings and what the section wrote',
+    'each pionnier of a poste is listed with their totem, their year and the sections that take pionniers in as pills, full once explored; what is left to explore is told, whole branches first, then sections; then their explos, with their activities and what the section wrote; no explo is planned from there',
     (tester) async {
       await pumpApp(tester, server(), user: chil, location: '/explos');
       await wholePage(tester);
       expect(find.text('Poste'), findsOneWidget);
+      expect(
+        tester
+            .widget<NameWithTotem>(
+              find.descendant(
+                of: card('Rama Buffle'),
+                matching: find.byType(NameWithTotem),
+              ),
+            )
+            .totem,
+        'Bison placide',
+      );
+      expect(
+        find.descendant(
+          of: card('Rama Buffle'),
+          matching: find.text('1re année'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: card('Ikki Porc-épic'),
+          matching: find.text('2e année'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: card('Tabaqui Chacal'),
+          matching: find.textContaining('année'),
+        ),
+        findsNothing,
+      );
       expect(pills(tester, card('Rama Buffle')), [
         'Ribambelle',
         'Meute ✓',
@@ -250,50 +326,45 @@ void main() {
       );
       expect(
         find.text('Reste à explorer : les baladins et les éclaireurs.'),
-        findsOneWidget,
+        findsNWidgets(3),
       );
-      expect(find.text('Meute · faite'), findsOneWidget);
-      expect(
-        find.text('dim. 04/10 · 14:00 – 18:00 · Réunion 14-18'),
-        findsOneWidget,
-      );
-      expect(find.text('Retour de Baloo, le 05/10/2026'), findsOneWidget);
-      expect(
-        find.text('À l’aise avec les louveteaux, a mené un jeu.'),
-        findsOneWidget,
-      );
-      expect(find.text('Troupe · prévue'), findsOneWidget);
-      expect(
-        find.text('dim. 25/10 · 14:00 – 18:00 · Réunion 14-18'),
-        findsOneWidget,
-      );
-      expect(find.text('Planifier une explo'), findsNWidgets(2));
+      final rama = card('Rama Buffle');
+      for (final text in [
+        'Meute · faite',
+        'dim. 04/10 · 14:00 – 18:00 · Réunion 14-18',
+        'Retour de Baloo, le 05/10/2026',
+        'À l’aise avec les louveteaux, a mené un jeu.',
+        'Troupe · prévue',
+        'dim. 25/10 · 14:00 – 18:00 · Réunion 14-18',
+      ]) {
+        expect(
+          find.descendant(of: rama, matching: find.text(text)),
+          findsOneWidget,
+          reason: text,
+        );
+      }
+      expect(find.text('Planifier une explo'), findsNothing);
+      expect(find.byTooltip('Modifier l’explo'), findsNothing);
       expect(find.text('Meute accueille'), findsNothing);
     },
   );
 
   testWidgets(
-    'once every branch is explored the sections left are named, then nothing is left; an explo whose activities left the calendar is to plan again',
+    'once every branch is explored the sections left are named, then nothing is left; an explo whose activities left the calendar is to plan again, or taken away by who plans once confirmed',
     (tester) async {
-      await pumpApp(
-        tester,
-        server(
-          explos: () => page(
-            pionniers: [
-              pionnier(32, 'Ikki Porc-épic', branches: [], sectionIds: []),
-              pionnier(
-                31,
-                'Rama Buffle',
-                branches: [],
-                sectionIds: [waingunga],
-              ),
-            ],
-            explos: [explo(3, 31, waingunga, 'undated', [])],
-          ),
+      final asked = server(
+        explos: () => page(
+          pionniers: [
+            pionnier(32, 'Ikki Porc-épic', branches: [], sectionIds: []),
+            pionnier(31, 'Rama Buffle', branches: [], sectionIds: [waingunga]),
+          ],
+          explos: [explo(3, 31, waingunga, 'undated', [])],
         ),
-        user: chil,
-        location: '/explos',
+        more: {
+          'DELETE /api/explos/3': (_) => (200, {'ok': true}),
+        },
       );
+      await pumpApp(tester, asked, user: chil, location: '/explos');
       await wholePage(tester);
       expect(
         find.text('Toutes les branches explorées ; reste Waingunga.'),
@@ -306,6 +377,17 @@ void main() {
         findsOneWidget,
       );
       expect(pills(tester, card('Rama Buffle'))[2], 'Waingunga');
+
+      await press(tester, find.text('Retirer'));
+      expect(
+        find.textContaining('L’explo de Rama Buffle (Waingunga)'),
+        findsOneWidget,
+      );
+      await press(tester, find.text('Annuler'));
+      expect(asked.bodiesOf('DELETE /api/explos/3'), isEmpty);
+      await press(tester, find.text('Retirer'));
+      await press(tester, find.text('Retirer').last);
+      expect(asked.bodiesOf('DELETE /api/explos/3'), hasLength(1));
     },
   );
 
@@ -332,167 +414,218 @@ void main() {
   }
 
   testWidgets(
-    'who plans chooses a section, then among its activities to come in the calendar, those over apart, but those the pionnier is already at in another section; the explo is saved with the section and the activities chosen',
+    'who plans starts from the month’s meetings, weekends and camps, on a grid then in a list: each tells who explores which section there, and the month turns to the next',
     (tester) async {
-      final asked = server(
-        more: {
-          'POST /api/explos': (_) => (201, {'id': 3}),
-        },
-      );
-      await pumpApp(tester, asked, user: chil, location: '/explos');
+      await pumpApp(tester, server(), user: chil, location: '/explos');
       await wholePage(tester);
-      await press(
-        tester,
-        find.descendant(
-          of: card('Rama Buffle'),
-          matching: find.text('Planifier une explo'),
-        ),
-      );
-      expect(find.text('Rama Buffle'), findsNWidgets(2));
+      expect(find.text('Envoyer en explo'), findsOneWidget);
+      expect(find.text('octobre 2026'), findsOneWidget);
+      expect(find.byTooltip('Grille du mois'), findsOneWidget);
+      expect(listed(tester), [
+        'Réunion 14-18 | 14-18 · Meute : Messua Dulia, Rama Buffle',
+        'Réunion Rangers | 14-18',
+        'Réunion 14-18 | 14-18 · Troupe : Rama Buffle',
+        'Réunion 14-18 | 14-18 · Troupe : Rama Buffle',
+      ]);
       expect(
-        find.text('Pas encore explorées : Ribambelle, Waingunga, Troupe.'),
+        tester.getTopLeft(find.text('Envoyer en explo')).dy,
+        lessThan(tester.getTopLeft(find.text('Poste')).dy),
+      );
+
+      await press(tester, find.byTooltip('Mois suivant'));
+      expect(find.text('novembre 2026'), findsOneWidget);
+      expect(listed(tester), ['Réunion 14-18 | 14-18']);
+      await press(tester, find.byTooltip('Mois suivant'));
+      expect(
+        find.text('Ni réunion, ni weekend, ni camp ce mois-ci.'),
         findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'an activity opens on its sections, then on the pionniers to send to the one chosen, each with their totem, their year and the sections they explored: first those who have no explo at the activity, then those who have none in the branch, then those who have none in the section; they are searched by name and by totem',
+    (tester) async {
+      await pumpApp(tester, server(), user: chil, location: '/explos');
+      await wholePage(tester);
+      await press(tester, find.byType(EventBar).last);
+      expect(find.text('Envoyer en explo'), findsNWidgets(2));
+      expect(find.text('dim. 25/10 · 14:00 – 18:00'), findsOneWidget);
+      expect(
+        [
+          for (final chip in tester.widgetList<ChoiceChip>(
+            find.byType(ChoiceChip),
+          ))
+            (chip.label as Text).data,
+        ],
+        ['Ribambelle', 'Meute', 'Waingunga', 'Troupe · 1'],
       );
       expect(find.byType(CheckboxListTile), findsNothing);
       expect(enabled(tester, 'Enregistrer'), isFalse);
 
-      await press(tester, find.widgetWithText(ChoiceChip, 'Ribambelle'));
-      expect(offered(tester), ['dim. 08/11 · 14:00 – 18:00']);
-      expect(enabled(tester, 'Enregistrer'), isFalse);
-      await press(tester, find.text('Activités passées'));
+      await press(tester, chip('Waingunga'));
       expect(offered(tester), [
-        'dim. 08/11 · 14:00 – 18:00',
-        'dim. 27/09 · 14:00 – 18:00',
+        'Ikki Porc-épic',
+        'Messua Dulia',
+        'Tabaqui Chacal',
+        'Rama Buffle',
       ]);
-      await press(tester, find.text('dim. 08/11 · 14:00 – 18:00'));
-      await press(tester, find.text('dim. 27/09 · 14:00 – 18:00'));
+      expect(
+        tester
+            .widget<NameWithTotem>(
+              find.descendant(
+                of: row('Rama Buffle'),
+                matching: find.byType(NameWithTotem),
+              ),
+            )
+            .totem,
+        'Bison placide',
+      );
+      expect(
+        find.descendant(
+          of: row('Rama Buffle'),
+          matching: find.text('1re année · à cette activité : Troupe'),
+        ),
+        findsOneWidget,
+      );
+      expect(pills(tester, row('Rama Buffle')), ['Meute ✓', 'Troupe …']);
+      expect(pills(tester, row('Tabaqui Chacal')), ['Waingunga ✓']);
+      expect(
+        find.descendant(
+          of: row('Ikki Porc-épic'),
+          matching: find.text('2e année · aucune explo jusqu’ici'),
+        ),
+        findsOneWidget,
+      );
+
+      await press(tester, chip('Troupe · 1'));
+      expect(offered(tester), [
+        'Ikki Porc-épic',
+        'Messua Dulia',
+        'Tabaqui Chacal',
+        'Rama Buffle ✓',
+      ]);
+      await press(tester, chip('Meute'));
+      expect(offered(tester), [
+        'Ikki Porc-épic',
+        'Tabaqui Chacal',
+        'Messua Dulia',
+        'Rama Buffle',
+      ]);
+
+      final search = find.widgetWithText(
+        TextField,
+        'Rechercher par nom ou par totem',
+      );
+      await tester.enterText(search, 'bison');
+      await tester.pumpAndSettle();
+      expect(offered(tester), ['Rama Buffle']);
+      await tester.enterText(search, 'dul mes');
+      await tester.pumpAndSettle();
+      expect(offered(tester), ['Messua Dulia']);
+      await tester.enterText(search, 'kaa');
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun pionnier ne correspond.'), findsOneWidget);
+      await press(tester, find.byTooltip('Effacer'));
+      expect(offered(tester), hasLength(4));
+    },
+  );
+
+  testWidgets(
+    'pionniers are ticked for a section, then for another, and saved together: each section counts those it takes in, a pionnier ticked for another section leaves the first, and one unticked no longer goes',
+    (tester) async {
+      final asked = server(
+        more: {
+          'PATCH /api/explos/activities/104': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, asked, user: chil, location: '/explos');
+      await wholePage(tester);
+      await press(tester, find.byType(EventBar).last);
+      await press(tester, chip('Waingunga'));
+      await press(tester, row('Ikki Porc-épic'));
+      await press(tester, row('Messua Dulia'));
+      expect(chip('Waingunga · 2'), findsOneWidget);
       expect(enabled(tester, 'Enregistrer'), isTrue);
 
-      // Another section: what was chosen for the first is not kept.
-      await press(tester, find.widgetWithText(ChoiceChip, 'Waingunga'));
-      expect(enabled(tester, 'Enregistrer'), isFalse);
-      await press(tester, find.text('dim. 08/11 · 14:00 – 18:00'));
-      await press(tester, find.text('Enregistrer'));
-      expect(asked.bodiesOf('POST /api/explos'), [
-        {
-          'personId': 31,
-          'sectionId': waingunga,
-          'activityIds': [105],
-        },
-      ]);
-      expect(find.text('Planifier une explo'), findsNWidgets(2));
-    },
-  );
-
-  testWidgets(
-    'the meetings of an explo are changed among those of its section, the ones it holds ticked, and an activity the pionnier is at elsewhere is refused in words',
-    (tester) async {
-      var refuses = true;
-      final asked = server(
-        more: {
-          'PATCH /api/explos/2': (_) => refuses
-              ? (409, {'error': 'explo_meeting_taken'})
-              : (200, {'ok': true}),
-        },
-      );
-      await pumpApp(tester, asked, user: chil, location: '/explos');
-      await wholePage(tester);
-      await press(tester, find.byTooltip('Modifier l’explo').last);
-      expect(find.text('Modifier l’explo'), findsOneWidget);
-      expect(find.byType(ChoiceChip), findsNothing);
-      expect(offered(tester), [
-        'dim. 18/10 · 14:00 – 18:00 ✓',
-        'dim. 25/10 · 14:00 – 18:00 ✓',
-        'dim. 08/11 · 14:00 – 18:00',
-      ]);
-      await press(tester, find.text('dim. 18/10 · 14:00 – 18:00'));
-      await press(tester, find.text('dim. 08/11 · 14:00 – 18:00'));
-      await press(tester, find.text('Enregistrer'));
+      await press(tester, chip('Meute'));
+      // Sent to the other meute a moment ago: where they stood in the list, and said so.
+      expect(offered(tester)[0], 'Ikki Porc-épic');
       expect(
-        find.text(
-          'Ce pionnier est déjà en explo dans une autre section à l’une de ces activités.',
+        find.descendant(
+          of: row('Ikki Porc-épic'),
+          matching: find.textContaining('à cette activité : Waingunga'),
         ),
         findsOneWidget,
       );
-      refuses = false;
-      await press(tester, find.text('Enregistrer'));
-      expect(asked.bodiesOf('PATCH /api/explos/2').last, {
-        'activityIds': [104, 105],
-      });
-      expect(find.text('Modifier l’explo'), findsNothing);
-    },
-  );
+      await press(tester, row('Rama Buffle'));
+      await press(tester, row('Messua Dulia'));
+      expect(chip('Meute · 2'), findsOneWidget);
+      expect(chip('Waingunga · 1'), findsOneWidget);
+      expect(chip('Troupe'), findsOneWidget);
+      await press(tester, row('Messua Dulia'));
+      expect(chip('Meute · 1'), findsOneWidget);
 
-  testWidgets(
-    'an activity an explo holds that the calendar no longer offers for explos, a meeting become a souper, stays among those to choose, ticked, and is saved with the others',
-    (tester) async {
-      final asked = server(
-        explos: () => page(
-          explos: [
-            explo(2, 31, troupe, 'planned', [
-              meeting(103, '2026-10-18'),
-              meeting(
-                110,
-                '2026-10-24',
-                startsAt: '18:30',
-                endsAt: '22:00',
-                title: 'Souper Rangers',
-              ),
-            ]),
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('PATCH /api/explos/activities/104'), [
+        {
+          'pionniers': [
+            {'personId': 31, 'sectionId': meute},
+            {'personId': 32, 'sectionId': waingunga},
           ],
-        ),
-        more: {
-          'PATCH /api/explos/2': (_) => (200, {'ok': true}),
-        },
-      );
-      await pumpApp(tester, asked, user: chil, location: '/explos');
-      await wholePage(tester);
-      await press(tester, find.byTooltip('Modifier l’explo'));
-      expect(offered(tester), [
-        'dim. 18/10 · 14:00 – 18:00 ✓',
-        'sam. 24/10 · 18:30 – 22:00 ✓',
-        'dim. 25/10 · 14:00 – 18:00',
-        'dim. 08/11 · 14:00 – 18:00',
-      ]);
-      await press(tester, find.text('dim. 25/10 · 14:00 – 18:00'));
-      await press(tester, find.text('Enregistrer'));
-      expect(asked.bodiesOf('PATCH /api/explos/2'), [
-        {
-          'activityIds': [103, 110, 104],
         },
       ]);
+      expect(find.byType(CheckboxListTile), findsNothing);
     },
   );
 
   testWidgets(
-    'an explo is deleted once confirmed, and the section’s feedback with it, which the question says',
+    'an activity of a single section opens on its pionniers at once, and an explo the section wrote of that would lose its last activity is refused in words',
     (tester) async {
       final asked = server(
         more: {
-          'DELETE /api/explos/1': (_) => (200, {'ok': true}),
+          'PATCH /api/explos/activities/102': (_) => (200, {'ok': true}),
+          'PATCH /api/explos/activities/101': (_) =>
+              (409, {'error': 'explo_evaluated', 'name': 'Rama Buffle'}),
         },
       );
       await pumpApp(tester, asked, user: chil, location: '/explos');
       await wholePage(tester);
-      await press(tester, find.byTooltip('Modifier l’explo').first);
-      await press(tester, find.text('Supprimer cette explo'));
+      await press(tester, find.byType(EventBar).at(1));
+      expect(find.byType(ChoiceChip), findsOneWidget);
+      expect(offered(tester), hasLength(4));
+      await press(tester, row('Tabaqui Chacal'));
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('PATCH /api/explos/activities/102'), [
+        {
+          'pionniers': [
+            {'personId': 34, 'sectionId': troupe},
+          ],
+        },
+      ]);
+
+      await press(tester, find.byType(EventBar).first);
+      await press(tester, chip('Meute · 2'));
+      await press(tester, row('Rama Buffle'));
+      await press(tester, find.text('Enregistrer'));
       expect(
         find.text(
-          'L’explo de Rama Buffle et le retour que la section a écrit seront supprimés.',
+          'La section a écrit son retour sur l’explo de Rama Buffle, qui n’a que cette activité : elle y reste tant que le retour est là.',
         ),
         findsOneWidget,
       );
-      await press(tester, find.text('Annuler').last);
-      expect(asked.bodiesOf('DELETE /api/explos/1'), isEmpty);
-      await press(tester, find.text('Supprimer cette explo'));
-      await press(tester, find.text('Supprimer'));
-      expect(asked.bodiesOf('DELETE /api/explos/1'), hasLength(1));
-      expect(find.text('Modifier l’explo'), findsNothing);
+      expect(asked.bodiesOf('PATCH /api/explos/activities/101'), [
+        {
+          'pionniers': [
+            {'personId': 33, 'sectionId': meute},
+          ],
+        },
+      ]);
     },
   );
 
   testWidgets(
-    'who only reads plans nothing: no button, no pencil, and the feedback they may not read is only said to be written',
+    'who only reads has no calendar to plan from, and the feedback they may not read is only said to be written',
     (tester) async {
       await pumpApp(
         tester,
@@ -516,8 +649,8 @@ void main() {
         location: '/explos',
       );
       await wholePage(tester);
-      expect(find.text('Planifier une explo'), findsNothing);
-      expect(find.byTooltip('Modifier l’explo'), findsNothing);
+      expect(find.text('Envoyer en explo'), findsNothing);
+      expect(find.byType(EventBar), findsNothing);
       expect(
         find.textContaining('La section a écrit son retour'),
         findsOneWidget,
@@ -573,7 +706,7 @@ void main() {
       );
       await pumpApp(tester, asked, user: chil, location: '/explos');
       await wholePage(tester);
-      final hosted = card('Rama Buffle · faite');
+      final hosted = find.widgetWithText(Card, 'Rama Buffle · faite');
       expect(find.text('Meute accueille'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Meute accueille')).dy,
@@ -648,7 +781,7 @@ void main() {
     postes = [
       {'id': 25, 'name': 'Poste', 'plans': true, 'pionniers': []},
     ];
-    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 300));
     await tester.pumpAndSettle();
     expect(
       find.text('Aucun pionnier dans cette section cette année.'),

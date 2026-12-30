@@ -1,20 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
-import '../icons.dart';
+import '../dialogs.dart';
+import '../members/section_screen.dart';
 import '../messages.dart';
 import '../offline.dart';
+import '../planning/meeting_texts.dart';
+import '../planning/month_bar.dart';
+import '../planning/month_grid.dart';
+import '../planning/month_list.dart';
+import '../planning/month_planning.dart';
+import '../planning/month_swipe.dart';
+import '../rooms/event_colors.dart';
 import '../schedule/schedule_texts.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'explo_dialogs.dart';
-
-/// The shirts of the branches that take pionniers in, as the pennants of the crest.
-Color _colorOf(Branch branch) => switch (branch) {
-  Branch.baladins => const Color(0xFF33435C),
-  Branch.louveteaux => const Color(0xFF1F7A54),
-  _ => const Color(0xFF2E3FA6),
-};
+import 'host_pill.dart';
 
 String _branchName(Branch branch) => switch (branch) {
   Branch.baladins => 'les baladins',
@@ -28,60 +30,9 @@ String _stateLabel(ExploState state) => switch (state) {
   ExploState.undated => 'à replanifier',
 };
 
-/// A section a pionnier is to explore: in the colour of its branch once it is, tinted while an
-/// explo is planned there, an outline until then.
-class HostPill extends StatelessWidget {
-  const HostPill(this.host, {super.key, required this.state});
-
-  final ExploHost host;
-
-  /// Null without an explo there, done or to come.
-  final ExploState? state;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final color = _colorOf(host.branch);
-    final done = state == ExploState.done;
-    return Semantics(
-      label: switch (state) {
-        ExploState.done => '${host.name} : explorée',
-        ExploState.planned => '${host.name} : explo prévue',
-        _ => '${host.name} : à explorer',
-      },
-      excludeSemantics: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: switch (state) {
-            ExploState.done => color,
-            ExploState.planned => color.withValues(alpha: .18),
-            _ => null,
-          },
-          border: Border.all(
-            color: state == null ? theme.colorScheme.outlineVariant : color,
-          ),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Text(
-          host.name,
-          softWrap: false,
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: done
-                ? Colors.white
-                : state == null
-                ? theme.colorScheme.onSurfaceVariant
-                : theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The explos of the pionniers: for the animateurs of a section, the pionniers it takes in, then
-/// each pionnier with the sections they explored, those still to explore and their explos.
+/// The explos of the pionniers: for the animateurs of a section, the pionniers it takes in; for
+/// who plans, the month's meetings, weekends and camps, each to send pionniers to; then each
+/// pionnier with the sections they explored, those still to explore and their explos.
 class ExplosScreen extends StatefulWidget {
   const ExplosScreen({super.key});
 
@@ -92,6 +43,12 @@ class ExplosScreen extends StatefulWidget {
 class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
   ExplosPage? _page;
   Object? _error;
+
+  /// The month shown, by its first day: today's until the member turns to another.
+  DateTime? _month;
+
+  /// The month as a grid above its list.
+  var _grid = true;
 
   @override
   void initState() {
@@ -108,6 +65,7 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
       if (!mounted) return;
       setState(() {
         _page = page;
+        _month ??= DateTime(page.today.year, page.today.month);
         _error = null;
       });
     } catch (e) {
@@ -115,25 +73,12 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
     }
   }
 
-  Future<void> _plan(
-    ExplosPage page,
-    ExploPionnier pionnier, [
-    Explo? explo,
-  ]) async {
+  void _show(DateTime month) => setState(() => _month = month);
+
+  Future<void> _plan(ExplosPage page, ExploActivity activity) async {
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => ExploDialog(
-        today: page.today,
-        pionnier: pionnier,
-        hosts: page.hosts,
-        activities: page.activities,
-        taken: {
-          for (final other in page.explos)
-            if (other.personId == pionnier.id && other.id != explo?.id)
-              for (final m in other.meetings) ?m.activityId,
-        },
-        explo: explo,
-      ),
+      builder: (_) => ExploPlanDialog(page: page, activity: activity),
     );
     if (saved == true && mounted) await _load();
   }
@@ -147,17 +92,21 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
     if (saved == true && mounted) await _load();
   }
 
-  /// The best of a pionnier's explos in a section: done before planned.
-  ExploState? _stateIn(ExplosPage page, int personId, int sectionId) {
-    final states = {
-      for (final e in page.explos)
-        if (e.personId == personId && e.sectionId == sectionId) e.state,
-    };
-    return states.contains(ExploState.done)
-        ? ExploState.done
-        : states.contains(ExploState.planned)
-        ? ExploState.planned
-        : null;
+  Future<void> _remove(Explo explo, String name, String section) async {
+    final sure = await confirm(
+      context,
+      title: 'Retirer cette explo ?',
+      message:
+          'L’explo de $name ($section) n’a plus d’activité dans le calendrier : elle ne sera plus à replanifier.',
+      action: 'Retirer',
+    );
+    if (!sure || !mounted) return;
+    try {
+      await context.readApp.deleteExplo(explo.id);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+    if (mounted) await _load();
   }
 
   String _left(ExplosPage page, ExploPionnier pionnier) {
@@ -171,10 +120,9 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
       if (pionnier.missingSectionIds.contains(host.id)) host.name])}.';
   }
 
-  /// An explo under [title], the pionnier's name or the section's: its meetings, what the section
-  /// wrote of it, and what the member may do with it.
+  /// An explo under [title], the pionnier's name or the section's: its activities, what the
+  /// section wrote of it, and what the member may do with it.
   Widget _explo(
-    ExplosPage page,
     ExploPionnier pionnier,
     ExploHost host,
     Explo explo, {
@@ -186,33 +134,29 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '$title · ${_stateLabel(explo.state)}',
-                  style: theme.textTheme.titleSmall,
-                ),
-              ),
-              if (explo.canPlan)
-                IconButton(
-                  tooltip: 'Modifier l’explo',
-                  visualDensity: VisualDensity.compact,
-                  icon: const AppIcon(AppIcons.pencilSimple, size: 20),
-                  onPressed: () => _plan(page, pionnier, explo),
-                ),
-            ],
+          Text(
+            '$title · ${_stateLabel(explo.state)}',
+            style: theme.textTheme.titleSmall,
           ),
           for (final m in explo.meetings)
             Text(
               '${exploWhen(m)} · ${m.title}',
               style: theme.textTheme.bodySmall,
             ),
-          if (explo.state == ExploState.undated)
+          if (explo.state == ExploState.undated) ...[
             Text(
               'Ses activités ont quitté le calendrier.',
               style: theme.textTheme.bodySmall,
             ),
+            if (explo.canPlan)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () => _remove(explo, pionnier.name, host.name),
+                  child: const Text('Retirer'),
+                ),
+              ),
+          ],
           if (explo.feedback case final feedback?)
             Container(
               width: double.infinity,
@@ -258,7 +202,7 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
   }
 
   /// A pionnier at a glance: the sections as pills, what is left to explore, then their explos.
-  Widget _card(ExplosPage page, ExploPoste poste, ExploPionnier pionnier) {
+  Widget _card(ExplosPage page, ExploPionnier pionnier) {
     final theme = Theme.of(context);
     final hosts = {for (final host in page.hosts) host.id: host};
     return Card.outlined(
@@ -268,7 +212,12 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(pionnier.name, style: theme.textTheme.titleMedium),
+            DefaultTextStyle.merge(
+              style: theme.textTheme.titleMedium,
+              child: NameWithTotem(pionnier.name, pionnier.totem),
+            ),
+            if (pionnier.year case final year?)
+              Text('${ordinal(year)} année', style: theme.textTheme.bodySmall),
             if (page.hosts.isNotEmpty) ...[
               const SizedBox(height: 6),
               Wrap(
@@ -276,7 +225,10 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
                 runSpacing: 4,
                 children: [
                   for (final host in page.hosts)
-                    HostPill(host, state: _stateIn(page, pionnier.id, host.id)),
+                    HostPill(
+                      host,
+                      state: exploStateIn(page, pionnier.id, host.id),
+                    ),
                 ],
               ),
               const SizedBox(height: 6),
@@ -285,34 +237,27 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
             for (final explo in page.explos)
               if (explo.personId == pionnier.id)
                 _explo(
-                  page,
                   pionnier,
                   hosts[explo.sectionId]!,
                   explo,
                   title: hosts[explo.sectionId]!.name,
                 ),
-            if (poste.plans && page.hosts.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                icon: const Icon(LineIcons.plus),
-                label: const Text('Planifier une explo'),
-                onPressed: () => _plan(page, pionnier),
-              ),
-            ],
           ],
         ),
       ),
     );
   }
 
+  Map<int, ExploPionnier> _pionniers(ExplosPage page) => {
+    for (final poste in page.postes)
+      for (final pionnier in poste.pionniers) pionnier.id: pionnier,
+  };
+
   /// What a section the member leads takes in: the explos to come, and those done it has yet to
   /// write of.
   List<Widget> _hosted(ExplosPage page, ExploHost host) {
     final theme = Theme.of(context);
-    final pionniers = {
-      for (final poste in page.postes)
-        for (final pionnier in poste.pionniers) pionnier.id: pionnier,
-    };
+    final pionniers = _pionniers(page);
     final explos =
         [
           for (final explo in page.explos)
@@ -336,7 +281,6 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
             children: [
               for (final explo in explos)
                 _explo(
-                  page,
                   pionniers[explo.personId]!,
                   host,
                   explo,
@@ -348,6 +292,89 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
       ),
       const SizedBox(height: 24),
     ];
+  }
+
+  /// The month's meetings, weekends and camps, on a grid then in a list: full once pionniers
+  /// explore a section there, each to tap to send some.
+  Widget _monthPart(ExplosPage page) {
+    final scheme = Theme.of(context).colorScheme;
+    final month = _month!;
+    final lastDay = DateTime(month.year, month.month + 1, 0);
+    final pionniers = _pionniers(page);
+    final activities = [
+      for (final a in page.activities)
+        if (!a.toDay.isBefore(month) && !a.fromDay.isAfter(lastDay)) a,
+    ];
+    // « Meute : Ikki Porc-épic, Rama Buffle », section by section.
+    List<String> sent(ExploActivity a) {
+      final there = {
+        for (final explo in page.explos)
+          if (explo.meetings.any((m) => m.activityId == a.id))
+            explo.personId: explo.sectionId,
+      };
+      return [
+        for (final host in page.hosts)
+          if ([
+                for (final pionnier in pionniers.values)
+                  if (there[pionnier.id] == host.id) pionnier.name,
+              ]
+              case final names when names.isNotEmpty)
+            '${host.name} : ${names.join(', ')}',
+      ];
+    }
+
+    EventColors colors(ExploActivity a) => sent(a).isEmpty
+        ? (
+            ground: scheme.surface,
+            ink: scheme.onSurface,
+            outline: scheme.primary,
+          )
+        : (ground: scheme.primary, ink: scheme.onPrimary, outline: null);
+    String? hours(ExploActivity a) => a.startsAt == null || a.toDay != a.fromDay
+        ? null
+        : shortHours(a.startsAt!, a.endsAt!);
+    return MonthPlanning(
+      month: month,
+      today: page.today,
+      grid: _grid,
+      data: (
+        planned: activities,
+        meetings: const [],
+        error: null,
+        meetingsError: null,
+      ),
+      marks: [
+        for (final a in activities)
+          MonthMark(
+            days: daysBetween(a.fromDay, a.toDay, null),
+            unbroken: true,
+            colors: colors(a),
+            text: a.title,
+            said: [
+              a.title,
+              ...switch (sent(a)) {
+                [] => const ['personne en explo'],
+                final names => names,
+              },
+            ].join(', '),
+          ),
+      ],
+      bars: [
+        for (final a in activities)
+          (
+            fromDay: a.fromDay,
+            toDay: a.toDay,
+            bar: EventBar(
+              colors: colors(a),
+              title: a.title,
+              detail: [?hours(a), ...sent(a)].join(' · '),
+              onTap: () => _plan(page, a),
+            ),
+          ),
+      ],
+      apart: const [],
+      empty: 'Ni réunion, ni weekend, ni camp ce mois-ci.',
+    );
   }
 
   @override
@@ -370,36 +397,83 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
       );
     }
     final theme = Theme.of(context);
-    return RefreshIndicator(
+    final plans = page.postes.any((poste) => poste.plans);
+    Widget padded(Widget child, {double side = 16}) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: child,
+    );
+    Widget body(Widget Function(Widget) slide) => PlanningPage(
       onRefresh: _load,
-      child: PageBody(
-        children: [
-          for (final host in page.hosts)
-            if (host.led) ..._hosted(page, host),
-          if (page.postes.isEmpty)
+      children: [
+        for (final host in page.hosts)
+          if (host.led)
+            for (final part in _hosted(page, host)) padded(part),
+        if (plans && page.hosts.isNotEmpty) ...[
+          padded(
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Envoyer en explo',
+                    style: theme.textTheme.titleLarge,
+                  ),
+                ),
+                MonthViewButtons(
+                  grid: _grid,
+                  onChanged: (grid) => setState(() => _grid = grid),
+                ),
+              ],
+            ),
+          ),
+          padded(
+            Text(
+              'Touche une réunion, un weekend ou un camp du mois pour y envoyer des pionniers, section par section.',
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(height: 8),
+          padded(
+            MonthBar(month: _month!, today: page.today, onShow: _show),
+            side: 8,
+          ),
+          slide(_monthPart(page)),
+          const SizedBox(height: 24),
+        ],
+        if (page.postes.isEmpty)
+          padded(
             const Padding(
               padding: EdgeInsets.only(bottom: 24),
               child: Text(
                 'L’unité n’a pas de section de pionniers cette année.',
               ),
             ),
-          for (final poste in page.postes) ...[
-            Text(poste.name, style: theme.textTheme.titleLarge),
-            if (poste.pionniers.isEmpty)
+          ),
+        for (final poste in page.postes) ...[
+          padded(Text(poste.name, style: theme.textTheme.titleLarge)),
+          if (poste.pionniers.isEmpty)
+            padded(
               const Padding(
                 padding: EdgeInsets.only(top: 8),
                 child: Text('Aucun pionnier dans cette section cette année.'),
               ),
-            for (final pionnier in poste.pionniers)
-              _card(page, poste, pionnier),
-            const SizedBox(height: 24),
-          ],
+            ),
+          for (final pionnier in poste.pionniers) padded(_card(page, pionnier)),
+          const SizedBox(height: 24),
+        ],
+        padded(
           Text(
-            'Une explo est un stage d’un pionnier dans une autre section, à des réunions, des weekends ou des camps de son calendrier, pour apprendre à animer. L’objectif : passer dans chaque branche, puis dans chaque section. Les animateurs des pionniers et le staff d’unité planifient les explos ; la section qui accueille écrit ensuite comment ça s’est passé.',
+            'Une explo est un stage d’un pionnier dans une autre section, à des réunions, des weekends ou des camps de son calendrier, pour apprendre à animer. L’objectif : passer dans chaque branche, puis dans chaque section. Les animateurs des pionniers et le staff d’unité y envoient les pionniers depuis le calendrier ; la section qui accueille écrit ensuite comment ça s’est passé.',
             style: theme.textTheme.bodySmall,
           ),
-        ],
-      ),
+        ),
+      ],
     );
+    return plans
+        ? MonthSwipe(
+            month: _month!,
+            onShow: _show,
+            builder: (context, slide) => body(slide),
+          )
+        : body((child) => child);
   }
 }

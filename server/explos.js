@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
-import { leadersOf, membersOf, postsOf } from './desk.js';
+import { ledOf, leadersOf, postsOf } from './desk.js';
 import { belgianNow, belgianTime, frDay } from './calendar.js';
 import { scoutYearOf } from './receipts.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
@@ -11,8 +11,6 @@ const MAX_ID = Number.MAX_SAFE_INTEGER;
 const HOSTS = ['baladins', 'louveteaux', 'eclaireurs'];
 /** What a pionnier explores a section at: neither its soupers, nor the « Veillée de Noël », nor anything else. */
 const KINDS = ['meeting', 'weekend', 'camp'];
-// A stay is a few activities; a scout year has some forty meetings.
-const MAX_MEETINGS = 40;
 const MAX_FEEDBACK = 4000;
 
 const today = () => belgianNow().slice(0, 10);
@@ -24,11 +22,12 @@ const whenOf = (meetings) => (meetings.length === 1 ? `le ${frDay(meetings[0].fr
 
 /**
  * The explos of the pionniers: their stays in the sections of the younger branches, where they learn
- * to lead. An explo is a pionnier in a section, at some of its activities of the schedule
- * (schedule.js). The aim is every branch, then every section. The animateurs of the pionniers plan
- * those of their own, the unit staff and the administrators anyone's; the animateurs, the Route and
- * the unit staff read them. The animateurs of the section that takes a pionnier in write how it
- * went, which they, the pionnier's animateurs and the unit staff read.
+ * to lead. An explo is a pionnier in a section during a scout year, at some of its meetings,
+ * weekends and camps of the schedule (schedule.js). The aim is every branch, then every section.
+ * The animateurs of the pionniers plan those of their own, the unit staff and the administrators
+ * anyone's, from an activity: who explores which section there. The animateurs, the Route and the
+ * unit staff read them. The animateurs of the section that takes a pionnier in write how it went,
+ * which they, the pionnier's animateurs and the unit staff read.
  */
 export function addExploRoutes(r, db, notifications) {
   const rightsOf = (ctx) => {
@@ -100,27 +99,6 @@ export function addExploRoutes(r, db, notifications) {
     return [...held.values()];
   };
 
-  /**
-   * The activities an explo is to hold from now on, among the meetings, weekends and camps of its
-   * section; one it holds already stays its own whatever the schedule made of it since. A pionnier
-   * is at an activity in one section.
-   */
-  const readActivityIds = (v, { personId, sectionId, exploId = 0 }) => {
-    if (!Array.isArray(v) || v.length > MAX_MEETINGS || new Set(v).size !== v.length || !v.every(Number.isSafeInteger)) throw new HttpError(400, 'invalid', { field: 'activityIds' });
-    const known = db.prepare(
-      `SELECT 1 FROM schedule_activities a WHERE a.id = ?
-         AND (a.kind IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM schedule_activity_sections x WHERE x.activity_id = a.id AND x.section_id = ?)
-         OR EXISTS (SELECT 1 FROM explo_meetings m WHERE m.activity_id = a.id AND m.explo_id = ?))`,
-    );
-    if (!v.every((id) => known.get(id, JSON.stringify(KINDS), sectionId, exploId))) throw new HttpError(400, 'invalid', { field: 'activityIds' });
-    const elsewhere = db.prepare('SELECT 1 FROM explo_meetings m JOIN explos e ON e.id = m.explo_id WHERE m.activity_id = ? AND e.person_id = ? AND e.id <> ?');
-    if (v.some((id) => elsewhere.get(id, personId, exploId))) throw new HttpError(409, 'explo_meeting_taken');
-    return v;
-  };
-  const addMeetings = (exploId, activityIds) => {
-    for (const id of activityIds) db.prepare('INSERT INTO explo_meetings (explo_id, activity_id) VALUES (?, ?) ON CONFLICT DO NOTHING').run(exploId, id);
-  };
-
   const sectionName = (explo) => db.prepare('SELECT name FROM sections WHERE id = ?').get(explo.section_id).name;
   /**
    * Tells the animateurs of the section an explo is in, but the one who changed it, that the
@@ -152,7 +130,7 @@ export function addExploRoutes(r, db, notifications) {
         id: s.id,
         name: s.name,
         plans: rights.decides || rights.leads(s.id),
-        pionniers: membersOf(db, s.id, true).map((p) => {
+        pionniers: ledOf(db, s).map((p) => {
           const theirs = explos('e.person_id = ?', p.id).map((e) => exploJson(e, rights, day));
           for (const e of theirs) shown.set(e.id, e);
           const explored = new Set(theirs.filter((e) => e.state === 'done').map((e) => e.sectionId));
@@ -178,35 +156,61 @@ export function addExploRoutes(r, db, notifications) {
     };
   });
 
-  r.add('POST', '/api/explos', (ctx) => {
+  // Who explores which section at an activity, among the pionniers the member plans for: the others
+  // stay where they are. A pionnier joins their explo of the scout year in the section, or one left
+  // without activity, and leaves an explo that then holds nothing with it.
+  r.add('PATCH', '/api/explos/activities/:id', (ctx) => {
     const rights = rightsOf(ctx);
-    const personId = int(ctx.body.personId, 1, MAX_ID, 'personId');
-    if (!postsOf(db, personId).length) throw new HttpError(404, 'not_found');
-    if (!plans(rights, personId)) throw new HttpError(403, 'forbidden');
-    const sectionId = ctx.body.sectionId;
-    if (!hostSections().some((s) => s.id === sectionId)) throw new HttpError(400, 'invalid', { field: 'sectionId' });
-    const activityIds = readActivityIds(ctx.body.activityIds, { personId, sectionId });
-    if (!activityIds.length) throw new HttpError(400, 'invalid', { field: 'activityIds' });
-    const id = tx(db, () => {
-      const made = db.prepare('INSERT INTO explos (person_id, section_id, created_at) VALUES (?, ?, ?) RETURNING id').get(personId, sectionId, Date.now());
-      addMeetings(made.id, activityIds);
-      return made.id;
+    const activity = db
+      .prepare('SELECT id, from_day FROM schedule_activities WHERE id = ? AND kind IN (SELECT value FROM json_each(?))')
+      .get(int(ctx.params.id, 1, MAX_ID, 'id'), JSON.stringify(KINDS));
+    if (!activity) throw new HttpError(404, 'not_found');
+    const { pionniers } = ctx.body;
+    if (!Array.isArray(pionniers) || !pionniers.every((p) => Number.isSafeInteger(p?.personId)) || new Set(pionniers.map((p) => p.personId)).size !== pionniers.length) {
+      throw new HttpError(400, 'invalid', { field: 'pionniers' });
+    }
+    for (const { personId } of pionniers) {
+      if (!postsOf(db, personId).length) throw new HttpError(404, 'not_found');
+      if (!plans(rights, personId)) throw new HttpError(403, 'forbidden');
+    }
+    const planned = sectionsByBranch(db)
+      .filter((s) => s.branch === 'pionniers' && (rights.decides || rights.leads(s.id)))
+      .flatMap((s) => ledOf(db, s).map((p) => p.id));
+    if (!planned.length) throw new HttpError(403, 'forbidden');
+    const there = new Map(explos('EXISTS (SELECT 1 FROM explo_meetings m WHERE m.explo_id = e.id AND m.activity_id = ?)', activity.id).map((e) => [e.person_id, e]));
+    const offered = new Set(db.prepare('SELECT section_id FROM schedule_activity_sections WHERE activity_id = ?').all(activity.id).map((x) => x.section_id));
+    const hostIds = new Set(hostSections().map((s) => s.id));
+    const placed = new Map(pionniers.map((p) => [p.personId, p.sectionId]));
+    for (const [personId, sectionId] of placed) {
+      // Where they are already, whatever the schedule made of the activity since.
+      if (there.get(personId)?.section_id !== sectionId && !(hostIds.has(sectionId) && offered.has(sectionId))) throw new HttpError(400, 'invalid', { field: 'pionniers' });
+    }
+    const year = scoutYearOf(activity.from_day);
+    const changed = tx(db, () => {
+      const touched = [];
+      for (const personId of new Set(planned)) {
+        const [from, sectionId] = [there.get(personId), placed.get(personId)];
+        if (from?.section_id === sectionId) continue;
+        if (from) {
+          touched.push(from);
+          db.prepare('DELETE FROM explo_meetings WHERE explo_id = ? AND activity_id = ?').run(from.id, activity.id);
+          if (from.meetings.length === 1) {
+            if (from.feedback !== null) throw new HttpError(409, 'explo_evaluated', { name: nameOf(personId) });
+            db.prepare('DELETE FROM explos WHERE id = ?').run(from.id);
+          }
+        }
+        if (sectionId === undefined) continue;
+        const theirs = explos('e.person_id = ? AND e.section_id = ?', personId, sectionId);
+        const explo =
+          theirs.find((e) => e.meetings.some((m) => scoutYearOf(m.fromDay) === year)) ??
+          theirs.find((e) => !e.meetings.length) ??
+          { ...db.prepare('INSERT INTO explos (person_id, section_id, created_at) VALUES (?, ?, ?) RETURNING id, person_id, section_id').get(personId, sectionId, Date.now()), meetings: [] };
+        touched.push(explo);
+        db.prepare('INSERT INTO explo_meetings (explo_id, activity_id) VALUES (?, ?)').run(explo.id, activity.id);
+      }
+      return touched;
     });
-    tellHosts(ctx, { id, person_id: personId, section_id: sectionId }, []);
-    return { status: 201, body: { id } };
-  });
-
-  // The meetings that left the schedule stay those of the explo: only those it still holds change.
-  r.add('PATCH', '/api/explos/:id', (ctx) => {
-    const explo = exploOf(ctx);
-    planner(ctx, explo);
-    const activityIds = readActivityIds(ctx.body.activityIds, { personId: explo.person_id, sectionId: explo.section_id, exploId: explo.id });
-    if (!activityIds.length && explo.meetings.every((m) => m.activityId !== null)) throw new HttpError(400, 'invalid', { field: 'activityIds' });
-    tx(db, () => {
-      db.prepare('DELETE FROM explo_meetings WHERE explo_id = ? AND activity_id IS NOT NULL AND activity_id NOT IN (SELECT value FROM json_each(?))').run(explo.id, JSON.stringify(activityIds));
-      addMeetings(explo.id, activityIds);
-    });
-    tellHosts(ctx, explo, explo.meetings);
+    for (const explo of changed) tellHosts(ctx, explo, explo.meetings);
     return { ok: true };
   });
 

@@ -3007,8 +3007,8 @@ typedef ExploMeeting = ({
 /// What the section wrote of an explo, [by] one of its animateurs.
 typedef ExploFeedback = ({String text, String? by, DateTime on});
 
-/// The explo of the pionnier [personId] in the section [sectionId]. [canPlan]: the member changes
-/// its meetings; [canEvaluate]: they write its [feedback], which is null for who may not read it
+/// The explo of the pionnier [personId] in the section [sectionId], during a scout year. [canPlan]:
+/// the member sends the pionnier to its activities; [canEvaluate]: they write its [feedback], which is null for who may not read it
 /// even once [evaluated].
 typedef Explo = ({
   int id,
@@ -3022,10 +3022,13 @@ typedef Explo = ({
   ExploFeedback? feedback,
 });
 
-/// A pionnier and what they have yet to explore: whole branches first, then sections.
+/// A pionnier, the [year] they are in at the pionniers, null when it is not known, and what they
+/// have yet to explore: whole branches first, then sections.
 typedef ExploPionnier = ({
   int id,
   String name,
+  String? totem,
+  int? year,
   List<Branch> missingBranches,
   List<int> missingSectionIds,
 });
@@ -3038,7 +3041,7 @@ typedef ExploPoste = ({
   List<ExploPionnier> pionniers,
 });
 
-/// An activity of the schedule an explo may be planned at, in those of [sectionIds].
+/// A meeting, a weekend or a camp of the schedule pionniers may explore those of [sectionIds] at.
 typedef ExploActivity = ({
   int id,
   DateTime fromDay,

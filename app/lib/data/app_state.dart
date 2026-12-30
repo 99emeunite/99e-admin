@@ -3014,6 +3014,8 @@ class AppState extends ChangeNotifier {
                 (
                   id: p['id'] as int,
                   name: p['name'] as String,
+                  totem: p['totem'] as String?,
+                  year: p['year'] as int?,
                   missingBranches: [
                     for (final branch in (p['missing'] as Map)['branches'])
                       Branch.values.byName(branch as String),
@@ -3070,22 +3072,18 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// Plans an explo of the pionnier [personId] in the section [sectionId], at activities of the
-  /// schedule, or with [id] changes those of that one.
-  Future<void> saveExplo({
-    int? id,
-    required int personId,
-    required int sectionId,
-    required List<int> activityIds,
-  }) => _call(
-    () => id == null
-        ? api.post('/api/explos', {
-            'personId': personId,
-            'sectionId': sectionId,
-            'activityIds': activityIds,
-          })
-        : api.patch('/api/explos/$id', {'activityIds': activityIds}),
-  );
+  /// Who explores which section at an activity of the schedule, by pionnier, among those the member
+  /// plans for: whoever is left out no longer goes.
+  Future<void> placeExplos(int activityId, Map<int, int> sectionByPionnier) =>
+      _call(
+        () => api.patch('/api/explos/activities/$activityId', {
+          'pionniers': [
+            for (final MapEntry(key: personId, value: sectionId)
+                in sectionByPionnier.entries)
+              {'personId': personId, 'sectionId': sectionId},
+          ],
+        }),
+      );
 
   Future<void> deleteExplo(int id) =>
       _call(() => api.delete('/api/explos/$id'));
