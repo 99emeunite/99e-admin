@@ -41,7 +41,11 @@ MonthMark _meetingMark(Meeting meeting, ColorScheme scheme) {
   return MonthMark(
     days: daysBetween(meeting.fromDay, meeting.toDay, null),
     unbroken: true,
-    colors: meetingColors(meeting, scheme),
+    colors: meetingColors(
+      scheme,
+      souper: meeting.souperOf != null,
+      forLeaders: meeting.forLeaders,
+    ),
     leading: switch (meeting.souperOf) {
       null => null,
       final section => (size) => Image.asset(

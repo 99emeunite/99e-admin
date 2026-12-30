@@ -1,7 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/models.dart';
-
 /// The colours of what the Google Calendar shows, by its number for them, under the names it gives
 /// them: a booking has the same here and there. In the order new rooms take them.
 const eventColors = <int, ({String name, Color color})>{
@@ -19,10 +17,13 @@ typedef EventColors = ({Color ground, Color ink, Color? outline});
 
 /// How a meeting is drawn: the animateurs' own stand apart from the animés', and a section's
 /// souper is outlined.
-EventColors meetingColors(Meeting meeting, ColorScheme scheme) =>
-    meeting.souperOf != null
+EventColors meetingColors(
+  ColorScheme scheme, {
+  required bool souper,
+  required bool forLeaders,
+}) => souper
     ? (ground: scheme.surface, ink: scheme.onSurface, outline: scheme.onSurface)
-    : meeting.forLeaders
+    : forLeaders
     ? (
         ground: scheme.primaryContainer,
         ink: scheme.onPrimaryContainer,

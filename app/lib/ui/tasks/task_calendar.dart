@@ -81,8 +81,9 @@ class _TaskCalendarState extends State<TaskCalendar> {
             : m.forLeaders
             ? 'Pour les animateurs'
             : 'Réunion, activité'): meetingColors(
-          m,
           theme.colorScheme,
+          souper: m.souperOf != null,
+          forLeaders: m.forLeaders,
         ),
     };
     // A task planned twice is read once.

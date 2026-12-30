@@ -179,7 +179,11 @@ class MeetingBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => EventBar(
-    colors: meetingColors(meeting, Theme.of(context).colorScheme),
+    colors: meetingColors(
+      Theme.of(context).colorScheme,
+      souper: meeting.souperOf != null,
+      forLeaders: meeting.forLeaders,
+    ),
     leading: switch (meeting.souperOf) {
       null => null,
       final section => Image.asset(section.branch.logo, width: 24, height: 24),
