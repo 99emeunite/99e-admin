@@ -65,7 +65,7 @@ class _CuDialogState extends State<CuDialog> with SavesForm {
         if (error case final error?) FormError(error),
         if (cu == null)
           const Text(
-            'Il s’affiche ici et parmi les réunions, dans les Tâches et les Locaux. Il ne va pas dans Google Agenda.',
+            'Il s’affiche ici, dans le Calendrier et parmi les réunions des Tâches et des Locaux, et va dans Google Agenda sous « Pour les staffs, CU ».',
           )
         else
           const Text(

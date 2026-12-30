@@ -20,13 +20,18 @@ export const eventTimes = ({ fromDay, toDay, startsAt, endsAt }) =>
     ? { start: { date: fromDay }, end: { date: addDays(toDay, 1) } }
     : { start: { dateTime: `${fromDay}T${startsAt}:00`, timeZone: TIME_ZONE }, end: { dateTime: `${toDay}T${endsAt}:00`, timeZone: TIME_ZONE } };
 
+/** The event of the meetings' calendar that shows the council [id] the unit staff added in the CU (cu.js). */
+export const councilEventId = (id) => `council${id}`;
+const COUNCIL_EVENT = /^council\d+$/;
+
 /** Has the meetings' calendar lose the event [eventId], which showed something deleted here. */
 export const takeAway = (db, eventId) => db.prepare('INSERT OR IGNORE INTO meetings_gone_events (event_id) VALUES (?)').run(eventId);
 
 /**
  * The unit's meetings, kept in a Google Calendar: an administrator links an account, which may be
  * another than the rooms' (calendar.js), then chooses one of the calendars it reads. [shows] is what
- * the app writes there, kind by kind (the activities of the schedule), as createSending takes them:
+ * the app writes there, kind by kind (the activities of the schedule, the councils added in the CU),
+ * as createSending takes them:
  * - a change has the event's [id] in the calendar and the app's own for it, [ownId], and its
  *   received() is given the one it is now under;
  * - renew(): for another calendar to receive what is to come.
@@ -115,7 +120,9 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
       maxResults: 2500,
     });
     const sections = db.prepare('SELECT name, branch FROM sections').all();
+    // A council the app wrote there is read from the app, where the unit staff changes it.
     return held
+      .filter((event) => !COUNCIL_EVENT.test(event.id))
       .map((event) => ({ id: event.id, summary: event.summary?.trim() ?? '', meeting: meetingOf(event, sections) }))
       .filter(({ meeting }) => meeting.toDay >= fromDay && meeting.fromDay <= toDay);
   }
@@ -175,6 +182,7 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
     },
     count: () => db.prepare('SELECT COUNT(*) AS due FROM meetings_gone_events').get().due,
   };
+  // What is gone first: the id of a council deleted may be given to the next one added.
   const { send, sendLater, due } = createSending([gone, ...shows], { receives, deliver });
 
   return { linked, accessLost, link, unlink, calendars, choose, events, inCalendar, between, receives, send, sendLater, due };

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { startUnit } from './unit.js';
 import { fakeGoogle, googleConfig } from './fake-google.js';
 import { scoutYearOf } from '../server/receipts.js';
-import { belgianNow } from '../server/calendar.js';
+import { addDays, belgianNow } from '../server/calendar.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -251,6 +251,31 @@ describe('Calendrier: the schedule and the Google Calendar of the meetings', () 
     await sent();
     assert.deepEqual(shown(), ['schedule1: Souper Rangers 2026-10-17/2026-10-18']);
     assert.deepEqual((await take()).data, { imported: 0 });
+  });
+
+  test('a council the unit staff adds in the CU goes to the meetings’ calendar as « Pour les staffs, CU », at its hours and its place; it follows what is changed of it, leaves with it, and stays the CU’s to change', async () => {
+    const { as, sent, shown, google, take } = await withAgenda({ a: timed('Pour les staff, CU', '2001-11-15T10:00:00Z', '2001-11-15T12:00:00Z') });
+    const today = belgianNow().slice(0, 10);
+    const [first, moved, second] = [30, 37, 60].map((days) => addDays(today, days));
+    await as('Hathi', 'POST', '/api/cu/meetings', { day: first, startsAt: '20:00', endsAt: '22:30', place: 'Local du SU' });
+    await as('Hathi', 'POST', '/api/cu/meetings', { day: second, startsAt: '21:00', endsAt: '00:30', place: '' });
+    await sent();
+    const own = () => shown().filter((e) => e.startsWith('council'));
+    assert.deepEqual(own(), [`council1: Pour les staffs, CU ${first}T20:00/22:30`, `council2: Pour les staffs, CU ${second}T21:00/00:30`]);
+    const events = google.calendars.get('reunions').events;
+    assert.deepEqual([events.get('council1').location, events.get('council2').location, events.get('council2').end.dateTime], ['Local du SU', undefined, `${addDays(second, 1)}T00:30:00`]);
+    const next = async () => (await as('Baloo', 'GET', '/api/cu')).data.upcoming.map((c) => [c.day, c.startsAt, c.inCalendar, c.added]);
+    assert.deepEqual(await next(), [[first, '20:00', false, true], [second, '21:00', false, true]]);
+    const meetings = (await as('Baloo', 'GET', `/api/tasks/meetings?fromDay=${first}&toDay=${first}`)).data.meetings;
+    assert.deepEqual(meetings.map((m) => [m.title, m.fromDay, m.startsAt]), [['CU', first, '20:00']]);
+    for (const day of [first, second]) assert.deepEqual((await take(scoutYearOf(day))).data, { imported: 0 });
+
+    await as('Hathi', 'PATCH', `/api/cu/meetings/${first}`, { day: moved, startsAt: null, endsAt: null, place: '' });
+    await as('Hathi', 'DELETE', `/api/cu/meetings/${second}`);
+    await sent();
+    assert.deepEqual(own(), [`council1: Pour les staffs, CU ${moved}/${addDays(moved, 1)}`]);
+    assert.equal(events.get('council1').location, undefined);
+    assert.equal(events.get('a').summary, 'Pour les staff, CU');
   });
 
   test('while Google does not answer, what the unit staff plans is kept and stays due; an administrator sends it once Google answers', async () => {

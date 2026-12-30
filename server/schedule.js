@@ -20,9 +20,8 @@ const yearDays = (year) => [`${year}-09-01`, `${year + 1}-08-31`];
 /** Whether an activity is for [section] unless the unit staff says otherwise: one of animés. */
 const usual = (section) => !['staff', 'route', 'iama'].includes(section.branch);
 
-// An event of the meetings' calendar the app made: of the schedule, or a council's (cu.js).
 const eventId = (activityId) => `schedule${activityId}`;
-const OWN_EVENT = /^(schedule|council)\d+$/;
+const OWN_EVENT = /^schedule\d+$/;
 
 // How the title of an event made by hand says what it is, and whom it is for, without its accents.
 const word = (words) => new RegExp(`(?<![a-z0-9])(?:${words})(?![a-z0-9])`);

@@ -1358,6 +1358,12 @@ const MIGRATIONS = [
   CREATE TABLE meetings_gone_events (event_id TEXT PRIMARY KEY);
   ALTER TABLE meetings_calendar ADD COLUMN writes INTEGER NOT NULL DEFAULT 0;
   `,
+  // v88. A council added in the CU (cu.js) is an event of the meetings' calendar too: calendar_due
+  // counts its changes the calendar has not received, and those to come are due from the start.
+  `
+  ALTER TABLE cu_meetings ADD COLUMN calendar_due INTEGER NOT NULL DEFAULT 0;
+  UPDATE cu_meetings SET calendar_due = 1 WHERE added AND day >= date('now');
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

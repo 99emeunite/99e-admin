@@ -4,6 +4,7 @@ import { isDate } from './compta.js';
 import { leadersOf } from './desk.js';
 import { inFileName } from './drive.js';
 import { addDays, belgianNow, belgianTime, frDay } from './calendar.js';
+import { councilEventId, eventTimes, takeAway } from './meetings.js';
 import { someOf } from './notifications.js';
 import { scoutYearOf } from './receipts.js';
 import { readRichText, richTextJson } from './rich-text.js';
@@ -34,9 +35,32 @@ const plainText = (kept) =>
 /** The animateurs, the Route and the unit staff: those who read the councils. */
 const readersOf = (db) => sectionsByBranch(db).flatMap((s) => leadersOf(db, s.id));
 
+/** The councils added in the CU as the meetings' calendar shows them (meetings.js), for the animateurs. */
+export function councilEvents(db) {
+  const due = db.prepare('SELECT id, day, starts_at, ends_at, place, calendar_due FROM cu_meetings WHERE added AND calendar_due > 0 ORDER BY id LIMIT 1');
+  return {
+    next() {
+      const c = due.get();
+      if (!c) return undefined;
+      const id = councilEventId(c.id);
+      // A council may end after midnight.
+      const toDay = c.starts_at !== null && c.ends_at <= c.starts_at ? addDays(c.day, 1) : c.day;
+      return {
+        id,
+        ownId: id,
+        event: { summary: 'Pour les staffs, CU', ...(c.place ? { location: c.place } : {}), ...eventTimes({ fromDay: c.day, toDay, startsAt: c.starts_at, endsAt: c.ends_at }) },
+        // Changed again meanwhile, it is still due.
+        received: () => db.prepare('UPDATE cu_meetings SET calendar_due = 0 WHERE id = ? AND calendar_due = ?').run(c.id, c.calendar_due),
+      };
+    },
+    count: () => db.prepare('SELECT COUNT(*) AS due FROM cu_meetings WHERE added AND calendar_due > 0').get().due,
+    renew: () => db.prepare('UPDATE cu_meetings SET calendar_due = calendar_due + 1 WHERE added AND day >= ?').run(today()),
+  };
+}
+
 /**
  * The unit's councils (CU), each known by its day: those the meetings' calendar has, and those the
- * unit staff adds here. Before one, its agenda; after it, its reports, PDFs kept in the linked
+ * unit staff adds here, which that calendar then shows. Before one, its agenda; after it, its reports, PDFs kept in the linked
  * Drive, whose words are searched. The animateurs, the Route and the unit staff read them; the unit
  * staff and the administrators write.
  */
@@ -65,7 +89,7 @@ export function addCuRoutes(r, db, { drive, meetings, notifications }) {
     return [startsAt, endsAt, str(place, { max: 200, field: 'place' }) || null];
   };
 
-  const keptOn = (day) => db.prepare('SELECT day, added, agenda, agenda_published_at FROM cu_meetings WHERE day = ?').get(day);
+  const keptOn = (day) => db.prepare('SELECT id, day, added, agenda, agenda_published_at FROM cu_meetings WHERE day = ?').get(day);
   const documents = (where, ...args) =>
     db
       .prepare(
@@ -86,8 +110,13 @@ export function addCuRoutes(r, db, { drive, meetings, notifications }) {
     if (agenda !== null) db.prepare('INSERT INTO cu_agenda_search (rowid, body) VALUES (?, ?)').run(id, searchable(plainText(agenda)));
   };
   const forget = (day) => {
-    db.prepare('DELETE FROM cu_agenda_search WHERE rowid = (SELECT id FROM cu_meetings WHERE day = ?)').run(day);
-    db.prepare('DELETE FROM cu_meetings WHERE day = ?').run(day);
+    const { id, added } = keptOn(day);
+    tx(db, () => {
+      if (added) takeAway(db, councilEventId(id));
+      db.prepare('DELETE FROM cu_agenda_search WHERE rowid = ?').run(id);
+      db.prepare('DELETE FROM cu_meetings WHERE id = ?').run(id);
+    });
+    meetings.sendLater();
   };
 
   // Without the calendar, or without Google's answer, the councils are those the app holds.
@@ -208,9 +237,10 @@ export function addCuRoutes(r, db, { drive, meetings, notifications }) {
     const typed = readTyped(ctx.body);
     if (keptOn(day)?.added) throw new HttpError(409, 'cu_exists');
     db.prepare(
-      `INSERT INTO cu_meetings (day, added, starts_at, ends_at, place) VALUES (?, 1, ?, ?, ?)
-       ON CONFLICT (day) DO UPDATE SET added = 1, starts_at = excluded.starts_at, ends_at = excluded.ends_at, place = excluded.place`,
+      `INSERT INTO cu_meetings (day, added, starts_at, ends_at, place, calendar_due) VALUES (?, 1, ?, ?, ?, 1)
+       ON CONFLICT (day) DO UPDATE SET added = 1, starts_at = excluded.starts_at, ends_at = excluded.ends_at, place = excluded.place, calendar_due = calendar_due + 1`,
     ).run(day, ...typed);
+    meetings.sendLater();
     return { status: 201, body: { ok: true } };
   });
 
@@ -229,9 +259,10 @@ export function addCuRoutes(r, db, { drive, meetings, notifications }) {
     for (const d of moved) await drive.placeCuDocument(d.drive_file_id, scoutYearOf(to), fileName(to, d.title));
     tx(db, () => {
       db.prepare('UPDATE cu_meetings SET day = ? WHERE day = ?').run(to, from);
-      if (typed) db.prepare('UPDATE cu_meetings SET starts_at = ?, ends_at = ?, place = ? WHERE day = ?').run(...typed, to);
+      if (typed) db.prepare('UPDATE cu_meetings SET starts_at = ?, ends_at = ?, place = ?, calendar_due = calendar_due + 1 WHERE day = ?').run(...typed, to);
       db.prepare('UPDATE cu_documents SET day = ? WHERE day = ?').run(to, from);
     });
+    meetings.sendLater();
     return { ok: true };
   });
 
