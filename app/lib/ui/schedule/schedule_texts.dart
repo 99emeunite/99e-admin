@@ -3,7 +3,7 @@ import '../camps/camp_dialogs.dart' show campDayLabel;
 import '../planning/meeting_texts.dart';
 
 /// « A », « A et B », « A, B et C ».
-String _listed(List<String> names) => names.length < 2
+String listed(List<String> names) => names.length < 2
     ? names.join()
     : '${names.sublist(0, names.length - 1).join(', ')} et ${names.last}';
 
@@ -22,7 +22,7 @@ String _forSections(
   final missing = usual.difference(chosen);
   final more = chosen.difference(usual);
   if (chosen.isEmpty || (missing.isEmpty && more.isEmpty)) return '';
-  String names(Set<int> ids) => _listed([
+  String names(Set<int> ids) => listed([
     for (final s in sections)
       if (ids.contains(s.id)) s.name,
   ]);
@@ -80,7 +80,7 @@ String? unusualSections(ScheduleActivity a, List<ScheduleSection> sections) {
       if (s.usual) s.id,
   };
   if (chosen.length == usual.length && chosen.containsAll(usual)) return null;
-  return _listed([
+  return listed([
     for (final s in sections)
       if (chosen.contains(s.id)) s.name,
   ]);
