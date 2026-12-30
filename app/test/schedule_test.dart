@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/planning/month_grid.dart';
+import 'package:admin_scouts/ui/planning/month_list.dart';
 import 'package:admin_scouts/ui/schedule/schedule_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
@@ -133,9 +135,20 @@ String typedTitle(WidgetTester tester) => tester
 
 void main() {
   testWidgets(
-    'a member reads the schedule of the scout year under way: what is to come month by month, a council of the CU « Pour les staffs » among it, then what is over, the last first; another year is a chip away, and nothing can be changed',
+    'a member reads the schedule of the scout year under way: what is to come month by month, a council of the CU « Pour les staffs » among it, then what is over, month by month too, the last first; another year is a chip away, and nothing can be changed',
     (tester) async {
-      final fake = server();
+      final fake = server(
+        schedule: () {
+          final read = page();
+          return {
+            ...read,
+            'activities': [
+              ...read['activities'] as List,
+              activity(5, '2026-11-08', title: 'Réunion 9-17'),
+            ],
+          };
+        },
+      );
       await pumpApp(tester, fake, user: baloo, location: '/schedule');
       await wholePage(tester);
       expect(find.text('janvier 2027'), findsOneWidget);
@@ -153,11 +166,18 @@ void main() {
       );
       expect(find.text('Déjà passé'), findsOneWidget);
       expect(find.text('du ven. 16/10 au dim. 18/10'), findsOneWidget);
-      expect(find.text('octobre 2026'), findsNothing);
-      expect(
-        tester.getTopLeft(find.text('Weekend de Toussaint')).dy,
-        lessThan(tester.getTopLeft(find.text('Réunion 14-18')).dy),
-      );
+      final over = [
+        for (final text in [
+          'Déjà passé',
+          'novembre 2026',
+          'Réunion 9-17',
+          'octobre 2026',
+          'Weekend de Toussaint',
+          'Réunion 14-18',
+        ])
+          tester.getTopLeft(find.text(text)).dy,
+      ];
+      expect(over, [...over]..sort());
       for (final only in [
         'Planifier des réunions',
         'Ajouter une activité',
@@ -226,6 +246,119 @@ void main() {
       await press(tester, find.byTooltip('Année suivante'));
       expect(find.text('2027-2028'), findsOneWidget);
       expect(find.textContaining('Rien n’est planifié'), findsNothing);
+    },
+  );
+
+  /// « Réunion 14-18 | 14:00 – 18:00 » for each bar under the grid.
+  List<String> bars(WidgetTester tester) => [
+    for (final bar in tester.widgetList<EventBar>(find.byType(EventBar)))
+      '${bar.title} | ${bar.detail}',
+  ];
+
+  testWidgets(
+    'the schedule is also read a month at a time, on a grid then in a list: the month turns from a scout year to the one beside it, up to the last month of the last year, and another year opens on the same month',
+    (tester) async {
+      var read = page();
+      final fake = server(schedule: () => read);
+      await pumpApp(tester, fake, user: baloo, location: '/schedule');
+      await wholePage(tester);
+      expect(find.byType(MonthGrid), findsNothing);
+      await press(tester, find.byTooltip('Grille du mois'));
+      expect(find.byType(MonthGrid), findsOneWidget);
+      expect(find.text('décembre 2026'), findsOneWidget);
+      expect(find.text('Rien de prévu ce mois-ci.'), findsOneWidget);
+      expect(find.text('Déjà passé'), findsNothing);
+
+      await press(tester, find.byTooltip('Mois suivant'));
+      expect(bars(tester), [
+        'Réunion 9h30-17 | 09:30 – 17:00',
+        'Pour les staffs, CU | 20:00 – 22:30 · Local du SU',
+      ]);
+      await press(tester, find.byType(EventBar).first);
+      expect(find.text('Modifier'), findsNothing);
+
+      for (var month = 1; month < 5; month++) {
+        await press(tester, find.byTooltip('Mois précédent'));
+      }
+      expect(find.text('septembre 2026'), findsOneWidget);
+      read = page(
+        year: 2025,
+        activities: [
+          activity(6, '2026-08-02', title: 'Réunion d’été'),
+          activity(7, '2025-08-03', title: 'Une autre année'),
+        ],
+      );
+      await press(tester, find.byTooltip('Mois précédent'));
+      expect(fake.requests.last.query, {'year': '2025'});
+      expect(find.text('août 2026'), findsOneWidget);
+      expect(find.text('2025-2026'), findsOneWidget);
+      expect(bars(tester), ['Réunion d’été | 14:00 – 18:00']);
+
+      read = page();
+      await press(tester, find.byTooltip('Année suivante'));
+      expect(fake.requests.last.query, {'year': '2026'});
+      expect(find.text('août 2027'), findsOneWidget);
+      final asked = fake.requests.length;
+      await press(tester, find.byTooltip('Mois suivant'));
+      expect(find.text('août 2027'), findsOneWidget);
+      expect(fake.requests, hasLength(asked));
+
+      await press(tester, find.byTooltip('Liste de l’année'));
+      expect(find.byType(MonthGrid), findsNothing);
+      expect(find.text('Déjà passé'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a month of another scout year that cannot be read says so, not that nothing is planned in it',
+    (tester) async {
+      final fake = server();
+      await pumpApp(tester, fake, user: baloo, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.byTooltip('Grille du mois'));
+      fake.offline = true;
+      await press(tester, find.byTooltip('Année précédente'));
+      expect(find.text('décembre 2025'), findsOneWidget);
+      expect(find.text('Rien de prévu ce mois-ci.'), findsNothing);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'under the grid, a tap on an activity offers the unit staff to change it or to delete it, and a draft is said to be one',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(
+          writes: true,
+          activities: [
+            activity(8, '2026-12-06'),
+            activity(9, '2026-12-13', title: 'Réunion à publier', draft: true),
+          ],
+        ),
+        more: {
+          'DELETE /api/schedule/activities/8': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.byTooltip('Grille du mois'));
+      expect(bars(tester), [
+        'Réunion 14-18 | 14:00 – 18:00',
+        'Réunion à publier | Brouillon · 14:00 – 18:00',
+      ]);
+      expect(find.text('Modifier'), findsNothing);
+      await press(tester, find.byType(EventBar).first);
+      await press(tester, find.text('Modifier'));
+      expect(typedTitle(tester), 'Réunion 14-18');
+      await press(tester, find.byTooltip('Annuler'));
+      await press(tester, find.text('Supprimer'));
+      await press(tester, find.widgetWithText(FilledButton, 'Supprimer'));
+      expect(
+        fake.requests.where(
+          (r) => r.route == 'DELETE /api/schedule/activities/8',
+        ),
+        hasLength(1),
+      );
     },
   );
 

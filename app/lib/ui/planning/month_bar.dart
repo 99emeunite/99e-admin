@@ -11,6 +11,8 @@ class MonthBar extends StatelessWidget {
     required this.month,
     required this.today,
     required this.onShow,
+    this.first,
+    this.last,
     this.trailing,
   });
 
@@ -20,6 +22,10 @@ class MonthBar extends StatelessWidget {
 
   /// Given the first day of the month to show.
   final ValueChanged<DateTime> onShow;
+
+  /// The first day of the earliest and of the latest month to turn to; any when null.
+  final DateTime? first;
+  final DateTime? last;
   final Widget? trailing;
 
   /// A phone's line has no room for the [words]: the day's number on a calendar stands for them.
@@ -65,9 +71,15 @@ class MonthBar extends StatelessWidget {
               ),
             ),
             previous: 'Mois précédent',
-            onPrevious: () => onShow(DateTime(month.year, month.month - 1)),
+            onPrevious: switch (first) {
+              final first? when !month.isAfter(first) => null,
+              _ => () => onShow(DateTime(month.year, month.month - 1)),
+            },
             next: 'Mois suivant',
-            onNext: () => onShow(DateTime(month.year, month.month + 1)),
+            onNext: switch (last) {
+              final last? when !month.isBefore(last) => null,
+              _ => () => onShow(DateTime(month.year, month.month + 1)),
+            },
             back: DateUtils.isSameMonth(month, today)
                 ? null
                 : _todayButton(words: box.maxWidth >= 500),
@@ -79,15 +91,18 @@ class MonthBar extends StatelessWidget {
   );
 }
 
-/// Whether the month is a [grid] above its list, or its list alone.
+/// Whether the month is a [grid] above its list, or a list alone: the month's, unless [list] names
+/// another.
 class MonthViewButtons extends StatelessWidget {
   const MonthViewButtons({
     super.key,
     required this.grid,
+    this.list = 'Liste du mois',
     required this.onChanged,
   });
 
   final bool grid;
+  final String list;
   final ValueChanged<bool> onChanged;
 
   @override
@@ -102,12 +117,12 @@ class MonthViewButtons extends StatelessWidget {
       borderColor: scheme.outline,
       selectedBorderColor: scheme.outline,
       fillColor: scheme.primaryContainer,
-      children: const [
-        Tooltip(
+      children: [
+        const Tooltip(
           message: 'Grille du mois',
           child: AppIcon(AppIcons.calendarDots),
         ),
-        Tooltip(message: 'Liste du mois', child: AppIcon(AppIcons.listBullets)),
+        Tooltip(message: list, child: const AppIcon(AppIcons.listBullets)),
       ],
     );
   }

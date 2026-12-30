@@ -5,6 +5,12 @@ import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
+import '../planning/month_bar.dart';
+import '../planning/month_grid.dart';
+import '../planning/month_list.dart';
+import '../planning/month_planning.dart';
+import '../planning/month_swipe.dart';
+import '../rooms/event_colors.dart';
 import '../scope.dart';
 import '../shell.dart';
 import '../year_bar.dart';
@@ -12,6 +18,8 @@ import 'schedule_dialogs.dart';
 import 'schedule_texts.dart';
 
 enum _ActivityAction { edit, delete }
+
+const _councilTitle = 'Pour les staffs, CU';
 
 /// What a line of the schedule shows: an activity, or a council added in the CU.
 typedef _Entry = ({
@@ -23,8 +31,9 @@ typedef _Entry = ({
 });
 
 /// The unit's schedule, a scout year at a time: its meetings, weekends, camps and other activities
-/// among the councils of the CU, those to come by month, then those over. The unit staff plans
-/// them; the Google Calendar of the meetings holds the same, and what changes there changes here.
+/// among the councils of the CU, in a list by month, those to come then those over, or a month at a
+/// time on a grid. The unit staff plans them; the Google Calendar of the meetings holds the same,
+/// and what changes there changes here.
 /// What it plans for a year to come may be a draft, its own to read until it publishes it.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
@@ -37,6 +46,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
   SchedulePage? _page;
   int? _year;
   Object? _error;
+
+  /// The month the grid shows, by its first day: always one of the scout year shown.
+  DateTime? _month;
+
+  /// A month on a grid, instead of the list of the year.
+  var _grid = false;
+
+  /// The activity whose bar is open, under the grid, on what the unit staff does with it.
+  int? _opened;
 
   @override
   void initState() {
@@ -56,6 +74,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
       setState(() {
         _page = page;
         _year = page.year;
+        _month ??= DateTime(page.today.year, page.today.month);
         _error = null;
       });
     } catch (e) {
@@ -64,11 +83,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
   }
 
   Future<void> _choose(int year) async {
+    final month = _month!;
     setState(() {
       _year = year;
+      _month = DateTime(year + month.year - scoutYearOf(month), month.month);
       _error = null;
     });
     await _load();
+  }
+
+  void _show(DateTime month) {
+    setState(() => _month = month);
+    final year = scoutYearOf(month);
+    if (year != _year) _choose(year);
   }
 
   /// Opens [form], then shows what it may have changed.
@@ -171,7 +198,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
   Widget _council(ScheduleCouncil c) => ListTile(
     contentPadding: EdgeInsets.zero,
     leading: const AppIcon(AppIcons.calendarDots),
-    title: const Text('Pour les staffs, CU'),
+    title: const Text(_councilTitle),
     subtitle: Text(
       [scheduleWhen(c.day, c.day, c.startsAt, c.endsAt), ?c.place].join(' · '),
     ),
@@ -230,6 +257,113 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
           ? '1 changement n’est pas encore dans Google Agenda.'
           : '${agenda.due} changements ne sont pas encore dans Google Agenda.',
       style: theme.textTheme.bodySmall,
+    );
+  }
+
+  EventColors _colors(_Entry e, ColorScheme scheme) => switch (e.activity) {
+    ScheduleActivity(draft: true) => (
+      ground: scheme.surface,
+      ink: scheme.onSurface,
+      outline: scheme.primary,
+    ),
+    final activity => meetingColors(
+      scheme,
+      souper: activity?.kind == ActivityKind.souper,
+      forLeaders: activity == null,
+    ),
+  };
+
+  /// What a bar says of when it is, beside its day.
+  String? _hours(DateTime from, DateTime to, String? startsAt, String? endsAt) {
+    if (to != from) return scheduleWhen(from, to, startsAt, endsAt);
+    return startsAt == null ? null : '$startsAt – $endsAt';
+  }
+
+  Widget _bar(SchedulePage page, _Entry e) {
+    final colors = _colors(e, Theme.of(context).colorScheme);
+    final a = e.activity;
+    if (a == null) {
+      final c = e.council!;
+      return EventBar(
+        colors: colors,
+        title: _councilTitle,
+        detail: [
+          ?_hours(c.day, c.day, c.startsAt, c.endsAt),
+          ?c.place,
+        ].join(' · '),
+      );
+    }
+    return EventBar(
+      colors: colors,
+      title: a.title,
+      detail: [
+        if (a.draft) 'Brouillon',
+        ?_hours(a.fromDay, a.toDay, a.startsAt, a.endsAt),
+        ?unusualSections(a, page.sections),
+      ].join(' · '),
+      onTap: page.writes
+          ? () => setState(() => _opened = _opened == a.id ? null : a.id)
+          : null,
+      details: page.writes && _opened == a.id
+          ? Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                FilledButton(
+                  onPressed: () => _act(_ActivityAction.edit, page, a),
+                  child: const Text('Modifier'),
+                ),
+                OutlinedButton(
+                  onPressed: () => _act(_ActivityAction.delete, page, a),
+                  child: const Text('Supprimer'),
+                ),
+              ],
+            )
+          : null,
+    );
+  }
+
+  /// The month shown, among the [entries] of its scout year; null until they are read.
+  Widget _monthPart(SchedulePage page, List<_Entry>? entries) {
+    final scheme = Theme.of(context).colorScheme;
+    final month = _month!;
+    final lastDay = DateTime(month.year, month.month + 1, 0);
+    final shown = [
+      for (final e in entries ?? const <_Entry>[])
+        if (!e.toDay.isBefore(month) && !e.fromDay.isAfter(lastDay)) e,
+    ];
+    return MonthPlanning(
+      month: month,
+      today: page.today,
+      grid: true,
+      data: (
+        planned: entries,
+        meetings: const [],
+        error: switch (_error) {
+          final error? when entries == null => errorText(error),
+          _ => null,
+        },
+        meetingsError: null,
+      ),
+      marks: [
+        for (final e in shown)
+          MonthMark(
+            days: daysBetween(e.fromDay, e.toDay, null),
+            unbroken: true,
+            colors: _colors(e, scheme),
+            text: e.activity?.title ?? 'CU',
+            said: [
+              e.activity?.title ?? _councilTitle,
+              if (e.activity?.draft ?? false) 'brouillon',
+            ].join(', '),
+          ),
+      ],
+      bars: [
+        for (final e in shown)
+          (fromDay: e.fromDay, toDay: e.toDay, bar: _bar(page, e)),
+      ],
+      apart: const [],
+      empty: 'Rien de prévu ce mois-ci.',
     );
   }
 
@@ -302,65 +436,126 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     ];
     final agenda = page.writes ? _agenda(page) : null;
     final drafts = page.writes ? _drafts(page) : null;
-    return RefreshIndicator(
+    final read = page.year == _year;
+    // The months turn through a year that holds nothing, which the page does not name.
+    final years = {...page.years, _year!}.toList()
+      ..sort((a, b) => b.compareTo(a));
+    final first = DateTime(years.last, 9);
+    final last = DateTime(years.first + 1, 8);
+    Widget padded(Widget child, {double side = 16}) => Padding(
+      padding: EdgeInsets.symmetric(horizontal: side),
+      child: child,
+    );
+    Widget body(List<Widget> shown) => PlanningPage(
       onRefresh: _load,
-      child: PageBody(
-        children: [
-          if (page.years.length > 1) ...[
+      children: [
+        if (years.length > 1) ...[
+          padded(
             YearBar(
-              years: page.years,
+              years: years,
               year: _year!,
               current: scoutYearOf(page.today),
               label: scoutYearLabel,
               onShow: _choose,
             ),
-            const SizedBox(height: 16),
-          ],
-          if (page.year != _year)
-            _error == null
-                ? const Center(child: CircularProgressIndicator())
-                : Text(errorText(_error!))
-          else ...[
-            if (page.writes) ...[
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  FilledButton.icon(
-                    icon: const Icon(LineIcons.plus),
-                    label: const Text('Planifier des réunions'),
-                    onPressed: () => _open(
-                      ScheduleActivityDialog(page: page, several: true),
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    icon: const Icon(LineIcons.plus),
-                    label: const Text('Ajouter une activité'),
-                    onPressed: () => _open(ScheduleActivityDialog(page: page)),
-                  ),
-                  OutlinedButton(
-                    onPressed: () => _open(MeetingTemplatesDialog(page: page)),
-                    child: const Text('Horaires types'),
-                  ),
-                ],
-              ),
-              if (agenda != null) ...[const SizedBox(height: 8), agenda],
-              if (drafts != null) ...[const SizedBox(height: 16), drafts],
-              const SizedBox(height: 16),
-            ],
-            if (entries.isEmpty)
-              Text(
-                'Rien n’est planifié en ${scoutYearLabel(page.year)} pour l’instant.',
-              ),
-            ..._byMonth(page, toCome),
-            if (over.isNotEmpty) ...[
-              SizedBox(height: toCome.isEmpty ? 0 : 24),
-              Text('Déjà passé', style: theme.textTheme.titleLarge),
-              for (final e in over) _line(page, e),
-            ],
-          ],
+          ),
+          const SizedBox(height: 16),
         ],
-      ),
+        padded(
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: page.writes && read
+                      ? FilledButton.icon(
+                          icon: const Icon(LineIcons.plus),
+                          label: const Text('Planifier des réunions'),
+                          onPressed: () => _open(
+                            ScheduleActivityDialog(page: page, several: true),
+                          ),
+                        )
+                      : null,
+                ),
+              ),
+              MonthViewButtons(
+                grid: _grid,
+                list: 'Liste de l’année',
+                onChanged: (grid) => setState(() => _grid = grid),
+              ),
+            ],
+          ),
+        ),
+        if (page.writes && read) ...[
+          const SizedBox(height: 8),
+          padded(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  icon: const Icon(LineIcons.plus),
+                  label: const Text('Ajouter une activité'),
+                  onPressed: () => _open(ScheduleActivityDialog(page: page)),
+                ),
+                OutlinedButton(
+                  onPressed: () => _open(MeetingTemplatesDialog(page: page)),
+                  child: const Text('Horaires types'),
+                ),
+              ],
+            ),
+          ),
+          if (agenda != null) ...[const SizedBox(height: 8), padded(agenda)],
+          if (drafts != null) ...[const SizedBox(height: 16), padded(drafts)],
+        ],
+        ...shown,
+      ],
     );
+    if (_grid) {
+      return MonthSwipe(
+        month: _month!,
+        onShow: _show,
+        first: first,
+        last: last,
+        builder: (_, slide) => body([
+          const SizedBox(height: 8),
+          padded(
+            MonthBar(
+              month: _month!,
+              today: page.today,
+              onShow: _show,
+              first: first,
+              last: last,
+            ),
+            side: 8,
+          ),
+          slide(_monthPart(page, read ? entries : null)),
+        ]),
+      );
+    }
+    return body([
+      const SizedBox(height: 16),
+      if (!read)
+        padded(
+          _error == null
+              ? const Center(child: CircularProgressIndicator())
+              : Text(errorText(_error!)),
+        )
+      else ...[
+        if (entries.isEmpty)
+          padded(
+            Text(
+              'Rien n’est planifié en ${scoutYearLabel(page.year)} pour l’instant.',
+            ),
+          ),
+        for (final line in _byMonth(page, toCome)) padded(line),
+        if (over.isNotEmpty) ...[
+          SizedBox(height: toCome.isEmpty ? 0 : 24),
+          padded(Text('Déjà passé', style: theme.textTheme.titleLarge)),
+          const SizedBox(height: 8),
+          for (final line in _byMonth(page, over)) padded(line),
+        ],
+      ],
+    ]);
   }
 }

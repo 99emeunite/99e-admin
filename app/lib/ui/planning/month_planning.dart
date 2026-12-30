@@ -150,7 +150,9 @@ class _MonthPlanningState extends State<MonthPlanning> {
                   padding: EdgeInsets.all(16),
                   child: Center(child: CircularProgressIndicator()),
                 )
-              else if (listed.isEmpty && widget.apart.isEmpty)
+              else if (data.planned != null &&
+                  listed.isEmpty &&
+                  widget.apart.isEmpty)
                 Text(widget.empty),
               for (final day in listed)
                 DayRow(
