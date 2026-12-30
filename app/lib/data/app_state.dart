@@ -2586,12 +2586,29 @@ class AppState extends ChangeNotifier {
       ),
   ];
 
+  List<ScheduleActivity> _scheduleActivities(dynamic list) => [
+    for (final a in list as List)
+      ScheduleActivity.fromJson(a as Map<String, dynamic>),
+  ];
+
+  List<ScheduleCouncil> _scheduleCouncils(dynamic list) => [
+    for (final c in (list as List).cast<Map<String, dynamic>>())
+      (
+        day: DateTime.parse(c['day'] as String),
+        startsAt: c['startsAt'] as String?,
+        endsAt: c['endsAt'] as String?,
+        place: c['place'] as String?,
+      ),
+  ];
+
   /// The unit's schedule in the scout year that starts in [year], the one under way if null.
   Future<SchedulePage> schedule([int? year]) async {
     final data =
         await _read(year == null ? '/api/schedule' : '/api/schedule?year=$year')
             as Map;
     final agenda = data['agenda'] as Map;
+    // A page kept on the device since before it was told has none.
+    final beside = data['beside'] as Map?;
     return (
       writes: data['writes'] as bool,
       today: DateTime.parse(data['today'] as String),
@@ -2618,19 +2635,12 @@ class AppState extends ChangeNotifier {
             endsAt: t['endsAt'] as String,
           ),
       ],
-      activities: [
-        for (final a in data['activities'] as List)
-          ScheduleActivity.fromJson(a as Map<String, dynamic>),
-      ],
-      councils: [
-        for (final c in (data['councils'] as List).cast<Map<String, dynamic>>())
-          (
-            day: DateTime.parse(c['day'] as String),
-            startsAt: c['startsAt'] as String?,
-            endsAt: c['endsAt'] as String?,
-            place: c['place'] as String?,
-          ),
-      ],
+      activities: _scheduleActivities(data['activities']),
+      councils: _scheduleCouncils(data['councils']),
+      beside: (
+        activities: _scheduleActivities(beside?['activities'] ?? const []),
+        councils: _scheduleCouncils(beside?['councils'] ?? const []),
+      ),
       agenda: (
         linked: agenda['linked'] as bool,
         receives: agenda['receives'] as bool,

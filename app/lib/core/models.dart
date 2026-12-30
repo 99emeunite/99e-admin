@@ -2703,7 +2703,8 @@ typedef ScheduleAgenda = ({bool linked, bool receives, int due, bool failed});
 
 /// The unit's schedule in the scout year that starts in [year], one of [years], the latest first.
 /// [writes]: the unit staff and the administrators. [today] is the day in Belgium. [drafts]: what
-/// is planned in that year is a draft, until it is published.
+/// is planned in that year is a draft, until it is published. [beside]: what its months show of the
+/// years beside it, the September after it and what goes on into its first.
 typedef SchedulePage = ({
   bool writes,
   DateTime today,
@@ -2714,6 +2715,7 @@ typedef SchedulePage = ({
   List<MeetingTemplate> templates,
   List<ScheduleActivity> activities,
   List<ScheduleCouncil> councils,
+  ({List<ScheduleActivity> activities, List<ScheduleCouncil> councils}) beside,
   ScheduleAgenda agenda,
 });
 

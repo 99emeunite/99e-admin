@@ -22,19 +22,13 @@ int _daysBetween(DateTime from, DateTime to) => DateTime.utc(
   to.day,
 ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
 
-/// Plans an activity in the schedule of [page], or changes [activity]; with [several], a meeting
-/// on each of the days chosen, all at the same hours.
+/// Plans an activity in the schedule of [page], a meeting on each of the days chosen, all at the
+/// same hours; or changes [activity].
 class ScheduleActivityDialog extends StatefulWidget {
-  const ScheduleActivityDialog({
-    super.key,
-    required this.page,
-    this.activity,
-    this.several = false,
-  });
+  const ScheduleActivityDialog({super.key, required this.page, this.activity});
 
   final SchedulePage page;
   final ScheduleActivity? activity;
-  final bool several;
 
   @override
   State<ScheduleActivityDialog> createState() => _ScheduleActivityDialogState();
@@ -45,6 +39,7 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
   late var _kind = widget.activity?.kind ?? ActivityKind.meeting;
   late var _from = widget.activity?.fromDay ?? widget.page.today;
   late var _to = widget.activity?.toDay ?? widget.page.today;
+  late var _templates = widget.page.templates;
   final _days = <DateTime>{};
   late var _month = DateTime(widget.page.today.year, widget.page.today.month);
   late var _timed =
@@ -97,11 +92,25 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
   bool get _single =>
       _kind.oneDay && widget.activity?.fromDay == widget.activity?.toDay;
 
-  List<(DateTime, DateTime)> get _periods => widget.several
+  bool get _several => widget.activity == null && _kind == ActivityKind.meeting;
+
+  List<(DateTime, DateTime)> get _periods => _several
       ? [for (final day in _days.toList()..sort()) (day, day)]
       : [(_from, _single ? _from : _to)];
 
   bool get _oneDay => _periods.every((p) => p.$1 == p.$2);
+
+  bool _applied(MeetingTemplate t) =>
+      _timed && _start == hourOf(t.startsAt) && _end == hourOf(t.endsAt);
+
+  Future<void> _openTemplates() => showDialog<void>(
+    context: context,
+    builder: (_) => MeetingTemplatesDialog(
+      year: widget.page.year,
+      templates: _templates,
+      onChanged: (templates) => setState(() => _templates = templates),
+    ),
+  );
 
   Widget _daysChosen(ThemeData theme) {
     final days = _days.toList()..sort();
@@ -154,11 +163,7 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
         _sectionIds.isNotEmpty &&
         _title.text.trim().isNotEmpty;
     return FormDialog(
-      title: widget.several
-          ? 'Planifier des réunions'
-          : activity == null
-          ? 'Ajouter une activité'
-          : 'Modifier l’activité',
+      title: activity == null ? 'Ajouter une activité' : 'Modifier l’activité',
       save: busy || !complete
           ? null
           : () => save(
@@ -177,24 +182,25 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
             ),
       children: [
         if (error case final error?) FormError(error),
-        if (widget.several)
-          _daysChosen(theme)
-        else ...[
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              for (final kind in ActivityKind.values)
-                ChoiceChip(
-                  label: Text(kind.label),
-                  selected: kind == _kind,
-                  onSelected: (_) => _change(() {
-                    _kind = kind;
-                    _timed = kind == ActivityKind.meeting;
-                  }),
-                ),
-            ],
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final kind in ActivityKind.values)
+              ChoiceChip(
+                label: Text(kind.label),
+                selected: kind == _kind,
+                onSelected: (_) => _change(() {
+                  _kind = kind;
+                  _timed = kind == ActivityKind.meeting;
+                }),
+              ),
+          ],
+        ),
+        if (_several) ...[
+          const SizedBox(height: 8),
+          _daysChosen(theme),
+        ] else ...[
           // The last day follows the first: an activity put off keeps its length.
           DayTile(
             label: _single ? 'Jour' : 'Premier jour',
@@ -225,20 +231,30 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
               style: TextStyle(color: theme.colorScheme.error),
             ),
         ],
-        if (_kind == ActivityKind.meeting && page.templates.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text('Horaires types', style: theme.textTheme.titleSmall),
-          const SizedBox(height: 4),
+        if (_kind == ActivityKind.meeting) ...[
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Horaires types',
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              TextButton(onPressed: _openTemplates, child: const Text('Gérer')),
+            ],
+          ),
           Wrap(
             spacing: 8,
             runSpacing: 4,
             children: [
-              for (final t in page.templates)
-                ActionChip(
+              for (final t in _templates)
+                ChoiceChip(
                   label: Text(
                     '${t.name} · ${shortHours(t.startsAt, t.endsAt)}',
                   ),
-                  onPressed: () => _change(() {
+                  selected: _applied(t),
+                  onSelected: (_) => _change(() {
                     _timed = true;
                     _start = hourOf(t.startsAt);
                     _end = hourOf(t.endsAt);
@@ -439,25 +455,35 @@ class _DaysPicker extends StatelessWidget {
   }
 }
 
-/// The meeting templates of the schedule of [page], added, changed and deleted.
+/// The meeting templates, added, changed and deleted; [onChanged] is given those there are then.
 class MeetingTemplatesDialog extends StatefulWidget {
-  const MeetingTemplatesDialog({super.key, required this.page});
+  const MeetingTemplatesDialog({
+    super.key,
+    required this.year,
+    required this.templates,
+    required this.onChanged,
+  });
 
-  final SchedulePage page;
+  /// The scout year of the page they are read with.
+  final int year;
+  final List<MeetingTemplate> templates;
+  final ValueChanged<List<MeetingTemplate>> onChanged;
 
   @override
   State<MeetingTemplatesDialog> createState() => _MeetingTemplatesDialogState();
 }
 
 class _MeetingTemplatesDialogState extends State<MeetingTemplatesDialog> {
-  late var _templates = widget.page.templates;
+  late var _templates = widget.templates;
 
   Future<void> _do(Future<Object?> Function() change) async {
     final app = context.readApp;
     try {
       await change();
-      final page = await app.schedule(widget.page.year);
-      if (mounted) setState(() => _templates = page.templates);
+      final page = await app.schedule(widget.year);
+      if (!mounted) return;
+      setState(() => _templates = page.templates);
+      widget.onChanged(page.templates);
     } catch (e) {
       if (mounted) showError(context, e);
     }

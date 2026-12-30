@@ -52,6 +52,14 @@ describe('Calendrier: the unit’s schedule', () => {
     assert.equal((await as('Hathi', 'GET', '/api/schedule?year=x')).data.field, 'year');
   });
 
+  test('the months of a scout year also show the September after it, when it ends in practice, and what goes on into its first, both told apart from what is of the year', async () => {
+    const { plan, open, planned } = await withSchedule();
+    await plan(['2026-09-06', '2027-08-29', '2027-09-05', '2027-09-30', '2027-10-03']);
+    await plan([{ fromDay: '2026-08-29', toDay: '2026-09-01' }, { fromDay: '2026-08-25', toDay: '2026-08-31' }], { kind: 'camp', title: 'Grand camp' });
+    assert.deepEqual(await planned('Baloo'), ['2026-09-06 14:00-18:00 Réunion 14-18', '2027-08-29 14:00-18:00 Réunion 14-18']);
+    assert.deepEqual((await open('Baloo')).beside.activities.map((a) => a.fromDay), ['2026-08-29', '2027-09-05', '2027-09-30']);
+  });
+
   test('an activity is a meeting, a weekend, a camp or something else, of whole days or with hours, for the sections chosen: those of the animés unless the unit staff says otherwise', async () => {
     const { plan, open, sections, animes } = await withSchedule();
     await plan([{ fromDay: '2026-10-16', toDay: '2026-10-18' }], { kind: 'weekend', startsAt: null, endsAt: null, title: 'Weekend de Toussaint' });
@@ -420,6 +428,9 @@ describe('Calendrier: the drafts of the scout year to come, in another Google Ca
     }
     const underWay = await open('Baloo', NEXT - 1);
     assert.deepEqual([underWay.drafts, underWay.activities.map((a) => a.draft)], [false, [false]]);
+    await plan([`${NEXT}-09-05`]);
+    const september = async (who) => (await open(who, NEXT - 1)).beside.activities.map((a) => a.draft);
+    assert.deepEqual([await september('Hathi'), await september('Baloo')], [[true], []]);
   });
 
   test('the unit staff publishes the scout year to come: its drafts move to the meetings’ calendar, an event with the description it had, and every member reads them; what is planned in that year from then on is published at once, and an animateur publishes nothing', async () => {

@@ -288,8 +288,10 @@ export function addScheduleRoutes(r, db, meetings, sync) {
   };
 
   // An activity is of the scout year of its first day. The years to choose from: those that hold
-  // something, the one under way and, for who plans it before it starts, the next. What Google
-  // answers too late is there the next time.
+  // something, the one under way and, for who plans it before it starts, the next. A year ends in
+  // practice about the middle of September: [beside] is what its months show of the years beside it,
+  // the September after it and what goes on into its first. What Google answers too late is there the
+  // next time.
   r.add('GET', '/api/schedule', async (ctx) => {
     const synced = await Promise.race([sync(), wait(GOOGLE_WAIT_MS, null, { ref: false })]);
     const day = today();
@@ -298,6 +300,9 @@ export function addScheduleRoutes(r, db, meetings, sync) {
     const year = asked === null ? current : int(asked, 1900, 2100, 'year');
     const plans = writes(ctx);
     const theirs = plans ? '1' : 'NOT draft';
+    const [first, last] = yearDays(year);
+    const september = [`${year + 1}-09-01`, `${year + 1}-09-30`];
+    const councils = db.prepare('SELECT day, starts_at AS startsAt, ends_at AS endsAt, place FROM cu_meetings WHERE added AND day BETWEEN ? AND ? ORDER BY day');
     const held = db.prepare(`SELECT from_day AS day FROM schedule_activities WHERE ${theirs} UNION SELECT day FROM cu_meetings WHERE added`).all();
     return {
       writes: plans,
@@ -307,8 +312,12 @@ export function addScheduleRoutes(r, db, meetings, sync) {
       years: [...new Set([current, ...(plans ? [current + 1] : []), ...held.map((h) => scoutYearOf(h.day))])].sort((a, b) => b - a),
       sections: sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, usual: usual(s) })),
       templates: db.prepare('SELECT id, name, starts_at, ends_at FROM schedule_templates ORDER BY starts_at, ends_at, id').all().map(templateJson),
-      activities: activities(`${theirs} AND from_day BETWEEN ? AND ?`, ...yearDays(year)).map(activityJson),
-      councils: db.prepare('SELECT day, starts_at AS startsAt, ends_at AS endsAt, place FROM cu_meetings WHERE added AND day BETWEEN ? AND ? ORDER BY day').all(...yearDays(year)),
+      activities: activities(`${theirs} AND from_day BETWEEN ? AND ?`, first, last).map(activityJson),
+      councils: councils.all(first, last),
+      beside: {
+        activities: activities(`${theirs} AND (from_day BETWEEN ? AND ? OR (from_day < ? AND to_day >= ?))`, ...september, first, first).map(activityJson),
+        councils: councils.all(...september),
+      },
       agenda: { linked: !!meetings.linked()?.calendar_id, receives: meetings.receives(), due: meetings.due(), failed: synced === false },
     };
   });

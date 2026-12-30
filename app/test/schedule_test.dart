@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:admin_scouts/core/models.dart';
+import 'package:admin_scouts/ui/dialogs.dart';
 import 'package:admin_scouts/ui/planning/month_grid.dart';
 import 'package:admin_scouts/ui/planning/month_list.dart';
 import 'package:admin_scouts/ui/schedule/schedule_texts.dart';
@@ -53,6 +54,7 @@ Map<String, dynamic> page({
   int year = 2026,
   bool drafts = false,
   List<Map<String, dynamic>>? activities,
+  List<Map<String, dynamic>> beside = const [],
   Map<String, dynamic> agenda = const {
     'linked': true,
     'receives': true,
@@ -108,6 +110,7 @@ Map<String, dynamic> page({
           },
         ]
       : [],
+  'beside': {'activities': beside, 'councils': const []},
   'agenda': agenda,
 };
 
@@ -178,13 +181,7 @@ void main() {
           tester.getTopLeft(find.text(text)).dy,
       ];
       expect(over, [...over]..sort());
-      for (final only in [
-        'Planifier des réunions',
-        'Ajouter une activité',
-        'Horaires types',
-      ]) {
-        expect(find.text(only), findsNothing);
-      }
+      expect(find.text('Ajouter une activité'), findsNothing);
       expect(find.byType(PopupMenuButton<Object>), findsNothing);
       expect(
         find.byTooltip('Actions pour Réunion 14-18 du 04/10/2026'),
@@ -256,7 +253,7 @@ void main() {
   ];
 
   testWidgets(
-    'the schedule is also read a month at a time, on a grid then in a list: the month turns from a scout year to the one beside it, up to the last month of the last year, and another year opens on the same month',
+    'the schedule is also read a month at a time, on a grid then in a list: September is of the scout year that ends and of the one that starts, October opens the next and August the one before, up to the last September, and another year opens on the same month',
     (tester) async {
       var read = page();
       final fake = server(schedule: () => read);
@@ -281,26 +278,47 @@ void main() {
         await press(tester, find.byTooltip('Mois précédent'));
       }
       expect(find.text('septembre 2026'), findsOneWidget);
-      read = page(
+      final before = page(
         year: 2025,
-        activities: [
-          activity(6, '2026-08-02', title: 'Réunion d’été'),
-          activity(7, '2025-08-03', title: 'Une autre année'),
-        ],
+        activities: [activity(6, '2026-08-02', title: 'Réunion d’été')],
+        beside: [activity(7, '2026-09-06', title: 'Journée de passages')],
       );
+      read = before;
       await press(tester, find.byTooltip('Mois précédent'));
       expect(fake.requests.last.query, {'year': '2025'});
       expect(find.text('août 2026'), findsOneWidget);
       expect(find.text('2025-2026'), findsOneWidget);
       expect(bars(tester), ['Réunion d’été | 14:00 – 18:00']);
 
+      var asked = fake.requests.length;
+      await press(tester, find.byTooltip('Mois suivant'));
+      expect(find.text('septembre 2026'), findsOneWidget);
+      expect(find.text('2025-2026'), findsOneWidget);
+      expect(bars(tester), ['Journée de passages | 14:00 – 18:00']);
+      expect(fake.requests, hasLength(asked));
+      await press(tester, find.byTooltip('Liste de l’année'));
+      expect(find.text('Journée de passages'), findsNothing);
+      await press(tester, find.byTooltip('Grille du mois'));
+
+      read = page();
+      await press(tester, find.byTooltip('Mois suivant'));
+      expect(fake.requests.last.query, {'year': '2026'});
+      expect(find.text('octobre 2026'), findsOneWidget);
+      expect(find.text('2026-2027'), findsOneWidget);
+
+      read = before;
+      await press(tester, find.byTooltip('Année précédente'));
+      expect(find.text('octobre 2025'), findsOneWidget);
       read = page();
       await press(tester, find.byTooltip('Année suivante'));
-      expect(fake.requests.last.query, {'year': '2026'});
-      expect(find.text('août 2027'), findsOneWidget);
-      final asked = fake.requests.length;
+      for (var month = 10; month < 21; month++) {
+        await press(tester, find.byTooltip('Mois suivant'));
+      }
+      expect(find.text('septembre 2027'), findsOneWidget);
+      expect(find.text('2026-2027'), findsOneWidget);
+      asked = fake.requests.length;
       await press(tester, find.byTooltip('Mois suivant'));
-      expect(find.text('août 2027'), findsOneWidget);
+      expect(find.text('septembre 2027'), findsOneWidget);
       expect(fake.requests, hasLength(asked));
 
       await press(tester, find.byTooltip('Liste de l’année'));
@@ -363,7 +381,7 @@ void main() {
   );
 
   testWidgets(
-    'the unit staff plans a meeting on each of the days it touches, at the hours of a template, for the sections of the animés: the text for Google Agenda follows the hours',
+    'the unit staff plans a meeting on each of the days it touches, at the hours of a template, for the sections of the animés: the text for Google Agenda follows the hours, and the template is marked while they are its own',
     (tester) async {
       final fake = server(
         schedule: () => page(writes: true),
@@ -373,7 +391,8 @@ void main() {
       );
       await pumpApp(tester, fake, user: hathi, location: '/schedule');
       await wholePage(tester);
-      await press(tester, find.text('Planifier des réunions'));
+      expect(find.text('Horaires types'), findsNothing);
+      await press(tester, find.text('Ajouter une activité'));
       expect(typedTitle(tester), 'Réunion 9h30-17');
       expect(
         tester
@@ -383,8 +402,26 @@ void main() {
             .onPressed,
         isNull,
       );
+      List<String> marked() => [
+        for (final chip in tester.widgetList<ChoiceChip>(
+          find.ancestor(
+            of: find.textContaining('réunion · '),
+            matching: find.byType(ChoiceChip),
+          ),
+        ))
+          if (chip.selected) (chip.label as Text).data!,
+      ];
+      expect(marked(), ['Grande réunion · 9h30-17']);
       await press(tester, find.text('Petite réunion · 14-18'));
       expect(typedTitle(tester), 'Réunion 14-18');
+      expect(marked(), ['Petite réunion · 14-18']);
+      tester
+          .widget<HourButton>(find.byType(HourButton).last)
+          .onPicked(const TimeOfDay(hour: 17, minute: 0));
+      await tester.pumpAndSettle();
+      expect(typedTitle(tester), 'Réunion 14-17');
+      expect(marked(), isEmpty);
+      await press(tester, find.text('Petite réunion · 14-18'));
       await press(tester, find.byTooltip('Mois suivant'));
       expect(find.text('janvier 2027'), findsWidgets);
       await press(tester, find.widgetWithText(TextButton, '17'));
@@ -559,18 +596,28 @@ void main() {
   );
 
   testWidgets(
-    'the unit staff keeps the meeting templates: it adds one under a name, and deletes another',
+    'the unit staff keeps the meeting templates: from the form of a meeting, it adds one under a name, offered there at once, and deletes another',
     (tester) async {
+      final kept = [...templates];
       final fake = server(
-        schedule: () => page(writes: true),
+        schedule: () => {...page(writes: true), 'templates': kept},
         more: {
-          'POST /api/schedule/templates': (_) => (201, {'ok': true}),
+          'POST /api/schedule/templates': (_) {
+            kept.add({
+              'id': 3,
+              'name': 'Réunion du soir',
+              'startsAt': '19:00',
+              'endsAt': '21:00',
+            });
+            return (201, {'ok': true});
+          },
           'DELETE /api/schedule/templates/1': (_) => (200, {'ok': true}),
         },
       );
       await pumpApp(tester, fake, user: hathi, location: '/schedule');
       await wholePage(tester);
-      await press(tester, find.text('Horaires types'));
+      await press(tester, find.text('Ajouter une activité'));
+      await press(tester, find.text('Gérer'));
       expect(find.text('de 09:30 à 17:00'), findsOneWidget);
       await press(tester, find.text('Ajouter un horaire type'));
       await tester.enterText(
@@ -578,7 +625,7 @@ void main() {
         'Réunion du soir',
       );
       await tester.pumpAndSettle();
-      await press(tester, find.text('Enregistrer'));
+      await press(tester, find.text('Enregistrer').last);
       expect(fake.bodiesOf('POST /api/schedule/templates'), [
         {'name': 'Réunion du soir', 'startsAt': '14:00', 'endsAt': '18:00'},
       ]);
@@ -589,6 +636,11 @@ void main() {
         ),
         hasLength(1),
       );
+      await press(tester, find.byTooltip('Fermer'));
+      await press(tester, find.text('Réunion du soir · 19-21'));
+      expect(typedTitle(tester), 'Réunion 19-21');
+      await press(tester, find.widgetWithText(ChoiceChip, 'Weekend'));
+      expect(find.text('Gérer'), findsNothing);
     },
   );
 

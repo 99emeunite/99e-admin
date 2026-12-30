@@ -47,7 +47,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
   int? _year;
   Object? _error;
 
-  /// The month the grid shows, by its first day: always one of the scout year shown.
+  /// The month the grid shows, by its first day: one of the scout year shown, or the September
+  /// after it.
   DateTime? _month;
 
   /// A month on a grid, instead of the list of the year.
@@ -94,6 +95,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
 
   void _show(DateTime month) {
     setState(() => _month = month);
+    // The unit's year ends about the middle of September: the month is of the year before it too.
+    if (month.month == 9 && month.year - 1 == _year) return;
     final year = scoutYearOf(month);
     if (year != _year) _choose(year);
   }
@@ -273,6 +276,35 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     ),
   };
 
+  /// The first one first.
+  List<_Entry> _entries(
+    List<ScheduleActivity> activities,
+    List<ScheduleCouncil> councils,
+  ) =>
+      [
+        for (final a in activities)
+          (
+            fromDay: a.fromDay,
+            toDay: a.toDay,
+            startsAt: a.startsAt,
+            activity: a,
+            council: null,
+          ),
+        for (final c in councils)
+          (
+            fromDay: c.day,
+            toDay: c.day,
+            startsAt: c.startsAt,
+            activity: null,
+            council: c,
+          ),
+      ]..sort((a, b) {
+        final days = a.fromDay.compareTo(b.fromDay);
+        return days != 0
+            ? days
+            : (a.startsAt ?? '').compareTo(b.startsAt ?? '');
+      });
+
   /// What a bar says of when it is, beside its day.
   String? _hours(DateTime from, DateTime to, String? startsAt, String? endsAt) {
     if (to != from) return scheduleWhen(from, to, startsAt, endsAt);
@@ -323,24 +355,27 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     );
   }
 
-  /// The month shown, among the [entries] of its scout year; null until they are read.
-  Widget _monthPart(SchedulePage page, List<_Entry>? entries) {
+  /// The month shown; [read] is false until its scout year is.
+  Widget _monthPart(SchedulePage page, {required bool read}) {
     final scheme = Theme.of(context).colorScheme;
     final month = _month!;
     final lastDay = DateTime(month.year, month.month + 1, 0);
     final shown = [
-      for (final e in entries ?? const <_Entry>[])
-        if (!e.toDay.isBefore(month) && !e.fromDay.isAfter(lastDay)) e,
+      for (final e in _entries(
+        [...page.activities, ...page.beside.activities],
+        [...page.councils, ...page.beside.councils],
+      ))
+        if (read && !e.toDay.isBefore(month) && !e.fromDay.isAfter(lastDay)) e,
     ];
     return MonthPlanning(
       month: month,
       today: page.today,
       grid: true,
       data: (
-        planned: entries,
+        planned: read ? shown : null,
         meetings: const [],
         error: switch (_error) {
-          final error? when entries == null => errorText(error),
+          final error? when !read => errorText(error),
           _ => null,
         },
         meetingsError: null,
@@ -402,30 +437,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
           : PageBody(children: [Text(errorText(_error!))]);
     }
     final theme = Theme.of(context);
-    final entries =
-        <_Entry>[
-          for (final a in page.activities)
-            (
-              fromDay: a.fromDay,
-              toDay: a.toDay,
-              startsAt: a.startsAt,
-              activity: a,
-              council: null,
-            ),
-          for (final c in page.councils)
-            (
-              fromDay: c.day,
-              toDay: c.day,
-              startsAt: c.startsAt,
-              activity: null,
-              council: c,
-            ),
-        ]..sort((a, b) {
-          final days = a.fromDay.compareTo(b.fromDay);
-          return days != 0
-              ? days
-              : (a.startsAt ?? '').compareTo(b.startsAt ?? '');
-        });
+    final entries = _entries(page.activities, page.councils);
     final toCome = [
       for (final e in entries)
         if (!e.toDay.isBefore(page.today)) e,
@@ -441,7 +453,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     final years = {...page.years, _year!}.toList()
       ..sort((a, b) => b.compareTo(a));
     final first = DateTime(years.last, 9);
-    final last = DateTime(years.first + 1, 8);
+    final last = DateTime(years.first + 1, 9);
     Widget padded(Widget child, {double side = 16}) => Padding(
       padding: EdgeInsets.symmetric(horizontal: side),
       child: child,
@@ -470,10 +482,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
                   child: page.writes && read
                       ? FilledButton.icon(
                           icon: const Icon(LineIcons.plus),
-                          label: const Text('Planifier des réunions'),
-                          onPressed: () => _open(
-                            ScheduleActivityDialog(page: page, several: true),
-                          ),
+                          label: const Text('Ajouter une activité'),
+                          onPressed: () =>
+                              _open(ScheduleActivityDialog(page: page)),
                         )
                       : null,
                 ),
@@ -487,24 +498,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
           ),
         ),
         if (page.writes && read) ...[
-          const SizedBox(height: 8),
-          padded(
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  icon: const Icon(LineIcons.plus),
-                  label: const Text('Ajouter une activité'),
-                  onPressed: () => _open(ScheduleActivityDialog(page: page)),
-                ),
-                OutlinedButton(
-                  onPressed: () => _open(MeetingTemplatesDialog(page: page)),
-                  child: const Text('Horaires types'),
-                ),
-              ],
-            ),
-          ),
           if (agenda != null) ...[const SizedBox(height: 8), padded(agenda)],
           if (drafts != null) ...[const SizedBox(height: 16), padded(drafts)],
         ],
@@ -529,7 +522,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
             ),
             side: 8,
           ),
-          slide(_monthPart(page, read ? entries : null)),
+          slide(_monthPart(page, read: read)),
         ]),
       );
     }
