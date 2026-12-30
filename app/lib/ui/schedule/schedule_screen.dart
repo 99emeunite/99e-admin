@@ -7,6 +7,7 @@ import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
+import '../year_bar.dart';
 import 'schedule_dialogs.dart';
 import 'schedule_texts.dart';
 
@@ -47,21 +48,26 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
   void reload() => _load();
 
   Future<void> _load() async {
+    final asked = _year;
     try {
-      final page = await context.readApp.schedule(_year);
-      if (!mounted) return;
+      final page = await context.readApp.schedule(asked);
+      // Another year may have been turned to meanwhile.
+      if (!mounted || asked != _year) return;
       setState(() {
         _page = page;
         _year = page.year;
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && asked == _year) setState(() => _error = e);
     }
   }
 
   Future<void> _choose(int year) async {
-    _year = year;
+    setState(() {
+      _year = year;
+      _error = null;
+    });
     await _load();
   }
 
@@ -301,55 +307,57 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
       child: PageBody(
         children: [
           if (page.years.length > 1) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final y in page.years)
-                  ChoiceChip(
-                    label: Text(scoutYearLabel(y)),
-                    selected: y == page.year,
-                    onSelected: (_) => _choose(y),
+            YearBar(
+              years: page.years,
+              year: _year!,
+              current: scoutYearOf(page.today),
+              label: scoutYearLabel,
+              onShow: _choose,
+            ),
+            const SizedBox(height: 16),
+          ],
+          if (page.year != _year)
+            _error == null
+                ? const Center(child: CircularProgressIndicator())
+                : Text(errorText(_error!))
+          else ...[
+            if (page.writes) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton.icon(
+                    icon: const Icon(LineIcons.plus),
+                    label: const Text('Planifier des réunions'),
+                    onPressed: () => _open(
+                      ScheduleActivityDialog(page: page, several: true),
+                    ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          if (page.writes) ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  icon: const Icon(LineIcons.plus),
-                  label: const Text('Planifier des réunions'),
-                  onPressed: () =>
-                      _open(ScheduleActivityDialog(page: page, several: true)),
-                ),
-                OutlinedButton.icon(
-                  icon: const Icon(LineIcons.plus),
-                  label: const Text('Ajouter une activité'),
-                  onPressed: () => _open(ScheduleActivityDialog(page: page)),
-                ),
-                OutlinedButton(
-                  onPressed: () => _open(MeetingTemplatesDialog(page: page)),
-                  child: const Text('Horaires types'),
-                ),
-              ],
-            ),
-            if (agenda != null) ...[const SizedBox(height: 8), agenda],
-            if (drafts != null) ...[const SizedBox(height: 16), drafts],
-            const SizedBox(height: 16),
-          ],
-          if (entries.isEmpty)
-            Text(
-              'Rien n’est planifié en ${scoutYearLabel(page.year)} pour l’instant.',
-            ),
-          ..._byMonth(page, toCome),
-          if (over.isNotEmpty) ...[
-            SizedBox(height: toCome.isEmpty ? 0 : 24),
-            Text('Déjà passé', style: theme.textTheme.titleLarge),
-            for (final e in over) _line(page, e),
+                  OutlinedButton.icon(
+                    icon: const Icon(LineIcons.plus),
+                    label: const Text('Ajouter une activité'),
+                    onPressed: () => _open(ScheduleActivityDialog(page: page)),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _open(MeetingTemplatesDialog(page: page)),
+                    child: const Text('Horaires types'),
+                  ),
+                ],
+              ),
+              if (agenda != null) ...[const SizedBox(height: 8), agenda],
+              if (drafts != null) ...[const SizedBox(height: 16), drafts],
+              const SizedBox(height: 16),
+            ],
+            if (entries.isEmpty)
+              Text(
+                'Rien n’est planifié en ${scoutYearLabel(page.year)} pour l’instant.',
+              ),
+            ..._byMonth(page, toCome),
+            if (over.isNotEmpty) ...[
+              SizedBox(height: toCome.isEmpty ? 0 : 24),
+              Text('Déjà passé', style: theme.textTheme.titleLarge),
+              for (final e in over) _line(page, e),
+            ],
           ],
         ],
       ),

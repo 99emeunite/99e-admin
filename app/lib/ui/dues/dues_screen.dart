@@ -12,6 +12,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../search_field.dart';
 import '../shell.dart';
+import '../year_bar.dart';
 import 'dues_dialogs.dart';
 import 'dues_emails.dart';
 import 'dues_payment.dart';
@@ -79,15 +80,17 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
 
   Future<void> _load() async {
     final app = context.readApp;
+    final asked = _yearId;
     try {
       final module = await app.duesYears();
-      final yearId = module.years.any((y) => y.id == _yearId)
-          ? _yearId
+      final yearId = module.years.any((y) => y.id == asked)
+          ? asked
           : module.years.where((y) => y.current).firstOrNull?.id;
       final dues = module.unitStaff && yearId != null
           ? await app.dues(yearId)
           : null;
-      if (!mounted) return;
+      // Another year may have been turned to meanwhile.
+      if (!mounted || asked != _yearId) return;
       setState(() {
         _module = module;
         _yearId = yearId;
@@ -95,7 +98,7 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && asked == _yearId) setState(() => _error = e);
     }
   }
 
@@ -648,17 +651,12 @@ class _DuesScreenState extends State<DuesScreen> with ReloadsWhenBack {
               'Aucune année scoute pour l’instant : un administrateur les ajoute dans Membres.',
             )
           else ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final y in module.years)
-                  ChoiceChip(
-                    label: Text(y.label),
-                    selected: y.id == _yearId,
-                    onSelected: (_) => _choose(y),
-                  ),
-              ],
+            YearBar(
+              years: module.years,
+              year: module.years.firstWhere((y) => y.id == _yearId),
+              current: module.years.firstWhere((y) => y.current),
+              label: (y) => y.label,
+              onShow: _choose,
             ),
             if (dues == null)
               Padding(

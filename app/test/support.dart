@@ -44,6 +44,9 @@ class FakeServer {
   /// The server does what it receives, but the connection is lost before its answer comes back.
   var answersLost = false;
 
+  /// While set, what it does is answered once this completes: a slow connection.
+  Completer<void>? holding;
+
   /// [key]: what a write is sent under, for the server to do it once; [token]: the session's.
   final requests =
       <
@@ -74,6 +77,7 @@ class FakeServer {
       return http.Response(jsonEncode({'error': 'not_found'}), 404);
     }
     final (status, answer) = handler(body);
+    if (holding case final held?) await held.future;
     if (answersLost) throw http.ClientException('answer lost');
     if (answer is Uint8List) return http.Response.bytes(answer, status);
     return http.Response.bytes(

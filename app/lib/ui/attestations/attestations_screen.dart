@@ -11,6 +11,7 @@ import '../person_picker.dart';
 import '../scope.dart';
 import '../search_field.dart';
 import '../shell.dart';
+import '../year_bar.dart';
 import 'attestations_dialogs.dart';
 
 /// Which attestations of the year are shown, by where they stand.
@@ -71,15 +72,17 @@ class _AttestationsScreenState extends State<AttestationsScreen>
 
   Future<void> _load() async {
     final app = context.readApp;
+    final asked = _year;
     try {
       final module = await app.attestationsModule();
-      final year = module.years.contains(_year)
-          ? _year
+      final year = module.years.contains(asked)
+          ? asked
           : module.years.firstOrNull;
       final attestations = module.unitStaff && year != null
           ? await app.attestations(year)
           : null;
-      if (!mounted) return;
+      // Another year may have been turned to meanwhile.
+      if (!mounted || asked != _year) return;
       setState(() {
         _module = module;
         _year = year;
@@ -87,7 +90,7 @@ class _AttestationsScreenState extends State<AttestationsScreen>
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && asked == _year) setState(() => _error = e);
     }
   }
 
@@ -428,19 +431,13 @@ class _AttestationsScreenState extends State<AttestationsScreen>
               )
             else ...[
               const SizedBox(height: 16),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final y in module.years)
-                    ChoiceChip(
-                      label: Text('$y'),
-                      selected: y == year,
-                      onSelected: (_) => _choose(y),
-                    ),
-                ],
+              YearBar(
+                years: module.years,
+                year: year!,
+                label: (y) => '$y',
+                onShow: _choose,
               ),
-              if (attestations == null || year == null)
+              if (attestations == null)
                 Padding(
                   padding: const EdgeInsets.only(top: 24),
                   child: _error == null

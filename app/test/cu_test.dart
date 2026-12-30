@@ -170,7 +170,8 @@ void main() {
       }
       expect(find.byTooltip('Actions pour le CU du 20/01/2027'), findsNothing);
 
-      await press(tester, find.text('2025-2026'));
+      await press(tester, find.byTooltip('Année précédente'));
+      expect(find.text('2025-2026'), findsOneWidget);
       expect(find.text('Mercredi 08/10/2025'), findsOneWidget);
       expect(find.text('Jeudi 12/11/2026'), findsNothing);
     },

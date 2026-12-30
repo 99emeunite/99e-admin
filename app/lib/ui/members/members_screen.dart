@@ -9,6 +9,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../search_field.dart';
 import '../shell.dart';
+import '../year_bar.dart';
 import 'member_search.dart';
 import 'members_year.dart';
 import 'section_screen.dart';
@@ -28,6 +29,9 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
 
   /// Null for the current one.
   int? _yearId;
+
+  /// The one turned to, until it is read.
+  ScoutYear? _asked;
   Object? _error;
   var _busy = false;
   final _search = TextEditingController();
@@ -61,18 +65,23 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
     }
   }
 
-  /// The year shown stays until the other one is read.
+  /// The members shown stay until those of the other year are read.
   Future<void> _choose(ScoutYear year) async {
     final yearId = year.current ? null : year.id;
+    setState(() => _asked = year);
     try {
       final got = await context.readApp.registry(yearId);
-      if (!mounted) return;
+      // Another year may have been turned to meanwhile.
+      if (!mounted || _asked != year) return;
       setState(() {
         _registry = got;
         _yearId = yearId;
+        _asked = null;
       });
     } catch (e) {
-      if (mounted) showError(context, e);
+      if (!mounted || _asked != year) return;
+      setState(() => _asked = null);
+      showError(context, e);
     }
   }
 
@@ -200,20 +209,23 @@ class _MembersScreenState extends State<MembersScreen> with ReloadsWhenBack {
                 ),
               ],
             ] else
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
+              Row(
                 children: [
-                  for (final y in registry.years)
-                    ChoiceChip(
-                      label: Text(y.label),
-                      selected: y.id == year.id,
-                      onSelected: (_) => _choose(y),
+                  Expanded(
+                    child: YearBar(
+                      years: registry.years,
+                      year: registry.years.firstWhere(
+                        (y) => y.id == (_asked ?? year).id,
+                      ),
+                      current: registry.years.firstWhere((y) => y.current),
+                      label: (y) => y.label,
+                      onShow: _choose,
                     ),
+                  ),
                   if (admin)
-                    ActionChip(
-                      avatar: const AppIcon(AppIcons.pencilSimple),
-                      label: const Text('Années scoutes'),
+                    IconButton(
+                      tooltip: 'Années scoutes',
+                      icon: const AppIcon(AppIcons.pencilSimple),
                       onPressed: _openYears,
                     ),
                 ],

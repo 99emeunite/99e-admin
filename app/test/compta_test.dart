@@ -187,7 +187,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(label(current)));
+      await tester.tap(find.byTooltip('Année précédente'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
@@ -224,7 +224,7 @@ void main() {
       expect(find.text('1\u00a0812,45\u00a0€'), findsOneWidget);
       expect(find.text('527,55\u00a0€'), findsOneWidget);
 
-      await tester.tap(find.text(label(current + 1)));
+      await tester.tap(find.byTooltip('Année suivante'));
       await tester.pumpAndSettle();
       expect(find.text('0,00\u00a0€'), findsOneWidget);
       expect(find.text('42,50\u00a0€'), findsOneWidget);
@@ -377,7 +377,7 @@ void main() {
       );
       expect(find.widgetWithText(FilledButton, 'Dépense'), findsNothing);
 
-      await tester.tap(find.text(label(current + 1)));
+      await tester.tap(find.byTooltip('Année suivante'));
       await tester.pumpAndSettle();
       expect(find.widgetWithText(FilledButton, 'Dépense'), findsOneWidget);
     },

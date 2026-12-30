@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:admin_scouts/core/models.dart';
 import 'package:admin_scouts/ui/schedule/schedule_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -168,9 +170,62 @@ void main() {
         find.byTooltip('Actions pour Réunion 14-18 du 04/10/2026'),
         findsNothing,
       );
+    },
+  );
 
-      await press(tester, find.text('2025-2026'));
-      expect(fake.requests.last.query, {'year': '2025'});
+  testWidgets(
+    'the scout years take one line of a narrow phone: the arrows turn from one to the next, as fast as they are touched, up to the last on each side, and « Année en cours » comes back',
+    (tester) async {
+      var read = 2026;
+      final fake = server(
+        schedule: () => {
+          ...page(year: read, activities: []),
+          'years': [2027, 2026, 2025, 2024, 2023],
+        },
+      );
+      await pumpApp(tester, fake, user: baloo, location: '/schedule');
+      await tester.binding.setSurfaceSize(const Size(320, 640));
+      await tester.pumpAndSettle();
+      expect(find.text('2026-2027'), findsOneWidget);
+      expect(find.text('Année en cours'), findsNothing);
+
+      final before = find.byTooltip('Année précédente');
+      final slow = fake.holding = Completer();
+      read = 2025;
+      await tester.tap(before);
+      await tester.pump();
+      expect(find.text('2025-2026'), findsOneWidget);
+      fake.holding = null;
+      read = 2024;
+      await tester.tap(before);
+      await tester.pumpAndSettle();
+      slow.complete();
+      await tester.pumpAndSettle();
+      expect(fake.requests.last.query, {'year': '2024'});
+      expect(
+        find.text('Rien n’est planifié en 2024-2025 pour l’instant.'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getCenter(find.text('Année en cours')).dy,
+        tester.getCenter(find.text('2024-2025')).dy,
+      );
+
+      read = 2023;
+      await press(tester, before);
+      final asked = fake.requests.length;
+      await press(tester, before);
+      expect(fake.requests, hasLength(asked));
+
+      read = 2026;
+      await press(tester, find.text('Année en cours'));
+      expect(fake.requests.last.query, {'year': '2026'});
+      expect(find.text('Année en cours'), findsNothing);
+
+      fake.offline = true;
+      await press(tester, find.byTooltip('Année suivante'));
+      expect(find.text('2027-2028'), findsOneWidget);
+      expect(find.textContaining('Rien n’est planifié'), findsNothing);
     },
   );
 

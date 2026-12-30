@@ -11,6 +11,7 @@ import '../rich_text.dart';
 import '../scope.dart';
 import '../search_field.dart';
 import '../shell.dart';
+import '../year_bar.dart';
 import 'cu_dialogs.dart';
 
 enum _CuAction { agenda, edit, delete }
@@ -62,11 +63,13 @@ class _CuScreenState extends State<CuScreen> with ReloadsWhenBack {
 
   Future<void> _load() async {
     final app = context.readApp;
+    final asked = _year;
     try {
       final page = await app.cu();
-      final year = page.years.contains(_year) ? _year : page.years.firstOrNull;
+      final year = page.years.contains(asked) ? asked : page.years.firstOrNull;
       final over = year == null ? null : await app.cuYear(year);
-      if (!mounted) return;
+      // Another year may have been turned to meanwhile.
+      if (!mounted || asked != _year) return;
       setState(() {
         _page = page;
         _year = year;
@@ -74,7 +77,7 @@ class _CuScreenState extends State<CuScreen> with ReloadsWhenBack {
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && asked == _year) setState(() => _error = e);
     }
   }
 
@@ -442,17 +445,12 @@ class _CuScreenState extends State<CuScreen> with ReloadsWhenBack {
           ),
         const SizedBox(height: 16),
       ],
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final y in page.years)
-            ChoiceChip(
-              label: Text(scoutYearLabel(y)),
-              selected: y == _year,
-              onSelected: (_) => _choose(y),
-            ),
-        ],
+      YearBar(
+        years: page.years,
+        year: _year!,
+        current: scoutYearOf(page.today),
+        label: scoutYearLabel,
+        onShow: _choose,
       ),
       const SizedBox(height: 8),
       if (over == null)

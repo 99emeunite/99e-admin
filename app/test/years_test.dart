@@ -65,7 +65,7 @@ void main() {
       await pumpApp(tester, server, user: userJson(), location: '/members');
       await tester.binding.setSurfaceSize(const Size(400, 1600));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Années scoutes'));
+      await tester.tap(find.byTooltip('Années scoutes'));
       await tester.pumpAndSettle();
       expect(find.text('Année scoute 2026-2027 (en cours)'), findsOneWidget);
       expect(find.text('Aucune activité · 6 membres'), findsOneWidget);
@@ -119,8 +119,8 @@ void main() {
 
       await tester.tap(find.byTooltip('Retour'));
       await tester.pumpAndSettle();
-      expect(find.widgetWithText(ChoiceChip, '2027-2028'), findsOneWidget);
-      expect(find.widgetWithText(ChoiceChip, '2026-2027'), findsNothing);
+      expect(find.text('2027-2028'), findsOneWidget);
+      expect(find.text('2026-2027'), findsNothing);
     },
   );
 
@@ -169,8 +169,8 @@ void main() {
         ),
       });
       await pumpApp(tester, server, user: hathi, location: '/members');
-      expect(find.widgetWithText(ChoiceChip, '2026-2027'), findsOneWidget);
-      expect(find.text('Années scoutes'), findsNothing);
+      expect(find.text('2026-2027'), findsOneWidget);
+      expect(find.byTooltip('Années scoutes'), findsNothing);
     },
   );
 }

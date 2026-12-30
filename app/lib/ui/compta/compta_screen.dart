@@ -8,6 +8,7 @@ import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
+import '../year_bar.dart';
 import 'add_invoice.dart';
 import 'add_receipts.dart';
 import 'balance_figures.dart';
@@ -282,21 +283,17 @@ class _ComptaScreenState extends State<ComptaScreen> with ReloadsWhenBack {
             )
           else ...[
             Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final y in years)
-                        ChoiceChip(
-                          label: Text(y.label),
-                          selected: y.id == year?.id,
-                          onSelected: (_) => setState(() => _yearId = y.id),
+                  child: year == null
+                      ? const SizedBox.shrink()
+                      : YearBar(
+                          years: years,
+                          year: year,
+                          current: years.firstWhere((y) => y.current),
+                          label: (y) => y.label,
+                          onShow: (y) => setState(() => _yearId = y.id),
                         ),
-                    ],
-                  ),
                 ),
                 PopupMenuButton<String>(
                   icon: const Icon(LineIcons.dotsThreeVertical),

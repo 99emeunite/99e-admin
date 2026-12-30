@@ -7,6 +7,7 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import '../shell.dart';
+import '../year_bar.dart';
 import 'sell.dart';
 
 /// What the section sold in a scout year, the sales paid or on credit in it: their total, by
@@ -135,17 +136,12 @@ class _ResultsTabState extends State<ResultsTab> {
               'Aucune année scoute pour l’instant : un administrateur les ajoute dans Membres.',
             )
           else ...[
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final y in shop.years)
-                  ChoiceChip(
-                    label: Text(y.label),
-                    selected: y.id == year.id,
-                    onSelected: (_) => setState(() => _yearId = y.id),
-                  ),
-              ],
+            YearBar(
+              years: shop.years,
+              year: year,
+              current: shop.years.firstWhere((y) => y.current),
+              label: (y) => y.label,
+              onShow: (y) => setState(() => _yearId = y.id),
             ),
             const SizedBox(height: 16),
             if (sales.isEmpty)

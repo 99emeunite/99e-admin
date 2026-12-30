@@ -1427,7 +1427,7 @@ void main() {
         expect(find.byType(Checkbox), findsNothing);
         expect(find.text('Validées'), findsOneWidget);
 
-        await tester.tap(find.text(scoutYearLabel(current + 1)));
+        await tester.tap(find.byTooltip('Année suivante'));
         await tester.pumpAndSettle();
         expect(
           find.text(

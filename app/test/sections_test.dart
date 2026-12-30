@@ -1253,15 +1253,16 @@ void main() {
 
       // Without a connection, a year not read yet leaves the one shown.
       server.offline = true;
-      await tester.tap(find.widgetWithText(ChoiceChip, '2027-2028'));
+      await tester.tap(find.byTooltip('Année suivante'));
       await tester.pumpAndSettle();
       server.offline = false;
+      expect(find.text('2026-2027'), findsOneWidget);
       await tester.tap(find.text('Meute'));
       await tester.pumpAndSettle();
       expect(address(tester), '/members/sections/3');
       await back(tester);
 
-      await tester.tap(find.widgetWithText(ChoiceChip, '2027-2028'));
+      await tester.tap(find.byTooltip('Année suivante'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Les membres de 2027-2028 ne sont pas encore'),
