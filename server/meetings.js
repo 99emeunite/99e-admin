@@ -19,7 +19,7 @@ const CU = /(?<![\p{L}\p{N}])CU(?![\p{L}\p{N}])|conseil\s+d\W{0,2}unit[ée]/iu;
  */
 export function createMeetings(db, { google, fetchCalendar }) {
   const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, calendar_name, linked_at FROM meetings_calendar').get();
-  const { call, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
+  const { callAll, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
 
   // The same account linked again keeps the calendar chosen.
   async function link(code) {
@@ -43,18 +43,9 @@ export function createMeetings(db, { google, fetchCalendar }) {
     if (google) await revokeUnused(db, google, before);
   }
 
-  /** Every item of a list Google gives page by page. */
   async function all(path, params) {
-    const items = [];
-    let pageToken;
-    do {
-      const query = new URLSearchParams({ ...params, ...(pageToken ? { pageToken } : {}) });
-      const res = await call(await accessToken(), `${API}/${path}?${query}`);
-      if (!res) throw new HttpError(409, 'meetings_gone');
-      const page = await res.json();
-      items.push(...page.items);
-      pageToken = page.nextPageToken;
-    } while (pageToken);
+    const items = await callAll(await accessToken(), `${API}/${path}`, params);
+    if (!items) throw new HttpError(409, 'meetings_gone');
     return items;
   }
 

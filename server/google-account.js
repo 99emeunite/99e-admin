@@ -32,6 +32,21 @@ export function createGoogleAccount({ google, fetchApi, api, scopes, linked }) {
     return res;
   }
 
+  /** Every item of a list Google gives page by page; null as for [call]. */
+  async function callAll(accessToken, url, params) {
+    const items = [];
+    let pageToken;
+    do {
+      const query = new URLSearchParams({ ...params, ...(pageToken ? { pageToken } : {}) });
+      const res = await call(accessToken, `${url}?${query}`);
+      if (!res) return null;
+      const page = await res.json();
+      items.push(...page.items);
+      pageToken = page.nextPageToken;
+    } while (pageToken);
+    return items;
+  }
+
   // Google gives a lasting grant with the account's first consent only: without one, the grant kept
   // from then still stands.
   async function accept(code) {
@@ -70,7 +85,7 @@ export function createGoogleAccount({ google, fetchApi, api, scopes, linked }) {
       (err) => err.code === `${api}_access_lost`,
     );
 
-  return { call, accept, accessToken, accessLost };
+  return { call, callAll, accept, accessToken, accessLost };
 }
 
 /**
