@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
-import '../dialogs.dart';
 import '../members/section_screen.dart';
 import '../messages.dart';
 import '../offline.dart';
@@ -16,18 +15,13 @@ import '../schedule/schedule_texts.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'explo_dialogs.dart';
+import 'explo_part.dart';
 import 'host_pill.dart';
 
 String _branchName(Branch branch) => switch (branch) {
   Branch.baladins => 'les baladins',
   Branch.louveteaux => 'les louveteaux',
   _ => 'les éclaireurs',
-};
-
-String _stateLabel(ExploState state) => switch (state) {
-  ExploState.planned => 'prévue',
-  ExploState.done => 'faite',
-  ExploState.undated => 'à replanifier',
 };
 
 /// The explos of the pionniers: for the animateurs of a section, the pionniers it takes in; for
@@ -83,32 +77,6 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
     if (saved == true && mounted) await _load();
   }
 
-  Future<void> _evaluate(Explo explo, String name, String section) async {
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) =>
-          ExploFeedbackDialog(explo: explo, name: name, section: section),
-    );
-    if (saved == true && mounted) await _load();
-  }
-
-  Future<void> _remove(Explo explo, String name, String section) async {
-    final sure = await confirm(
-      context,
-      title: 'Retirer cette explo ?',
-      message:
-          'L’explo de $name ($section) n’a plus d’activité dans le calendrier : elle ne sera plus à replanifier.',
-      action: 'Retirer',
-    );
-    if (!sure || !mounted) return;
-    try {
-      await context.readApp.deleteExplo(explo.id);
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-    if (mounted) await _load();
-  }
-
   String _left(ExplosPage page, ExploPionnier pionnier) {
     if (pionnier.missingBranches.isNotEmpty) {
       return 'Reste à explorer : ${listed(pionnier.missingBranches.map(_branchName).toList())}.';
@@ -118,87 +86,6 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
     }
     return 'Toutes les branches explorées ; reste ${listed([for (final host in page.hosts)
       if (pionnier.missingSectionIds.contains(host.id)) host.name])}.';
-  }
-
-  /// An explo under [title], the pionnier's name or the section's: its activities, what the
-  /// section wrote of it, and what the member may do with it.
-  Widget _explo(
-    ExploPionnier pionnier,
-    ExploHost host,
-    Explo explo, {
-    required String title,
-  }) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$title · ${_stateLabel(explo.state)}',
-            style: theme.textTheme.titleSmall,
-          ),
-          for (final m in explo.meetings)
-            Text(
-              '${exploWhen(m)} · ${m.title}',
-              style: theme.textTheme.bodySmall,
-            ),
-          if (explo.state == ExploState.undated) ...[
-            Text(
-              'Ses activités ont quitté le calendrier.',
-              style: theme.textTheme.bodySmall,
-            ),
-            if (explo.canPlan)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton(
-                  onPressed: () => _remove(explo, pionnier.name, host.name),
-                  child: const Text('Retirer'),
-                ),
-              ),
-          ],
-          if (explo.feedback case final feedback?)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(top: 8),
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainer,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Retour de ${feedback.by ?? host.name}, le ${frDate(feedback.on)}',
-                    style: theme.textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(feedback.text),
-                ],
-              ),
-            )
-          else if (explo.evaluated)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'La section a écrit son retour : ses animateurs, ceux des pionniers et le staff d’unité le lisent.',
-                style: theme.textTheme.bodySmall,
-              ),
-            ),
-          if (explo.canEvaluate)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: () => _evaluate(explo, pionnier.name, host.name),
-                child: Text(
-                  explo.evaluated ? 'Modifier le retour' : 'Écrire un retour',
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
   }
 
   /// A pionnier at a glance: the sections as pills, what is left to explore, then their explos.
@@ -236,11 +123,12 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
             ],
             for (final explo in page.explos)
               if (explo.personId == pionnier.id)
-                _explo(
-                  pionnier,
-                  hosts[explo.sectionId]!,
+                ExploPart(
                   explo,
+                  pionnier: pionnier,
+                  host: hosts[explo.sectionId]!,
                   title: hosts[explo.sectionId]!.name,
+                  onChanged: _load,
                 ),
           ],
         ),
@@ -280,11 +168,12 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final explo in explos)
-                _explo(
-                  pionniers[explo.personId]!,
-                  host,
+                ExploPart(
                   explo,
+                  pionnier: pionniers[explo.personId]!,
+                  host: host,
                   title: pionniers[explo.personId]!.name,
+                  onChanged: _load,
                 ),
             ],
           ),
