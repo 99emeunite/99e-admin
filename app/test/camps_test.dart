@@ -51,7 +51,7 @@ Map<String, dynamic> activity(
   String? material,
   String? method,
   String? ambition,
-  String? value,
+  List<String> values = const [],
   List<Map<String, Object>> leaders = const [],
   bool published = false,
 }) => {
@@ -66,7 +66,7 @@ Map<String, dynamic> activity(
   'material': material,
   'method': method,
   'ambition': ambition,
-  'value': value,
+  'values': values,
   'leaders': leaders,
   'published': published,
 };
@@ -402,7 +402,7 @@ void main() {
           'material': 'Bols',
           'method': null,
           'ambition': null,
-          'value': null,
+          'values': <String>[],
           'leaderIds': [12],
         },
       ]);
@@ -446,7 +446,7 @@ void main() {
           'material': 'Foulards',
           'method': null,
           'ambition': null,
-          'value': null,
+          'values': <String>[],
           'leaderIds': [12],
         },
       ]);
@@ -474,7 +474,7 @@ void main() {
   );
 
   testWidgets(
-    'an activity is tied to an element of the scout method, an aim of the educational ambition and a scout value, each or none, in the words of the PASS; its line and its page then say them',
+    'an activity is tied to an element of the scout method, an aim of the educational ambition, each or none, and as many scout values as wanted, in the words of the PASS; its line and its page then say them',
     (tester) async {
       final planned = [lever, grandJeu];
       final asked = server(
@@ -495,7 +495,6 @@ void main() {
       for (final (name, word) in [
         ('Méthode scoute', 'La nature'),
         ('Ambition éducative', 'Autonome et libre'),
-        ('Valeur scoute', 'Persévérance'),
       ]) {
         await press(
           tester,
@@ -511,17 +510,40 @@ void main() {
       }
       await press(tester, find.text('Autonome et libre'));
       await press(tester, find.text('Aucune').last);
+      for (final value in [
+        'Respect de la nature',
+        'Persévérance',
+        'Partage',
+        'Curiosité',
+      ]) {
+        await press(tester, find.widgetWithText(FilterChip, value));
+      }
+      await press(tester, find.widgetWithText(FilterChip, 'Partage'));
       await press(tester, find.text('Enregistrer'));
       final sent = asked.bodiesOf('PATCH /api/camps/1/activities/2').single;
       expect(
-        [sent['method'], sent['ambition'], sent['value']],
-        ['nature', null, 'perseverance'],
+        [sent['method'], sent['ambition'], sent['values']],
+        [
+          'nature',
+          null,
+          ['curiosity', 'perseverance', 'respect_for_nature'],
+        ],
       );
 
-      expect(find.text('La nature · Persévérance'), findsOneWidget);
+      expect(
+        find.text(
+          'La nature · Curiosité · Persévérance · Respect de la nature',
+        ),
+        findsOneWidget,
+      );
       await press(tester, find.text('Grand jeu'));
       expect(find.text('Méthode scoute : La nature'), findsOneWidget);
-      expect(find.text('Valeur scoute : Persévérance'), findsOneWidget);
+      expect(
+        find.text(
+          'Valeurs scoutes : Curiosité, Persévérance, Respect de la nature',
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('Ambition éducative :'), findsNothing);
     },
   );
@@ -546,12 +568,16 @@ void main() {
 
       activities = [
         lever,
-        {...grandJeu, 'method': 'nature', 'value': 'perseverance'},
+        {
+          ...grandJeu,
+          'method': 'nature',
+          'values': ['perseverance', 'respect_for_nature'],
+        },
         {
           ...hike,
           'method': 'nature',
           'ambition': 'autonomous',
-          'value': 'respect_for_nature',
+          'values': ['respect_for_nature'],
         },
         activity(
           9,
@@ -560,7 +586,7 @@ void main() {
           dayTypeId: 4,
           method: 'small_group',
           ambition: 'inner',
-          value: 'optimism',
+          values: ['optimism'],
         ),
       ];
       await press(tester, find.byTooltip('Retour'));
@@ -577,7 +603,7 @@ void main() {
       expect(find.text('Autonome et libre (1)'), findsOneWidget);
       expect(find.text('Valeurs scoutes · 2 sur 18'), findsOneWidget);
       expect(
-        find.text('Persévérance (1) · Respect de la nature (1)'),
+        find.text('Persévérance (1) · Respect de la nature (2)'),
         findsOneWidget,
       );
       expect(find.textContaining('Optimisme ('), findsNothing);
@@ -585,9 +611,8 @@ void main() {
   );
 
   testWidgets(
-    'the organizers write what they intend for their scouts by the end of the camp, read it on the camp’s page, and find the PASS of Les Scouts from there',
+    'the organizers write what they intend for their scouts by the end of the camp, and read it on the camp’s page',
     (tester) async {
-      final launcher = fakeUrlLauncher();
       List<Map<String, dynamic>>? intentions;
       final asked = server(
         grandCamp: () => planning(intentions: intentions),
@@ -618,14 +643,35 @@ void main() {
         find.textContaining('Que chacun trouve sa place', findRichText: true),
         findsOneWidget,
       );
+    },
+  );
 
-      await press(tester, find.text('Le PASS sur lesscouts.be'));
-      expect(launcher.opened, [
+  testWidgets(
+    'the pages of Les Scouts about the PASS and about their pedagogy open from the camp’s page and from the form of an activity, which stays as it was filled in',
+    (tester) async {
+      final launcher = fakeUrlLauncher();
+      await pumpApp(tester, server(), user: baloo, location: '/camps/1');
+      await wholePage(tester);
+      const opened = [
         (
           'https://www.lesscouts.be/fr/site-equipes-d-unite/etre-garant-du-scoutisme/pass',
           PreferredLaunchMode.externalApplication,
         ),
-      ]);
+        (
+          'https://www.lesscouts.be/fr/le-scoutisme/la-federation-les-scouts/notre-pedagogie',
+          PreferredLaunchMode.externalApplication,
+        ),
+      ];
+      await press(tester, find.text('Le PASS sur lesscouts.be'));
+      await press(tester, find.text('La pédagogie sur lesscouts.be'));
+      expect(launcher.opened, opened);
+
+      await press(tester, find.text('Ajouter une activité'));
+      await tester.enterText(field('Activité'), 'Veillée');
+      await press(tester, find.text('Le PASS sur lesscouts.be').last);
+      await press(tester, find.text('La pédagogie sur lesscouts.be').last);
+      expect(launcher.opened, [...opened, ...opened]);
+      expect(find.widgetWithText(TextField, 'Veillée'), findsOneWidget);
     },
   );
 

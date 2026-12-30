@@ -2728,7 +2728,7 @@ class AppState extends ChangeNotifier {
     required String material,
     required ScoutMethod? method,
     required ScoutAmbition? ambition,
-    required ScoutValue? value,
+    required List<ScoutValue> values,
     required List<int> leaderIds,
   }) {
     final body = {
@@ -2742,7 +2742,7 @@ class AppState extends ChangeNotifier {
       'material': material,
       'method': method?.key,
       'ambition': ambition?.key,
-      'value': value?.key,
+      'values': [for (final v in values) v.key],
       'leaderIds': leaderIds,
     };
     return _call(

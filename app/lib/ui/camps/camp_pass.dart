@@ -7,15 +7,20 @@ import '../icons.dart';
 import '../rich_text.dart';
 import '../scope.dart';
 
-/// Where Les Scouts present the PASS, with the brochure a staff fills in.
-final _passPage = Uri.https(
-  'www.lesscouts.be',
-  '/fr/site-equipes-d-unite/etre-garant-du-scoutisme/pass',
-);
+const _federationPages = [
+  (
+    'Le PASS sur lesscouts.be',
+    '/fr/site-equipes-d-unite/etre-garant-du-scoutisme/pass',
+  ),
+  (
+    'La pédagogie sur lesscouts.be',
+    '/fr/le-scoutisme/la-federation-les-scouts/notre-pedagogie',
+  ),
+];
 
 const scoutMethodName = 'Méthode scoute';
 const scoutAmbitionName = 'Ambition éducative';
-const scoutValueName = 'Valeur scoute';
+const scoutValuesName = 'Valeurs scoutes';
 
 // The words of the labels of « Créez votre PASS » (Les Scouts, September 2024), in its order.
 String scoutMethodText(ScoutMethod method) => switch (method) {
@@ -64,8 +69,29 @@ String scoutValueText(ScoutValue value) => switch (value) {
 List<String> passWords(CampActivity a) => [
   if (a.method case final method?) scoutMethodText(method),
   if (a.ambition case final ambition?) scoutAmbitionText(ambition),
-  if (a.value case final value?) scoutValueText(value),
+  ...a.values.map(scoutValueText),
 ];
+
+/// Opens what Les Scouts say of the PASS and of their pedagogy.
+class PassLinks extends StatelessWidget {
+  const PassLinks({super.key});
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 8,
+    children: [
+      for (final (label, path) in _federationPages)
+        TextButton.icon(
+          icon: const AppIcon(AppIcons.link),
+          label: Text(label),
+          onPressed: () => launchUrl(
+            Uri.https('www.lesscouts.be', path),
+            mode: LaunchMode.externalApplication,
+          ),
+        ),
+    ],
+  );
+}
 
 /// Chooses one of [all] for an activity, or none.
 class PassField<T> extends StatelessWidget {
@@ -116,12 +142,12 @@ class CampPass extends StatelessWidget {
     String name,
     List<T> all,
     String Function(T) text,
-    T? Function(CampActivity) of,
+    List<T> Function(CampActivity) of,
   ) {
     final times = {
       for (final one in all)
         one: planning.activities
-            .where((a) => a.day != null && of(a) == one)
+            .where((a) => a.day != null && of(a).contains(one))
             .length,
     };
     final there = [
@@ -163,15 +189,7 @@ class CampPass extends StatelessWidget {
           'Le Plan d’Animation de Section Scoute de la fédération Les Scouts : quelques intentions pour aider les scouts à grandir, et un programme qui met en œuvre tous les fondamentaux du scoutisme. Les participants ne le voient pas.',
           style: theme.textTheme.bodySmall,
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            icon: const AppIcon(AppIcons.link),
-            label: const Text('Le PASS sur lesscouts.be'),
-            onPressed: () =>
-                launchUrl(_passPage, mode: LaunchMode.externalApplication),
-          ),
-        ),
+        const PassLinks(),
         Row(
           children: [
             Expanded(
@@ -200,7 +218,7 @@ class CampPass extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.only(top: 4),
             child: Text(
-              'Aucune activité du planning n’est encore reliée aux fondamentaux. Ouvre une activité pour lui choisir un élément de la méthode scoute, un objectif de l’ambition éducative et une valeur scoute.',
+              'Aucune activité du planning n’est encore reliée aux fondamentaux. Ouvre une activité pour lui choisir un élément de la méthode scoute, un objectif de l’ambition éducative et des valeurs scoutes.',
             ),
           )
         else ...[
@@ -209,21 +227,21 @@ class CampPass extends StatelessWidget {
             scoutMethodName,
             ScoutMethod.values,
             scoutMethodText,
-            (a) => a.method,
+            (a) => [?a.method],
           ),
           ..._covered(
             theme,
             scoutAmbitionName,
             ScoutAmbition.values,
             scoutAmbitionText,
-            (a) => a.ambition,
+            (a) => [?a.ambition],
           ),
           ..._covered(
             theme,
-            'Valeurs scoutes',
+            scoutValuesName,
             ScoutValue.values,
             scoutValueText,
-            (a) => a.value,
+            (a) => a.values,
           ),
         ],
       ],

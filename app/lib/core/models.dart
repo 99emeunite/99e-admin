@@ -2804,7 +2804,7 @@ class CampActivity {
     required this.material,
     required this.method,
     required this.ambition,
-    required this.value,
+    required this.values,
     required this.published,
     required this.leaders,
   });
@@ -2830,10 +2830,10 @@ class CampActivity {
       final String key => ScoutAmbition.values.firstWhere((a) => a.key == key),
       _ => null,
     },
-    value: switch (j['value']) {
-      final String key => ScoutValue.values.firstWhere((v) => v.key == key),
-      _ => null,
-    },
+    values: [
+      for (final key in (j['values'] as List).cast<String>())
+        ScoutValue.values.firstWhere((v) => v.key == key),
+    ],
     published: j['published'] as bool,
     leaders: [
       for (final l in (j['leaders'] as List).cast<Map<String, dynamic>>())
@@ -2859,10 +2859,11 @@ class CampActivity {
   final List<dynamic>? description;
   final String? material;
 
-  /// What of scouting its camp's PASS ties it to, each chosen or not.
+  /// What of scouting its camp's PASS ties it to: a method, an ambition, each chosen or not, and as
+  /// many values as its organizers want.
   final ScoutMethod? method;
   final ScoutAmbition? ambition;
-  final ScoutValue? value;
+  final List<ScoutValue> values;
 
   /// Whether the participants read its title and its hours; never in a day type.
   final bool published;

@@ -1297,6 +1297,16 @@ const MIGRATIONS = [
   `
   ALTER TABLE patrol_members ADD COLUMN leads INTEGER NOT NULL DEFAULT 0 CHECK (leads IN (0, 1));
   `,
+  // v85. The scout values a camp's activity is tied to, several of them now.
+  `
+  CREATE TABLE camp_activity_values (
+    activity_id INTEGER NOT NULL REFERENCES camp_activities(id) ON DELETE CASCADE,
+    value TEXT NOT NULL,
+    PRIMARY KEY (activity_id, value)
+  );
+  INSERT INTO camp_activity_values (activity_id, value) SELECT id, pass_value FROM camp_activities WHERE pass_value IS NOT NULL;
+  ALTER TABLE camp_activities DROP COLUMN pass_value;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
