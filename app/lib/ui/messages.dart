@@ -178,6 +178,9 @@ String errorText(Object error) {
       'Le calendrier des locaux n’est plus dans le Google Agenda : un administrateur doit le relier à nouveau.',
     'meetings_gone' =>
       'Le calendrier des réunions n’est plus dans le Google Agenda relié : un administrateur doit en choisir un autre.',
+    'explo_meeting_taken' =>
+      'Ce pionnier est déjà en explo dans une autre section à l’une de ces activités.',
+    'explo_to_come' => 'Cette explo n’a pas encore commencé.',
     'mail_off' => 'Ce serveur n’envoie pas d’e-mails.',
     'mail_tests_only' =>
       'Ce serveur n’écrit qu’à ses adresses de test : ${(error.data['emails'] as List).join(', ')} n’en est pas.',
@@ -210,6 +213,8 @@ String errorText(Object error) {
       'Le tour à donner en retour n’est plus à faire par ta section : choisis-en un autre.',
     'invalid' when error.data['field'] == 'sectionIds' =>
       'Choisis au moins une section.',
+    'invalid' when error.data['field'] == 'activityIds' =>
+      'Choisis au moins une activité, parmi celles que le calendrier a encore pour cette section.',
     'invalid' when error.data['field'] == 'categories' =>
       'Les montants des catégories doivent faire, ensemble, celui de l’opération.',
     'invalid' when error.data['field'] == 'file' =>

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+<defs>
+<clipPath id="ground">
+<circle cx="48" cy="47" r="38.6"/>
+</clipPath>
+</defs>
+<circle cx="48" cy="48" r="47" fill="#8a161c"/>
+<circle cx="48" cy="47" r="45.5" fill="#cf2a2e"/>
+<circle cx="48" cy="47" r="41.5" fill="none" stroke="#fff6e2" stroke-width="1.9" stroke-dasharray="5.2 3.49" stroke-linecap="round"/>
+<g clip-path="url(#ground)">
+<g transform="rotate(-5 48 48)">
+<path d="M15 28L33 22L48 28L63 22L81 28V72L63 66L48 72L33 66L15 72Z" fill="#5c0d12" opacity=".45" transform="translate(2 2.8)"/>
+<path d="M15 28L33 22L48 28L63 22L81 28V72L63 66L48 72L33 66L15 72Z" fill="#fff6e2"/>
+<path d="M33 22L48 28V72L33 66ZM63 22L81 28V72L63 66Z" fill="#f0dcae"/>
+<path d="M15 44Q24 36 33 39.500V52Q23 50 15 56ZM48 56Q56 52 63 55V66L48 72Z" fill="#b9dca0" opacity=".9"/>
+<path d="M63 50Q73 47 81 53V63Q72 58 63 60.500Z" fill="#a9d8f0"/>
+<path d="M25 62Q30 50 39 51T52 44T63 46T71 38" fill="none" stroke="#cf2a2e" stroke-width="2" stroke-linecap="round" stroke-dasharray=".2 4.2"/>
+<path d="M39 51V40" stroke="#27306f" stroke-width="1.5" stroke-linecap="round"/><path d="M39.7 39.7L47.5 42.5L39.7 45.3Z" fill="#1e2a3d"/>
+<path d="M54 44.5V33.5" stroke="#27306f" stroke-width="1.5" stroke-linecap="round"/><path d="M54.7 33.2L62.5 36L54.7 38.8Z" fill="#31a071"/>
+<path d="M70 38.5V27.5" stroke="#27306f" stroke-width="1.5" stroke-linecap="round"/><path d="M70.7 27.2L78.5 30L70.7 32.8Z" fill="#4a5cc6"/>
+<circle cx="24.5" cy="62" r="6.8" fill="#8a161c"/>
+<circle cx="24.5" cy="61.3" r="6.5" fill="#cf2a2e"/>
+<path d="M-6.2-3.2Q-5.2-5-3.4-5H6.2M-2.4-5V1.5Q-2.4 4-4.6 5M2.6-5V2.6Q2.6 5 5.4 4.6" transform="translate(24.5 61.5) scale(0.62)" fill="none" stroke="#fff6e2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+</g>
+</svg>

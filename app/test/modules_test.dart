@@ -34,7 +34,7 @@ Future<String> _barIcon(WidgetTester tester, String tooltip) async {
 
 void main() {
   testWidgets(
-    'the home page lists the modules, Compta, Membres, Ventes, Locaux, Tâches, Calendrier, CU, Camps and Formations: Compta opens from it, and the modules button comes back',
+    'the home page lists the modules, Compta, Membres, Ventes, Locaux, Tâches, Calendrier, CU, Camps, Formations and Explos π: Compta opens from it, and the modules button comes back',
     (tester) async {
       final member = userJson(id: 2, name: 'Baloo', isAdmin: false);
       final server = FakeServer({
@@ -60,6 +60,7 @@ void main() {
       expect(find.text('CU'), findsOneWidget);
       expect(find.text('Camps'), findsOneWidget);
       expect(find.text('Formations'), findsOneWidget);
+      expect(find.text('Explos π'), findsOneWidget);
 
       await tester.tap(find.text('Compta'));
       await tester.pumpAndSettle();
@@ -188,6 +189,7 @@ void main() {
       ('CU', 'cu'),
       ('Camps', 'camps'),
       ('Formations', 'trainings'),
+      ('Explos π', 'explos'),
     ]) {
       final picture = tester.widget<SvgPicture>(
         find.descendant(

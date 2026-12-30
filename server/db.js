@@ -1397,6 +1397,43 @@ const MIGRATIONS = [
   ALTER TABLE schedule_activities_v89 RENAME TO schedule_activities;
   CREATE INDEX schedule_activities_day ON schedule_activities(from_day);
   `,
+  // v90. The explos of the pionniers (explos.js): a pionnier in a section, at some activities of the
+  // schedule, and what the section wrote of it. An explo outlives the schedule: an activity over
+  // that leaves it stays in the explo as it was, one still to come leaves the explo too. The day is
+  // SQLite's, in UTC: an hour or two from Belgium's, around midnight. A migration that rebuilds
+  // schedule_activities makes the trigger again, which goes with the table.
+  `
+  CREATE TABLE explos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    section_id INTEGER NOT NULL REFERENCES sections(id) ON DELETE CASCADE,
+    feedback TEXT,
+    feedback_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    feedback_at INTEGER,
+    created_at INTEGER NOT NULL
+  );
+  CREATE INDEX explos_person ON explos(person_id);
+  CREATE INDEX explos_section ON explos(section_id);
+  CREATE INDEX explos_feedback_by ON explos(feedback_by);
+  CREATE TABLE explo_meetings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    explo_id INTEGER NOT NULL REFERENCES explos(id) ON DELETE CASCADE,
+    activity_id INTEGER REFERENCES schedule_activities(id) ON DELETE SET NULL,
+    from_day TEXT,
+    to_day TEXT,
+    starts_at TEXT,
+    ends_at TEXT,
+    title TEXT,
+    UNIQUE (explo_id, activity_id)
+  );
+  CREATE INDEX explo_meetings_activity ON explo_meetings(activity_id);
+  CREATE TRIGGER explo_meetings_kept BEFORE DELETE ON schedule_activities
+  BEGIN
+    DELETE FROM explo_meetings WHERE activity_id = OLD.id AND OLD.to_day > date('now');
+    UPDATE explo_meetings SET from_day = OLD.from_day, to_day = OLD.to_day, starts_at = OLD.starts_at, ends_at = OLD.ends_at, title = OLD.title
+      WHERE activity_id = OLD.id;
+  END;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

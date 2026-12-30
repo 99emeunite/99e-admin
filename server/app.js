@@ -19,6 +19,7 @@ import { addCuRoutes, councilEvents, createCuReminders } from './cu.js';
 import { addCampRoutes } from './camps.js';
 import { addScheduleRoutes, createScheduleSync, scheduleEvents } from './schedule.js';
 import { addTrainingRoutes } from './trainings.js';
+import { addExploRoutes } from './explos.js';
 import { addRoomRoutes, bookingEvents, createRoomReminders, roomRequests } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
 import { addTaskRoutes, createTaskReminders, taskEvents, taskRequests } from './tasks.js';
@@ -515,6 +516,7 @@ export function createApp({ db, config = {} }) {
   addCampRoutes(r, db);
   addScheduleRoutes(r, db, meetings, syncSchedule);
   addTrainingRoutes(r, db);
+  addExploRoutes(r, db, notifications);
   addMailRoutes(r, mailer);
 
   // Sign-in bodies are a few fields; the largest is a Google ID token (about 2 kB).

@@ -16,6 +16,7 @@ import 'compta/counterparty_screen.dart';
 import 'compta/families_screen.dart';
 import 'cu/cu_screen.dart';
 import 'dues/dues_screen.dart';
+import 'explos/explos_screen.dart';
 import 'members/delegates_screen.dart';
 import 'members/members_screen.dart';
 import 'members/members_year.dart';
@@ -239,6 +240,14 @@ final modules = <Module>[
             TrainingScreen(personId: int.parse(route.pathParameters['id']!)),
       ),
     },
+  ),
+  (
+    path: '/explos',
+    crest: 'assets/modules/explos.svg',
+    name: 'Explos π',
+    unitStaffOnly: false,
+    page: const ExplosScreen(),
+    pages: {},
   ),
 ];
 

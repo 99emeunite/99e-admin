@@ -2986,6 +2986,81 @@ class CampActivity {
   final List<CampLeader> leaders;
 }
 
+/// Where an explo stands: [done] once the last of its meetings is over, [undated] once the
+/// schedule holds none of its meetings any more.
+enum ExploState { planned, done, undated }
+
+/// A section that takes pionniers in. [led]: the member is one of its animateurs.
+typedef ExploHost = ({int id, String name, Branch branch, bool led});
+
+/// An activity of the schedule a pionnier explores a section at; [activityId] is null once it
+/// left the schedule, where it stays as it was.
+typedef ExploMeeting = ({
+  int? activityId,
+  DateTime fromDay,
+  DateTime toDay,
+  String? startsAt,
+  String? endsAt,
+  String title,
+});
+
+/// What the section wrote of an explo, [by] one of its animateurs.
+typedef ExploFeedback = ({String text, String? by, DateTime on});
+
+/// The explo of the pionnier [personId] in the section [sectionId]. [canPlan]: the member changes
+/// its meetings; [canEvaluate]: they write its [feedback], which is null for who may not read it
+/// even once [evaluated].
+typedef Explo = ({
+  int id,
+  int personId,
+  int sectionId,
+  ExploState state,
+  List<ExploMeeting> meetings,
+  bool canPlan,
+  bool canEvaluate,
+  bool evaluated,
+  ExploFeedback? feedback,
+});
+
+/// A pionnier and what they have yet to explore: whole branches first, then sections.
+typedef ExploPionnier = ({
+  int id,
+  String name,
+  List<Branch> missingBranches,
+  List<int> missingSectionIds,
+});
+
+/// A section of pionniers. [plans]: the member plans the explos of its pionniers.
+typedef ExploPoste = ({
+  int id,
+  String name,
+  bool plans,
+  List<ExploPionnier> pionniers,
+});
+
+/// An activity of the schedule an explo may be planned at, in those of [sectionIds].
+typedef ExploActivity = ({
+  int id,
+  DateTime fromDay,
+  DateTime toDay,
+  String? startsAt,
+  String? endsAt,
+  String title,
+  List<int> sectionIds,
+});
+
+/// The module of the explos. [reads] is false for whoever leads no section. [today] is the day in
+/// Belgium; [activities] are there for who plans.
+typedef ExplosPage = ({
+  bool reads,
+  bool linked,
+  DateTime today,
+  List<ExploHost> hosts,
+  List<ExploPoste> postes,
+  List<Explo> explos,
+  List<ExploActivity> activities,
+});
+
 /// The paths Les Scouts lay out: the animateurs', and the unit staff's own.
 enum TrainingTrack {
   leader('leader'),

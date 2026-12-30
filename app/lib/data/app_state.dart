@@ -2986,6 +2986,114 @@ class AppState extends ChangeNotifier {
   Future<void> deleteTrainingStep(int id) =>
       _call(() => api.delete('/api/trainings/steps/$id'));
 
+  Future<ExplosPage> explos() async {
+    final data = await _read('/api/explos') as Map;
+    List<Map<String, dynamic>> list(dynamic v) =>
+        (v as List).cast<Map<String, dynamic>>();
+    return (
+      reads: data['reads'] as bool,
+      linked: data['linked'] as bool,
+      today: DateTime.parse(data['today'] as String),
+      hosts: [
+        for (final s in list(data['hosts']))
+          (
+            id: s['id'] as int,
+            name: s['name'] as String,
+            branch: Branch.values.byName(s['branch'] as String),
+            led: s['led'] as bool,
+          ),
+      ],
+      postes: [
+        for (final s in list(data['postes']))
+          (
+            id: s['id'] as int,
+            name: s['name'] as String,
+            plans: s['plans'] as bool,
+            pionniers: [
+              for (final p in list(s['pionniers']))
+                (
+                  id: p['id'] as int,
+                  name: p['name'] as String,
+                  missingBranches: [
+                    for (final branch in (p['missing'] as Map)['branches'])
+                      Branch.values.byName(branch as String),
+                  ],
+                  missingSectionIds:
+                      ((p['missing'] as Map)['sectionIds'] as List).cast<int>(),
+                ),
+            ],
+          ),
+      ],
+      explos: [
+        for (final e in list(data['explos']))
+          (
+            id: e['id'] as int,
+            personId: e['personId'] as int,
+            sectionId: e['sectionId'] as int,
+            state: ExploState.values.byName(e['state'] as String),
+            meetings: [
+              for (final m in list(e['meetings']))
+                (
+                  activityId: m['activityId'] as int?,
+                  fromDay: DateTime.parse(m['fromDay'] as String),
+                  toDay: DateTime.parse(m['toDay'] as String),
+                  startsAt: m['startsAt'] as String?,
+                  endsAt: m['endsAt'] as String?,
+                  title: m['title'] as String,
+                ),
+            ],
+            canPlan: e['canPlan'] as bool,
+            canEvaluate: e['canEvaluate'] as bool,
+            evaluated: e['evaluated'] as bool,
+            feedback: switch (e['feedback']) {
+              final Map<String, dynamic> f => (
+                text: f['text'] as String,
+                by: f['by'] as String?,
+                on: DateTime.parse(f['on'] as String),
+              ),
+              _ => null,
+            },
+          ),
+      ],
+      activities: [
+        for (final a in list(data['activities']))
+          (
+            id: a['id'] as int,
+            fromDay: DateTime.parse(a['fromDay'] as String),
+            toDay: DateTime.parse(a['toDay'] as String),
+            startsAt: a['startsAt'] as String?,
+            endsAt: a['endsAt'] as String?,
+            title: a['title'] as String,
+            sectionIds: (a['sectionIds'] as List).cast<int>(),
+          ),
+      ],
+    );
+  }
+
+  /// Plans an explo of the pionnier [personId] in the section [sectionId], at activities of the
+  /// schedule, or with [id] changes those of that one.
+  Future<void> saveExplo({
+    int? id,
+    required int personId,
+    required int sectionId,
+    required List<int> activityIds,
+  }) => _call(
+    () => id == null
+        ? api.post('/api/explos', {
+            'personId': personId,
+            'sectionId': sectionId,
+            'activityIds': activityIds,
+          })
+        : api.patch('/api/explos/$id', {'activityIds': activityIds}),
+  );
+
+  Future<void> deleteExplo(int id) =>
+      _call(() => api.delete('/api/explos/$id'));
+
+  /// What a section writes of an explo; an empty [text] takes it away.
+  Future<void> saveExploFeedback(int id, String text) =>
+      _call(() => api.patch('/api/explos/$id/feedback', {'text': text}));
+
   /// What the server answers at [path], kept on the device; without a connection, what it
   /// answered last.
   Future<dynamic> _read(String path) async {
