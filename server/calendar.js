@@ -12,13 +12,48 @@ export const TIME_ZONE = 'Europe/Brussels';
 export const EVENT_COLORS = [11, 2, 5, 3, 1, 8, 6];
 
 /**
- * The Google Calendar an administrator linked, named [calendarName]. [shows] is what it shows, kind by
- * kind (the bookings confirmed, the turns of the tasks), each with:
+ * Sends a Google Calendar what it shows, kind by kind, each of [shows] with:
  * - next(): a change the calendar has not received, if any: { id, event, received() }, where [id] is
  *   the event's and [event] what it holds, null for one to take away;
- * - count(): how many such changes;
- * - renew({ found }): for a calendar just linked to receive what is to come; one [found] in the
- *   account, and not just made, may show what was cancelled since, and loses it.
+ * - count(): how many such changes.
+ * [receives]: whether a calendar takes them; [deliver] puts one change in it.
+ */
+export function createSending(shows, { receives, deliver }) {
+  const next = () => {
+    for (const kind of shows) {
+      const change = kind.next();
+      if (change) return change;
+    }
+  };
+
+  async function sendDue() {
+    for (let change = next(); change; change = next()) {
+      if (!receives()) throw new HttpError(409, 'calendar_not_linked');
+      await deliver(change);
+      change.received();
+    }
+  }
+
+  /** How many changes the calendar has not received. */
+  const due = () => shows.reduce((sum, kind) => sum + kind.count(), 0);
+
+  let sending = null;
+  /** Sends the calendar every change it has not received. */
+  const send = () => (sending ??= sendDue().finally(() => (sending = null)));
+
+  /** As [send], for whoever does not wait for Google: what fails stays due. */
+  function sendLater() {
+    if (receives()) send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
+  }
+
+  return { send, sendLater, due };
+}
+
+/**
+ * The Google Calendar an administrator linked, named [calendarName]. [shows] is what it shows, kind by
+ * kind (the bookings confirmed, the turns of the tasks), as [createSending] takes them, each with
+ * renew({ found }) too: for a calendar just linked to receive what is to come; one [found] in the
+ * account, and not just made, may show what was cancelled since, and loses it.
  */
 export function createCalendar(db, { google, fetchCalendar, calendarName, shows }) {
   const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, linked_at FROM calendar').get();
@@ -92,42 +127,20 @@ export function createCalendar(db, { google, fetchCalendar, calendarName, shows 
   /** Whether a calendar receives the changes: one is chosen in the account linked. */
   const receives = () => !!linked()?.calendar_id;
 
-  const next = () => {
-    for (const kind of shows) {
-      const change = kind.next();
-      if (change) return change;
-    }
-  };
-
-  async function sendDue() {
-    for (let change = next(); change; change = next()) {
-      if (!receives()) throw new HttpError(409, 'calendar_not_linked');
-      const token = await accessToken();
-      const events = `${calendarUrl(linked().calendar_id)}/events`;
-      // The id is ours, for an event sent twice to be there once.
-      const { id } = change;
-      if (change.event) {
-        const event = { id, status: 'confirmed', ...change.event };
-        const sent = (await call(token, `${events}/${id}`, json('PUT', event))) ?? (await call(token, events, json('POST', event)));
-        if (!sent) throw new HttpError(409, 'calendar_gone');
-      } else {
-        await call(token, `${events}/${id}`, { method: 'DELETE' });
-      }
-      change.received();
+  async function deliver({ id, event }) {
+    const token = await accessToken();
+    const events = `${calendarUrl(linked().calendar_id)}/events`;
+    // The id is ours, for an event sent twice to be there once.
+    if (event) {
+      const own = { id, status: 'confirmed', ...event };
+      const sent = (await call(token, `${events}/${id}`, json('PUT', own))) ?? (await call(token, events, json('POST', own)));
+      if (!sent) throw new HttpError(409, 'calendar_gone');
+    } else {
+      await call(token, `${events}/${id}`, { method: 'DELETE' });
     }
   }
 
-  /** How many changes the calendar has not received. */
-  const due = () => shows.reduce((sum, kind) => sum + kind.count(), 0);
-
-  let sending = null;
-  /** Sends the calendar every change it has not received. */
-  const send = () => (sending ??= sendDue().finally(() => (sending = null)));
-
-  /** As [send], for whoever does not wait for Google: what fails stays due. */
-  function sendLater() {
-    if (receives()) send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
-  }
+  const { send, sendLater, due } = createSending(shows, { receives, deliver });
 
   return { name: calendarName, linked, receives, accessLost, link, calendars, choose, unlink, send, sendLater, due };
 }
