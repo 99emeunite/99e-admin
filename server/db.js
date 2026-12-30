@@ -1364,6 +1364,39 @@ const MIGRATIONS = [
   ALTER TABLE cu_meetings ADD COLUMN calendar_due INTEGER NOT NULL DEFAULT 0;
   UPDATE cu_meetings SET calendar_due = 1 WHERE added AND day >= date('now');
   `,
+  // v89. An activity may be a souper or the « Veillée de Noël »; those there already are told by their
+  // title. calendar_id is the calendar its event is in, null until one received it: what another
+  // calendar holds, or does not, says nothing of it. The table is rebuilt for its CHECK, and its ids
+  // go on from the last one given.
+  `
+  CREATE TABLE schedule_activities_v89 (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('meeting', 'souper', 'christmas', 'weekend', 'camp', 'other')),
+    from_day TEXT NOT NULL,
+    to_day TEXT NOT NULL CHECK (to_day >= from_day),
+    starts_at TEXT,
+    ends_at TEXT,
+    title TEXT NOT NULL,
+    event_id TEXT UNIQUE,
+    calendar_id TEXT,
+    calendar_due INTEGER NOT NULL DEFAULT 1,
+    CHECK ((starts_at IS NULL) = (ends_at IS NULL))
+  );
+  INSERT INTO schedule_activities_v89 (id, kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_id, calendar_due)
+    SELECT id,
+      CASE WHEN kind = 'other' AND title LIKE 'souper%' THEN 'souper'
+           WHEN kind = 'other' AND title LIKE 'veill_e de no_l%' THEN 'christmas'
+           ELSE kind END,
+      from_day, to_day, starts_at, ends_at, title, event_id,
+      CASE WHEN event_id IS NOT NULL OR calendar_due = 0 THEN (SELECT calendar_id FROM meetings_calendar) END,
+      calendar_due
+    FROM schedule_activities;
+  DELETE FROM sqlite_sequence WHERE name = 'schedule_activities_v89';
+  INSERT INTO sqlite_sequence (name, seq) SELECT 'schedule_activities_v89', seq FROM sqlite_sequence WHERE name = 'schedule_activities';
+  DROP TABLE schedule_activities;
+  ALTER TABLE schedule_activities_v89 RENAME TO schedule_activities;
+  CREATE INDEX schedule_activities_day ON schedule_activities(from_day);
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -59,6 +59,13 @@ class _MeetingsPartState extends State<MeetingsPart> {
       builder: (context) => SimpleDialog(
         title: const Text('Quel calendrier contient les réunions ?'),
         children: [
+          if (widget.link?.calendarId != null)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                'Si tu en changes, les activités venues de l’ancien quittent le module Calendrier et y restent dans Google Agenda ; celles planifiées dans l’application vont dans le nouveau.',
+              ),
+            ),
           for (final c in calendars)
             SimpleDialogOption(
               onPressed: () => Navigator.pop(context, c.id),
@@ -105,7 +112,7 @@ class _MeetingsPartState extends State<MeetingsPart> {
         Text(meetingsTitle, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
-          'Les réunions d’un calendrier Google de l’unité s’affichent dans le calendrier des tâches des locaux, que lisent les animateurs et le staff d’unité, et dans celui des jours d’une tâche à planifier. Le staff d’unité reprend ses événements dans le module Calendrier, et $appName y écrit ensuite ce qu’il planifie ; elle ne touche à aucun autre événement.',
+          'Les réunions d’un calendrier Google de l’unité s’affichent dans le calendrier des tâches des locaux, que lisent les animateurs et le staff d’unité, et dans celui des jours d’une tâche à planifier. Le module Calendrier et lui restent synchronisés dans les deux sens : ce qui est ajouté, modifié ou supprimé d’un côté l’est aussi de l’autre.',
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: 16),

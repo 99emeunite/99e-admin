@@ -54,6 +54,11 @@ server.listen(port, host, () => {
 handler.sendToCalendar();
 setInterval(handler.sendToCalendar, 10 * 60_000).unref();
 
+// What changed in the Google Calendar of the meetings, or what it did not receive: opening the schedule
+// asks for it too.
+handler.syncSchedule();
+setInterval(handler.syncSchedule, 5 * 60_000).unref();
+
 // The notifications due at an hour, within minutes of it, or of the server's start after it.
 handler.remind();
 setInterval(() => handler.remind(), 5 * 60_000).unref();

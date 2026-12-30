@@ -93,9 +93,13 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
     if (!_typed) _title.text = _proposed ?? '';
   });
 
+  /// One that Google Calendar ends on another day, past midnight, keeps its last day.
+  bool get _single =>
+      _kind.oneDay && widget.activity?.fromDay == widget.activity?.toDay;
+
   List<(DateTime, DateTime)> get _periods => widget.several
       ? [for (final day in _days.toList()..sort()) (day, day)]
-      : [(_from, _kind == ActivityKind.meeting ? _from : _to)];
+      : [(_from, _single ? _from : _to)];
 
   bool get _oneDay => _periods.every((p) => p.$1 == p.$2);
 
@@ -136,7 +140,10 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
     final ordered = periods.every((p) => !p.$2.isBefore(p.$1));
     final short = periods.every((p) => _daysBetween(p.$1, p.$2) < _maxDays);
     final hoursOrdered =
-        !_timed || !_oneDay || _minutes(_end) > _minutes(_start);
+        !_timed ||
+        !_oneDay ||
+        _minutes(_end) > _minutes(_start) ||
+        _minutes(_end) == 0;
     final proposed = _proposed;
     final complete =
         periods.isNotEmpty &&
@@ -190,7 +197,7 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
           ),
           // The last day follows the first: an activity put off keeps its length.
           DayTile(
-            label: _kind == ActivityKind.meeting ? 'Jour' : 'Premier jour',
+            label: _single ? 'Jour' : 'Premier jour',
             day: _from,
             onPicked: (day) => setState(() {
               _to = DateTime(
@@ -201,7 +208,7 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
               _from = day;
             }),
           ),
-          if (_kind != ActivityKind.meeting)
+          if (!_single)
             DayTile(
               label: 'Dernier jour',
               day: _to,
@@ -300,7 +307,7 @@ class _ScheduleActivityDialogState extends State<ScheduleActivityDialog>
           textCapitalization: TextCapitalization.sentences,
           decoration: InputDecoration(
             labelText: 'Texte dans Google Agenda',
-            hintText: 'Veillée de Noël, souper de section…',
+            hintText: 'Fête d’unité, journée de passages…',
             helperText: proposed == null
                 ? 'C’est aussi le nom de l’activité dans le calendrier.'
                 : _typed

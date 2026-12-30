@@ -50,6 +50,7 @@ Map<String, dynamic> page({
     'linked': true,
     'receives': true,
     'due': 0,
+    'failed': false,
   },
 }) => {
   'writes': writes,
@@ -155,7 +156,6 @@ void main() {
         'Planifier des réunions',
         'Ajouter une activité',
         'Horaires types',
-        'Reprendre Google Agenda',
       ]) {
         expect(find.text(only), findsNothing);
       }
@@ -401,33 +401,108 @@ void main() {
   );
 
   testWidgets(
-    'the unit staff takes the events of Google Agenda into the schedule of the year shown, once it confirmed, and reads how many came',
+    'the unit staff adds a souper and a « Veillée de Noël », each on one day; the souper goes by the name of its section',
     (tester) async {
       final fake = server(
         schedule: () => page(writes: true),
         more: {
-          'POST /api/schedule/import': (_) => (200, {'imported': 12}),
+          'POST /api/schedule/activities': (_) => (201, {'ok': true}),
         },
       );
       await pumpApp(tester, fake, user: hathi, location: '/schedule');
       await wholePage(tester);
-      await press(tester, find.text('Reprendre Google Agenda'));
+      await press(tester, find.text('Ajouter une activité'));
+      await press(tester, find.widgetWithText(ChoiceChip, 'Souper'));
+      expect(typedTitle(tester), 'Souper');
+      expect(find.text('Dernier jour'), findsNothing);
+      await press(tester, find.widgetWithText(FilterChip, 'Baladins'));
+      await press(tester, find.widgetWithText(FilterChip, 'Meute'));
+      expect(typedTitle(tester), 'Souper Troupe');
+      await press(tester, find.text('Enregistrer'));
+      await press(tester, find.text('Ajouter une activité'));
+      await press(tester, find.widgetWithText(ChoiceChip, 'Veillée de Noël'));
+      expect(typedTitle(tester), 'Veillée de Noël');
+      await press(tester, find.text('Enregistrer'));
       expect(
-        find.textContaining('en 2026-2027 devient une activité'),
-        findsOneWidget,
+        [
+          for (final b in fake.bodiesOf('POST /api/schedule/activities'))
+            [b['kind'], b['title'], b['sectionIds'], b['startsAt']],
+        ],
+        [
+          [
+            'souper',
+            'Souper Troupe',
+            [3],
+            null,
+          ],
+          [
+            'christmas',
+            'Veillée de Noël',
+            [1, 2, 3],
+            null,
+          ],
+        ],
       );
-      await press(tester, find.text('Reprendre'));
-      expect(fake.bodiesOf('POST /api/schedule/import'), [
-        {'year': 2026},
-      ]);
-      expect(find.text('12 activités reprises de l’agenda.'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'the unit staff reads why Google Agenda does not show the schedule: no calendar linked, one linked to be read only, or changes it has yet to receive',
+    'a souper Google Agenda ends past midnight keeps its last day, and one until midnight its hour, when the unit staff changes them',
     (tester) async {
-      var agenda = {'linked': false, 'receives': false, 'due': 3};
+      final fake = server(
+        schedule: () => page(
+          writes: true,
+          activities: [
+            activity(
+              1,
+              '2027-02-20',
+              kind: 'souper',
+              toDay: '2027-02-21',
+              startsAt: '18:30',
+              endsAt: '00:30',
+              title: 'Souper Meute',
+              sectionIds: [2],
+            ),
+            activity(
+              2,
+              '2027-03-13',
+              kind: 'souper',
+              startsAt: '18:30',
+              endsAt: '00:00',
+              title: 'Souper Troupe',
+              sectionIds: [3],
+            ),
+          ],
+        ),
+        more: {
+          for (final id in [1, 2])
+            'PATCH /api/schedule/activities/$id': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      for (final (id, tooltip, toDay, endsAt) in [
+        (1, 'Actions pour Souper Meute du 20/02/2027', '2027-02-21', '00:30'),
+        (2, 'Actions pour Souper Troupe du 13/03/2027', '2027-03-13', '00:00'),
+      ]) {
+        await press(tester, find.byTooltip(tooltip));
+        await press(tester, find.text('Modifier'));
+        await press(tester, find.text('Enregistrer'));
+        final sent = fake.bodiesOf('PATCH /api/schedule/activities/$id').single;
+        expect([sent['toDay'], sent['endsAt']], [toDay, endsAt]);
+      }
+    },
+  );
+
+  testWidgets(
+    'the unit staff reads why Google Agenda is not the same as the schedule: no calendar linked, one linked to be read only, changes it has yet to receive, or Google not answering',
+    (tester) async {
+      var agenda = {
+        'linked': false,
+        'receives': false,
+        'due': 3,
+        'failed': false,
+      };
       final fake = server(schedule: () => page(writes: true, agenda: agenda));
       Future<void> open() async {
         await tester.pumpWidget(const SizedBox());
@@ -437,32 +512,30 @@ void main() {
 
       await open();
       expect(
-        find.textContaining('Aucun Google Agenda ne reçoit ce calendrier'),
+        find.textContaining('synchronisé avec aucun Google Agenda'),
         findsOneWidget,
       );
-      expect(
-        tester
-            .widget<OutlinedButton>(
-              find.widgetWithText(OutlinedButton, 'Reprendre Google Agenda'),
-            )
-            .onPressed,
-        isNull,
-      );
-      agenda = {'linked': true, 'receives': false, 'due': 3};
+      agenda = {'linked': true, 'receives': false, 'due': 3, 'failed': false};
       await open();
       expect(
         find.textContaining('relié pour être lu seulement'),
         findsOneWidget,
       );
-      agenda = {'linked': true, 'receives': true, 'due': 3};
+      agenda = {'linked': true, 'receives': true, 'due': 3, 'failed': false};
       await open();
       expect(
         find.text('3 changements ne sont pas encore dans Google Agenda.'),
         findsOneWidget,
       );
-      agenda = {'linked': true, 'receives': true, 'due': 0};
+      agenda = {'linked': true, 'receives': true, 'due': 0, 'failed': false};
       await open();
-      expect(find.textContaining('Google Agenda.'), findsNothing);
+      expect(find.textContaining('Google Agenda'), findsNothing);
+      agenda = {'linked': true, 'receives': true, 'due': 0, 'failed': true};
+      await open();
+      expect(
+        find.textContaining('Google Agenda n’a pas pu être lu'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -509,6 +582,12 @@ void main() {
         'Weekend (avec Staff d’unité)',
       );
       expect(title(ActivityKind.weekend, {4}), 'Weekend (Staff d’unité)');
+      expect(title(ActivityKind.souper, {1, 2, 3, 5}), 'Souper');
+      expect(title(ActivityKind.souper, {2, 3}), 'Souper Meute et Troupe');
+      expect(
+        title(ActivityKind.christmas, {1, 2, 3, 5}, '17:00', '22:00'),
+        'Veillée de Noël',
+      );
       expect(title(ActivityKind.other, {1, 2, 3, 5}), isNull);
     },
   );

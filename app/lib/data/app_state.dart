@@ -2619,6 +2619,8 @@ class AppState extends ChangeNotifier {
         linked: agenda['linked'] as bool,
         receives: agenda['receives'] as bool,
         due: agenda['due'] as int,
+        // A page kept on the device since before it was told.
+        failed: agenda['failed'] == true,
       ),
     );
   }
@@ -2678,13 +2680,6 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteMeetingTemplate(int id) =>
       _call(() => api.delete('/api/schedule/templates/$id'));
-
-  /// Takes into the schedule the events the Google Calendar of the meetings holds in the scout
-  /// year that starts in [year]; how many it took.
-  Future<int> takeAgenda(int year) async =>
-      ((await _call(() => api.post('/api/schedule/import', {'year': year}))
-              as Map)['imported'])
-          as int;
 
   Future<CampsPage> camps() async {
     final data = await _read('/api/camps') as Map;

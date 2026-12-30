@@ -1,5 +1,7 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { migrate } from '../server/db.js';
 import { startUnit } from './unit.js';
 import { fakeGoogle, googleConfig } from './fake-google.js';
 import { scoutYearOf } from '../server/receipts.js';
@@ -26,8 +28,7 @@ async function withSchedule(config = {}) {
   const planned = async (who = 'Hathi', year = 2026) =>
     (await open(who, year)).activities.map((a) => [a.fromDay === a.toDay ? a.fromDay : `${a.fromDay}/${a.toDay}`, ...(a.startsAt ? [`${a.startsAt}-${a.endsAt}`] : []), a.title].join(' '));
   const template = (fields = {}, who = 'Hathi') => as(who, 'POST', '/api/schedule/templates', { name: 'Petite réunion', startsAt: '14:00', endsAt: '18:00', ...fields });
-  const take = (year = 2026, who = 'Hathi') => as(who, 'POST', '/api/schedule/import', { year });
-  return { ...s, as, animes, plan, change, open, planned, template, take };
+  return { ...s, as, animes, plan, change, open, planned, template };
 }
 
 describe('Calendrier: the unit’s schedule', () => {
@@ -148,52 +149,129 @@ async function withAgenda(events = {}) {
   await call('/api/admin/meetings', { method: 'POST', token: admin, body: { code: 'code-1' } });
   await call('/api/admin/meetings', { method: 'PATCH', token: admin, body: { calendarId: 'reunions' } });
   const sent = () => call('/api/admin/meetings/send', { method: 'POST', token: admin });
-  const take = (year = 2026, who = 'Hathi') => s.as(who, 'POST', '/api/schedule/import', { year });
   /** « schedule1: Réunion 14-18 2026-10-04T14:00 » for each event of the calendar, the first one first. */
   const shown = () =>
     [...google.calendars.get('reunions').events]
       .map(([id, e]) => `${id}: ${e.summary} ${e.start.date ? `${e.start.date}/${e.end.date}` : `${e.start.dateTime.slice(0, 16)}/${e.end.dateTime.slice(11, 16)}`}`)
       .sort((a, b) => a.split(' ').at(-1).localeCompare(b.split(' ').at(-1)));
-  return { ...s, google, sent, take, shown };
+  return { ...s, google, sent, shown, events: google.calendars.get('reunions').events };
 }
 
 const timed = (summary, from, to, more = {}) => ({ summary, start: { dateTime: from }, end: { dateTime: to }, ...more });
 const days = (summary, from, to) => ({ summary, start: { date: from }, end: { date: to } });
 
 describe('Calendrier: the schedule and the Google Calendar of the meetings', () => {
-  test('the unit staff takes the events of the meetings’ calendar in a scout year into the schedule, each under its title, of the kind its title tells; taken again, they are there once', async () => {
-    const { take, planned, open, as } = await withAgenda({
+  test('opening the schedule brings the events of the meetings’ calendar into it, of every scout year, each under its title and of the kind its title tells; opened again, they are there once', async () => {
+    const { planned, open } = await withAgenda({
       a: timed('Réunion 14-18', '2026-10-04T12:00:00Z', '2026-10-04T16:00:00Z'),
       b: days('WE de Toussaint', '2026-10-16', '2026-10-19'),
       c: timed('Pour les staff, CU', '2026-11-15T10:00:00Z', '2026-11-15T12:00:00Z'),
       d: days('Grand camp des pionniers', '2027-07-25', '2027-08-08'),
-      e: timed(undefined, '2026-12-19T16:00:00Z', '2026-12-19T21:00:00Z'),
-      f: timed('Réunion 9-17', '2027-09-05T07:00:00Z', '2027-09-05T15:00:00Z'),
+      e: timed(undefined, '2026-12-05T16:00:00Z', '2026-12-05T23:00:00Z'),
+      f: days('Souper baladins', '2027-02-20', '2027-02-21'),
+      g: timed('Veillée de Noël', '2026-12-19T16:00:00Z', '2026-12-19T21:00:00Z'),
+      h: timed('Réunion 99ème', '2024-09-22T12:00:00Z', '2024-09-22T16:00:00Z'),
     });
-    assert.equal((await take(2026, 'Baloo')).status, 403);
-    assert.deepEqual((await take()).data, { imported: 5 });
-    assert.deepEqual(await planned('Baloo'), [
+    const all = [
       '2026-10-04 14:00-18:00 Réunion 14-18',
       '2026-10-16/2026-10-18 WE de Toussaint',
       '2026-11-15 11:00-13:00 Pour les staff, CU',
-      '2026-12-19 17:00-22:00 Sans titre',
+      '2026-12-05 17:00-00:00 Sans titre',
+      '2026-12-19 17:00-22:00 Veillée de Noël',
+      '2027-02-20 Souper baladins',
       '2027-07-25/2027-08-07 Grand camp des pionniers',
+    ];
+    assert.deepEqual(await planned('Mowgli'), all);
+    assert.deepEqual(await planned('Hathi'), all);
+    assert.deepEqual((await open()).activities.map((a) => a.kind), ['meeting', 'weekend', 'other', 'other', 'christmas', 'souper', 'camp']);
+    assert.deepEqual(await planned('Baloo', 2024), ['2024-09-22 14:00-18:00 Réunion 99ème']);
+    assert.ok((await open()).years.includes(2024));
+  });
+
+  test('an event changed in the calendar is changed in the schedule, whether it came from there or was planned here; deleted there, it leaves the schedule', async () => {
+    const { plan, planned, sent, events } = await withAgenda({ a: timed('Réunion 14-18', '2026-10-04T12:00:00Z', '2026-10-04T16:00:00Z') });
+    await plan(['2026-10-11'], { title: 'Réunion du 11' });
+    await sent();
+    assert.deepEqual(await planned(), ['2026-10-04 14:00-18:00 Réunion 14-18', '2026-10-11 14:00-18:00 Réunion du 11']);
+    events.set('a', timed('Réunion 9h30-17', '2026-10-03T07:30:00Z', '2026-10-03T15:00:00Z'));
+    events.set('schedule2', days('Réunion au bois', '2099-10-11', '2099-10-12'));
+    assert.deepEqual(await planned(), ['2026-10-03 09:30-17:00 Réunion 9h30-17']);
+    assert.deepEqual(await planned('Hathi', 2099), ['2099-10-11 Réunion au bois']);
+    events.clear();
+    assert.deepEqual([await planned(), await planned('Hathi', 2099)], [[], []]);
+  });
+
+  test('the kind and the sections the unit staff chose stay when the event gets another title in the calendar; those its title told follow the new one', async () => {
+    const { change, open, sent, events, sections } = await withAgenda({ a: days('Fête', '2026-10-10', '2026-10-11'), b: days('Fête', '2026-10-17', '2026-10-18') });
+    const [first] = (await open()).activities;
+    await change(first.id, { kind: 'weekend', fromDay: '2026-10-10', toDay: '2026-10-10', startsAt: null, endsAt: null, title: 'Fête', sectionIds: [sections.staff] });
+    await sent();
+    for (const id of ['a', 'b']) events.get(id).summary = 'Souper de la meute';
+    assert.deepEqual((await open()).activities.map((a) => [a.title, a.kind, a.sectionIds]), [
+      ['Souper de la meute', 'weekend', [sections.staff]],
+      ['Souper de la meute', 'souper', [sections.louveteaux]],
     ]);
-    assert.deepEqual((await open()).activities.map((a) => a.kind), ['meeting', 'weekend', 'other', 'other', 'camp']);
-    assert.deepEqual((await take()).data, { imported: 0 });
-    assert.equal((await planned()).length, 5);
-    assert.equal((await as('Hathi', 'POST', '/api/schedule/import', { year: 'x' })).data.field, 'year');
+  });
+
+  test('what changed on both sides is as the app has it, and Google not answering leaves the schedule as it was, and says so', async () => {
+    const { plan, change, open, planned, events, google } = await withAgenda({ a: days('Souper Rangers', '2026-10-10', '2026-10-11') });
+    const [souper] = (await open()).activities;
+    google.down = true;
+    await change(souper.id, { kind: 'souper', fromDay: '2026-10-17', toDay: '2026-10-17', startsAt: null, endsAt: null, title: 'Souper Rangers' });
+    await plan(['2026-10-04']);
+    const held = ['2026-10-04 14:00-18:00 Réunion 14-18', '2026-10-17 Souper Rangers'];
+    assert.deepEqual([(await open()).agenda, await planned()], [{ linked: true, receives: true, due: 2, failed: true }, held]);
+    events.set('a', days('Souper des Rangers', '2026-10-24', '2026-10-25'));
+    google.down = false;
+    assert.deepEqual([(await open()).agenda, await planned()], [{ linked: true, receives: true, due: 0, failed: false }, held]);
+    assert.equal(events.get('a').start.date, '2026-10-17');
+  });
+
+  test('the server brings the two to the same by itself, without anyone opening the schedule', async () => {
+    const { app, plan, db, google, shown, events } = await withAgenda();
+    await app.syncSchedule();
+    google.down = true;
+    await plan(['2026-10-04']);
+    await app.syncSchedule();
+    google.down = false;
+    events.set('a', days('Souper Rangers', '2026-10-10', '2026-10-11'));
+    assert.equal(await app.syncSchedule(), true);
+    assert.deepEqual(shown(), ['schedule1: Réunion 14-18 2026-10-04T14:00/18:00', 'a: Souper Rangers 2026-10-10/2026-10-11']);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM schedule_activities').get().n, 2);
+  });
+
+  test('when an administrator chooses another calendar, what came from the one before leaves the schedule and stays there; what was planned here stays, and goes to the new one', async () => {
+    const day = (n) => addDays(belgianNow().slice(0, 10), n);
+    const { plan, sent, google, call, admin, open } = await withAgenda({ a: days('Souper Rangers', day(2), day(3)) });
+    google.calendars.set('autre', { email: 'unite@gmail.com', summary: 'Autre', events: new Map([['b', days('Hike', day(3), day(4))]]) });
+    await plan([day(-400)], { title: 'Passée' });
+    await plan([day(1)], { title: 'À venir' });
+    await sent();
+    const titles = async () => (await Promise.all([day(-400), day(1), day(3)].map(scoutYearOf).filter((y, i, all) => all.indexOf(y) === i).map((y) => open('Hathi', y)))).flatMap((p) => p.activities.map((a) => a.title)).sort();
+    assert.deepEqual(await titles(), ['Passée', 'Souper Rangers', 'À venir']);
+    await call('/api/admin/meetings', { method: 'PATCH', token: admin, body: { calendarId: 'autre' } });
+    assert.deepEqual(await titles(), ['Hike', 'Passée', 'À venir']);
+    const idsIn = (id) => [...google.calendars.get(id).events.keys()].sort();
+    assert.deepEqual([idsIn('reunions'), idsIn('autre')], [['a', 'schedule2', 'schedule3'], ['b', 'schedule3']]);
+  });
+
+  test('an activity until midnight, as the calendar may have it, is changed here and stays until midnight there', async () => {
+    const { open, change, sent, shown } = await withAgenda({ a: timed('Veillée de Noël', '2026-12-19T16:00:00Z', '2026-12-19T23:00:00Z') });
+    const [vigil] = (await open()).activities;
+    assert.equal((await change(vigil.id, { kind: 'christmas', fromDay: '2026-12-19', toDay: '2026-12-19', startsAt: '18:00', endsAt: '00:00', title: 'Veillée de Noël' })).status, 200);
+    await sent();
+    assert.deepEqual(shown(), ['a: Veillée de Noël 2026-12-19T18:00/00:00']);
+    assert.deepEqual((await open()).activities.map((a) => [a.fromDay, a.toDay, a.startsAt, a.endsAt]), [['2026-12-19', '2026-12-19', '18:00', '00:00']]);
   });
 
   test('an event taken from the calendar is for the sections of animés its title names, by their name or their branch’s, or for all but those after « sauf »; for all of them otherwise, never for the unit staff', async () => {
-    const { take, open, sections } = await withAgenda({
+    const { open, sections } = await withAgenda({
       a: days('Souper La Troupe Rangers', '2026-10-10', '2026-10-11'),
       b: days('Réunion 99ème (sauf Meute Fleur Rouge)', '2026-10-11', '2026-10-12'),
       c: days('départ camp meute (sauf ainés)', '2027-08-04', '2027-08-05'),
       d: days('Fin camp des troupes', '2027-08-15', '2027-08-16'),
       e: days('Réunion animée par le staff d’unité', '2027-05-30', '2027-05-31'),
     });
-    await take();
     const { louveteaux, eclaireurs } = sections;
     assert.deepEqual(
       (await open()).activities.map((a) => [a.title, a.sectionIds]),
@@ -219,22 +297,19 @@ describe('Calendrier: the schedule and the Google Calendar of the meetings', () 
     await as('Hathi', 'DELETE', `/api/schedule/activities/${weekend.id}`);
     await sent();
     assert.deepEqual(shown(), ['schedule1: Réunion 2026-10-11/2026-10-12']);
-    assert.deepEqual((await open()).agenda, { linked: true, receives: true, due: 0 });
+    assert.deepEqual((await open()).agenda, { linked: true, receives: true, due: 0, failed: false });
   });
 
   test('an event taken from the calendar stays the same event when its activity changes, with the description it had; deleted here, it leaves the calendar', async () => {
-    const { take, change, open, as, sent, shown, google } = await withAgenda({
+    const { change, open, as, sent, shown, events } = await withAgenda({
       a: timed('Réunion 14-18', '2026-10-04T12:00:00Z', '2026-10-04T16:00:00Z', { description: 'Prends ton foulard' }),
       b: days('Souper Rangers', '2026-10-10', '2026-10-11'),
     });
-    await take();
-    assert.equal((await sent()).data.meetings.due, 0);
     const [meeting, souper] = (await open()).activities;
     await change(meeting.id, { fromDay: '2026-10-04', toDay: '2026-10-04', startsAt: '09:30', endsAt: '17:00', title: 'Réunion 9h30-17' });
     await change(souper.id, { kind: 'other', fromDay: '2026-10-10', toDay: '2026-10-10', startsAt: '18:30', endsAt: '22:00', title: 'Souper Rangers' });
     await sent();
     assert.deepEqual(shown(), ['a: Réunion 9h30-17 2026-10-04T09:30/17:00', 'b: Souper Rangers 2026-10-10T18:30/22:00']);
-    const events = google.calendars.get('reunions').events;
     assert.equal(events.get('a').description, 'Prends ton foulard');
     assert.equal(events.get('b').start.date, undefined);
     await as('Hathi', 'DELETE', `/api/schedule/activities/${meeting.id}`);
@@ -242,19 +317,19 @@ describe('Calendrier: the schedule and the Google Calendar of the meetings', () 
     assert.deepEqual(shown(), ['b: Souper Rangers 2026-10-10T18:30/22:00']);
   });
 
-  test('an event taken into the schedule and deleted by hand in the calendar since is made anew when its activity changes, and is not taken a second time', async () => {
-    const { take, change, open, sent, shown, google } = await withAgenda({ a: days('Souper Rangers', '2026-10-10', '2026-10-11') });
-    await take();
-    google.calendars.get('reunions').events.delete('a');
+  test('an event deleted by hand in the calendar while its activity changes here is made anew', async () => {
+    const { change, open, planned, shown, events, google } = await withAgenda({ a: days('Souper Rangers', '2026-10-10', '2026-10-11') });
     const [souper] = (await open()).activities;
-    await change(souper.id, { kind: 'other', fromDay: '2026-10-17', toDay: '2026-10-17', startsAt: null, endsAt: null, title: 'Souper Rangers' });
-    await sent();
+    google.down = true;
+    await change(souper.id, { kind: 'souper', fromDay: '2026-10-17', toDay: '2026-10-17', startsAt: null, endsAt: null, title: 'Souper Rangers' });
+    events.delete('a');
+    google.down = false;
+    assert.deepEqual(await planned(), ['2026-10-17 Souper Rangers']);
     assert.deepEqual(shown(), ['schedule1: Souper Rangers 2026-10-17/2026-10-18']);
-    assert.deepEqual((await take()).data, { imported: 0 });
   });
 
   test('a council the unit staff adds in the CU goes to the meetings’ calendar as « Pour les staffs, CU », at its hours and its place; it follows what is changed of it, leaves with it, and stays the CU’s to change', async () => {
-    const { as, sent, shown, google, take } = await withAgenda({ a: timed('Pour les staff, CU', '2001-11-15T10:00:00Z', '2001-11-15T12:00:00Z') });
+    const { as, sent, shown, events, open } = await withAgenda({ a: timed('Pour les staff, CU', '2001-11-15T10:00:00Z', '2001-11-15T12:00:00Z') });
     const today = belgianNow().slice(0, 10);
     const [first, moved, second] = [30, 37, 60].map((days) => addDays(today, days));
     await as('Hathi', 'POST', '/api/cu/meetings', { day: first, startsAt: '20:00', endsAt: '22:30', place: 'Local du SU' });
@@ -262,13 +337,12 @@ describe('Calendrier: the schedule and the Google Calendar of the meetings', () 
     await sent();
     const own = () => shown().filter((e) => e.startsWith('council'));
     assert.deepEqual(own(), [`council1: Pour les staffs, CU ${first}T20:00/22:30`, `council2: Pour les staffs, CU ${second}T21:00/00:30`]);
-    const events = google.calendars.get('reunions').events;
     assert.deepEqual([events.get('council1').location, events.get('council2').location, events.get('council2').end.dateTime], ['Local du SU', undefined, `${addDays(second, 1)}T00:30:00`]);
     const next = async () => (await as('Baloo', 'GET', '/api/cu')).data.upcoming.map((c) => [c.day, c.startsAt, c.inCalendar, c.added]);
     assert.deepEqual(await next(), [[first, '20:00', false, true], [second, '21:00', false, true]]);
     const meetings = (await as('Baloo', 'GET', `/api/tasks/meetings?fromDay=${first}&toDay=${first}`)).data.meetings;
     assert.deepEqual(meetings.map((m) => [m.title, m.fromDay, m.startsAt]), [['CU', first, '20:00']]);
-    for (const day of [first, second]) assert.deepEqual((await take(scoutYearOf(day))).data, { imported: 0 });
+    for (const day of [first, second]) assert.deepEqual((await open('Hathi', scoutYearOf(day))).activities, []);
 
     await as('Hathi', 'PATCH', `/api/cu/meetings/${first}`, { day: moved, startsAt: null, endsAt: null, place: '' });
     await as('Hathi', 'DELETE', `/api/cu/meetings/${second}`);
@@ -293,7 +367,7 @@ describe('Calendrier: the schedule and the Google Calendar of the meetings', () 
     const { plan, open, sent, shown, db, call, admin } = await withAgenda();
     db.exec('UPDATE meetings_calendar SET writes = 0');
     await plan(['2099-10-04']);
-    assert.deepEqual((await open()).agenda, { linked: true, receives: false, due: 1 });
+    assert.deepEqual((await open()).agenda, { linked: true, receives: false, due: 1, failed: false });
     assert.equal((await sent()).data.error, 'calendar_not_linked');
     assert.deepEqual(shown(), []);
     const linked = await call('/api/admin/meetings', { method: 'POST', token: admin, body: { code: 'code-1' } });
@@ -303,10 +377,29 @@ describe('Calendrier: the schedule and the Google Calendar of the meetings', () 
   });
 
   test('without a calendar of the meetings, the schedule is planned all the same, and says none is linked', async () => {
-    const { plan, open, take, planned } = await withSchedule();
+    const { plan, open, planned } = await withSchedule();
     await plan(['2026-10-04']);
-    assert.deepEqual((await open()).agenda, { linked: false, receives: false, due: 1 });
-    assert.equal((await take()).data.error, 'calendar_not_linked');
+    assert.deepEqual((await open()).agenda, { linked: false, receives: false, due: 1, failed: false });
     assert.equal((await planned()).length, 1);
   });
+});
+
+test('a database of before knows its soupers and its « Veillées de Noël » by their title, and never gives the id of a deleted activity again', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 88);
+  db.exec(`INSERT INTO sections (id, name, branch, created_at) VALUES (1, 'Meute', 'louveteaux', 0);
+    INSERT INTO meetings_calendar (id, email, refresh_token, calendar_id, calendar_name, linked_at, writes) VALUES (1, 'a@b.be', 't', 'reunions', 'Réunions', 0, 1);`);
+  const insert = db.prepare("INSERT INTO schedule_activities (kind, from_day, to_day, title, event_id, calendar_due) VALUES (?, '2026-10-10', '2026-10-10', ?, ?, ?)");
+  for (const row of [['other', 'Souper Meute', 'a', 0], ['other', 'Veillée de Noël', null, 0], ['meeting', 'Réunion', null, 1], ['other', 'Fête', null, 1]]) insert.run(...row);
+  db.exec('INSERT INTO schedule_activity_sections (activity_id, section_id) VALUES (1, 1); DELETE FROM schedule_activities WHERE id = 4');
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT id, kind, calendar_id FROM schedule_activities ORDER BY id').all().map((a) => [a.id, a.kind, a.calendar_id]), [
+    [1, 'souper', 'reunions'],
+    [2, 'christmas', 'reunions'],
+    [3, 'meeting', null],
+  ]);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM schedule_activity_sections').get().n, 1);
+  insert.run('meeting', 'Réunion', null, 1);
+  assert.equal(db.prepare('SELECT MAX(id) AS id FROM schedule_activities').get().id, 5);
 });

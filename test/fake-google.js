@@ -1,5 +1,6 @@
 // Google as the server reaches it: its token endpoint, its Drive and its Calendar, for the tests.
 import crypto from 'node:crypto';
+import { belgianTime } from '../server/calendar.js';
 
 // ID tokens signed as in test/google.test.js.
 const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
@@ -14,6 +15,10 @@ function idToken(email) {
 const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+// Google answers an hour with its offset, whichever way it was given.
+const dated = (when) =>
+  when.dateTime && when.timeZone ? { ...when, dateTime: ['+01:00', '+02:00'].map((offset) => when.dateTime + offset).find((at) => belgianTime(new Date(at)) === when.dateTime.slice(0, 16)) } : when;
+const answered = ([id, e]) => ({ id, ...e, start: dated(e.start), end: dated(e.end) });
 // As Google's PATCH: what is given replaces what was there, field by field, and null takes a field away.
 const patched = (before, given) =>
   Object.fromEntries(
@@ -137,12 +142,13 @@ export function fakeGoogle(codes) {
     const calendar = google.calendars.get(id);
     if (calendar?.email !== email) return json({}, 404);
     if (!init.method && !list && !calendar.byApp) return json({ error: { code: 403, status: 'PERMISSION_DENIED' } }, 403);
+    if (!init.method && eventId) return calendar.events.has(eventId) ? json(answered([eventId, calendar.events.get(eventId)])) : json({}, 404);
     if (!init.method && list === 'events') {
       const at = (when) => Date.parse(when.dateTime ?? `${when.date}T00:00:00Z`);
       const [min, max] = ['timeMin', 'timeMax'].map((bound) => searchParams.has(bound) && Date.parse(searchParams.get(bound)));
       return page(
         [...calendar.events]
-          .map(([eventId, e]) => ({ id: eventId, ...e }))
+          .map(answered)
           .filter((e) => (min === false || at(e.end) > min) && (max === false || at(e.start) < max))
           .sort((a, b) => at(a.start) - at(b.start)),
       );

@@ -46,6 +46,9 @@ enum AppIcons {
   certificate(
     '<rect x="6" y="14" width="84" height="56" rx="8" fill="#dde1fa"/><path d="M20 30H62M20 44H48" fill="none" stroke="#6b68d6" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><path d="M56 62L52 92L66 84L80 92L76 62Z" fill="#ff7a4d"/><circle cx="66" cy="58" r="15" fill="#ffc94f"/><circle cx="66" cy="58" r="7" fill="#e8925a"/>',
   ),
+  christmasTree(
+    '<rect x="41" y="76" width="14" height="14" rx="3" fill="#b9774a"/><path d="M48 14L70 42H60L80 64H66L84 80H12L30 64H16L36 42H26Z" fill="#5dbb7a"/><path d="M48 14L70 42H60L80 64H66L84 80H48Z" fill="#3a9a5c"/><path d="M48 3L51 10.5L59 11L53 16L55 24L48 19.5L41 24L43 16L37 11L45 10.5Z" fill="#ffc94f"/><circle cx="42" cy="38" r="4.5" fill="#ff7a4d"/><circle cx="58" cy="54" r="4.5" fill="#ffc94f"/><circle cx="36" cy="59" r="4.5" fill="#6b68d6"/><circle cx="62" cy="71" r="4.5" fill="#ff7a4d"/>',
+  ),
   circlesThree(
     '<circle cx="48" cy="28" r="20" fill="#ff7a4d"/><circle cx="25" cy="66" r="20" fill="#25c1c4"/><circle cx="71" cy="66" r="20" fill="#ffc94f"/>',
   ),

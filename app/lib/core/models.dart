@@ -2652,14 +2652,19 @@ typedef CuFound = ({
 
 /// What an activity of the unit's schedule is.
 enum ActivityKind {
-  meeting('Réunion'),
+  meeting('Réunion', oneDay: true),
+  souper('Souper', oneDay: true),
+  christmas('Veillée de Noël', oneDay: true),
   weekend('Weekend'),
   camp('Grand camp'),
   other('Autre');
 
-  const ActivityKind(this.label);
+  const ActivityKind(this.label, {this.oneDay = false});
 
   final String label;
+
+  /// Whether it is planned on a single day.
+  final bool oneDay;
 }
 
 /// A section an activity may be for. [usual]: one of animés, which an activity is for unless the
@@ -2684,8 +2689,9 @@ typedef ScheduleCouncil = ({
 });
 
 /// The Google Calendar of the meetings as the schedule goes to it. [linked]: one is chosen;
-/// [receives]: its account lets the app write there; [due]: how many changes it has yet to receive.
-typedef ScheduleAgenda = ({bool linked, bool receives, int due});
+/// [receives]: its account lets the app write there; [due]: how many changes it has yet to receive;
+/// [failed]: Google did not let the app read what changed there.
+typedef ScheduleAgenda = ({bool linked, bool receives, int due, bool failed});
 
 /// The unit's schedule in the scout year that starts in [year], one of [years], the latest first.
 /// [writes]: the unit staff and the administrators. [today] is the day in Belgium.

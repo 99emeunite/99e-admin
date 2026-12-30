@@ -23,7 +23,7 @@ typedef _Entry = ({
 
 /// The unit's schedule, a scout year at a time: its meetings, weekends, camps and other activities
 /// among the councils of the CU, those to come by month, then those over. The unit staff plans
-/// them, and takes those the Google Calendar of the meetings already holds.
+/// them; the Google Calendar of the meetings holds the same, and what changes there changes here.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
 
@@ -70,33 +70,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     if (mounted) await _load();
   }
 
-  Future<void> _take(SchedulePage page) async {
-    final sure = await confirm(
-      context,
-      title: 'Reprendre Google Agenda ?',
-      message:
-          'Chaque événement de l’agenda des réunions en ${scoutYearLabel(page.year)} devient une activité du calendrier, sous son titre. Ceux qui y sont déjà ne sont pas repris une seconde fois. Tu peux ensuite corriger le type et les sections de chacune.',
-      action: 'Reprendre',
-    );
-    if (!sure || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    try {
-      final taken = await context.readApp.takeAgenda(page.year);
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(switch (taken) {
-            0 => 'L’agenda n’a aucun événement à reprendre.',
-            1 => '1 activité reprise de l’agenda.',
-            final n => '$n activités reprises de l’agenda.',
-          }),
-        ),
-      );
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-    if (mounted) await _load();
-  }
-
   Future<void> _act(
     _ActivityAction action,
     SchedulePage page,
@@ -127,6 +100,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     contentPadding: EdgeInsets.zero,
     leading: AppIcon(switch (a.kind) {
       ActivityKind.meeting => AppIcons.usersThree,
+      ActivityKind.souper => AppIcons.forkKnife,
+      ActivityKind.christmas => AppIcons.christmasTree,
       ActivityKind.weekend => AppIcons.tent,
       ActivityKind.camp => AppIcons.campfire,
       ActivityKind.other => AppIcons.star,
@@ -197,8 +172,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     final agenda = page.agenda;
     if (!agenda.linked) {
       return Text(
-        'Aucun Google Agenda ne reçoit ce calendrier : un administrateur relie celui des réunions dans le mode admin, sous « Connexions ».',
+        'Ce calendrier n’est synchronisé avec aucun Google Agenda : un administrateur relie celui des réunions dans le mode admin, sous « Connexions ».',
         style: theme.textTheme.bodySmall,
+      );
+    }
+    if (agenda.failed) {
+      return Text(
+        'Google Agenda n’a pas pu être lu : ce qui y a changé depuis la dernière fois manque ici.',
+        style: TextStyle(color: theme.colorScheme.error),
       );
     }
     if (!agenda.receives) {
@@ -296,10 +277,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
                 OutlinedButton(
                   onPressed: () => _open(MeetingTemplatesDialog(page: page)),
                   child: const Text('Horaires types'),
-                ),
-                OutlinedButton(
-                  onPressed: page.agenda.linked ? () => _take(page) : null,
-                  child: const Text('Reprendre Google Agenda'),
                 ),
               ],
             ),

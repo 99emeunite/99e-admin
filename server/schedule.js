@@ -1,3 +1,5 @@
+import { setTimeout as wait } from 'node:timers/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { isDate } from './compta.js';
@@ -8,12 +10,16 @@ import { scoutYearOf } from './receipts.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 import { isHour } from './tasks.js';
 
-const KINDS = ['meeting', 'weekend', 'camp', 'other'];
+const KINDS = ['meeting', 'souper', 'christmas', 'weekend', 'camp', 'other'];
 // The two months of the summer holidays, as a camp (camps.js).
 const MAX_DAYS = 62;
 // Every Saturday and Sunday of a scout year.
 const MAX_PLANNED = 105;
 const MAX_ID = Number.MAX_SAFE_INTEGER;
+// Google Calendar opened in 2006: the scout year under way then.
+const FIRST_YEAR = 2005;
+// The app reads a page it has kept rather than wait six seconds (app_state.dart).
+const GOOGLE_WAIT_MS = 3000;
 
 const today = () => belgianNow().slice(0, 10);
 const yearDays = (year) => [`${year}-09-01`, `${year + 1}-08-31`];
@@ -27,6 +33,8 @@ const OWN_EVENT = /^schedule\d+$/;
 const word = (words) => new RegExp(`(?<![a-z0-9])(?:${words})(?![a-z0-9])`);
 const KIND_WORDS = [
   ['meeting', /^reunion/],
+  ['souper', /^souper\b/],
+  ['christmas', /^veillee de noel\b/],
   ['weekend', word('we|week-?end')],
   ['camp', word('camp')],
 ];
@@ -45,6 +53,14 @@ const sectionsIn = (title, sections) => {
   return left.length ? left : sections;
 };
 
+const toldSections = (db, title) => sectionsIn(title, sectionsByBranch(db).filter(usual)).map((s) => s.id);
+
+const sectionIdsOf = (db, activityId) => db.prepare('SELECT section_id FROM schedule_activity_sections WHERE activity_id = ?').all(activityId).map((s) => s.section_id);
+const setSections = (db, activityId, sectionIds) => {
+  db.prepare('DELETE FROM schedule_activity_sections WHERE activity_id = ?').run(activityId);
+  for (const id of sectionIds) db.prepare('INSERT INTO schedule_activity_sections (activity_id, section_id) VALUES (?, ?)').run(activityId, id);
+};
+
 /** The activities as the meetings' calendar shows them (meetings.js), each under its title. */
 export function scheduleEvents(db) {
   const due = db.prepare('SELECT id, from_day, to_day, starts_at, ends_at, title, event_id, calendar_due FROM schedule_activities WHERE calendar_due > 0 ORDER BY id LIMIT 1');
@@ -59,33 +75,114 @@ export function scheduleEvents(db) {
           // Changed again meanwhile, it is still due.
           received: (id) =>
             db
-              .prepare('UPDATE schedule_activities SET event_id = ?, calendar_due = CASE calendar_due WHEN ? THEN 0 ELSE calendar_due END WHERE id = ?')
+              .prepare('UPDATE schedule_activities SET event_id = ?, calendar_id = (SELECT calendar_id FROM meetings_calendar), calendar_due = CASE calendar_due WHEN ? THEN 0 ELSE calendar_due END WHERE id = ?')
               .run(id === eventId(a.id) ? null : id, a.calendar_due, a.id),
         }
       );
     },
     count: () => db.prepare('SELECT COUNT(*) AS due FROM schedule_activities WHERE calendar_due > 0').get().due,
-    renew: () => db.prepare('UPDATE schedule_activities SET calendar_due = calendar_due + 1 WHERE to_day >= ?').run(today()),
+    // Those another calendar brought are its own, and leave with it.
+    renew(calendarId) {
+      db.prepare('DELETE FROM schedule_activities WHERE event_id IS NOT NULL AND calendar_id IS NOT ?').run(calendarId);
+      db.prepare('UPDATE schedule_activities SET calendar_due = calendar_due + 1 WHERE calendar_id IS NOT ? AND to_day >= ?').run(calendarId, today());
+    },
   };
+}
+
+/**
+ * Brings the schedule and the meetings' calendar to the same, both ways: the calendar receives what
+ * was planned here, then what was added, changed or deleted there is here too. An event added there
+ * is an activity under its title, of the kind and for the sections its title tells. What changed on
+ * both sides since is as the app has it. Answers whether the calendar was read.
+ */
+export function createScheduleSync(db, meetings) {
+  /** The activities the calendar [calendarId] shows, by the id of their event. */
+  const shownIn = (calendarId) =>
+    new Map(
+      db
+        .prepare('SELECT id, kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_due FROM schedule_activities WHERE calendar_id = ?')
+        .all(calendarId)
+        .map((a) => [a.event_id ?? eventId(a.id), a]),
+    );
+  const titleOf = (event) => event.summary.slice(0, 200) || 'Sans titre';
+
+  function add(event, calendarId) {
+    const { fromDay, toDay, startsAt, endsAt } = event.meeting;
+    const title = titleOf(event);
+    const { id } = db
+      .prepare('INSERT INTO schedule_activities (kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_id, calendar_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING id')
+      .get(kindIn(plain(title)), fromDay, toDay, startsAt, endsAt, title, event.id, calendarId);
+    setSections(db, id, toldSections(db, plain(title)));
+  }
+
+  // Under a new title, its kind and its sections stay those the unit staff chose, if they are not
+  // what the title before told.
+  function change(a, event) {
+    const { fromDay, toDay, startsAt, endsAt } = event.meeting;
+    const title = titleOf(event);
+    const [before, now] = [plain(a.title), plain(title)];
+    const kind = a.kind === kindIn(before) ? kindIn(now) : a.kind;
+    if (title !== a.title && isDeepStrictEqual(new Set(sectionIdsOf(db, a.id)), new Set(toldSections(db, before)))) setSections(db, a.id, toldSections(db, now));
+    db.prepare('UPDATE schedule_activities SET kind = ?, from_day = ?, to_day = ?, starts_at = ?, ends_at = ?, title = ? WHERE id = ?').run(kind, fromDay, toDay, startsAt, endsAt, title, a.id);
+  }
+
+  async function read() {
+    const calendarId = meetings.linked()?.calendar_id;
+    if (!calendarId) return;
+    // What it does not take stays due, and does not keep the app from reading.
+    if (meetings.receives()) await meetings.send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
+    const before = shownIn(calendarId);
+    const leaving = new Set(db.prepare('SELECT event_id FROM meetings_gone_events').all().map((e) => e.event_id));
+    const held = new Map((await meetings.events(yearDays(FIRST_YEAR)[0], yearDays(scoutYearOf(today()) + 1)[1])).map((e) => [e.id, e]));
+    // One the list lacks may only be on a day it does not go to.
+    for (const id of before.keys()) {
+      const event = held.has(id) ? null : await meetings.event(id);
+      if (event) held.set(id, event);
+    }
+    if (meetings.linked()?.calendar_id !== calendarId) return;
+    tx(db, () => {
+      const now = shownIn(calendarId);
+      for (const [id, a] of before) {
+        // Changed here while Google answered, or not received yet: the app has the last word.
+        if (a.calendar_due > 0 || !isDeepStrictEqual(a, now.get(id))) continue;
+        const event = held.get(id);
+        if (event) change(a, event);
+        else db.prepare('DELETE FROM schedule_activities WHERE id = ?').run(a.id);
+      }
+      for (const [id, event] of held) {
+        if (!before.has(id) && !leaving.has(id) && !OWN_EVENT.test(id)) add(event, calendarId);
+      }
+    });
+  }
+
+  let reading = null;
+  return () =>
+    (reading ??= read()
+      .then(
+        () => true,
+        (err) => {
+          console.error(`The meetings' calendar was not read into the schedule: ${err.message}`);
+          return false;
+        },
+      )
+      .finally(() => (reading = null)));
 }
 
 /**
  * The unit's schedule, a scout year at a time: its meetings, weekends, camps and other activities,
  * each for some sections, among the councils added in the CU (cu.js); and the meeting templates,
  * hours the unit staff plans meetings with. The unit staff and the administrators write; every
- * member reads. It starts from the meetings' calendar (meetings.js), whose events the unit staff
- * takes into it, and the calendar shows each activity from then on.
+ * member reads. [sync] keeps it the same as the meetings' calendar (createScheduleSync).
  */
-export function addScheduleRoutes(r, db, meetings) {
+export function addScheduleRoutes(r, db, meetings, sync) {
   const writes = (ctx) => roomRights(db, ctx.user).decides;
   const writer = (ctx) => {
     if (!writes(ctx)) throw new HttpError(403, 'forbidden');
   };
 
-  const sectionIdsOf = (activityId) => db.prepare('SELECT section_id FROM schedule_activity_sections WHERE activity_id = ?').all(activityId).map((s) => s.section_id);
   const activities = (where, ...args) =>
     db.prepare(`SELECT id, kind, from_day, to_day, starts_at, ends_at, title, event_id FROM schedule_activities WHERE ${where} ORDER BY from_day, starts_at, id`).all(...args);
-  const activityJson = (a) => ({ id: a.id, kind: a.kind, fromDay: a.from_day, toDay: a.to_day, startsAt: a.starts_at, endsAt: a.ends_at, title: a.title, sectionIds: sectionIdsOf(a.id) });
+  const activityJson = (a) => ({ id: a.id, kind: a.kind, fromDay: a.from_day, toDay: a.to_day, startsAt: a.starts_at, endsAt: a.ends_at, title: a.title, sectionIds: sectionIdsOf(db, a.id) });
   const activityOf = (ctx) => {
     const [activity] = activities('id = ?', int(ctx.params.id, 1, MAX_ID, 'id'));
     if (!activity) throw new HttpError(404, 'not_found');
@@ -112,11 +209,12 @@ export function addScheduleRoutes(r, db, meetings) {
     if (!KINDS.includes(b.kind)) throw new HttpError(400, 'invalid', { field: 'kind' });
     return { fields: [b.kind, ...readHours(b), str(b.title, { min: 1, max: 200, field: 'title' })], sectionIds: readSectionIds(b.sectionIds) };
   };
-  // On one day, an activity ends after it starts; on several, at any hour of its last.
+  // On one day, an activity ends after it starts, at midnight at the latest; on several, at any hour
+  // of its last.
   const readPeriod = ({ fromDay, toDay }, [, startsAt, endsAt]) => {
     if (!isDate(fromDay)) throw new HttpError(400, 'invalid', { field: 'fromDay' });
     if (!isDate(toDay) || toDay < fromDay || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'invalid', { field: 'toDay' });
-    if (startsAt !== null && toDay === fromDay && endsAt <= startsAt) throw new HttpError(400, 'invalid', { field: 'endsAt' });
+    if (startsAt !== null && toDay === fromDay && endsAt <= startsAt && endsAt !== '00:00') throw new HttpError(400, 'invalid', { field: 'endsAt' });
     return [fromDay, toDay];
   };
   const readTemplate = (b) => {
@@ -126,14 +224,12 @@ export function addScheduleRoutes(r, db, meetings) {
     if (hours[1] <= hours[0]) throw new HttpError(400, 'invalid', { field: 'endsAt' });
     return [name, ...hours];
   };
-  const setSections = (activityId, sectionIds) => {
-    db.prepare('DELETE FROM schedule_activity_sections WHERE activity_id = ?').run(activityId);
-    for (const id of sectionIds) db.prepare('INSERT INTO schedule_activity_sections (activity_id, section_id) VALUES (?, ?)').run(activityId, id);
-  };
 
   // An activity is of the scout year of its first day. The years to choose from: those that hold
-  // something, the one under way and, for who plans it before it starts, the next.
-  r.add('GET', '/api/schedule', (ctx) => {
+  // something, the one under way and, for who plans it before it starts, the next. What Google
+  // answers too late is there the next time.
+  r.add('GET', '/api/schedule', async (ctx) => {
+    const synced = await Promise.race([sync(), wait(GOOGLE_WAIT_MS, null, { ref: false })]);
     const day = today();
     const current = scoutYearOf(day);
     const asked = ctx.query.get('year');
@@ -149,30 +245,8 @@ export function addScheduleRoutes(r, db, meetings) {
       templates: db.prepare('SELECT id, name, starts_at, ends_at FROM schedule_templates ORDER BY starts_at, ends_at, id').all().map(templateJson),
       activities: activities('from_day BETWEEN ? AND ?', ...yearDays(year)).map(activityJson),
       councils: db.prepare('SELECT day, starts_at AS startsAt, ends_at AS endsAt, place FROM cu_meetings WHERE added AND day BETWEEN ? AND ? ORDER BY day').all(...yearDays(year)),
-      agenda: { linked: !!meetings.linked()?.calendar_id, receives: meetings.receives(), due: meetings.due() },
+      agenda: { linked: !!meetings.linked()?.calendar_id, receives: meetings.receives(), due: meetings.due(), failed: synced === false },
     };
-  });
-
-  // What the meetings' calendar holds in a scout year and the schedule does not: each event becomes
-  // an activity under its title, of the kind and for the sections its title tells, and stays the
-  // event that shows it.
-  r.add('POST', '/api/schedule/import', async (ctx) => {
-    writer(ctx);
-    const [fromDay, toDay] = yearDays(int(ctx.body.year, 1900, 2100, 'year'));
-    const held = await meetings.events(fromDay, toDay);
-    const sections = sectionsByBranch(db).filter(usual);
-    const known = new Set(db.prepare('SELECT event_id FROM schedule_activities WHERE event_id IS NOT NULL UNION SELECT event_id FROM meetings_gone_events').all().map((e) => e.event_id));
-    const taken = held.filter((e) => !OWN_EVENT.test(e.id) && !known.has(e.id) && e.meeting.fromDay >= fromDay);
-    tx(db, () => {
-      for (const { id, summary, meeting: m } of taken) {
-        const title = plain(summary);
-        const made = db
-          .prepare('INSERT INTO schedule_activities (kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_due) VALUES (?, ?, ?, ?, ?, ?, ?, 0) RETURNING id')
-          .get(kindIn(title), m.fromDay, m.toDay, m.startsAt, m.endsAt, summary.slice(0, 200) || 'Sans titre', id);
-        setSections(made.id, sectionsIn(title, sections).map((s) => s.id));
-      }
-    });
-    return { imported: taken.length };
   });
 
   // One activity for each of the periods: the meetings of a year are planned together.
@@ -185,7 +259,7 @@ export function addScheduleRoutes(r, db, meetings) {
     tx(db, () => {
       for (const period of days) {
         const { id } = db.prepare('INSERT INTO schedule_activities (from_day, to_day, kind, starts_at, ends_at, title) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').get(...period, ...fields);
-        setSections(id, sectionIds);
+        setSections(db, id, sectionIds);
       }
     });
     meetings.sendLater();
@@ -199,7 +273,7 @@ export function addScheduleRoutes(r, db, meetings) {
     const period = readPeriod(ctx.body, fields);
     tx(db, () => {
       db.prepare('UPDATE schedule_activities SET from_day = ?, to_day = ?, kind = ?, starts_at = ?, ends_at = ?, title = ?, calendar_due = calendar_due + 1 WHERE id = ?').run(...period, ...fields, id);
-      setSections(id, sectionIds);
+      setSections(db, id, sectionIds);
     });
     meetings.sendLater();
     return { ok: true };

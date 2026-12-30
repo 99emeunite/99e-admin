@@ -9,8 +9,12 @@ String _listed(List<String> names) => names.length < 2
 
 /// What a title says of the sections [chosen] among [sections]: nothing for those an activity is
 /// usually for, « (sauf …) » for most of them, « (avec …) » for more than them, their names
-/// otherwise.
-String _forSections(List<ScheduleSection> sections, Set<int> chosen) {
+/// otherwise, which a souper goes by: « Souper Rangers ».
+String _forSections(
+  ActivityKind kind,
+  List<ScheduleSection> sections,
+  Set<int> chosen,
+) {
   final usual = {
     for (final s in sections)
       if (s.usual) s.id,
@@ -26,11 +30,13 @@ String _forSections(List<ScheduleSection> sections, Set<int> chosen) {
   if (more.isEmpty && missing.length < chosen.length) {
     return ' (sauf ${names(missing)})';
   }
-  return ' (${names(chosen)})';
+  return kind == ActivityKind.souper
+      ? ' ${names(chosen)}'
+      : ' (${names(chosen)})';
 }
 
 /// The title an activity has unless the unit staff writes another: « Réunion 14-18 », « Weekend
-/// (sauf Rangers) », « Grand camp (Baladins) ». Null for an activity of another kind, which only
+/// (sauf Rangers) », « Grand camp (Baladins) », « Souper Rangers ». Null for an activity of another kind, which only
 /// its own title tells.
 String? activityTitle(
   ActivityKind kind, {
@@ -43,7 +49,7 @@ String? activityTitle(
   final hours = kind == ActivityKind.meeting && startsAt != null
       ? ' ${shortHours(startsAt, endsAt!)}'
       : '';
-  return '${kind.label}$hours${_forSections(sections, sectionIds)}';
+  return '${kind.label}$hours${_forSections(kind, sections, sectionIds)}';
 }
 
 /// « dim. 04/10 · 14:00 – 18:00 », « du ven. 16/10 au dim. 18/10 », « du jeu. 01/07 à 10:00 au

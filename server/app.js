@@ -17,7 +17,7 @@ import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addCuRoutes, councilEvents, createCuReminders } from './cu.js';
 import { addCampRoutes } from './camps.js';
-import { addScheduleRoutes, scheduleEvents } from './schedule.js';
+import { addScheduleRoutes, createScheduleSync, scheduleEvents } from './schedule.js';
 import { addTrainingRoutes } from './trainings.js';
 import { addRoomRoutes, bookingEvents, createRoomReminders, roomRequests } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
@@ -503,7 +503,8 @@ export function createApp({ db, config = {} }) {
     shows: [bookingEvents(db), taskEvents(db)],
   });
   const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar, shows: [scheduleEvents(db), councilEvents(db)] });
-  addMeetingRoutes(r, meetings);
+  const syncSchedule = createScheduleSync(db, meetings);
+  addMeetingRoutes(r, meetings, syncSchedule);
   addNotificationRoutes(r, db, { ...taskRequests(db), ...roomRequests(db), ...debtRequests(db), ...treasurerRequests(db), ...upkeepRequests({ drive, calendar, meetings }) });
   addRoomRoutes(r, db, calendar, meetings, notifications);
   addTaskRoutes(r, db, calendar, meetings, notifications);
@@ -512,7 +513,7 @@ export function createApp({ db, config = {} }) {
   addAttestationRoutes(r, db, mailer, drive);
   addCuRoutes(r, db, { drive, meetings, notifications });
   addCampRoutes(r, db);
-  addScheduleRoutes(r, db, meetings);
+  addScheduleRoutes(r, db, meetings, syncSchedule);
   addTrainingRoutes(r, db);
   addMailRoutes(r, mailer);
 
@@ -623,6 +624,7 @@ export function createApp({ db, config = {} }) {
   /** Every API route with who may call it ('none', 'user' or 'admin'): read by the security tests. */
   handle.routes = r.routes.map(({ method, pattern, auth }) => ({ method, pattern, auth }));
   handle.sendToCalendar = calendar.sendLater;
+  handle.syncSchedule = syncSchedule;
   const reminders = [
     ...[createTaskReminders, createRoomReminders, createDebtReminders, createInvoiceReminders, createSalesReminders, createCuReminders].map((create) => create(db, notifications)),
     createUpkeepReminders(db, notifications, { drive, calendar, meetings, backsUp: !!cfg.backupKey }),

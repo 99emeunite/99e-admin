@@ -43,12 +43,10 @@ export function councilEvents(db) {
       const c = due.get();
       if (!c) return undefined;
       const id = councilEventId(c.id);
-      // A council may end after midnight.
-      const toDay = c.starts_at !== null && c.ends_at <= c.starts_at ? addDays(c.day, 1) : c.day;
       return {
         id,
         ownId: id,
-        event: { summary: 'Pour les staffs, CU', ...(c.place ? { location: c.place } : {}), ...eventTimes({ fromDay: c.day, toDay, startsAt: c.starts_at, endsAt: c.ends_at }) },
+        event: { summary: 'Pour les staffs, CU', ...(c.place ? { location: c.place } : {}), ...eventTimes({ fromDay: c.day, toDay: c.day, startsAt: c.starts_at, endsAt: c.ends_at }) },
         // Changed again meanwhile, it is still due.
         received: () => db.prepare('UPDATE cu_meetings SET calendar_due = 0 WHERE id = ? AND calendar_due = ?').run(c.id, c.calendar_due),
       };

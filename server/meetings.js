@@ -14,11 +14,15 @@ const SOUPER = /^souper\b/i;
 // « CU », « Pour les staff, CU de rentrée », « Conseil d'unité »: the unit's council (cu.js).
 const CU = /(?<![\p{L}\p{N}])CU(?![\p{L}\p{N}])|conseil\s+d\W{0,2}unit[ée]/iu;
 
-/** When an event is held, as Google takes it: whole days, until the day after the last, or hours in Belgium. */
-export const eventTimes = ({ fromDay, toDay, startsAt, endsAt }) =>
-  startsAt === null
-    ? { start: { date: fromDay }, end: { date: addDays(toDay, 1) } }
-    : { start: { dateTime: `${fromDay}T${startsAt}:00`, timeZone: TIME_ZONE }, end: { dateTime: `${toDay}T${endsAt}:00`, timeZone: TIME_ZONE } };
+/**
+ * When an event is held, as Google takes it: whole days, until the day after the last, or hours in
+ * Belgium. One until midnight, or past it on its only day, ends on the next.
+ */
+export const eventTimes = ({ fromDay, toDay, startsAt, endsAt }) => {
+  if (startsAt === null) return { start: { date: fromDay }, end: { date: addDays(toDay, 1) } };
+  const endDay = endsAt === '00:00' || (toDay === fromDay && endsAt <= startsAt) ? addDays(toDay, 1) : toDay;
+  return { start: { dateTime: `${fromDay}T${startsAt}:00`, timeZone: TIME_ZONE }, end: { dateTime: `${endDay}T${endsAt}:00`, timeZone: TIME_ZONE } };
+};
 
 /** The event of the meetings' calendar that shows the council [id] the unit staff added in the CU (cu.js). */
 export const councilEventId = (id) => `council${id}`;
@@ -34,7 +38,7 @@ export const takeAway = (db, eventId) => db.prepare('INSERT OR IGNORE INTO meeti
  * as createSending takes them:
  * - a change has the event's [id] in the calendar and the app's own for it, [ownId], and its
  *   received() is given the one it is now under;
- * - renew(): for another calendar to receive what is to come.
+ * - renew(calendarId): for that calendar, just chosen, to receive what is to come.
  */
 export function createMeetings(db, { google, fetchCalendar, shows }) {
   const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, calendar_name, linked_at, writes FROM meetings_calendar').get();
@@ -78,7 +82,7 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
     if (!chosen) throw new HttpError(400, 'invalid', { field: 'calendarId' });
     const before = linked().calendar_id;
     db.prepare('UPDATE meetings_calendar SET calendar_id = ?, calendar_name = ?').run(chosen.id, chosen.name);
-    if (chosen.id !== before) shows.forEach((kind) => kind.renew());
+    if (chosen.id !== before) shows.forEach((kind) => kind.renew(chosen.id));
   }
 
   // Google ends an event of whole days the day after its last, and one until midnight on the next day.
@@ -103,6 +107,10 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
     return { title: title || null, forLeaders: FOR_LEADERS.test(summary), section, cu, place: (cu && event.location?.trim()) || null, ...periodOf(event) };
   };
 
+  const namedSections = () => db.prepare('SELECT name, branch FROM sections').all();
+  const eventOf = (event, sections) => ({ id: event.id, summary: event.summary?.trim() ?? '', meeting: meetingOf(event, sections) });
+  const eventsUrl = () => `${API}/calendars/${encodeURIComponent(linked().calendar_id)}/events`;
+
   /**
    * The calendar's events held on a day from [fromDay] to [toDay], in Belgium, the first to start
    * first: the [id] and the [summary] of each, and the [meeting] it is read as.
@@ -119,12 +127,20 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
       timeZone: TIME_ZONE,
       maxResults: 2500,
     });
-    const sections = db.prepare('SELECT name, branch FROM sections').all();
+    const sections = namedSections();
     // A council the app wrote there is read from the app, where the unit staff changes it.
     return held
       .filter((event) => !COUNCIL_EVENT.test(event.id))
-      .map((event) => ({ id: event.id, summary: event.summary?.trim() ?? '', meeting: meetingOf(event, sections) }))
+      .map((event) => eventOf(event, sections))
       .filter(({ meeting }) => meeting.toDay >= fromDay && meeting.fromDay <= toDay);
+  }
+
+  /** The calendar's event [id] as [events] has it, on any day; null once it is deleted. */
+  async function event(id) {
+    const res = await call(await accessToken(), `${eventsUrl()}/${encodeURIComponent(id)}`);
+    const held = res && (await res.json());
+    // Google still answers for a while with an event deleted.
+    return held && held.status !== 'cancelled' ? eventOf(held, namedSections()) : null;
   }
 
   /** The meetings of [events]. */
@@ -161,8 +177,8 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
    */
   async function deliver({ id, ownId, event }) {
     const token = await accessToken();
-    const eventsUrl = `${API}/calendars/${encodeURIComponent(linked().calendar_id)}/events`;
-    const at = (eventId) => `${eventsUrl}/${encodeURIComponent(eventId)}`;
+    const url = eventsUrl();
+    const at = (eventId) => `${url}/${encodeURIComponent(eventId)}`;
     if (!event) {
       await call(token, at(id), { method: 'DELETE' });
       return null;
@@ -170,7 +186,7 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
     const taken = id !== ownId && (await call(token, at(id), json('PATCH', { status: 'confirmed', ...event, start: only(event.start), end: only(event.end) })));
     if (taken) return id;
     const own = { id: ownId, status: 'confirmed', ...event };
-    const sent = (await call(token, at(ownId), json('PUT', own))) ?? (await call(token, eventsUrl, json('POST', own)));
+    const sent = (await call(token, at(ownId), json('PUT', own))) ?? (await call(token, url, json('POST', own)));
     if (!sent) throw new HttpError(409, 'meetings_gone');
     return ownId;
   }
@@ -185,7 +201,7 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
   // What is gone first: the id of a council deleted may be given to the next one added.
   const { send, sendLater, due } = createSending([gone, ...shows], { receives, deliver });
 
-  return { linked, accessLost, link, unlink, calendars, choose, events, inCalendar, between, receives, send, sendLater, due };
+  return { linked, accessLost, link, unlink, calendars, choose, events, event, inCalendar, between, receives, send, sendLater, due };
 }
 
 /**
@@ -198,7 +214,8 @@ const meetingsLinkJson = (meetings, accessLost = false) => {
   return m ? { email: m.email, calendarId: m.calendar_id, calendarName: m.calendar_name, linkedAt: m.linked_at, accessLost, writes: m.writes === 1, due: meetings.due() } : null;
 };
 
-export function addMeetingRoutes(r, meetings) {
+/** [sync] brings the schedule and the calendar to the same (schedule.js), once one is linked or chosen. */
+export function addMeetingRoutes(r, meetings, sync) {
   const admin = { auth: 'admin' };
   const answer = () => ({ meetings: meetingsLinkJson(meetings) });
   r.add('GET', '/api/admin/meetings', async () => ({ meetings: meetingsLinkJson(meetings, await meetings.accessLost()) }), admin);
@@ -207,7 +224,7 @@ export function addMeetingRoutes(r, meetings) {
     '/api/admin/meetings',
     async (ctx) => {
       await meetings.link(ctx.body.code);
-      meetings.sendLater();
+      sync();
       return answer();
     },
     admin,
@@ -218,7 +235,7 @@ export function addMeetingRoutes(r, meetings) {
     '/api/admin/meetings',
     async (ctx) => {
       await meetings.choose(str(ctx.body.calendarId, { min: 1, max: 1024, field: 'calendarId' }));
-      meetings.sendLater();
+      sync();
       return answer();
     },
     admin,
