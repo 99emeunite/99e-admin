@@ -183,10 +183,10 @@ Une explo est un stage d'un pionnier dans une section plus jeune, pour apprendre
 
 ## Notifications
 
-Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage, et y reste 90 jours (`server/notifications.js`). Elle porte deux pastilles, dont les couleurs marquent aussi les notifications dans la liste :
+Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage (`server/notifications.js`). Une notification qui informe seulement y reste 90 jours ; une demande, tant qu'elle reste à traiter et 90 jours au plus. Elle porte deux pastilles, dont les couleurs marquent aussi les notifications dans la liste :
 
-- **rouge**, en haut : les nouvelles, que le membre n'a pas lues. Ouvrir la liste les marque comme lues. Une demande que quelqu'un d'autre a déjà traitée (une réservation, un tour coché, un tour proposé) n'est plus à lire ;
-- **bleue**, en bas : celles qui restent à traiter, lues ou non ; la liste les met en premier. Rien n'est à cocher : une notification est traitée quand ce qu'elle demande est fait dans l'application, par n'importe qui, ou n'a plus lieu d'être. Plusieurs rappels de la même chose comptent pour un.
+- **rouge**, en haut : les nouvelles, que le membre n'a pas lues. Ouvrir la liste les marque comme lues ;
+- **bleue**, en bas : celles qui restent à traiter, lues ou non ; la liste les met en premier. Rien n'est à cocher : une notification est traitée quand ce qu'elle demande est fait dans l'application, par n'importe qui, ou n'a plus lieu d'être ; elle quitte alors la liste de tous ceux qui l'ont reçue. De plusieurs rappels de la même chose, seul le dernier y est.
 
 | À traiter | Jusqu'à ce que |
 | --- | --- |

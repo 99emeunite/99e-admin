@@ -66,17 +66,15 @@ describe('The notifications in the app', () => {
     const { app, plan, as, list, unread, settled } = await start();
     await plan(NEW_YEAR);
     await settled();
-    const before = await unread('Baloo');
     await app.remind('2099-01-04T18:00');
-    await app.remind('2099-01-05T08:00');
-    const [last, eve] = await list('Baloo');
-    assert.deepEqual([last.title, eve.title, last.read, last.url], ['Aujourd’hui : Poubelles', 'Demain : Poubelles', false, '/tasks']);
+    const [last, planned] = await list('Baloo');
+    assert.deepEqual([last.title, planned.title, last.read, last.url], ['Demain : Poubelles', 'Nouveau tour : Poubelles', false, '/tasks']);
     assert.ok(Math.abs(last.at - Date.now()) < 60_000);
-    assert.equal(await unread('Baloo'), before + 2);
+    assert.equal(await unread('Baloo'), 2);
 
-    assert.equal((await as('Baloo', 'POST', '/api/notifications/read', { upTo: eve.id })).data.unread, 1);
-    assert.deepEqual((await list('Baloo')).slice(0, 2).map((n) => n.read), [false, true]);
-    assert.equal(await unread('Raksha'), before + 2);
+    assert.equal((await as('Baloo', 'POST', '/api/notifications/read', { upTo: planned.id })).data.unread, 1);
+    assert.deepEqual((await list('Baloo')).map((n) => n.read), [false, true]);
+    assert.equal(await unread('Raksha'), 2);
     assert.ok(!(await list('Kaa')).some((n) => n.title.includes('Demain')));
   });
 
@@ -91,6 +89,25 @@ describe('The notifications in the app', () => {
     const { id } = db.prepare('SELECT id FROM task_turns').get();
     await as('Raksha', 'POST', `/api/tasks/turns/${id}/done`, { doneOn: today });
     assert.deepEqual([await unread('Baloo'), await unread('Raksha')], [0, 0]);
+  });
+
+  test('a reminder takes the place of the one before it, and leaves the list of everyone once its turn is ticked; what only informs stays', async () => {
+    const { db, app, plan, as, list, unread, settled } = await start();
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
+    const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
+    await plan({ fromDay: today, toDay: today });
+    await settled();
+    await app.remind(`${yesterday}T18:00`);
+    await app.remind(`${today}T08:00`);
+    const titles = async (name) => (await list(name)).map((n) => n.title);
+    assert.deepEqual(await titles('Baloo'), ['Aujourd’hui : Poubelles', 'Nouveau tour : Poubelles']);
+    assert.equal(await unread('Baloo'), 2);
+    const { id } = db.prepare('SELECT id FROM task_turns').get();
+    const done = (doneOn) => as('Raksha', 'POST', `/api/tasks/turns/${id}/done`, { doneOn });
+    await done(today);
+    for (const name of ['Baloo', 'Raksha']) assert.deepEqual([await titles(name), await unread(name)], [['Nouveau tour : Poubelles'], 1]);
+    await done(null);
+    assert.deepEqual(await titles('Baloo'), ['Aujourd’hui : Poubelles', 'Nouveau tour : Poubelles']);
   });
 
   test('one of more than 90 days leaves the list', async () => {
@@ -637,8 +654,8 @@ describe('The notifications of the money', () => {
     assert.deepEqual(await toDo('Baloo'), ['5 factures à payer']);
   });
 
-  test('on Mondays, a section’s treasurers are told of its sales, paid or on credit, still to validate', async () => {
-    const { as, sections, activity, at, toDo } = await withBooks();
+  test('on Mondays, a section’s treasurers are told of its sales, paid or on credit, still to validate; once they all are, the list no longer says so', async () => {
+    const { as, sections, activity, at, toDo, list: notificationsOf, unread } = await withBooks();
     const shop = `/api/sales/sections/${sections.louveteaux}`;
     const list = (await as('Raksha', 'POST', `${shop}/lists`, { name: 'Bar', onSale: true })).data;
     const article = (await as('Raksha', 'POST', `${shop}/articles`, { listIds: [list.id], name: 'Gaufres', price: 350, activityId: null, categoryId: null, onSale: true })).data;
@@ -654,7 +671,7 @@ describe('The notifications of the money', () => {
     assert.deepEqual(await toDo('Baloo'), ['Une vente à valider']);
     const { status } = await as('Baloo', 'POST', `${shop}/validate`, { lines: [{ id: sale.lines[0].id, activityId: activity.id, categoryId: null }] });
     assert.equal(status, 200);
-    assert.deepEqual(await toDo('Baloo'), []);
+    assert.deepEqual([await notificationsOf('Baloo'), await unread('Baloo')], [[], 0]);
 
     const { members } = (await as('Raksha', 'GET', shop)).data;
     const onCredit = (await as('Raksha', 'POST', `${shop}/sales`, { date: '2026-12-12', lines: [{ articleId: article.id, quantity: 1 }] })).data;

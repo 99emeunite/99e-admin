@@ -44,8 +44,8 @@ export const someOf = (items, separator) => {
 
 /**
  * What the app tells its members. Each notification is kept for the app's own list, which no
- * setting turns off; [push] (push.js) shows it on the devices too, unless the member turned its
- * type off in Mon compte.
+ * setting turns off and where one that asks for something stays only until it is done; [push]
+ * (push.js) shows it on the devices too, unless the member turned its type off in Mon compte.
  */
 export function createNotifications(db, push) {
   const keep = db.prepare('INSERT INTO notifications (user_id, type, title, body, url, subject, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -93,7 +93,6 @@ export function addNotificationRoutes(r, db, requests) {
     const who = { isAdmin: !!user.is_admin, led: sectionsLed(db, user.id), decides: roomRights(db, user).decides, person: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(user.id) };
     return Object.entries(TYPES).filter(([, type]) => type.concerns(who));
   };
-  const unreadOf = (user) => db.prepare('SELECT COUNT(*) AS n FROM notifications WHERE user_id = ? AND read_at IS NULL').get(user.id).n;
   /** The ids of those whose request is still to do, only the last of those told of the same one. */
   const toDoOf = (user) => {
     const asking = typesOf(user).map(([id]) => id).filter((id) => Object.hasOwn(requests, id));
@@ -107,7 +106,13 @@ export function addNotificationRoutes(r, db, requests) {
       .filter((n) => requests[n.type](n.subject.split(':').slice(1).map(Number), n.subject))
       .map((n) => n.id);
   };
-  const countsOf = (user) => ({ unread: unreadOf(user), toDo: toDoOf(user).length });
+  // Once done, « 7 ventes à valider » would still read as if they were to validate.
+  const IN_LIST = `FROM notifications WHERE user_id = :userId AND (type NOT IN (SELECT value FROM json_each(:asking)) OR id IN (SELECT value FROM json_each(:toDo)))`;
+  const inList = (user, toDo) => ({ userId: user.id, asking: JSON.stringify(Object.keys(requests)), toDo: JSON.stringify(toDo) });
+  const countsOf = (user) => {
+    const toDo = toDoOf(user);
+    return { unread: db.prepare(`SELECT COUNT(*) AS n ${IN_LIST} AND read_at IS NULL`).get(inList(user, toDo)).n, toDo: toDo.length };
+  };
 
   r.add('GET', '/api/notifications', (ctx) => {
     const toDo = toDoOf(ctx.user);
@@ -115,9 +120,9 @@ export function addNotificationRoutes(r, db, requests) {
       notifications: db
         .prepare(
           `SELECT id, title, body, url, created_at, read_at FROM notifications
-           WHERE id IN (SELECT id FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?) OR id IN (SELECT value FROM json_each(?)) ORDER BY id DESC`,
+           WHERE id IN (SELECT id ${IN_LIST} ORDER BY id DESC LIMIT :shown) OR id IN (SELECT value FROM json_each(:toDo)) ORDER BY id DESC`,
         )
-        .all(ctx.user.id, SHOWN, JSON.stringify(toDo))
+        .all({ ...inList(ctx.user, toDo), shown: SHOWN })
         .map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, at: n.created_at, read: n.read_at !== null, toDo: toDo.includes(n.id) })),
     };
   });
