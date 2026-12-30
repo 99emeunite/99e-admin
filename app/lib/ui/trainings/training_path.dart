@@ -66,6 +66,13 @@ List<({PillStep step, bool done})> pathParts(TrainingPath path) {
   };
 }
 
+/// Whether [training] has the pill of [kind] full: for the T1, the pi-days or the equivalence that
+/// stands for it too.
+bool hasFollowed(Training training, TrainingKind kind) => training.paths.any(
+  (path) =>
+      pathParts(path).any((part) => part.done && part.step == pillOf(kind)),
+);
+
 /// A step of a path: in its colour once [done], an outline until then.
 class StepPill extends StatelessWidget {
   const StepPill(this.step, {super.key, required this.done});

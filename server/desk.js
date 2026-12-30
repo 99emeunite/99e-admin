@@ -239,6 +239,9 @@ const PREVIEW = Symbol('preview');
 // SQLite's NOCASE knows only ASCII: it would put « Éléphant » after « Zèbre ».
 const byName = new Intl.Collator('fr', { sensitivity: 'base' });
 const CUB_LEADER = 'Akela';
+/** Desk's functions for who leads a section, and for who leads the unit, in its staff. */
+const SECTION_LEADER = 'Animateur responsable';
+const UNIT_LEADER = "Animateur d'unité";
 /** Desk's function for the members a section leads; every other one leads. */
 export const LED = 'Scout';
 /**
@@ -325,15 +328,19 @@ export const leadersOf = (db, sectionId) => accountsLeading(db, sectionId);
 export const treasurersOf = (db, sectionId) =>
   accountsLeading(db, sectionId, 'EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id)');
 
-/** The members of a section in the scout year under way, its animateurs or those they lead, by name. */
+/**
+ * The members of a section in the scout year under way, its animateurs or those they lead, by name,
+ * whoever is in charge of it first.
+ */
 export const membersOf = (db, sectionId, led) =>
   db
     .prepare(
-      `SELECT DISTINCT p.id, p.first_name || ' ' || p.last_name AS name
+      `SELECT p.id, p.first_name || ' ' || p.last_name AS name, p.totem, MAX(m.function IN (?, ?)) AS in_charge
        FROM people p JOIN memberships m ON m.person_id = p.id
-       WHERE m.section_id = ? AND m.scout_year_id = ? AND (m.function = ?) = ? ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
+       WHERE m.section_id = ? AND m.scout_year_id = ? AND (m.function = ?) = ?
+       GROUP BY p.id ORDER BY in_charge DESC, p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
     )
-    .all(sectionId, currentYearId(db), LED, led ? 1 : 0);
+    .all(SECTION_LEADER, UNIT_LEADER, sectionId, currentYearId(db), LED, led ? 1 : 0);
 
 /**
  * The animés of [section] in the scout year under way, by name, each with their totem and the year
@@ -369,7 +376,7 @@ export const postsOf = (db, personId) =>
 export function cubTotem(memberships, stored) {
   const led = memberships.filter((m) => m.branch === 'louveteaux' && m.function !== LED);
   if (!led.length) return null;
-  return led.some((m) => m.function === 'Animateur responsable')
+  return led.some((m) => m.function === SECTION_LEADER)
     ? { name: CUB_LEADER, fixed: true }
     : { name: stored, fixed: false };
 }

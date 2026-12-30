@@ -1,4 +1,5 @@
 import 'package:admin_scouts/ui/icons.dart';
+import 'package:admin_scouts/ui/members/section_screen.dart';
 import 'package:admin_scouts/ui/trainings/training_dialogs.dart';
 import 'package:admin_scouts/ui/trainings/training_path.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,6 +43,8 @@ Map<String, dynamic> step(
 Map<String, dynamic> path(
   int id,
   String name, {
+  String? totem,
+  String? cubTotem,
   bool canWrite = false,
   List<Map<String, dynamic>> steps = const [],
   List<String> missing = everything,
@@ -51,6 +54,8 @@ Map<String, dynamic> path(
 }) => {
   'id': id,
   'name': name,
+  'totem': totem,
+  'cubTotem': cubTotem,
   'canWrite': canWrite,
   'steps': steps,
   'paths':
@@ -126,6 +131,7 @@ const ramaNoted = {
   'id': 31,
   'personId': 21,
   'name': 'Rama Buffle',
+  'totem': 'Bison placide',
   'day': '2026-11-07',
 };
 
@@ -137,6 +143,7 @@ Map<String, dynamic> page({
   Map<String, dynamic>? mine,
   Map<String, dynamic>? hathi,
   Map<String, dynamic>? poste,
+  Map<String, dynamic>? raksha,
 }) => {
   'reads': reads,
   'linked': linked,
@@ -149,6 +156,7 @@ Map<String, dynamic> page({
             'name': 'Meute',
             'track': 'leader',
             'leaderIds': [11, 12],
+            'inChargeIds': [11],
             'piDays': null,
           },
           {
@@ -156,6 +164,7 @@ Map<String, dynamic> page({
             'name': 'Poste',
             'track': 'leader',
             'leaderIds': [14],
+            'inChargeIds': <int>[],
             'piDays': poste ?? piDays(),
           },
           {
@@ -163,6 +172,7 @@ Map<String, dynamic> page({
             'name': 'Staff d’unité',
             'track': 'unit',
             'leaderIds': [15],
+            'inChargeIds': [15],
             'piDays': null,
           },
         ]
@@ -170,7 +180,7 @@ Map<String, dynamic> page({
   'people': reads
       ? [
           mine ?? balooPath(),
-          rakshaPath,
+          raksha ?? rakshaPath,
           path(14, 'Chil Milan'),
           hathi ?? hathiPath(),
         ]
@@ -227,7 +237,13 @@ List<String> pills(WidgetTester tester, Finder within) => [
 ];
 
 Finder row(String title) => find.byWidgetPredicate(
-  (w) => w is ListTile && w.title is Text && (w.title! as Text).data == title,
+  (w) =>
+      w is ListTile &&
+      switch (w.title) {
+        Text(:final data) => data == title,
+        NameWithTotem(:final name) => name == title,
+        _ => false,
+      },
 );
 
 /// What the row of a step says under its title.
@@ -292,6 +308,143 @@ void main() {
         'En plus',
       ]);
       expect(find.text('Pi-days des pionniers'), findsNothing);
+    },
+  );
+
+  /// The names on the cards and the rows of the page, from its top.
+  List<String> names(WidgetTester tester) => [
+    for (final w in tester.widgetList<NameWithTotem>(
+      find.byType(NameWithTotem),
+    ))
+      w.name,
+  ];
+  Map<String, dynamic> withTotems() => page(
+    mine: {...balooPath(), 'totem': 'Ours brun', 'cubTotem': 'Akela'},
+    raksha: {...rakshaPath, 'totem': 'Lynx', 'cubTotem': 'Chikaï'},
+    hathi: hathiPath(),
+    poste: piDays(
+      notes: true,
+      noted: [ramaNoted],
+      pionniers: [
+        {'id': 22, 'name': 'Ikki Porc-épic', 'totem': null},
+      ],
+    ),
+  );
+
+  testWidgets(
+    'each animateur is listed with their totem and their louveteau totem, and whoever leads the section or the unit is told; their page tells the totems too',
+    (tester) async {
+      await pumpApp(
+        tester,
+        server(trainings: withTotems),
+        user: baloo,
+        location: '/trainings',
+      );
+      await wholePage(tester);
+      expect(find.text('Raksha Louve · Lynx · Chikaï'), findsOneWidget);
+      expect(find.text('Chil Milan'), findsOneWidget);
+      expect(find.text('Rama Buffle · Bison placide'), findsOneWidget);
+      Finder told(String name, String function) => find.descendant(
+        of: find.widgetWithText(Card, name),
+        matching: find.text(function),
+      );
+      expect(
+        told('Baloo Ours · Ours brun · Akela', 'Animateur responsable'),
+        findsOneWidget,
+      );
+      expect(find.text('Animateur responsable'), findsOneWidget);
+      expect(told('Hathi Éléphant', 'Animateur d’unité'), findsOneWidget);
+
+      await press(tester, find.text('Raksha Louve · Lynx · Chikaï'));
+      expect(find.text('Totem : Lynx'), findsOneWidget);
+      expect(find.text('Totem louveteau : Chikaï'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a search finds by first name, by last name, by totem and by louveteau totem, whatever the accents, among the animateurs and the pi-days noted; cleared, the whole page is back',
+    (tester) async {
+      await pumpApp(
+        tester,
+        server(trainings: withTotems),
+        user: baloo,
+        location: '/trainings',
+      );
+      await wholePage(tester);
+      final all = names(tester);
+      for (final (typed, found) in [
+        ('raksha', ['Raksha Louve']),
+        ('elephant', ['Hathi Éléphant']),
+        ('ours brun', ['Baloo Ours']),
+        ('chikai', ['Raksha Louve']),
+        ('bison', ['Rama Buffle']),
+        ('zèbre', <String>[]),
+      ]) {
+        await tester.enterText(field('Rechercher par nom ou par totem'), typed);
+        await tester.pumpAndSettle();
+        expect(names(tester), found, reason: typed);
+        expect(find.text('Mon parcours'), findsNothing);
+        expect(find.text('Noter un pi-days'), findsNothing);
+        expect(
+          find.text('Personne ne correspond.'),
+          found.isEmpty ? findsOneWidget : findsNothing,
+        );
+      }
+      await press(tester, find.byTooltip('Effacer'));
+      expect(names(tester), all);
+      expect(find.text('Mon parcours'), findsOneWidget);
+      expect(find.text('Noter un pi-days'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the T1, the T2 and the T3 keep those who followed every one chosen: the pi-days stand for the T1, a T2 to come does not count, and the T1 the unit staff followed before is shown',
+    (tester) async {
+      await pumpApp(
+        tester,
+        server(
+          trainings: () => {
+            ...withTotems(),
+            'people': [
+              balooPath(),
+              rakshaPath,
+              path(14, 'Chil Milan'),
+              path(
+                15,
+                'Hathi Éléphant',
+                steps: [step(41, 't1', '2015-11-01')],
+                paths: [
+                  standing('leader', ['t2', 't3', 'tu', 'tu', 'camp']),
+                  standing('unit', everythingOfUnit),
+                ],
+              ),
+            ],
+          },
+        ),
+        user: baloo,
+        location: '/trainings',
+      );
+      await wholePage(tester);
+      final all = names(tester);
+      Finder chip(String label) => find.widgetWithText(FilterChip, label);
+      final hathi = find.widgetWithText(Card, 'Hathi Éléphant');
+      expect(pills(tester, hathi), isNot(contains('T1 ✓')));
+
+      await press(tester, chip('T1'));
+      expect(names(tester), ['Baloo Ours', 'Raksha Louve', 'Hathi Éléphant']);
+      expect(pills(tester, hathi), contains('T1 ✓'));
+      await press(tester, chip('T2'));
+      expect(names(tester), ['Raksha Louve']);
+      await tester.enterText(field('Rechercher par nom ou par totem'), 'baloo');
+      await tester.pumpAndSettle();
+      expect(find.text('Personne ne correspond.'), findsOneWidget);
+
+      await press(tester, find.byTooltip('Effacer'));
+      await press(tester, chip('T1'));
+      await press(tester, chip('T2'));
+      expect(names(tester), all);
+      await press(tester, chip('T3'));
+      expect(names(tester), ['Raksha Louve']);
     },
   );
 
@@ -929,8 +1082,8 @@ void main() {
             notes: true,
             noted: [ramaNoted],
             pionniers: [
-              {'id': 22, 'name': 'Ikki Porc-épic'},
-              {'id': 23, 'name': 'Tabaqui Chacal'},
+              {'id': 22, 'name': 'Ikki Porc-épic', 'totem': 'Hérisson'},
+              {'id': 23, 'name': 'Tabaqui Chacal', 'totem': null},
             ],
           ),
         ),
@@ -951,7 +1104,7 @@ void main() {
       );
       expect(enabled(tester, 'Enregistrer'), isFalse);
       await press(tester, find.text('Pionnier'));
-      await press(tester, find.text('Ikki Porc-épic').last);
+      await press(tester, find.text('Ikki Porc-épic · Hérisson').last);
       await pick(tester, 'Premier jour', '12');
       await press(tester, find.text('Enregistrer'));
       expect(asked.bodiesOf('POST /api/trainings/people/22/steps'), [

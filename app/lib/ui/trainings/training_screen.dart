@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../detail_row.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
@@ -91,7 +92,13 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
       context: context,
       builder: (_) => TrainingStepDialog(
         today: _page!.today,
-        people: [(id: training.id, name: training.name)],
+        people: [
+          (
+            id: training.id,
+            name: training.name,
+            totem: bothTotems(training.totem, training.cubTotem),
+          ),
+        ],
         kinds: kinds,
         kind: lacked.where(kinds.contains).firstOrNull,
         step: step,
@@ -284,6 +291,10 @@ class _TrainingScreenState extends State<TrainingScreen> with ReloadsWhenBack {
         .firstOrNull;
     return [
       Text(sections.join(', ')),
+      if (training.totem case final totem?)
+        DetailRow(AppIcons.pawPrint, 'Totem : $totem'),
+      if (training.cubTotem case final cubTotem?)
+        DetailRow(AppIcons.tree, 'Totem louveteau : $cubTotem'),
       for (final path in training.paths) ...[
         const SizedBox(height: 24),
         Text(

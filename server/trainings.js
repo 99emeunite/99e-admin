@@ -1,6 +1,6 @@
 import { HttpError, int, str } from './http.js';
 import { isDate } from './compta.js';
-import { LED, currentYearId, membersOf, postsOf } from './desk.js';
+import { LED, cubTotems, currentYearId, membersOf, postsOf } from './desk.js';
 import { belgianNow } from './calendar.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 
@@ -136,6 +136,7 @@ export function addTrainingRoutes(r, db) {
     const day = today();
     if (!rights.reads) return { reads: false, linked: me !== null, today: day, me: null, sections: [], people: [] };
     const people = new Map();
+    const inMeute = cubTotems(db, currentYearId(db));
     const sections = sectionsByBranch(db).map((s) => {
       const leaders = membersOf(db, s.id, false);
       const track = s.branch === 'staff' ? 'unit' : 'leader';
@@ -147,12 +148,13 @@ export function addTrainingRoutes(r, db) {
         name: s.name,
         track,
         leaderIds: leaders.map((p) => p.id),
+        inChargeIds: leaders.filter((p) => p.in_charge).map((p) => p.id),
         piDays:
           s.branch === 'pionniers'
             ? {
                 notes,
-                noted: piDays.filter((p) => p.step).map((p) => ({ id: p.step.id, personId: p.id, name: p.name, day: p.step.day })),
-                pionniers: notes ? piDays.filter((p) => !p.step).map((p) => ({ id: p.id, name: p.name })) : [],
+                noted: piDays.filter((p) => p.step).map((p) => ({ id: p.step.id, personId: p.id, name: p.name, totem: p.totem, day: p.step.day })),
+                pionniers: notes ? piDays.filter((p) => !p.step).map((p) => ({ id: p.id, name: p.name, totem: p.totem })) : [],
               }
             : null,
       };
@@ -170,6 +172,8 @@ export function addTrainingRoutes(r, db) {
         return {
           id: p.id,
           name: p.name,
+          totem: p.totem,
+          cubTotem: inMeute.get(p.id),
           canWrite: rights.decides || p.id === me,
           steps,
           paths: Object.keys(TRACKS)

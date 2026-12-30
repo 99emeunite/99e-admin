@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
+import '../members/section_screen.dart';
 import '../messages.dart';
 import '../scope.dart';
 
@@ -44,7 +45,7 @@ class TrainingStepDialog extends StatefulWidget {
   });
 
   final DateTime today;
-  final List<({int id, String name})> people;
+  final List<({int id, String name, String? totem})> people;
   final List<TrainingKind> kinds;
 
   /// The one a new step starts as.
@@ -151,12 +152,21 @@ class _TrainingStepDialogState extends State<TrainingStepDialog> {
             decoration: const InputDecoration(labelText: 'Pionnier'),
             items: [
               for (final p in widget.people)
-                DropdownMenuItem(value: p.id, child: Text(p.name)),
+                DropdownMenuItem(
+                  value: p.id,
+                  child: NameWithTotem(p.name, p.totem),
+                ),
             ],
             onChanged: (id) => setState(() => _personId = id),
           )
         else
-          Text(widget.people.single.name, style: theme.textTheme.titleMedium),
+          DefaultTextStyle.merge(
+            style: theme.textTheme.titleMedium,
+            child: NameWithTotem(
+              widget.people.single.name,
+              widget.people.single.totem,
+            ),
+          ),
         const SizedBox(height: 12),
         if (widget.step == null && widget.kinds.length > 1)
           Wrap(

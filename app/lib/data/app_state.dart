@@ -2910,6 +2910,8 @@ class AppState extends ChangeNotifier {
             name: s['name'] as String,
             track: track(s['track']),
             leaderIds: (s['leaderIds'] as List).cast<int>(),
+            // A page the device kept before who leads each section has none.
+            inChargeIds: (s['inChargeIds'] as List? ?? const []).cast<int>(),
             piDays: switch (s['piDays']) {
               final Map<String, dynamic> p => (
                 notes: p['notes'] as bool,
@@ -2920,13 +2922,18 @@ class AppState extends ChangeNotifier {
                       id: n['id'] as int,
                       personId: n['personId'] as int,
                       name: n['name'] as String,
+                      totem: n['totem'] as String?,
                       day: DateTime.parse(n['day'] as String),
                     ),
                 ],
                 pionniers: [
                   for (final n
                       in (p['pionniers'] as List).cast<Map<String, dynamic>>())
-                    (id: n['id'] as int, name: n['name'] as String),
+                    (
+                      id: n['id'] as int,
+                      name: n['name'] as String,
+                      totem: n['totem'] as String?,
+                    ),
                 ],
               ),
               _ => null,
@@ -2938,6 +2945,8 @@ class AppState extends ChangeNotifier {
           (
             id: p['id'] as int,
             name: p['name'] as String,
+            totem: p['totem'] as String?,
+            cubTotem: p['cubTotem'] as String?,
             canWrite: p['canWrite'] as bool,
             steps: [
               for (final s in p['steps'] as List)

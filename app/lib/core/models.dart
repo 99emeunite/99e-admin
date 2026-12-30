@@ -3174,29 +3174,38 @@ typedef TrainingPath = ({
 typedef Training = ({
   int id,
   String name,
+  String? totem,
+  String? cubTotem,
   bool canWrite,
   List<TrainingStep> steps,
   List<TrainingPath> paths,
 });
 
 /// The pi-days of a pionnier, the step [id] of the member [personId].
-typedef PiDays = ({int id, int personId, String name, DateTime day});
+typedef PiDays = ({
+  int id,
+  int personId,
+  String name,
+  String? totem,
+  DateTime day,
+});
 
 /// The pi-days of a section of pionniers. [notes]: the member notes them, for one of [pionniers],
 /// those who have none yet.
 typedef SectionPiDays = ({
   bool notes,
   List<PiDays> noted,
-  List<({int id, String name})> pionniers,
+  List<({int id, String name, String? totem})> pionniers,
 });
 
-/// A section and its animateurs, by their ids among the trainings, who follow the path [track];
-/// [piDays] for the pionniers alone.
+/// A section and its animateurs, by their ids among the trainings, who follow the path [track]:
+/// first [inChargeIds], those of them who lead it. [piDays] for the pionniers alone.
 typedef TrainingSection = ({
   int id,
   String name,
   TrainingTrack track,
   List<int> leaderIds,
+  List<int> inChargeIds,
   SectionPiDays? piDays,
 });
 

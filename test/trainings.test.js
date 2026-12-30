@@ -9,7 +9,7 @@ after(() => servers.forEach((s) => s.close()));
 const POSTE = { Branche: 'Pionniers', SECTION: 'POSTE DES AIGLES', Section: 'BH099P1' };
 const CLAN = { Branche: 'Route', SECTION: 'CLAN DES CIMES', Section: 'BH099R1' };
 const chil = { 'ID Membre': '1000007', 'Membre : Nom': 'Milan', 'Membre : Prénom': 'Chil' };
-const rama = { 'ID Membre': '1000008', 'Membre : Nom': 'Buffle', 'Membre : Prénom': 'Rama' };
+const rama = { 'ID Membre': '1000008', 'Membre : Nom': 'Buffle', 'Membre : Prénom': 'Rama', Totem: 'Bison placide' };
 const ikki = { 'ID Membre': '1000009', 'Membre : Nom': 'Porc-épic', 'Membre : Prénom': 'Ikki' };
 const mang = { 'ID Membre': '1000010', 'Membre : Nom': 'Chauve-souris', 'Membre : Prénom': 'Mang' };
 
@@ -60,7 +60,7 @@ describe('Formations: the training path of the animateurs', () => {
         [sections.eclaireurs, [ids.Kaa], null],
         [sections.pionniers, [ids.Chil], { notes: false, noted: [], pionniers: [] }],
         [sections.route, [ids.Mang], null],
-        [sections.staff, [ids.Bagheera, ids.Hathi], null],
+        [sections.staff, [ids.Hathi, ids.Bagheera], null],
       ],
     );
     assert.deepEqual(read.sections.map((s) => s.track), ['leader', 'leader', 'leader', 'leader', 'unit']);
@@ -78,6 +78,8 @@ describe('Formations: the training path of the animateurs', () => {
       {
         id: ids.Baloo,
         name: 'Baloo Ours',
+        totem: 'Ours brun',
+        cubTotem: 'Akela',
         canWrite: false,
         steps: [{ id: 1, kind: 't1', day: '2024-11-01', days: null, title: null }],
         paths: [{ track: 'leader', missing: ['t2', 't3', 'tu', 'tu', 'camp'], brevetBy: '2027-11-01', completedOn: null }],
@@ -89,6 +91,24 @@ describe('Formations: the training path of the animateurs', () => {
     assert.equal(staff.people.every((p) => p.canWrite), true);
     assert.deepEqual([akela.people.every((p) => p.canWrite), akela.linked, akela.me], [true, false, null]);
     assert.deepEqual(await page('Mowgli'), { reads: false, linked: true, today: read.today, me: null, sections: [], people: [] });
+  });
+
+  test('whoever leads a section comes first in it, as the « Animateur d’unité » does in the unit staff, even after others by name; the others follow by name, each with their totem and, in the meute, their louveteau totem', async () => {
+    const { page, ids, sections, call, admin, importDesk } = await withTrainings();
+    const raksha = { 'ID Membre': '1000004', 'Membre : Nom': 'Louve', 'Membre : Prénom': 'Raksha', Totem: 'Lynx' };
+    const baloo = { 'ID Membre': '1000002', 'Membre : Nom': 'Ours', 'Membre : Prénom': 'Baloo', Totem: 'Ours brun' };
+    await importDesk(csv(...UNIT.slice(3), line(baloo, 'meute', 'Animateur'), line(mang, 'meute', 'Animateur'), line(raksha, 'meute', 'Animateur'), line(raksha, 'meute', 'Animateur responsable')));
+    assert.equal((await call(`/api/admin/people/${ids.Baloo}`, { method: 'PATCH', token: admin, body: { cubTotem: 'Baloo le sage' } })).status, 200);
+
+    const read = await page('Kaa');
+    const of = (id) => read.sections.find((s) => s.id === id);
+    assert.deepEqual([of(sections.louveteaux).leaderIds, of(sections.louveteaux).inChargeIds], [[ids.Raksha, ids.Baloo, ids.Mang], [ids.Raksha]]);
+    assert.deepEqual([of(sections.staff).leaderIds, of(sections.staff).inChargeIds], [[ids.Hathi, ids.Bagheera], [ids.Hathi]]);
+    const totems = Object.fromEntries(read.people.map((p) => [p.name, [p.totem, p.cubTotem]]));
+    assert.deepEqual(totems['Raksha Louve'], ['Lynx', 'Akela']);
+    assert.deepEqual(totems['Baloo Ours'], ['Ours brun', 'Baloo le sage']);
+    assert.deepEqual(totems['Mang Chauve-souris'], [null, null]);
+    assert.deepEqual(totems['Bagheera Panthère'], [null, null]);
   });
 
   test('each animateur notes the steps of their own path, the unit staff and the administrators those of anyone; nobody else notes them, and a cub has no path', async () => {
@@ -196,7 +216,7 @@ describe('Formations: the training path of the animateurs', () => {
   test('the animateurs of the pionniers and the unit staff note the pi-days of a pionnier, and nothing else of a path; the other animateurs read them, and the pionnier become an animateur starts their path from them', async () => {
     const { note, page, pathOf, as, stepBody, importDesk, ids, sections } = await withTrainings();
     const piDaysOf = async (who) => (await page(who)).sections.find((s) => s.id === sections.pionniers).piDays;
-    assert.deepEqual(await piDaysOf('Chil'), { notes: true, noted: [], pionniers: [{ id: ids.Ikki, name: 'Ikki Porc-épic' }, { id: ids.Rama, name: 'Rama Buffle' }] });
+    assert.deepEqual(await piDaysOf('Chil'), { notes: true, noted: [], pionniers: [{ id: ids.Ikki, name: 'Ikki Porc-épic', totem: null }, { id: ids.Rama, name: 'Rama Buffle', totem: 'Bison placide' }] });
 
     assert.equal((await note('Chil', 'Rama', 'pi_days', '2026-11-07')).status, 201);
     assert.equal((await note('Kaa', 'Ikki', 'pi_days', '2026-11-07')).status, 403);
@@ -209,9 +229,9 @@ describe('Formations: the training path of the animateurs', () => {
     assert.equal((await as('Chil', 'PATCH', '/api/trainings/steps/1', stepBody('pi_days', '2026-11-14'))).status, 200);
     assert.equal((await as('Chil', 'DELETE', '/api/trainings/steps/2')).status, 200);
 
-    const noted = { id: 1, personId: ids.Rama, name: 'Rama Buffle', day: '2026-11-14' };
-    assert.deepEqual(await piDaysOf('Chil'), { notes: true, noted: [noted], pionniers: [{ id: ids.Ikki, name: 'Ikki Porc-épic' }] });
-    assert.deepEqual(await piDaysOf('Hathi'), { notes: true, noted: [noted], pionniers: [{ id: ids.Ikki, name: 'Ikki Porc-épic' }] });
+    const noted = { id: 1, personId: ids.Rama, name: 'Rama Buffle', totem: 'Bison placide', day: '2026-11-14' };
+    assert.deepEqual(await piDaysOf('Chil'), { notes: true, noted: [noted], pionniers: [{ id: ids.Ikki, name: 'Ikki Porc-épic', totem: null }] });
+    assert.deepEqual(await piDaysOf('Hathi'), { notes: true, noted: [noted], pionniers: [{ id: ids.Ikki, name: 'Ikki Porc-épic', totem: null }] });
     assert.deepEqual(await piDaysOf('Kaa'), { notes: false, noted: [noted], pionniers: [] });
     assert.equal((await page('Kaa')).people.some((p) => p.id === ids.Rama), false);
 
