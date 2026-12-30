@@ -28,6 +28,7 @@ Map<String, dynamic> activity(
   String? startsAt = '14:00',
   String? endsAt = '18:00',
   String title = 'Réunion 14-18',
+  bool draft = false,
   List<int> sectionIds = const [1, 2, 3],
 }) => {
   'id': id,
@@ -37,6 +38,7 @@ Map<String, dynamic> activity(
   'startsAt': startsAt,
   'endsAt': endsAt,
   'title': title,
+  'draft': draft,
   'sectionIds': sectionIds,
 };
 
@@ -45,6 +47,7 @@ Map<String, dynamic> activity(
 Map<String, dynamic> page({
   bool writes = false,
   int year = 2026,
+  bool drafts = false,
   List<Map<String, dynamic>>? activities,
   Map<String, dynamic> agenda = const {
     'linked': true,
@@ -56,6 +59,7 @@ Map<String, dynamic> page({
   'writes': writes,
   'today': '2026-12-29',
   'year': year,
+  'drafts': drafts,
   'years': [2026, 2025],
   'sections': sections,
   'templates': templates,
@@ -536,6 +540,89 @@ void main() {
         find.textContaining('Google Agenda n’a pas pu être lu'),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'the unit staff reads that the scout year to come is a draft, each of its activities marked « Brouillon », and publishes it: the activities are then as the others, and nothing tells of a draft any more',
+    (tester) async {
+      var published = false;
+      final fake = server(
+        schedule: () => page(
+          writes: true,
+          year: 2027,
+          drafts: !published,
+          activities: [
+            activity(5, '2027-10-03', draft: !published),
+            activity(6, '2027-10-10', draft: !published),
+          ],
+        ),
+        more: {
+          'POST /api/schedule/published': (_) {
+            published = true;
+            return (200, {'ok': true});
+          },
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      expect(find.textContaining('2027-2028 est en brouillon'), findsOneWidget);
+      expect(
+        find.text('Brouillon · dim. 03/10 · 14:00 – 18:00'),
+        findsOneWidget,
+      );
+      await press(tester, find.text('Publier 2027-2028'));
+      expect(
+        find.text(
+          'Les 2 activités en brouillon deviennent visibles par tous les membres et passent dans l’agenda des réunions. Ce que tu planifies ensuite pour 2027-2028 est publié directement.',
+        ),
+        findsOneWidget,
+      );
+      await press(tester, find.widgetWithText(FilledButton, 'Publier'));
+      expect(fake.bodiesOf('POST /api/schedule/published'), [
+        {'year': 2027},
+      ]);
+      expect(find.text('dim. 03/10 · 14:00 – 18:00'), findsOneWidget);
+      expect(find.textContaining('rouillon'), findsNothing);
+      expect(find.text('Publier 2027-2028'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a draft left in a year that is not one, an event added by hand to the calendar of the drafts, is told to the unit staff, who publishes it',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(
+          writes: true,
+          activities: [
+            activity(1, '2027-01-10'),
+            activity(2, '2027-01-17', draft: true),
+          ],
+        ),
+        more: {
+          'POST /api/schedule/published': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      expect(
+        find.text(
+          '1 activité est en brouillon : seuls le staff d’unité et les administrateurs la voient, jusqu’à ce qu’elle soit publiée.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Brouillon · '), findsOneWidget);
+      await press(tester, find.text('Publier le brouillon'));
+      expect(
+        find.text(
+          'L’activité en brouillon devient visible par tous les membres et passe dans l’agenda des réunions.',
+        ),
+        findsOneWidget,
+      );
+      await press(tester, find.widgetWithText(FilledButton, 'Publier'));
+      expect(fake.bodiesOf('POST /api/schedule/published'), [
+        {'year': 2026},
+      ]);
     },
   );
 

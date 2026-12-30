@@ -88,7 +88,7 @@ export function addExploRoutes(r, db, notifications) {
       .prepare(
         `SELECT a.id, a.from_day AS fromDay, a.to_day AS toDay, a.starts_at AS startsAt, a.ends_at AS endsAt, a.title, x.section_id
          FROM schedule_activities a JOIN schedule_activity_sections x ON x.activity_id = a.id
-         WHERE a.from_day >= ? AND a.kind IN (SELECT value FROM json_each(?)) ORDER BY a.from_day, a.starts_at, a.id`,
+         WHERE a.from_day >= ? AND NOT a.draft AND a.kind IN (SELECT value FROM json_each(?)) ORDER BY a.from_day, a.starts_at, a.id`,
       )
       .all(fromDay, JSON.stringify(KINDS));
     for (const { section_id: sectionId, ...activity } of rows) {
@@ -162,7 +162,7 @@ export function addExploRoutes(r, db, notifications) {
   r.add('PATCH', '/api/explos/activities/:id', (ctx) => {
     const rights = rightsOf(ctx);
     const activity = db
-      .prepare('SELECT id, from_day FROM schedule_activities WHERE id = ? AND kind IN (SELECT value FROM json_each(?))')
+      .prepare('SELECT id, from_day FROM schedule_activities WHERE id = ? AND NOT draft AND kind IN (SELECT value FROM json_each(?))')
       .get(int(ctx.params.id, 1, MAX_ID, 'id'), JSON.stringify(KINDS));
     if (!activity) throw new HttpError(404, 'not_found');
     const { pionniers } = ctx.body;

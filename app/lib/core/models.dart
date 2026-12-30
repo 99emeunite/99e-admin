@@ -2379,6 +2379,8 @@ class MeetingsLink {
     required this.email,
     required this.calendarId,
     required this.calendarName,
+    required this.draftCalendarId,
+    required this.draftCalendarName,
     required this.linkedAt,
     required this.accessLost,
     required this.writes,
@@ -2389,6 +2391,8 @@ class MeetingsLink {
     email: j['email'] as String,
     calendarId: j['calendarId'] as String?,
     calendarName: j['calendarName'] as String?,
+    draftCalendarId: j['draftCalendarId'] as String?,
+    draftCalendarName: j['draftCalendarName'] as String?,
     linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
     accessLost: j['accessLost'] == true,
     // A page kept on the device since before the schedule has neither.
@@ -2399,6 +2403,10 @@ class MeetingsLink {
   final String email;
   final String? calendarId;
   final String? calendarName;
+
+  /// The calendar that holds the drafts of the schedule, null as its name while none is chosen.
+  final String? draftCalendarId;
+  final String? draftCalendarName;
   final DateTime linkedAt;
   final bool accessLost;
 
@@ -2694,11 +2702,13 @@ typedef ScheduleCouncil = ({
 typedef ScheduleAgenda = ({bool linked, bool receives, int due, bool failed});
 
 /// The unit's schedule in the scout year that starts in [year], one of [years], the latest first.
-/// [writes]: the unit staff and the administrators. [today] is the day in Belgium.
+/// [writes]: the unit staff and the administrators. [today] is the day in Belgium. [drafts]: what
+/// is planned in that year is a draft, until it is published.
 typedef SchedulePage = ({
   bool writes,
   DateTime today,
   int year,
+  bool drafts,
   List<int> years,
   List<ScheduleSection> sections,
   List<MeetingTemplate> templates,
@@ -2718,6 +2728,7 @@ class ScheduleActivity {
     required this.startsAt,
     required this.endsAt,
     required this.title,
+    required this.draft,
     required this.sectionIds,
   });
 
@@ -2729,6 +2740,8 @@ class ScheduleActivity {
     startsAt: j['startsAt'] as String?,
     endsAt: j['endsAt'] as String?,
     title: j['title'] as String,
+    // A page kept on the device since before the drafts has none.
+    draft: j['draft'] == true,
     sectionIds: (j['sectionIds'] as List).cast<int>(),
   );
 
@@ -2743,6 +2756,9 @@ class ScheduleActivity {
   /// On its last day.
   final String? endsAt;
   final String title;
+
+  /// Whether only the unit staff and the administrators read it, until its year is published.
+  final bool draft;
   final List<int> sectionIds;
 }
 

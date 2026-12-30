@@ -150,8 +150,8 @@ async function withAgenda(events = {}) {
   await call('/api/admin/meetings', { method: 'PATCH', token: admin, body: { calendarId: 'reunions' } });
   const sent = () => call('/api/admin/meetings/send', { method: 'POST', token: admin });
   /** « schedule1: Réunion 14-18 2026-10-04T14:00 » for each event of the calendar, the first one first. */
-  const shown = () =>
-    [...google.calendars.get('reunions').events]
+  const shown = (calendarId = 'reunions') =>
+    [...google.calendars.get(calendarId).events]
       .map(([id, e]) => `${id}: ${e.summary} ${e.start.date ? `${e.start.date}/${e.end.date}` : `${e.start.dateTime.slice(0, 16)}/${e.end.dateTime.slice(11, 16)}`}`)
       .sort((a, b) => a.split(' ').at(-1).localeCompare(b.split(' ').at(-1)));
   return { ...s, google, sent, shown, events: google.calendars.get('reunions').events };
@@ -382,6 +382,157 @@ describe('Calendrier: the schedule and the Google Calendar of the meetings', () 
     assert.deepEqual((await open()).agenda, { linked: false, receives: false, due: 1, failed: false });
     assert.equal((await planned()).length, 1);
   });
+});
+
+const NEXT = scoutYearOf(belgianNow().slice(0, 10)) + 1;
+// A day of the scout year under way, then days of the one to come.
+const [MARCH, SEPTEMBER, OCTOBER, NOVEMBER, DECEMBER] = [`${NEXT}-03-07`, `${NEXT}-09-20`, `${NEXT}-10-04`, `${NEXT}-11-08`, `${NEXT}-12-06`];
+const meetingOn = (day) => `${day} 14:00-18:00 Réunion 14-18`;
+const eventOn = (day) => `Réunion 14-18 ${day}T14:00/18:00`;
+
+/**
+ * The schedule of a unit that keeps its drafts in « brouillon », another calendar of the account,
+ * which holds [drafts] already, and which the schedule has read.
+ */
+async function withDrafts(drafts = {}) {
+  const s = await withAgenda();
+  const { google, call, admin, as, open } = s;
+  google.calendars.set('brouillon', { email: 'unite@gmail.com', summary: 'Brouillon', events: new Map(Object.entries(drafts)) });
+  const chooseDrafts = (calendarId) => call('/api/admin/meetings/draft', { method: 'PATCH', token: admin, body: { calendarId } });
+  await chooseDrafts('brouillon');
+  await open();
+  const publish = (who = 'Hathi', year = NEXT) => as(who, 'POST', '/api/schedule/published', { year });
+  return { ...s, chooseDrafts, publish, draftEvents: google.calendars.get('brouillon').events };
+}
+
+describe('Calendrier: the drafts of the scout year to come, in another Google Calendar', () => {
+  test('with a calendar of the drafts, what the unit staff plans for the scout year to come is a draft: it goes to that calendar, not to the meetings’, and only the unit staff and the administrators read it; the year under way is planned as before', async () => {
+    const { plan, open, sent, shown, call, admin } = await withDrafts();
+    await plan([OCTOBER, MARCH]);
+    await sent();
+    assert.deepEqual([shown(), shown('brouillon')], [[`schedule2: ${eventOn(MARCH)}`], [`schedule1: ${eventOn(OCTOBER)}`]]);
+    const page = await open('Hathi', NEXT);
+    assert.deepEqual([page.drafts, page.activities.map((a) => a.draft)], [true, [true]]);
+    assert.equal((await call(`/api/schedule?year=${NEXT}`, { token: admin })).data.activities.length, 1);
+    for (const who of ['Baloo', 'Mowgli']) {
+      const theirs = await open(who, NEXT);
+      assert.deepEqual([theirs.drafts, theirs.activities, theirs.years.includes(NEXT)], [false, [], false]);
+    }
+    const underWay = await open('Baloo', NEXT - 1);
+    assert.deepEqual([underWay.drafts, underWay.activities.map((a) => a.draft)], [false, [false]]);
+  });
+
+  test('the unit staff publishes the scout year to come: its drafts move to the meetings’ calendar, an event with the description it had, and every member reads them; what is planned in that year from then on is published at once, and an animateur publishes nothing', async () => {
+    const { plan, open, planned, sent, shown, publish, events } = await withDrafts({
+      a: timed('Réunion de rentrée', `${SEPTEMBER}T12:00:00Z`, `${SEPTEMBER}T16:00:00Z`, { description: 'Prends ton foulard' }),
+    });
+    await plan([OCTOBER]);
+    await sent();
+    assert.deepEqual((await open('Hathi', NEXT)).activities.map((a) => a.draft), [true, true]);
+    assert.equal((await publish('Baloo')).status, 403);
+    assert.equal((await publish('Hathi', 'x')).data.field, 'year');
+    assert.equal((await publish()).status, 200);
+    await sent();
+    assert.deepEqual([shown(), shown('brouillon')], [[`a: Réunion de rentrée ${SEPTEMBER}T14:00/18:00`, `schedule2: ${eventOn(OCTOBER)}`], []]);
+    assert.equal(events.get('a').description, 'Prends ton foulard');
+    assert.deepEqual(await planned('Mowgli', NEXT), [`${SEPTEMBER} 14:00-18:00 Réunion de rentrée`, meetingOn(OCTOBER)]);
+    await plan([NOVEMBER]);
+    await sent();
+    const page = await open('Hathi', NEXT);
+    assert.deepEqual([page.drafts, page.activities.map((a) => a.draft)], [false, [false, false, false]]);
+    assert.deepEqual([shown().at(-1), shown('brouillon')], [`schedule3: ${eventOn(NOVEMBER)}`, []]);
+  });
+
+  test('an event added, changed or deleted in the calendar of the drafts is a draft added, changed or deleted in the schedule; a draft changed or deleted here is so there, and the meetings’ calendar has none of it', async () => {
+    const { open, planned, change, as, sent, shown, draftEvents } = await withDrafts({
+      a: days('WE de rentrée', `${NEXT}-09-25`, `${NEXT}-09-28`),
+      b: days('Souper Rangers', `${NEXT}-10-10`, `${NEXT}-10-11`),
+    });
+    assert.deepEqual((await open('Hathi', NEXT)).activities.map((a) => [a.title, a.kind, a.draft]), [['WE de rentrée', 'weekend', true], ['Souper Rangers', 'souper', true]]);
+    assert.deepEqual(await planned('Baloo', NEXT), []);
+    draftEvents.set('a', days('WE de rentrée', `${NEXT}-10-02`, `${NEXT}-10-05`));
+    draftEvents.delete('b');
+    draftEvents.set('c', days('Hike', `${NEXT}-11-07`, `${NEXT}-11-08`));
+    assert.deepEqual(await planned('Hathi', NEXT), [`${NEXT}-10-02/${NEXT}-10-04 WE de rentrée`, `${NEXT}-11-07 Hike`]);
+    const [weekend, hike] = (await open('Hathi', NEXT)).activities;
+    await change(weekend.id, { kind: 'weekend', fromDay: `${NEXT}-10-09`, toDay: `${NEXT}-10-11`, startsAt: null, endsAt: null, title: 'Weekend de rentrée' });
+    await as('Hathi', 'DELETE', `/api/schedule/activities/${hike.id}`);
+    assert.equal((await sent()).data.meetings.due, 0);
+    assert.deepEqual([shown('brouillon'), shown()], [[`a: Weekend de rentrée ${NEXT}-10-09/${NEXT}-10-12`], []]);
+    assert.deepEqual(await planned('Hathi', NEXT), [`${NEXT}-10-09/${NEXT}-10-11 Weekend de rentrée`]);
+  });
+
+  test('an event Google does not move is made anew in the meetings’ calendar when its year is published, and leaves the calendar of the drafts', async () => {
+    const { planned, sent, shown, publish } = await withDrafts({ a: { ...days('Fête d’unité', `${NEXT}-10-17`, `${NEXT}-10-18`), eventType: 'birthday' } });
+    await publish();
+    assert.equal((await sent()).data.meetings.due, 0);
+    assert.deepEqual([shown(), shown('brouillon')], [[`schedule1: Fête d’unité ${NEXT}-10-17/${NEXT}-10-18`], []]);
+    assert.deepEqual(await planned('Mowgli', NEXT), [`${NEXT}-10-17 Fête d’unité`]);
+  });
+
+  test('an event moved by hand from the calendar of the drafts to the meetings’ is the same activity, published, with the sections the unit staff chose; so is a draft planned here', async () => {
+    const { plan, open, change, sent, events, draftEvents, sections, animes } = await withDrafts({ a: days('Fête', `${NEXT}-10-17`, `${NEXT}-10-18`) });
+    await plan([OCTOBER]);
+    const [meeting, party] = (await open('Hathi', NEXT)).activities;
+    await change(party.id, { kind: 'other', fromDay: `${NEXT}-10-17`, toDay: `${NEXT}-10-17`, startsAt: null, endsAt: null, title: 'Fête', sectionIds: [sections.staff] });
+    await sent();
+    for (const id of ['a', `schedule${meeting.id}`]) {
+      events.set(id, draftEvents.get(id));
+      draftEvents.delete(id);
+    }
+    assert.deepEqual((await open('Baloo', NEXT)).activities.map((a) => [a.id, a.title, a.draft, a.sectionIds]), [
+      [meeting.id, 'Réunion 14-18', false, animes],
+      [party.id, 'Fête', false, [sections.staff]],
+    ]);
+  });
+
+  test('an administrator chooses the calendar of the drafts among the others of the account, and gives it up: the drafts it brought leave the schedule and stay there, those planned here wait for another, and the year to come is planned as the one under way', async () => {
+    const { plan, open, planned, as, sent, shown, chooseDrafts, call, admin, google, draftEvents } = await withDrafts({ a: days('Fête', `${NEXT}-10-17`, `${NEXT}-10-18`) });
+    const link = (await call('/api/admin/meetings', { token: admin })).data.meetings;
+    assert.deepEqual([link.calendarName, link.draftCalendarId, link.draftCalendarName], ['Réunions', 'brouillon', 'Brouillon']);
+    assert.equal((await chooseDrafts('reunions')).data.field, 'calendarId');
+    assert.equal((await chooseDrafts('inconnu')).data.field, 'calendarId');
+    assert.equal((await call('/api/admin/meetings', { method: 'PATCH', token: admin, body: { calendarId: 'brouillon' } })).data.field, 'calendarId');
+    await plan([OCTOBER, NOVEMBER]);
+    await sent();
+    assert.deepEqual(await planned('Hathi', NEXT), [meetingOn(OCTOBER), `${NEXT}-10-17 Fête`, meetingOn(NOVEMBER)]);
+
+    assert.equal((await chooseDrafts(null)).data.meetings.draftCalendarId, null);
+    assert.deepEqual(await planned('Hathi', NEXT), [meetingOn(OCTOBER), meetingOn(NOVEMBER)]);
+    assert.equal(draftEvents.has('a'), true);
+    const [october] = (await open('Hathi', NEXT)).activities;
+    await as('Hathi', 'DELETE', `/api/schedule/activities/${october.id}`);
+    await plan([DECEMBER]);
+    assert.equal((await sent()).data.meetings.due, 0);
+    assert.deepEqual(shown(), [`schedule4: ${eventOn(DECEMBER)}`]);
+    assert.deepEqual([(await open('Hathi', NEXT)).drafts, await planned('Hathi', NEXT), await planned('Baloo', NEXT)], [false, [meetingOn(NOVEMBER), meetingOn(DECEMBER)], [meetingOn(DECEMBER)]]);
+
+    google.calendars.set('autre', { email: 'unite@gmail.com', summary: 'Autre', events: new Map() });
+    await chooseDrafts('autre');
+    await sent();
+    assert.deepEqual(shown('autre'), [`schedule3: ${eventOn(NOVEMBER)}`]);
+  });
+
+  test('the same account linked again keeps its calendar of the drafts; no calendar is for the drafts before the meetings’ is chosen', async () => {
+    const { call, admin } = await withDrafts();
+    assert.equal((await call('/api/admin/meetings', { method: 'POST', token: admin, body: { code: 'code-1' } })).data.meetings.draftCalendarId, 'brouillon');
+    await call('/api/admin/meetings', { method: 'DELETE', token: admin });
+    const chosen = () => call('/api/admin/meetings/draft', { method: 'PATCH', token: admin, body: { calendarId: 'brouillon' } });
+    assert.equal((await chosen()).data.error, 'calendar_not_linked');
+    assert.equal((await call('/api/admin/meetings', { method: 'POST', token: admin, body: { code: 'code-1' } })).data.meetings.draftCalendarId, null);
+    assert.equal((await chosen()).data.error, 'calendar_not_linked');
+  });
+});
+
+test('a database of before has no draft, and its meetings’ calendar still loses the events it was to lose', () => {
+  const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = ON');
+  migrate(db, 90);
+  db.exec(`INSERT INTO schedule_activities (kind, from_day, to_day, title) VALUES ('meeting', '2026-10-10', '2026-10-10', 'Réunion');
+    INSERT INTO meetings_gone_events (event_id) VALUES ('schedule7');`);
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT draft FROM schedule_activities').all().map((a) => a.draft), [0]);
+  assert.deepEqual(db.prepare('SELECT event_id, draft FROM meetings_gone_events').all().map((e) => [e.event_id, e.draft]), [['schedule7', 0]]);
 });
 
 test('a database of before knows its soupers and its « Veillées de Noël » by their title, and never gives the id of a deleted activity again', () => {

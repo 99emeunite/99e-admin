@@ -1434,6 +1434,25 @@ const MIGRATIONS = [
       WHERE activity_id = OLD.id;
   END;
   `,
+  // v91. The drafts of the schedule (schedule.js): an activity planned for a scout year to come is a
+  // draft, in another Google Calendar of the account linked for the meetings, the calendar of the
+  // drafts an administrator chose, until the unit staff publishes its year, which is then one of
+  // schedule_published_years. An event to take away is in the meetings' calendar or in that of the
+  // drafts, and one made by the app may leave both: the table is rebuilt for its key.
+  `
+  ALTER TABLE schedule_activities ADD COLUMN draft INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE meetings_calendar ADD COLUMN draft_calendar_id TEXT;
+  ALTER TABLE meetings_calendar ADD COLUMN draft_calendar_name TEXT;
+  CREATE TABLE schedule_published_years (year INTEGER PRIMARY KEY);
+  CREATE TABLE meetings_gone_events_v91 (
+    event_id TEXT NOT NULL,
+    draft INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (event_id, draft)
+  );
+  INSERT INTO meetings_gone_events_v91 (event_id) SELECT event_id FROM meetings_gone_events;
+  DROP TABLE meetings_gone_events;
+  ALTER TABLE meetings_gone_events_v91 RENAME TO meetings_gone_events;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

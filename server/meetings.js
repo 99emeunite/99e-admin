@@ -28,34 +28,40 @@ export const eventTimes = ({ fromDay, toDay, startsAt, endsAt }) => {
 export const councilEventId = (id) => `council${id}`;
 const COUNCIL_EVENT = /^council\d+$/;
 
-/** Has the meetings' calendar lose the event [eventId], which showed something deleted here. */
-export const takeAway = (db, eventId) => db.prepare('INSERT OR IGNORE INTO meetings_gone_events (event_id) VALUES (?)').run(eventId);
+/** Has the meetings' calendar, or that of the drafts for [draft], lose the event [eventId], which showed something deleted here. */
+export const takeAway = (db, eventId, draft = false) => db.prepare('INSERT OR IGNORE INTO meetings_gone_events (event_id, draft) VALUES (?, ?)').run(eventId, draft ? 1 : 0);
+
+/** In SQL, of a row with a draft column: whether a calendar takes it. A draft waits for the calendar of the drafts to be chosen. */
+export const HAS_CALENDAR = '(NOT draft OR (SELECT draft_calendar_id FROM meetings_calendar) IS NOT NULL)';
+
+// What Google answers when it does not move an event: one gone already, of a type it keeps where it
+// is, or one whose id the other calendar has.
+const NOT_MOVED = [400, 403, 404, 409, 410];
 
 /**
  * The unit's meetings, kept in a Google Calendar: an administrator links an account, which may be
- * another than the rooms' (calendar.js), then chooses one of the calendars it reads. [shows] is what
- * the app writes there, kind by kind (the activities of the schedule, the councils added in the CU),
- * as createSending takes them:
+ * another than the rooms' (calendar.js), then chooses one of the calendars it reads, and may choose
+ * another of them for the drafts of the schedule (schedule.js). [shows] is what the app writes there,
+ * kind by kind (the activities of the schedule, the councils added in the CU), as createSending takes
+ * them:
  * - a change has the event's [id] in the calendar and the app's own for it, [ownId], and its
- *   received() is given the one it is now under;
- * - renew(calendarId): for that calendar, just chosen, to receive what is to come.
+ *   received() is given the one it is now under; with [draft], it is for the calendar of the drafts,
+ *   and [from] is the calendar its event is in, if any;
+ * - renew(draft): for the meetings' calendar just chosen, or that of the drafts, to receive what is
+ *   to come.
  */
 export function createMeetings(db, { google, fetchCalendar, shows }) {
-  const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, calendar_name, linked_at, writes FROM meetings_calendar').get();
+  const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, calendar_name, draft_calendar_id, draft_calendar_name, linked_at, writes FROM meetings_calendar').get();
   const { call, callAll, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
 
-  // The same account linked again keeps the calendar chosen.
+  // The same account linked again keeps the calendars chosen.
   async function link(code) {
     const account = await accept(code);
     const before = linked();
-    const { calendar_id, calendar_name } = account.same ? before : { calendar_id: null, calendar_name: null };
-    db.prepare('INSERT OR REPLACE INTO meetings_calendar (id, email, refresh_token, calendar_id, calendar_name, linked_at, writes) VALUES (1, ?, ?, ?, ?, ?, 1)').run(
-      account.email,
-      account.refreshToken,
-      calendar_id,
-      calendar_name,
-      Date.now(),
-    );
+    const kept = account.same ? before : { calendar_id: null, calendar_name: null, draft_calendar_id: null, draft_calendar_name: null };
+    db.prepare(
+      'INSERT OR REPLACE INTO meetings_calendar (id, email, refresh_token, calendar_id, calendar_name, draft_calendar_id, draft_calendar_name, linked_at, writes) VALUES (1, ?, ?, ?, ?, ?, ?, ?, 1)',
+    ).run(account.email, account.refreshToken, kept.calendar_id, kept.calendar_name, kept.draft_calendar_id, kept.draft_calendar_name, Date.now());
     if (before && !account.same) await revokeUnused(db, google, before);
   }
 
@@ -77,12 +83,23 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
       .map((c) => ({ id: c.id, name: c.summaryOverride ?? c.summary }))
       .sort((a, b) => a.name.localeCompare(b.name, 'fr'));
 
+  // The meetings and the drafts are in two calendars.
   async function choose(calendarId) {
     const chosen = (await calendars()).find((c) => c.id === calendarId);
-    if (!chosen) throw new HttpError(400, 'invalid', { field: 'calendarId' });
-    const before = linked().calendar_id;
+    const before = linked();
+    if (!chosen || chosen.id === before.draft_calendar_id) throw new HttpError(400, 'invalid', { field: 'calendarId' });
     db.prepare('UPDATE meetings_calendar SET calendar_id = ?, calendar_name = ?').run(chosen.id, chosen.name);
-    if (chosen.id !== before) shows.forEach((kind) => kind.renew(chosen.id));
+    if (chosen.id !== before.calendar_id) shows.forEach((kind) => kind.renew(false));
+  }
+
+  /** Keeps the drafts of the schedule in [calendarId], another of the account's than the meetings'; in none if null. */
+  async function chooseDraft(calendarId) {
+    const before = linked();
+    if (!before?.calendar_id) throw new HttpError(409, 'calendar_not_linked');
+    const chosen = calendarId === null ? { id: null, name: null } : (await calendars()).find((c) => c.id === calendarId && c.id !== before.calendar_id);
+    if (!chosen) throw new HttpError(400, 'invalid', { field: 'calendarId' });
+    db.prepare('UPDATE meetings_calendar SET draft_calendar_id = ?, draft_calendar_name = ?').run(chosen.id, chosen.name);
+    if (chosen.id !== before.draft_calendar_id) shows.forEach((kind) => kind.renew(true));
   }
 
   // Google ends an event of whole days the day after its last, and one until midnight on the next day.
@@ -173,15 +190,23 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
   /**
    * An event taken from the calendar keeps what the app does not say of it, its description and its
    * reminders. One the app makes is under its own id, to be there once when sent twice; so is one
-   * taken from the calendar and gone from it since, made anew.
+   * taken from the calendar and gone from it since, made anew. An event in the other calendar, a
+   * draft just published, is moved with all it holds; one Google does not move is made anew too, and
+   * leaves the calendar it was in.
    */
-  async function deliver({ id, ownId, event }) {
+  async function deliver({ id, ownId, event, draft = false, from = null }) {
     const token = await accessToken();
-    const url = `${API}/${eventsOf(linked().calendar_id)}`;
+    const { calendar_id: meetingsId, draft_calendar_id: draftsId } = linked();
+    const [calendarId, other] = draft ? [draftsId, meetingsId] : [meetingsId, draftsId];
+    const url = `${API}/${eventsOf(calendarId)}`;
     const at = (eventId) => `${url}/${encodeURIComponent(eventId)}`;
     if (!event) {
       await call(token, at(id), { method: 'DELETE' });
       return null;
+    }
+    if (from !== null && from === other) {
+      const moved = await call(token, `${API}/${eventsOf(other)}/${encodeURIComponent(id)}/move?${new URLSearchParams({ destination: calendarId })}`, { method: 'POST' }, NOT_MOVED);
+      if (!moved) takeAway(db, id, !draft);
     }
     const taken = id !== ownId && (await call(token, at(id), json('PATCH', { status: 'confirmed', ...event, start: only(event.start), end: only(event.end) })));
     if (taken) return id;
@@ -193,25 +218,44 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
 
   const gone = {
     next() {
-      const e = db.prepare('SELECT event_id FROM meetings_gone_events LIMIT 1').get();
-      return e && { id: e.event_id, event: null, received: () => db.prepare('DELETE FROM meetings_gone_events WHERE event_id = ?').run(e.event_id) };
+      const e = db.prepare(`SELECT event_id, draft FROM meetings_gone_events WHERE ${HAS_CALENDAR} LIMIT 1`).get();
+      return (
+        e && {
+          id: e.event_id,
+          event: null,
+          draft: e.draft === 1,
+          received: () => db.prepare('DELETE FROM meetings_gone_events WHERE event_id = ? AND draft = ?').run(e.event_id, e.draft),
+        }
+      );
     },
-    count: () => db.prepare('SELECT COUNT(*) AS due FROM meetings_gone_events').get().due,
+    count: () => db.prepare(`SELECT COUNT(*) AS due FROM meetings_gone_events WHERE ${HAS_CALENDAR}`).get().due,
   };
   // What is gone first: the id of a council deleted may be given to the next one added.
   const { send, sendLater, due } = createSending([gone, ...shows], { receives, deliver });
 
-  return { linked, accessLost, link, unlink, calendars, choose, events, event, inCalendar, between, receives, send, sendLater, due };
+  return { linked, accessLost, link, unlink, calendars, choose, chooseDraft, events, event, inCalendar, between, receives, send, sendLater, due };
 }
 
 /**
- * The calendar of the meetings as an administrator reads it; its name is null until it is chosen.
- * [accessLost] is asked of Google by the page alone: an account just linked, or read, gives access.
- * [writes]: whether the account lets the app write there, and [due] how many changes it has to.
+ * The calendar of the meetings as an administrator reads it; its name is null until it is chosen,
+ * and so is that of the calendar of the drafts, which may never be. [accessLost] is asked of Google
+ * by the page alone: an account just linked, or read, gives access. [writes]: whether the account
+ * lets the app write there, and [due] how many changes it has to.
  */
 const meetingsLinkJson = (meetings, accessLost = false) => {
   const m = meetings.linked();
-  return m ? { email: m.email, calendarId: m.calendar_id, calendarName: m.calendar_name, linkedAt: m.linked_at, accessLost, writes: m.writes === 1, due: meetings.due() } : null;
+  if (!m) return null;
+  return {
+    email: m.email,
+    calendarId: m.calendar_id,
+    calendarName: m.calendar_name,
+    draftCalendarId: m.draft_calendar_id,
+    draftCalendarName: m.draft_calendar_name,
+    linkedAt: m.linked_at,
+    accessLost,
+    writes: m.writes === 1,
+    due: meetings.due(),
+  };
 };
 
 /** [sync] brings the schedule and the calendar to the same (schedule.js), once one is linked or chosen. */
@@ -235,6 +279,17 @@ export function addMeetingRoutes(r, meetings, sync) {
     '/api/admin/meetings',
     async (ctx) => {
       await meetings.choose(str(ctx.body.calendarId, { min: 1, max: 1024, field: 'calendarId' }));
+      sync();
+      return answer();
+    },
+    admin,
+  );
+  r.add(
+    'PATCH',
+    '/api/admin/meetings/draft',
+    async (ctx) => {
+      const { calendarId } = ctx.body;
+      await meetings.chooseDraft(calendarId === null ? null : str(calendarId, { min: 1, max: 1024, field: 'calendarId' }));
       sync();
       return answer();
     },

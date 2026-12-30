@@ -52,7 +52,10 @@ export function councilEvents(db) {
       };
     },
     count: () => db.prepare('SELECT COUNT(*) AS due FROM cu_meetings WHERE added AND calendar_due > 0').get().due,
-    renew: () => db.prepare('UPDATE cu_meetings SET calendar_due = calendar_due + 1 WHERE added AND day >= ?').run(today()),
+    // The calendar of the drafts holds no council.
+    renew(draft) {
+      if (!draft) db.prepare('UPDATE cu_meetings SET calendar_due = calendar_due + 1 WHERE added AND day >= ?').run(today());
+    },
   };
 }
 

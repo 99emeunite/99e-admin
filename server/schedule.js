@@ -5,7 +5,7 @@ import { tx } from './db.js';
 import { isDate } from './compta.js';
 import { belgianNow, dayNumber } from './calendar.js';
 import { plain } from './desk.js';
-import { eventTimes, takeAway } from './meetings.js';
+import { eventTimes, HAS_CALENDAR, takeAway } from './meetings.js';
 import { scoutYearOf } from './receipts.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 import { isHour } from './tasks.js';
@@ -61,9 +61,14 @@ const setSections = (db, activityId, sectionIds) => {
   for (const id of sectionIds) db.prepare('INSERT INTO schedule_activity_sections (activity_id, section_id) VALUES (?, ?)').run(activityId, id);
 };
 
-/** The activities as the meetings' calendar shows them (meetings.js), each under its title. */
+/**
+ * The activities as the meetings' calendar shows them (meetings.js), each under its title, and the
+ * drafts among them as the calendar of the drafts does.
+ */
 export function scheduleEvents(db) {
-  const due = db.prepare('SELECT id, from_day, to_day, starts_at, ends_at, title, event_id, calendar_due FROM schedule_activities WHERE calendar_due > 0 ORDER BY id LIMIT 1');
+  const due = db.prepare(
+    `SELECT id, from_day, to_day, starts_at, ends_at, title, event_id, calendar_id, draft, calendar_due FROM schedule_activities WHERE calendar_due > 0 AND ${HAS_CALENDAR} ORDER BY id LIMIT 1`,
+  );
   return {
     next() {
       const a = due.get();
@@ -71,20 +76,30 @@ export function scheduleEvents(db) {
         a && {
           id: a.event_id ?? eventId(a.id),
           ownId: eventId(a.id),
+          draft: a.draft === 1,
+          from: a.calendar_id,
           event: { summary: a.title, ...eventTimes({ fromDay: a.from_day, toDay: a.to_day, startsAt: a.starts_at, endsAt: a.ends_at }) },
-          // Changed again meanwhile, it is still due.
+          // Changed again meanwhile, or published, it is still due.
           received: (id) =>
             db
-              .prepare('UPDATE schedule_activities SET event_id = ?, calendar_id = (SELECT calendar_id FROM meetings_calendar), calendar_due = CASE calendar_due WHEN ? THEN 0 ELSE calendar_due END WHERE id = ?')
+              .prepare(
+                `UPDATE schedule_activities SET event_id = ?, calendar_id = (SELECT ${a.draft ? 'draft_calendar_id' : 'calendar_id'} FROM meetings_calendar), calendar_due = CASE calendar_due WHEN ? THEN 0 ELSE calendar_due END WHERE id = ?`,
+              )
               .run(id === eventId(a.id) ? null : id, a.calendar_due, a.id),
         }
       );
     },
-    count: () => db.prepare('SELECT COUNT(*) AS due FROM schedule_activities WHERE calendar_due > 0').get().due,
-    // Those another calendar brought are its own, and leave with it.
-    renew(calendarId) {
-      db.prepare('DELETE FROM schedule_activities WHERE event_id IS NOT NULL AND calendar_id IS NOT ?').run(calendarId);
-      db.prepare('UPDATE schedule_activities SET calendar_due = calendar_due + 1 WHERE calendar_id IS NOT ? AND to_day >= ?').run(calendarId, today());
+    count: () => db.prepare(`SELECT COUNT(*) AS due FROM schedule_activities WHERE calendar_due > 0 AND ${HAS_CALENDAR}`).get().due,
+    // Those a calendar no longer chosen brought are its own, and leave with it.
+    renew() {
+      db.exec(
+        `DELETE FROM schedule_activities WHERE event_id IS NOT NULL
+           AND calendar_id NOT IN (SELECT calendar_id FROM meetings_calendar UNION ALL SELECT draft_calendar_id FROM meetings_calendar WHERE draft_calendar_id IS NOT NULL)`,
+      );
+      db.prepare(
+        `UPDATE schedule_activities SET calendar_due = calendar_due + 1
+         WHERE calendar_id IS NOT (SELECT CASE WHEN schedule_activities.draft THEN draft_calendar_id ELSE calendar_id END FROM meetings_calendar) AND to_day >= ?`,
+      ).run(today());
     },
   };
 }
@@ -93,9 +108,18 @@ export function scheduleEvents(db) {
  * Brings the schedule and the meetings' calendar to the same, both ways: the calendar receives what
  * was planned here, then what was added, changed or deleted there is here too. An event added there
  * is an activity under its title, of the kind and for the sections its title tells. What changed on
- * both sides since is as the app has it. Answers whether the calendar was read.
+ * both sides since is as the app has it. The calendar of the drafts and the drafts are brought to
+ * the same likewise. Answers whether the calendars were read.
  */
 export function createScheduleSync(db, meetings) {
+  /** The calendars the schedule is in: the meetings', then that of the drafts, if chosen. */
+  const chosen = () => {
+    const m = meetings.linked();
+    return [
+      { id: m?.calendar_id, draft: 0 },
+      { id: m?.draft_calendar_id, draft: 1 },
+    ].filter((calendar) => calendar.id);
+  };
   /** The activities the calendar [calendarId] shows, by the id of their event. */
   const shownIn = (calendarId) =>
     new Map(
@@ -106,12 +130,12 @@ export function createScheduleSync(db, meetings) {
     );
   const titleOf = (event) => event.summary.slice(0, 200) || 'Sans titre';
 
-  function add(event, calendarId) {
+  function add(event, calendar) {
     const { fromDay, toDay, startsAt, endsAt } = event.meeting;
     const title = titleOf(event);
     const { id } = db
-      .prepare('INSERT INTO schedule_activities (kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_id, calendar_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING id')
-      .get(kindIn(plain(title)), fromDay, toDay, startsAt, endsAt, title, event.id, calendarId);
+      .prepare('INSERT INTO schedule_activities (kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_id, draft, calendar_due) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0) RETURNING id')
+      .get(kindIn(plain(title)), fromDay, toDay, startsAt, endsAt, title, event.id, calendar.id, calendar.draft);
     setSections(db, id, toldSections(db, plain(title)));
   }
 
@@ -138,25 +162,40 @@ export function createScheduleSync(db, meetings) {
   }
 
   async function read() {
-    const calendarId = meetings.linked()?.calendar_id;
-    if (!calendarId) return;
+    const calendars = chosen();
+    if (!calendars.length) return;
     // What it does not take stays due, and does not keep the app from reading.
     if (meetings.receives()) await meetings.send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
-    const before = shownIn(calendarId);
-    const leaving = new Set(db.prepare('SELECT event_id FROM meetings_gone_events').all().map((e) => e.event_id));
-    const held = await heldIn(calendarId, before);
-    if (meetings.linked()?.calendar_id !== calendarId) return;
+    const sides = [];
+    for (const calendar of calendars) {
+      const before = shownIn(calendar.id);
+      const leaving = new Set(db.prepare('SELECT event_id FROM meetings_gone_events WHERE draft = ?').all(calendar.draft).map((e) => e.event_id));
+      sides.push({ ...calendar, before, leaving, held: await heldIn(calendar.id, before) });
+    }
+    if (!isDeepStrictEqual(chosen(), calendars)) return;
     tx(db, () => {
-      const now = shownIn(calendarId);
-      for (const [id, a] of before) {
-        // Changed here while Google answered, or not received yet: the app has the last word.
-        if (a.calendar_due > 0 || !isDeepStrictEqual(a, now.get(id))) continue;
-        const event = held.get(id);
-        if (event) change(a, event);
-        else db.prepare('DELETE FROM schedule_activities WHERE id = ?').run(a.id);
+      for (const calendar of sides) {
+        const now = shownIn(calendar.id);
+        for (const [id, a] of calendar.before) {
+          // Changed here while Google answered, or not received yet: the app has the last word.
+          if (a.calendar_due > 0 || !isDeepStrictEqual(a, now.get(id))) continue;
+          // An event moved by hand to the other calendar is the same activity, a draft there and no longer one here.
+          const at = calendar.held.has(id) ? calendar : sides.find((other) => other.held.has(id) && !other.before.has(id) && !other.leaving.has(id));
+          if (!at) {
+            db.prepare('DELETE FROM schedule_activities WHERE id = ?').run(a.id);
+            continue;
+          }
+          if (at !== calendar) {
+            db.prepare('UPDATE schedule_activities SET calendar_id = ?, draft = ? WHERE id = ?').run(at.id, at.draft, a.id);
+            at.before.set(id, a);
+          }
+          change(a, at.held.get(id));
+        }
       }
-      for (const [id, event] of held) {
-        if (!before.has(id) && !leaving.has(id) && !OWN_EVENT.test(id)) add(event, calendarId);
+      for (const calendar of sides) {
+        for (const [id, event] of calendar.held) {
+          if (!calendar.before.has(id) && !calendar.leaving.has(id) && !OWN_EVENT.test(id)) add(event, calendar);
+        }
       }
     });
   }
@@ -167,7 +206,7 @@ export function createScheduleSync(db, meetings) {
       .then(
         () => true,
         (err) => {
-          console.error(`The meetings' calendar was not read into the schedule: ${err.message}`);
+          console.error(`The calendars of the meetings were not read into the schedule: ${err.message}`);
           return false;
         },
       )
@@ -178,7 +217,8 @@ export function createScheduleSync(db, meetings) {
  * The unit's schedule, a scout year at a time: its meetings, weekends, camps and other activities,
  * each for some sections, among the councils added in the CU (cu.js); and the meeting templates,
  * hours the unit staff plans meetings with. The unit staff and the administrators write; every
- * member reads. [sync] keeps it the same as the meetings' calendar (createScheduleSync).
+ * member reads, but the drafts, which are theirs alone until they publish them. [sync] keeps it the
+ * same as the meetings' calendar and that of the drafts (createScheduleSync).
  */
 export function addScheduleRoutes(r, db, meetings, sync) {
   const writes = (ctx) => roomRights(db, ctx.user).decides;
@@ -187,8 +227,24 @@ export function addScheduleRoutes(r, db, meetings, sync) {
   };
 
   const activities = (where, ...args) =>
-    db.prepare(`SELECT id, kind, from_day, to_day, starts_at, ends_at, title, event_id FROM schedule_activities WHERE ${where} ORDER BY from_day, starts_at, id`).all(...args);
-  const activityJson = (a) => ({ id: a.id, kind: a.kind, fromDay: a.from_day, toDay: a.to_day, startsAt: a.starts_at, endsAt: a.ends_at, title: a.title, sectionIds: sectionIdsOf(db, a.id) });
+    db.prepare(`SELECT id, kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_id, draft FROM schedule_activities WHERE ${where} ORDER BY from_day, starts_at, id`).all(...args);
+  const activityJson = (a) => ({
+    id: a.id,
+    kind: a.kind,
+    fromDay: a.from_day,
+    toDay: a.to_day,
+    startsAt: a.starts_at,
+    endsAt: a.ends_at,
+    title: a.title,
+    draft: a.draft === 1,
+    sectionIds: sectionIdsOf(db, a.id),
+  });
+  /**
+   * Whether what is planned for the scout year [year] is a draft: a year to come, until it is
+   * published, while there is a calendar of the drafts.
+   */
+  const draftYear = (year) =>
+    !!meetings.linked()?.draft_calendar_id && year > scoutYearOf(today()) && !db.prepare('SELECT 1 FROM schedule_published_years WHERE year = ?').get(year);
   const activityOf = (ctx) => {
     const [activity] = activities('id = ?', int(ctx.params.id, 1, MAX_ID, 'id'));
     if (!activity) throw new HttpError(404, 'not_found');
@@ -240,16 +296,18 @@ export function addScheduleRoutes(r, db, meetings, sync) {
     const current = scoutYearOf(day);
     const asked = ctx.query.get('year');
     const year = asked === null ? current : int(asked, 1900, 2100, 'year');
-    const held = db.prepare('SELECT from_day AS day FROM schedule_activities UNION SELECT day FROM cu_meetings WHERE added').all();
     const plans = writes(ctx);
+    const theirs = plans ? '1' : 'NOT draft';
+    const held = db.prepare(`SELECT from_day AS day FROM schedule_activities WHERE ${theirs} UNION SELECT day FROM cu_meetings WHERE added`).all();
     return {
       writes: plans,
       today: day,
       year,
+      drafts: plans && draftYear(year),
       years: [...new Set([current, ...(plans ? [current + 1] : []), ...held.map((h) => scoutYearOf(h.day))])].sort((a, b) => b - a),
       sections: sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, usual: usual(s) })),
       templates: db.prepare('SELECT id, name, starts_at, ends_at FROM schedule_templates ORDER BY starts_at, ends_at, id').all().map(templateJson),
-      activities: activities('from_day BETWEEN ? AND ?', ...yearDays(year)).map(activityJson),
+      activities: activities(`${theirs} AND from_day BETWEEN ? AND ?`, ...yearDays(year)).map(activityJson),
       councils: db.prepare('SELECT day, starts_at AS startsAt, ends_at AS endsAt, place FROM cu_meetings WHERE added AND day BETWEEN ? AND ? ORDER BY day').all(...yearDays(year)),
       agenda: { linked: !!meetings.linked()?.calendar_id, receives: meetings.receives(), due: meetings.due(), failed: synced === false },
     };
@@ -264,7 +322,9 @@ export function addScheduleRoutes(r, db, meetings, sync) {
     const days = periods.map((period) => readPeriod(period ?? {}, fields));
     tx(db, () => {
       for (const period of days) {
-        const { id } = db.prepare('INSERT INTO schedule_activities (from_day, to_day, kind, starts_at, ends_at, title) VALUES (?, ?, ?, ?, ?, ?) RETURNING id').get(...period, ...fields);
+        const { id } = db
+          .prepare('INSERT INTO schedule_activities (from_day, to_day, kind, starts_at, ends_at, title, draft) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id')
+          .get(...period, ...fields, draftYear(scoutYearOf(period[0])) ? 1 : 0);
         setSections(db, id, sectionIds);
       }
     });
@@ -289,8 +349,22 @@ export function addScheduleRoutes(r, db, meetings, sync) {
     writer(ctx);
     const a = activityOf(ctx);
     tx(db, () => {
-      takeAway(db, a.event_id ?? eventId(a.id));
+      // A draft just published may still be in the calendar of the drafts.
+      takeAway(db, a.event_id ?? eventId(a.id), a.calendar_id !== null && a.calendar_id === meetings.linked()?.draft_calendar_id);
       db.prepare('DELETE FROM schedule_activities WHERE id = ?').run(a.id);
+    });
+    meetings.sendLater();
+    return { ok: true };
+  });
+
+  // The drafts of a scout year go to the meetings' calendar, for every member to read, and what is
+  // planned in that year from then on is there at once.
+  r.add('POST', '/api/schedule/published', (ctx) => {
+    writer(ctx);
+    const year = int(ctx.body.year, 1900, 2100, 'year');
+    tx(db, () => {
+      db.prepare('UPDATE schedule_activities SET draft = 0, calendar_due = calendar_due + 1 WHERE draft AND from_day BETWEEN ? AND ?').run(...yearDays(year));
+      db.prepare('INSERT OR IGNORE INTO schedule_published_years (year) VALUES (?)').run(year);
     });
     meetings.sendLater();
     return { ok: true };

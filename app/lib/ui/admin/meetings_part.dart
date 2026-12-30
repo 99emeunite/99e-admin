@@ -10,7 +10,8 @@ import '../scope.dart';
 const meetingsTitle = 'Agenda des réunions';
 
 /// The Google Calendar of the unit's meetings: an administrator links an account, then chooses one
-/// of its calendars, which the app reads and writes the schedule in.
+/// of its calendars, which the app reads and writes the schedule in, and may choose another for the
+/// drafts of the schedule.
 class MeetingsPart extends StatefulWidget {
   const MeetingsPart({
     super.key,
@@ -67,15 +68,50 @@ class _MeetingsPartState extends State<MeetingsPart> {
               ),
             ),
           for (final c in calendars)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, c.id),
-              child: Text(c.name),
-            ),
+            if (c.id != widget.link?.draftCalendarId)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, c.id),
+                child: Text(c.name),
+              ),
         ],
       ),
     );
     if (id == null) return;
     final link = await app.chooseMeetingsCalendar(id);
+    if (mounted) widget.onChanged(link);
+  }
+
+  Future<void> _chooseDraft() async {
+    final app = context.readApp;
+    final calendars = await app.meetingsCalendars();
+    if (!mounted) return;
+    final chosen = await showDialog<({String? id})>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('Quel calendrier contient le brouillon ?'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              'Ce que le staff d’unité planifie pour une année scoute suivante y reste, sans que les autres membres le voient, jusqu’à ce qu’il publie cette année : tout passe alors dans l’agenda des réunions.',
+            ),
+          ),
+          for (final c in calendars)
+            if (c.id != widget.link?.calendarId)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context, (id: c.id)),
+                child: Text(c.name),
+              ),
+          if (widget.link?.draftCalendarId != null)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, (id: null)),
+              child: const Text('Aucun : ne plus tenir de brouillon'),
+            ),
+        ],
+      ),
+    );
+    if (chosen == null) return;
+    final link = await app.chooseDraftCalendar(chosen.id);
     if (mounted) widget.onChanged(link);
   }
 
@@ -130,6 +166,15 @@ class _MeetingsPartState extends State<MeetingsPart> {
               onPressed: _busy ? null : () => _run(_unlink),
             ),
           ),
+        if (link?.draftCalendarName case final draft?)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const AppIcon(AppIcons.calendarDots),
+            title: Text(draft),
+            subtitle: const Text(
+              'Agenda brouillon, pour les années scoutes suivantes',
+            ),
+          ),
         if (link != null && link.accessLost)
           Text(accessLostText, style: TextStyle(color: theme.colorScheme.error))
         else if (link != null && !link.writes)
@@ -166,6 +211,15 @@ class _MeetingsPartState extends State<MeetingsPart> {
                   link.calendarId == null
                       ? 'Choisir le calendrier'
                       : 'Changer de calendrier',
+                ),
+              ),
+            if (link != null && link.calendarId != null)
+              OutlinedButton(
+                onPressed: _busy ? null : () => _run(_chooseDraft),
+                child: Text(
+                  link.draftCalendarId == null
+                      ? 'Choisir l’agenda brouillon'
+                      : 'Changer d’agenda brouillon',
                 ),
               ),
             if (canLink)

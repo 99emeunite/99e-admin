@@ -174,6 +174,17 @@ describe('Explos π: the explorations of the pionniers', () => {
     assert.deepEqual(await planned(), [`Rama: troupe ${OCTOBER_4} planned`]);
   });
 
+  test('a draft of the schedule is not offered for an explo, nor taken, until the unit staff publishes its year', async () => {
+    const { page, place, meeting, as, db } = await withExplos();
+    const draft = await meeting(NEXT_YEAR);
+    db.prepare('UPDATE schedule_activities SET draft = 1 WHERE id = ?').run(draft);
+    assert.deepEqual((await page()).activities, []);
+    assert.equal((await place('Chil', draft, { Rama: 'meute' })).status, 404);
+    assert.equal((await as('Hathi', 'POST', '/api/schedule/published', { year: scoutYearOf(NEXT_YEAR) })).status, 200);
+    assert.deepEqual((await page()).activities.map((a) => a.id), [draft]);
+    assert.equal((await place('Chil', draft, { Rama: 'meute' })).status, 200);
+  });
+
   test('an explo is a pionnier in a section during a scout year: the activities of that year they are sent to in the section are one explo, those of another section or of another year another', async () => {
     const { place, meeting, planned } = await withExplos();
     const [first, second, third, nextYear] = [await meeting(OCTOBER_4), await meeting(OCTOBER_11), await meeting(OCTOBER_18), await meeting(NEXT_YEAR)];

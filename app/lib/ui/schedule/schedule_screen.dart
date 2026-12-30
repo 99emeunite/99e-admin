@@ -24,6 +24,7 @@ typedef _Entry = ({
 /// The unit's schedule, a scout year at a time: its meetings, weekends, camps and other activities
 /// among the councils of the CU, those to come by month, then those over. The unit staff plans
 /// them; the Google Calendar of the meetings holds the same, and what changes there changes here.
+/// What it plans for a year to come may be a draft, its own to read until it publishes it.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
 
@@ -96,6 +97,34 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     }
   }
 
+  Future<void> _publish(SchedulePage page, int drafts) async {
+    final year = scoutYearLabel(page.year);
+    final agenda = page.agenda.linked;
+    final sure = await confirm(
+      context,
+      title: 'Publier $year ?',
+      message: [
+        switch (drafts) {
+          0 => 'Aucune activité n’est en brouillon.',
+          1 =>
+            'L’activité en brouillon devient visible par tous les membres${agenda ? ' et passe dans l’agenda des réunions' : ''}.',
+          _ =>
+            'Les $drafts activités en brouillon deviennent visibles par tous les membres${agenda ? ' et passent dans l’agenda des réunions' : ''}.',
+        },
+        if (page.drafts)
+          'Ce que tu planifies ensuite pour $year est publié directement.',
+      ].join(' '),
+      action: 'Publier',
+    );
+    if (!sure || !mounted) return;
+    try {
+      await context.readApp.publishSchedule(page.year);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+    if (mounted) await _load();
+  }
+
   Widget _activity(SchedulePage page, ScheduleActivity a) => ListTile(
     contentPadding: EdgeInsets.zero,
     leading: AppIcon(switch (a.kind) {
@@ -109,6 +138,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     title: Text(a.title),
     subtitle: Text(
       [
+        if (a.draft) 'Brouillon',
         scheduleWhen(a.fromDay, a.toDay, a.startsAt, a.endsAt),
         ?unusualSections(a, page.sections),
       ].join(' · '),
@@ -197,6 +227,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     );
   }
 
+  /// What tells the unit staff of the drafts of the year, and publishes them.
+  Widget? _drafts(SchedulePage page) {
+    final drafts = page.activities.where((a) => a.draft).length;
+    if (!page.drafts && drafts == 0) return null;
+    final theme = Theme.of(context);
+    final year = scoutYearLabel(page.year);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          page.drafts
+              ? '$year est en brouillon : ce que tu y planifies reste dans l’agenda brouillon, et seuls le staff d’unité et les administrateurs le voient, jusqu’à ce que l’année soit publiée.'
+              : drafts == 1
+              ? '1 activité est en brouillon : seuls le staff d’unité et les administrateurs la voient, jusqu’à ce qu’elle soit publiée.'
+              : '$drafts activités sont en brouillon : seuls le staff d’unité et les administrateurs les voient, jusqu’à ce qu’elles soient publiées.',
+          style: theme.textTheme.bodySmall,
+        ),
+        const SizedBox(height: 8),
+        FilledButton.tonal(
+          onPressed: () => _publish(page, drafts),
+          child: Text(page.drafts ? 'Publier $year' : 'Publier le brouillon'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final page = _page;
@@ -239,6 +295,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
         if (e.toDay.isBefore(page.today)) e,
     ];
     final agenda = page.writes ? _agenda(page) : null;
+    final drafts = page.writes ? _drafts(page) : null;
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
@@ -281,6 +338,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
               ],
             ),
             if (agenda != null) ...[const SizedBox(height: 8), agenda],
+            if (drafts != null) ...[const SizedBox(height: 16), drafts],
             const SizedBox(height: 16),
           ],
           if (entries.isEmpty)

@@ -34,7 +34,7 @@ const patched = (before, given) =>
  * in a project where it is not enabled; [down]: it fails every call, and so does the Calendar.
  * [calendars] is what the accounts' Calendars hold, by id: { email, summary, timeZone, events, byApp };
  * the lists come two items a page. The app opens only those it made, [byApp], but reads and writes the
- * events of all.
+ * events of all, and moves one from a calendar to another, unless it is a birthday.
  */
 export function fakeGoogle(codes) {
   const google = { files: new Map(), calendars: new Map(), revoked: [], refreshed: 0, enabled: true };
@@ -133,7 +133,7 @@ export function fakeGoogle(codes) {
     if (pathname === '/calendar/v3/users/me/calendarList') {
       return page([...google.calendars].filter(([, c]) => c.email === email).map(([id, { summary, summaryOverride }]) => ({ id, summary, summaryOverride })));
     }
-    const [, , , , id, list, eventId] = pathname.split('/').map(decodeURIComponent);
+    const [, , , , id, list, eventId, action] = pathname.split('/').map(decodeURIComponent);
     if (!id) {
       const made = `calendar-${google.calendars.size + 1}@group.calendar.google.com`;
       google.calendars.set(made, { email, ...JSON.parse(init.body), events: new Map(), byApp: true });
@@ -153,7 +153,14 @@ export function fakeGoogle(codes) {
           .sort((a, b) => at(a.start) - at(b.start)),
       );
     }
-    if (init.method === 'POST') {
+    if (action === 'move') {
+      const event = calendar.events.get(eventId);
+      const to = google.calendars.get(searchParams.get('destination'));
+      if (!event || to?.email !== email) return json({}, 404);
+      if (event.eventType === 'birthday') return json({ error: { code: 400, errors: [{ reason: 'eventTypeRestriction' }] } }, 400);
+      calendar.events.delete(eventId);
+      to.events.set(eventId, event);
+    } else if (init.method === 'POST') {
       const event = JSON.parse(init.body);
       if (!/^[a-v0-9]{5,1024}$/.test(event.id)) return json({}, 400);
       if (calendar.events.has(event.id)) return json({}, 409);

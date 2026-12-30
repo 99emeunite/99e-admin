@@ -404,6 +404,92 @@ void main() {
   );
 
   testWidgets(
+    'an administrator chooses the calendar of the drafts among the others of the account once the meetings’ is chosen, changes it, and gives it up',
+    (tester) async {
+      final names = {'c1': 'Réunions', 'c2': 'Camps', 'c3': 'Brouillon'};
+      Map<String, dynamic> linked(String? draftId) => {
+        'email': 'unite@gmail.com',
+        'calendarId': 'c1',
+        'calendarName': 'Réunions',
+        'draftCalendarId': draftId,
+        'draftCalendarName': names[draftId],
+        'linkedAt': DateTime(2026, 12, 26).millisecondsSinceEpoch,
+        'accessLost': false,
+        'writes': true,
+        'due': 0,
+      };
+      var meetings = linked(null);
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/meetings': (_) => (200, {'meetings': meetings}),
+          'GET /api/admin/meetings/calendars': (_) => (
+            200,
+            {
+              'calendars': [
+                for (final MapEntry(:key, :value) in names.entries)
+                  {'id': key, 'name': value},
+              ],
+            },
+          ),
+          'PATCH /api/admin/meetings/draft': (body) => (
+            200,
+            {'meetings': meetings = linked(body['calendarId'] as String?)},
+          ),
+        }),
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        location: '/admin/connections',
+      );
+      await wholePage(tester);
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      final option = find.byType(SimpleDialogOption);
+      await tap(find.text('Choisir l’agenda brouillon'));
+      expect(
+        find.descendant(of: option, matching: find.text('Réunions')),
+        findsNothing,
+      );
+      await tap(find.widgetWithText(SimpleDialogOption, 'Brouillon'));
+      expect(
+        find.text('Agenda brouillon, pour les années scoutes suivantes'),
+        findsOneWidget,
+      );
+
+      await tap(find.text('Changer de calendrier'));
+      expect(
+        find.descendant(of: option, matching: find.text('Brouillon')),
+        findsNothing,
+      );
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+
+      await tap(find.text('Changer d’agenda brouillon'));
+      await tap(find.widgetWithText(SimpleDialogOption, 'Camps'));
+      await tap(find.text('Changer d’agenda brouillon'));
+      await tap(find.text('Aucun : ne plus tenir de brouillon'));
+      expect(server.bodiesOf('PATCH /api/admin/meetings/draft'), [
+        {'calendarId': 'c3'},
+        {'calendarId': 'c2'},
+        {'calendarId': null},
+      ]);
+      expect(find.text('Choisir l’agenda brouillon'), findsOneWidget);
+      expect(
+        find.text('Agenda brouillon, pour les années scoutes suivantes'),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
     'an account linked for the meetings when the app only read them is to be linked again for the schedule; once it is, an administrator sends the changes Google Agenda has yet to receive',
     (tester) async {
       Map<String, dynamic> linked({bool writes = true, int due = 0}) => {

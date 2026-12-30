@@ -1855,6 +1855,16 @@ class AppState extends ChangeNotifier {
         ),
       );
 
+  /// Keeps the drafts of the schedule in the calendar [calendarId], in none if null.
+  Future<MeetingsLink?> chooseDraftCalendar(String? calendarId) async =>
+      _meetingsLink(
+        await _call(
+          () => api.patch('/api/admin/meetings/draft', {
+            'calendarId': calendarId,
+          }),
+        ),
+      );
+
   /// Sends the calendar of the meetings what it has yet to receive of the schedule.
   Future<MeetingsLink?> sendToMeetings() async => _meetingsLink(
     await _call(() => api.post('/api/admin/meetings/send', {})),
@@ -2582,6 +2592,8 @@ class AppState extends ChangeNotifier {
       writes: data['writes'] as bool,
       today: DateTime.parse(data['today'] as String),
       year: data['year'] as int,
+      // A page kept on the device since before the drafts has none.
+      drafts: data['drafts'] == true,
       years: (data['years'] as List).cast<int>(),
       sections: [
         for (final s in (data['sections'] as List).cast<Map<String, dynamic>>())
@@ -2662,6 +2674,10 @@ class AppState extends ChangeNotifier {
 
   Future<void> deleteScheduleActivity(int id) =>
       _call(() => api.delete('/api/schedule/activities/$id'));
+
+  /// Publishes the drafts of the scout year that starts in [year].
+  Future<void> publishSchedule(int year) =>
+      _call(() => api.post('/api/schedule/published', {'year': year}));
 
   /// A new meeting template with [id] null.
   Future<void> saveMeetingTemplate(
