@@ -723,6 +723,10 @@ class AppState extends ChangeNotifier {
   Future<void> deleteActivity(int id) =>
       _call(() => api.delete('/api/compta/activities/$id'));
 
+  /// The common activity [id] becomes one of its own for each section with expenses or income in it.
+  Future<void> splitActivity(int id) =>
+      _call(() => api.post('/api/compta/activities/$id/split', {}));
+
   Future<void> deleteBankAccount(int id) =>
       _call(() => api.delete('/api/compta/bank-accounts/$id'));
 

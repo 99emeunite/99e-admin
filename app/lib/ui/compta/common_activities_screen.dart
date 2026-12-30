@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../../data/api.dart';
 import '../dialogs.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
+import '../schedule/schedule_texts.dart' show listed;
 import '../scope.dart';
 import '../shell.dart';
 import 'activity_dialog.dart';
@@ -99,6 +101,50 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
     try {
       await context.readApp.deleteActivity(activity.id);
       await _load();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.code != 'activity_in_use') return showError(context, e);
+      await _split(activity, {...(e.data['sectionIds'] as List).cast<int>()});
+    } catch (e) {
+      if (mounted) showError(context, e);
+    }
+  }
+
+  /// Offered for an activity the sections [using] have expenses or income in, which is not deleted.
+  Future<void> _split(Activity activity, Set<int> using) async {
+    String names(bool Function(Section) where) => listed([
+      for (final s in _sections)
+        if (activity.sectionIds.contains(s.id) && where(s)) s.name,
+    ]);
+    final used = names((s) => using.contains(s.id));
+    final others = names((s) => !using.contains(s.id));
+    if (!await confirm(
+      context,
+      title: 'Transformer l’activité ${activity.name} ?',
+      message: [
+        'Elle ne peut pas être supprimée : des dépenses ou des recettes y sont liées ($used).',
+        using.length > 1
+            ? 'À la place, elle peut devenir une activité non commune dans chacune de ces sections, avec ses dépenses et ses recettes.'
+            : 'À la place, elle peut devenir une activité non commune de cette section, avec ses dépenses et ses recettes.',
+        if (others.isNotEmpty)
+          'Elle disparaîtra de la comptabilité des autres sections ($others).',
+      ].join('\n\n'),
+      action: 'Transformer',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await context.readApp.splitActivity(activity.id);
+      await _load();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            '« ${activity.name} » n’est plus une activité commune : elle reste dans les activités de $used.',
+          ),
+        ),
+      );
     } catch (e) {
       if (mounted) showError(context, e);
     }

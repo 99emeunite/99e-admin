@@ -321,6 +321,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
     status: 201,
     body: tx(db, () => insertActivity(yearId, name, sectionIds, common)),
   });
+  const sectionsUsing = (activityId) => db.prepare('SELECT DISTINCT section_id FROM entries WHERE activity_id = ? ORDER BY section_id').all(activityId).map((e) => e.section_id);
   const editableActivity = (ctx) => {
     const activity = activities().find((a) => a.id === readId(ctx));
     if (!activity) throw new HttpError(404, 'not_found');
@@ -384,8 +385,26 @@ export function addComptaRoutes(r, db, mailer, notifications) {
   });
   r.add('DELETE', '/api/compta/activities/:id', (ctx) => {
     const { id } = editableActivity(ctx);
-    if (db.prepare('SELECT 1 FROM entries WHERE activity_id = ?').get(id)) throw new HttpError(409, 'activity_in_use');
+    const sectionIds = sectionsUsing(id);
+    if (sectionIds.length) throw new HttpError(409, 'activity_in_use', { sectionIds });
     db.prepare('DELETE FROM activities WHERE id = ?').run(id);
+    return { ok: true };
+  });
+  // Each section with entries in a common activity gets one of its own instead, closed where it was,
+  // with what the section has in it: its entries, its articles and the lines of its sales.
+  r.add('POST', '/api/compta/activities/:id/split', (ctx) => {
+    const activity = editableActivity(ctx);
+    if (!activity.common) throw new HttpError(400, 'invalid', { field: 'id' });
+    tx(db, () => {
+      for (const sectionId of sectionsUsing(activity.id)) {
+        const own = insertActivity(activity.yearId, activity.name, [sectionId], false);
+        db.prepare('UPDATE activity_sections SET closed = ? WHERE activity_id = ?').run(activity.closedSectionIds.includes(sectionId) ? 1 : 0, own.id);
+        db.prepare('UPDATE entries SET activity_id = ? WHERE activity_id = ? AND section_id = ?').run(own.id, activity.id, sectionId);
+        db.prepare('UPDATE articles SET activity_id = ? WHERE activity_id = ? AND section_id = ?').run(own.id, activity.id, sectionId);
+        db.prepare('UPDATE sale_lines SET activity_id = ? WHERE activity_id = ? AND sale_id IN (SELECT id FROM sales WHERE section_id = ?)').run(own.id, activity.id, sectionId);
+      }
+      db.prepare('DELETE FROM activities WHERE id = ?').run(activity.id);
+    });
     return { ok: true };
   });
 

@@ -133,6 +133,97 @@ void main() {
     },
   );
 
+  for (final (using, message, done) in [
+    (
+      [1, 2],
+      'Elle ne peut pas être supprimée : des dépenses ou des recettes y sont liées (Meute et Troupe).\n\n'
+          'À la place, elle peut devenir une activité non commune dans chacune de ces sections, avec ses dépenses et ses recettes.\n\n'
+          'Elle disparaîtra de la comptabilité des autres sections (Staff).',
+      '« Souper d’unité » n’est plus une activité commune : elle reste dans les activités de Meute et Troupe.',
+    ),
+    (
+      [1],
+      'Elle ne peut pas être supprimée : des dépenses ou des recettes y sont liées (Meute).\n\n'
+          'À la place, elle peut devenir une activité non commune de cette section, avec ses dépenses et ses recettes.\n\n'
+          'Elle disparaîtra de la comptabilité des autres sections (Troupe et Staff).',
+      '« Souper d’unité » n’est plus une activité commune : elle reste dans les activités de Meute.',
+    ),
+  ]) {
+    testWidgets(
+      'deleting a common activity used by ${using.length} of its sections offers to make it one of their own instead, which is done once confirmed',
+      (tester) async {
+        var activities = [
+          activity(
+            7,
+            1,
+            'Souper d’unité',
+            [1, 2, 3],
+            common: true,
+            canEdit: true,
+          ),
+        ];
+        final server = FakeServer({
+          'GET /api/me': (_) => (200, {'user': hathi}),
+          'GET /api/compta': (_) => (
+            200,
+            {
+              'years': years,
+              'activities': activities,
+              'sections': [
+                comptaSection(1, 'Meute', 'louveteaux'),
+                comptaSection(2, 'Troupe', 'eclaireurs'),
+                comptaSection(3, 'Staff', 'staff', canWrite: true),
+              ],
+              'unitTreasurer': true,
+              'linked': true,
+            },
+          ),
+          'DELETE /api/compta/activities/7': (_) =>
+              (409, {'error': 'activity_in_use', 'sectionIds': using}),
+          'POST /api/compta/activities/7/split': (_) {
+            activities = [
+              for (final s in using) activity(7 + s, 1, 'Souper d’unité', [s]),
+            ];
+            return (200, {'ok': true});
+          },
+        });
+        await pumpApp(
+          tester,
+          server,
+          user: hathi,
+          location: '/compta/years/1/activities',
+        );
+        Future<void> delete() async {
+          await tester.tap(find.byTooltip('Supprimer Souper d’unité'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(FilledButton, 'Supprimer'));
+          await tester.pumpAndSettle();
+        }
+
+        await delete();
+        expect(
+          find.text('Transformer l’activité Souper d’unité ?'),
+          findsOneWidget,
+        );
+        expect(find.text(message), findsOneWidget);
+        await tester.tap(find.text('Annuler'));
+        await tester.pumpAndSettle();
+        expect(server.bodiesOf('POST /api/compta/activities/7/split'), isEmpty);
+        expect(find.text('Souper d’unité'), findsOneWidget);
+
+        await delete();
+        await tester.tap(find.text('Transformer'));
+        await tester.pumpAndSettle();
+        expect(
+          server.bodiesOf('POST /api/compta/activities/7/split'),
+          hasLength(1),
+        );
+        expect(find.text('Souper d’unité'), findsNothing);
+        expect(find.text(done), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('a common activity says in which of its sections it is closed', (
     tester,
   ) async {

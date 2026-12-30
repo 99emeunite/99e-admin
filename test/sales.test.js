@@ -760,6 +760,31 @@ describe('Ventes: an article’s activity and category', () => {
     assert.deepEqual(await issues(), [['Calendrier', 'other_year'], ['Gaufres', 'not_listed']]);
   });
 
+  test('the articles of a section and its sales to validate follow a common activity that becomes one of its own', async () => {
+    const s = await withShop();
+    const { call, tokens, sections, editArticle, shop, sell, calendar } = s;
+    const { year } = await withBooks(s);
+    const supper = (await call('/api/compta/activities', {
+      method: 'POST',
+      token: tokens.Hathi,
+      body: { yearId: year.id, name: 'Souper d’unité', sectionIds: [sections.louveteaux, sections.staff] },
+    })).data;
+    await editArticle(calendar.id, { name: 'Calendrier', price: 1000, activityId: supper.id });
+    await sell([{ articleId: calendar.id, quantity: 1 }]);
+    await call(`/api/compta/sections/${sections.louveteaux}/entries`, {
+      method: 'POST',
+      token: tokens.Baloo,
+      body: { kind: 'expense', date: '2026-12-12', amount: 4250, activityId: supper.id, categories: [{ categoryId: null, amount: 4250 }], description: 'Courses', counterpartyId: null, repaidOn: null, bankAccountId: null },
+    });
+    assert.equal((await call(`/api/compta/activities/${supper.id}/split`, { method: 'POST', token: tokens.Hathi, body: {} })).status, 200);
+
+    const { activities, articles, sales } = (await shop('Raksha')).data;
+    const own = activities.find((a) => a.name === 'Souper d’unité');
+    assert.notEqual(own.id, supper.id);
+    assert.deepEqual([articles[0].activityId, articles[0].activityIssue], [own.id, null]);
+    assert.deepEqual(sales[0].lines.map((l) => l.activityId), [own.id]);
+  });
+
   test('a section’s animateur moves several of its articles into an activity at once', async () => {
     const s = await withShop();
     const { call, admin, tokens, sections, addList, editArticle, shop, article, calendar, waffles } = s;

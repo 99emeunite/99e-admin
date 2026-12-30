@@ -1241,6 +1241,41 @@ describe('Compta: a section’s expenses and income', () => {
     const section = await call(`/api/admin/sections/${sections.louveteaux}`, { method: 'DELETE', token: admin });
     assert.deepEqual([section.status, section.data.error], [409, 'section_has_entries']);
   });
+
+  test('a common activity with entries becomes, for each section that has some, one of its own, closed where it was, and leaves the others', async () => {
+    const { call, designate, enter, books, compta, expense, camp, sections, tokens, year } = await withBooks();
+    await designate('eclaireurs', 'Kaa');
+    const supper = (await call('/api/compta/activities', {
+      method: 'POST',
+      token: tokens.Hathi,
+      body: { yearId: year.id, name: 'Souper d’unité', sectionIds: [sections.louveteaux, sections.eclaireurs, sections.staff] },
+    })).data;
+    const inMeute = (await enter('Baloo', { ...expense, activityId: supper.id })).data;
+    const inTroupe = (await enter('Kaa', { ...expense, activityId: supper.id }, 'eclaireurs')).data;
+    const inCamp = (await enter('Baloo', expense)).data;
+    await call(`/api/compta/sections/${sections.louveteaux}/activities/${supper.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
+
+    const refused = await call(`/api/compta/activities/${supper.id}`, { method: 'DELETE', token: tokens.Hathi });
+    assert.deepEqual([refused.status, refused.data.error, new Set(refused.data.sectionIds)], [409, 'activity_in_use', new Set([sections.louveteaux, sections.eclaireurs])]);
+
+    const split = (id, who) => call(`/api/compta/activities/${id}/split`, { method: 'POST', token: tokens[who], body: {} });
+    for (const who of ['Baloo', 'Kaa', 'Bagheera']) assert.equal((await split(supper.id, who)).status, 403, who);
+    assert.deepEqual((await split(camp.id, 'Baloo')).data, { error: 'invalid', field: 'id' }, 'a section’s own');
+    assert.equal((await split(supper.id, 'Hathi')).status, 200);
+    assert.equal((await split(supper.id, 'Hathi')).status, 404);
+
+    const { activities } = await compta('Hathi');
+    const own = (branch) => activities.find((a) => a.name === 'Souper d’unité' && a.sectionIds.includes(sections[branch]));
+    assert.equal(activities.length, 3);
+    assert.equal(own('staff'), undefined);
+    for (const [branch, closedSectionIds] of [['louveteaux', [sections.louveteaux]], ['eclaireurs', []]]) {
+      const { common, yearId, sectionIds, closedSectionIds: closed } = own(branch);
+      assert.deepEqual({ common, yearId, sectionIds, closed }, { common: false, yearId: year.id, sectionIds: [sections[branch]], closed: closedSectionIds }, branch);
+    }
+    assert.deepEqual(new Set((await books('Baloo')).data.entries), new Set([{ ...inMeute, activityId: own('louveteaux').id }, inCamp]));
+    assert.deepEqual((await books('Kaa', 'eclaireurs')).data.entries, [{ ...inTroupe, activityId: own('eclaireurs').id }]);
+    assert.equal((await compta('Kaa')).activities.find((a) => a.name === 'Souper d’unité').canEdit, true, 'its treasurer’s to change');
+  });
 });
 
 test('the « débiteur » of an expense entered before becomes its creditor; that of an income goes into its description; the first bank account of a section is its default', () => {
