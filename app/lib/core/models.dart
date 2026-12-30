@@ -2351,7 +2351,7 @@ class CalendarLink {
 
   factory CalendarLink.fromJson(Map<String, dynamic> j) => CalendarLink(
     email: j['email'] as String,
-    calendarId: j['calendarId'] as String,
+    calendarId: j['calendarId'] as String?,
     calendarName: j['calendarName'] as String,
     linkedAt: DateTime.fromMillisecondsSinceEpoch(j['linkedAt'] as int),
     due: j['due'] as int,
@@ -2359,12 +2359,18 @@ class CalendarLink {
   );
 
   final String email;
-  final String calendarId;
+
+  /// Null until an administrator chooses it, among those of [calendarName] the account has already.
+  final String? calendarId;
   final String calendarName;
   final DateTime linkedAt;
   final int due;
   final bool accessLost;
 }
+
+/// A calendar the app made before in the account linked, by the day of its first event, null without
+/// any.
+typedef FoundCalendar = ({String id, DateTime? firstDay});
 
 /// The Google account an administrator linked for the unit's meetings, and the calendar they chose
 /// in it, whose name is null until they do; [accessLost]: whether Google refuses the account's access.

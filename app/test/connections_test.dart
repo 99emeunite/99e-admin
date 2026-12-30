@@ -223,6 +223,86 @@ void main() {
   );
 
   testWidgets(
+    'an account that has the calendar already: the administrator is offered it or a new one, and may choose later',
+    (tester) async {
+      var calendar = <String, dynamic>{
+        'email': 'unite@gmail.com',
+        'calendarId': null,
+        'calendarName': '99e Admin – Locaux',
+        'linkedAt': DateTime(2026, 12, 26).millisecondsSinceEpoch,
+        'due': 3,
+      };
+      final server = FakeServer(
+        connectionRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/auth/status': (_) =>
+              (200, status(googleClientId: 'client-1', googleCode: true)),
+          'POST /api/admin/calendar': (_) => (200, {'calendar': calendar}),
+          'GET /api/admin/calendar/calendars': (_) => (
+            200,
+            {
+              'calendars': [
+                {'id': 'old', 'firstDay': '2026-09-05'},
+                {'id': 'empty', 'firstDay': null},
+              ],
+            },
+          ),
+          'PATCH /api/admin/calendar': (body) {
+            calendar = {
+              ...calendar,
+              'calendarId': body['calendarId'] ?? 'new',
+              'due': 0,
+            };
+            return (200, {'calendar': calendar});
+          },
+        }),
+      );
+      final google = FakeGoogleAuth(
+        [],
+        givesServerCode: true,
+        accessCodes: ['code-1', 'code-2'],
+      );
+      await pumpApp(
+        tester,
+        server,
+        user: userJson(),
+        google: google,
+        location: '/admin/connections',
+      );
+      await wholePage(tester);
+      Future<void> tap(Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.text('Relier un Google Agenda'));
+      expect(
+        find.text('2 calendriers « 99e Admin – Locaux » existent déjà'),
+        findsOneWidget,
+      );
+      expect(find.text('Aucun événement'), findsOneWidget);
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      expect(find.text('Aucun calendrier choisi'), findsOneWidget);
+      expect(find.textContaining('pas encore dans l’agenda'), findsNothing);
+      expect(server.bodiesOf('PATCH /api/admin/calendar'), isEmpty);
+
+      await tap(find.text('Choisir le calendrier'));
+      await tap(find.text('Premier événement le 05/09/2026'));
+      expect(find.text('99e Admin – Locaux'), findsOneWidget);
+      expect(find.text('Choisir le calendrier'), findsNothing);
+
+      calendar = {...calendar, 'calendarId': null};
+      await tap(find.text('Relier un autre compte'));
+      await tap(find.text('Créer un nouveau calendrier'));
+      expect(server.bodiesOf('PATCH /api/admin/calendar'), [
+        {'calendarId': 'old'},
+        {'calendarId': null},
+      ]);
+    },
+  );
+
+  testWidgets(
     'an administrator links a Google account for the meetings, chooses their calendar, another one, and unlinks it',
     (tester) async {
       Map<String, dynamic>? meetings;

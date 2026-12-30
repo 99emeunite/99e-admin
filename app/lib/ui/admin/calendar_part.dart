@@ -44,12 +44,65 @@ class _CalendarPartState extends State<CalendarPart> {
     }
   }
 
+  Future<CalendarLink?> _link() async {
+    final link = await context.readApp.linkCalendar(widget.clientId!);
+    if (link == null || link.calendarId != null || !mounted) return link;
+    widget.onChanged(link);
+    return _choose(link);
+  }
+
+  Future<CalendarLink?> _choose(CalendarLink link) async {
+    final app = context.readApp;
+    final found = await app.foundCalendars();
+    if (!mounted) return null;
+    final CalendarLink(:calendarName, :email) = link;
+    final theme = Theme.of(context);
+    final chosen = await showDialog<({String? id})>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text(switch (found.length) {
+          0 => 'Le calendrier « $calendarName » n’existe plus',
+          1 => 'Un calendrier « $calendarName » existe déjà',
+          final n => '$n calendriers « $calendarName » existent déjà',
+        }),
+        children: [
+          if (found.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+              child: Text(
+                'Dans l’agenda de $email. $appName peut continuer à en tenir un à jour, avec ses partages, ou en créer un nouveau.',
+              ),
+            ),
+          for (final c in found)
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(context, (id: c.id)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Utiliser ce calendrier'),
+                  Text(switch (c.firstDay) {
+                    null => 'Aucun événement',
+                    final day => 'Premier événement le ${frDate(day)}',
+                  }, style: theme.textTheme.bodySmall),
+                ],
+              ),
+            ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.pop(context, (id: null)),
+            child: const Text('Créer un nouveau calendrier'),
+          ),
+        ],
+      ),
+    );
+    return chosen == null ? null : await app.chooseCalendar(chosen.id);
+  }
+
   Future<void> _unlink() async {
     if (!await confirm(
       context,
       title: 'Délier l’agenda de ${widget.link!.email} ?',
       message:
-          'Le calendrier des locaux y reste, mais $appName ne le tiendra plus à jour. Relier un compte ensuite y crée un nouveau calendrier.',
+          'Le calendrier des locaux y reste, mais $appName ne le tiendra plus à jour. Si tu relies ce compte ensuite, tu pourras le reprendre.',
       action: 'Délier',
     )) {
       return;
@@ -77,7 +130,7 @@ class _CalendarPartState extends State<CalendarPart> {
         Text(calendarTitle, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(
-          'Les réservations confirmées s’affichent dans un nouveau calendrier, à part des autres, que $appName crée dans le compte Google relié ici, et tient à jour. Partage-le depuis Google Agenda, dans ses paramètres. Ce qui y est ajouté à la main ne réserve pas le local.',
+          'Les réservations confirmées s’affichent dans un calendrier à part des autres, que $appName crée dans le compte Google relié ici, et tient à jour. Partage-le depuis Google Agenda, dans ses paramètres. Ce qui y est ajouté à la main ne réserve pas le local.',
           style: small,
         ),
         const SizedBox(height: 16),
@@ -87,7 +140,11 @@ class _CalendarPartState extends State<CalendarPart> {
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: const AppIcon(AppIcons.calendarCheck),
-            title: Text(link.calendarName),
+            title: Text(
+              link.calendarId == null
+                  ? 'Aucun calendrier choisi'
+                  : link.calendarName,
+            ),
             subtitle: Text(
               'Agenda de ${link.email}, relié le ${frDate(link.linkedAt)}',
             ),
@@ -102,7 +159,17 @@ class _CalendarPartState extends State<CalendarPart> {
               accessLostText,
               style: TextStyle(color: theme.colorScheme.error),
             ),
-          if (link.due > 0) ...[
+          if (link.calendarId == null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                onPressed: _busy
+                    ? null
+                    : () => _withGoogle(() => _choose(link)),
+                child: const Text('Choisir le calendrier'),
+              ),
+            )
+          else if (link.due > 0) ...[
             Text(
               link.due == 1
                   ? '1 changement n’est pas encore dans l’agenda.'
@@ -125,9 +192,7 @@ class _CalendarPartState extends State<CalendarPart> {
           Align(
             alignment: Alignment.centerLeft,
             child: FilledButton.icon(
-              onPressed: _busy
-                  ? null
-                  : () => _withGoogle(() => app.linkCalendar(widget.clientId!)),
+              onPressed: _busy ? null : () => _withGoogle(_link),
               icon: const AppIcon(AppIcons.link),
               label: Text(
                 link == null

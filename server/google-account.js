@@ -7,9 +7,10 @@ import { HttpError } from './http.js';
  * cannot exchange a code (no client secret).
  */
 export function createGoogleAccount({ google, fetchApi, api, scopes, linked }) {
-  // Null for what the account does not hold (any more). Google refuses (403) every call of a Google
-  // Cloud project where the API is not enabled.
-  async function call(accessToken, url, init = {}) {
+  // Null for what the account does not hold (any more), by the statuses [absent]: the Calendar answers
+  // 410 for an event deleted already. Google refuses (403) every call of a Google Cloud project where
+  // the API is not enabled.
+  async function call(accessToken, url, init = {}, absent = [404, 410]) {
     let res;
     try {
       res = await fetchApi(url, {
@@ -20,8 +21,7 @@ export function createGoogleAccount({ google, fetchApi, api, scopes, linked }) {
     } catch {
       throw new HttpError(503, `${api}_unavailable`);
     }
-    // The Calendar answers 410 for an event deleted already.
-    if (res.status === 404 || res.status === 410) return null;
+    if (absent.includes(res.status)) return null;
     if (!res.ok) {
       const answer = await res.text().catch(() => '');
       console.error(`Google's ${api} API answered ${res.status}: ${answer}`);

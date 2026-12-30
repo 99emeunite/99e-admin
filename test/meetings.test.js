@@ -139,7 +139,7 @@ describe('The unit’s meetings, read from a Google Calendar', () => {
 
   test('unlinked, the meetings leave the rooms’ calendar its access when both are of the same account', async () => {
     const { call, admin, google, link, linked } = await start({
-      'code-rooms': { email: 'unite@gmail.com', refreshToken: 'lasting-rooms', scope: 'openid email https://www.googleapis.com/auth/calendar.app.created' },
+      'code-rooms': { email: 'unite@gmail.com', refreshToken: 'lasting-rooms', scope: `openid email https://www.googleapis.com/auth/calendar.app.created ${LIST}` },
     });
     await call('/api/admin/calendar', { method: 'POST', token: admin, body: { code: 'code-rooms' } });
     await link('code-1');

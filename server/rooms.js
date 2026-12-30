@@ -69,9 +69,9 @@ export function bookingEvents(db) {
       );
     },
     count: () => db.prepare('SELECT COUNT(*) AS due FROM bookings WHERE calendar_due > 0').get().due,
-    renew() {
-      db.exec(`UPDATE bookings SET calendar_due = 0 WHERE status <> 'confirmed'`);
-      db.prepare(`UPDATE bookings SET calendar_due = calendar_due + 1 WHERE status = 'confirmed' AND ends_at > ?`).run(belgianNow());
+    renew({ found }) {
+      if (!found) db.exec(`UPDATE bookings SET calendar_due = 0 WHERE status <> 'confirmed'`);
+      db.prepare(`UPDATE bookings SET calendar_due = calendar_due + 1 WHERE (status = 'confirmed' OR (status = 'cancelled' AND ?)) AND ends_at > ?`).run(found ? 1 : 0, belgianNow());
     },
   };
 }
@@ -139,7 +139,7 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     endsAt: b.ends_at,
     status: b.status,
     // Null for one the calendar does not show.
-    inCalendar: b.status === 'confirmed' && calendar.linked() ? b.calendar_due === 0 : null,
+    inCalendar: b.status === 'confirmed' && calendar.receives() ? b.calendar_due === 0 : null,
     bookedBy: b.booked_by,
     canCancel: b.ends_at > belgianNow() && (decides || leads(b.section_id)),
   });
@@ -164,7 +164,7 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
             .map((b) => bookingJson(b, rights))
         : [],
       today: belgianNow().slice(0, 10),
-      calendarLinked: !!calendar.linked(),
+      calendarLinked: calendar.receives(),
       meetingsLinked: !!meetings.linked()?.calendar_id,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };
@@ -305,7 +305,7 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     const id = readId(ctx);
     if (upcomingBookings(db, 'b.room_id = ?', id).length) throw new HttpError(409, 'room_has_bookings');
     // The bookings go with the room: one cancelled a moment ago leaves the calendar first.
-    if (calendar.linked()) await calendar.send();
+    if (calendar.receives()) await calendar.send();
     if (!db.prepare('DELETE FROM rooms WHERE id = ?').run(id).changes) throw new HttpError(404, 'not_found');
     return { ok: true };
   });
@@ -321,6 +321,18 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     '/api/admin/calendar',
     async (ctx) => {
       await calendar.link(ctx.body.code);
+      calendar.sendLater();
+      return { calendar: calendarJson() };
+    },
+    admin,
+  );
+  r.add('GET', '/api/admin/calendar/calendars', async () => ({ calendars: await calendar.calendars() }), admin);
+  r.add(
+    'PATCH',
+    '/api/admin/calendar',
+    async (ctx) => {
+      const { calendarId } = ctx.body;
+      await calendar.choose(calendarId === null ? null : str(calendarId, { min: 1, max: 1024, field: 'calendarId' }));
       calendar.sendLater();
       return { calendar: calendarJson() };
     },

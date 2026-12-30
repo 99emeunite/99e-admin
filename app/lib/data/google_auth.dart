@@ -13,8 +13,11 @@ enum GoogleAccess {
   /// The Drive files this app makes there or is given.
   drive(['https://www.googleapis.com/auth/drive.file']),
 
-  /// The calendars this app makes there.
-  calendar(['https://www.googleapis.com/auth/calendar.app.created']),
+  /// The calendars this app makes there, and the list of all, to find those it made before.
+  calendar([
+    'https://www.googleapis.com/auth/calendar.app.created',
+    'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  ]),
 
   /// The list of its calendars, and their events, to read only.
   meetings([

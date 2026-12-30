@@ -112,6 +112,11 @@ class _ConnectionsScreenState extends State<ConnectionsScreen>
           _State.failing,
           refused,
         ),
+        CalendarLink(calendarId: null) => _line(
+          calendarTitle,
+          _State.failing,
+          'aucun calendrier choisi',
+        ),
         CalendarLink(due: 0, :final email) => _line(
           calendarTitle,
           _State.working,

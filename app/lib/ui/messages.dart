@@ -164,7 +164,7 @@ String errorText(Object error) {
     'offer_gone' =>
       'Cette proposition n’est plus valable : le tour a déjà été repris ou fait, ou sa section a retiré la proposition.',
     'calendar_not_granted' =>
-      'Google n’a pas donné l’accès à Google Agenda : coche-le dans sa fenêtre.',
+      'Google n’a pas donné tous les accès à Google Agenda : coche-les dans sa fenêtre.',
     'calendar_grant_missing' =>
       'Google n’a pas redonné d’accès durable à ce compte. Retires-y l’accès de 99e Admin (myaccount.google.com/connections), puis relie-le à nouveau, ainsi que le Drive des tickets s’il est de ce compte.',
     'calendar_unavailable' =>

@@ -1,9 +1,11 @@
 import { HttpError } from './http.js';
 import { createGoogleAccount, json, revokeUnused } from './google-account.js';
 
-// The calendars this app makes in the account, and their events: none of the account's others.
-const SCOPE = 'https://www.googleapis.com/auth/calendar.app.created';
-const CALENDARS = 'https://www.googleapis.com/calendar/v3/calendars';
+// The calendars this app makes in the account, and their events: of the account's others, their names
+// only, to find those it made before.
+const SCOPES = ['https://www.googleapis.com/auth/calendar.app.created', 'https://www.googleapis.com/auth/calendar.calendarlist.readonly'];
+const API = 'https://www.googleapis.com/calendar/v3';
+const CALENDARS = `${API}/calendars`;
 export const TIME_ZONE = 'Europe/Brussels';
 // The colours of Google Calendar's events that no one takes for another, colour-blind or not; the app
 // draws them (app/lib/ui/rooms/event_colors.dart).
@@ -15,29 +17,69 @@ export const EVENT_COLORS = [11, 2, 5, 3, 1, 8, 6];
  * - next(): a change the calendar has not received, if any: { id, event, received() }, where [id] is
  *   the event's and [event] what it holds, null for one to take away;
  * - count(): how many such changes;
- * - renew(): for a calendar just made to receive what is to come.
+ * - renew({ found }): for a calendar just linked to receive what is to come; one [found] in the
+ *   account, and not just made, may show what was cancelled since, and loses it.
  */
 export function createCalendar(db, { google, fetchCalendar, calendarName, shows }) {
   const linked = () => db.prepare('SELECT email, refresh_token, calendar_id, linked_at FROM calendar').get();
-  const { call, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: [SCOPE], linked });
+  const { call, callAll, accept, accessToken, accessLost } = createGoogleAccount({ google, fetchApi: fetchCalendar, api: 'calendar', scopes: SCOPES, linked });
   const calendarUrl = (id) => `${CALENDARS}/${encodeURIComponent(id)}`;
 
-  // The same account linked again keeps its calendar, unless it is gone.
+  /** The calendars named [calendarName] this app made in the account. */
+  async function found(token) {
+    const named = (await callAll(token, `${API}/users/me/calendarList`, { minAccessRole: 'owner', showHidden: true, maxResults: 250 })).filter(
+      (c) => (c.summaryOverride ?? c.summary) === calendarName,
+    );
+    // The app could not write in one made by hand: Google refuses to open it.
+    const opened = await Promise.all(named.map((c) => call(token, calendarUrl(c.id), {}, [403, 404, 410])));
+    return named.filter((_, i) => opened[i]).map((c) => c.id);
+  }
+
+  async function create(token) {
+    const made = await call(token, CALENDARS, json('POST', { summary: calendarName, timeZone: TIME_ZONE }));
+    return (await made.json()).id;
+  }
+
+  const renew = (calendar) => shows.forEach((kind) => kind.renew(calendar));
+
+  // The same account linked again keeps its calendar, unless it is gone. In an account that has some of
+  // that name already, none is chosen yet.
   async function link(code) {
     const account = await accept(code);
     const before = linked();
-    const kept = account.same && (await call(account.accessToken, calendarUrl(before.calendar_id)));
-    const { id } = kept
-      ? { id: before.calendar_id }
-      : await (await call(account.accessToken, CALENDARS, json('POST', { summary: calendarName, timeZone: TIME_ZONE }))).json();
+    const kept = account.same && before.calendar_id !== null && (await call(account.accessToken, calendarUrl(before.calendar_id)));
+    const made = !kept && (await found(account.accessToken)).length === 0;
+    const id = kept ? before.calendar_id : made ? await create(account.accessToken) : null;
     db.prepare('INSERT OR REPLACE INTO calendar (id, email, refresh_token, calendar_id, linked_at) VALUES (1, ?, ?, ?, ?)').run(
       account.email,
       account.refreshToken,
       id,
       Date.now(),
     );
-    if (!kept) shows.forEach((kind) => kind.renew());
+    if (made) renew({ found: false });
     if (before && !account.same) await revokeUnused(db, google, before);
+  }
+
+  /** The calendars to choose from, each with the day of its first event, null without any. */
+  async function calendars() {
+    const token = await accessToken();
+    const first = new URLSearchParams({ singleEvents: true, orderBy: 'startTime', maxResults: 1 });
+    return Promise.all(
+      (await found(token)).map(async (id) => {
+        const res = await call(token, `${calendarUrl(id)}/events?${first}`);
+        if (!res) throw new HttpError(409, 'calendar_gone');
+        const [event] = (await res.json()).items;
+        return { id, firstDay: event ? (event.start.date ?? belgianTime(new Date(event.start.dateTime)).slice(0, 10)) : null };
+      }),
+    );
+  }
+
+  /** Shows the bookings and the tasks in [calendarId], one of [calendars], or in a new one if null. */
+  async function choose(calendarId) {
+    const token = await accessToken();
+    if (calendarId !== null && !(await found(token)).includes(calendarId)) throw new HttpError(400, 'invalid', { field: 'calendarId' });
+    db.prepare('UPDATE calendar SET calendar_id = ?').run(calendarId ?? (await create(token)));
+    renew({ found: calendarId !== null });
   }
 
   async function unlink() {
@@ -46,6 +88,9 @@ export function createCalendar(db, { google, fetchCalendar, calendarName, shows 
     db.exec('DELETE FROM calendar');
     if (google) await revokeUnused(db, google, before);
   }
+
+  /** Whether a calendar receives the changes: one is chosen in the account linked. */
+  const receives = () => !!linked()?.calendar_id;
 
   const next = () => {
     for (const kind of shows) {
@@ -56,6 +101,7 @@ export function createCalendar(db, { google, fetchCalendar, calendarName, shows 
 
   async function sendDue() {
     for (let change = next(); change; change = next()) {
+      if (!receives()) throw new HttpError(409, 'calendar_not_linked');
       const token = await accessToken();
       const events = `${calendarUrl(linked().calendar_id)}/events`;
       // The id is ours, for an event sent twice to be there once.
@@ -80,10 +126,10 @@ export function createCalendar(db, { google, fetchCalendar, calendarName, shows 
 
   /** As [send], for whoever does not wait for Google: what fails stays due. */
   function sendLater() {
-    if (linked()) send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
+    if (receives()) send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
   }
 
-  return { name: calendarName, linked, accessLost, link, unlink, send, sendLater, due };
+  return { name: calendarName, linked, receives, accessLost, link, calendars, choose, unlink, send, sendLater, due };
 }
 
 /** « 2027-01-16T14:00 », the time in Belgium at [date]. */

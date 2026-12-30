@@ -10,7 +10,7 @@ import { belgianNow } from '../server/calendar.js';
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
 
-const CALENDAR = 'openid email https://www.googleapis.com/auth/calendar.app.created';
+const CALENDAR = 'openid email https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.calendarlist.readonly';
 
 /** The day [n] days from today, in Belgium. */
 const day = (n) => new Date(Date.parse(`${belgianNow().slice(0, 10)}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
@@ -623,6 +623,28 @@ describe('The tasks in the Google Calendar of the rooms', () => {
     await link('code-1');
     await sent();
     assert.deepEqual(shown(), [...poubelles, `Nettoyage · MEUTE ${day(-5)}`]);
+  });
+
+  test('a calendar unlinked and taken again loses the turn removed meanwhile', async () => {
+    const google = linkedGoogle();
+    const { call, admin, tokens, plan, page, link, sent } = await start(googleConfig(google));
+    const choose = (calendarId) => call('/api/admin/calendar', { method: 'PATCH', token: admin, body: { calendarId } });
+    const relink = async () => {
+      await call('/api/admin/calendar', { method: 'DELETE', token: admin });
+      await link('code-1');
+    };
+    await link('code-1');
+    await plan('Hathi', { ...MONDAYS, turnWeeks: 1, branches: ['louveteaux'] });
+    await sent();
+    const [first] = google.calendars.keys();
+    await relink();
+    await choose(null);
+    await call(`/api/tasks/turns/${(await page('Hathi')).turns[0].id}`, { method: 'DELETE', token: tokens.Hathi });
+    await sent();
+    await relink();
+    await choose(first);
+    await sent();
+    assert.deepEqual([...google.calendars.get(first).events.values()].map((e) => e.start.date), ['2099-01-12', '2099-01-19', '2099-01-26']);
   });
 });
 

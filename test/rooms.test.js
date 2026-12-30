@@ -8,7 +8,7 @@ import { fakeGoogle, googleConfig } from './fake-google.js';
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
 
-const CALENDAR = 'openid email https://www.googleapis.com/auth/calendar.app.created';
+const CALENDAR = 'openid email https://www.googleapis.com/auth/calendar.app.created https://www.googleapis.com/auth/calendar.calendarlist.readonly';
 const DRIVE = 'openid email https://www.googleapis.com/auth/drive.file';
 
 // « Grand local » is booked at once, « Chalet » once approved.
@@ -25,9 +25,12 @@ async function start(config = {}) {
   const cancel = (firstName, id) => call(`/api/rooms/bookings/${id}`, { method: 'DELETE', token: tokens[firstName] });
   const link = (code) => call('/api/admin/calendar', { method: 'POST', token: admin, body: { code } });
   const calendarLink = async () => (await call('/api/admin/calendar', { token: admin })).data.calendar;
+  const unlink = () => call('/api/admin/calendar', { method: 'DELETE', token: admin });
+  const calendars = async () => (await call('/api/admin/calendar/calendars', { token: admin })).data.calendars;
+  const choose = (calendarId) => call('/api/admin/calendar', { method: 'PATCH', token: admin, body: { calendarId } });
   // Google is written to after the answer.
   const sent = () => call('/api/admin/calendar/send', { method: 'POST', token: admin });
-  return { ...unit, hall, chalet, book, page, decide, cancel, link, calendarLink, sent };
+  return { ...unit, hall, chalet, book, page, decide, cancel, link, unlink, calendars, choose, calendarLink, sent };
 }
 
 const linkedGoogle = () => fakeGoogle({ 'code-1': { email: 'unite@gmail.com', refreshToken: 'lasting-1', scope: CALENDAR } });
@@ -253,6 +256,52 @@ describe('The Google Calendar of the rooms', () => {
     await link('code-1');
     await sent();
     assert.equal(events(google).length, 2);
+  });
+
+  test('unlinked then linked again, the account has a calendar of that name: none is made, the administrator is offered it, and it shows the bookings as they are now', async () => {
+    const google = linkedGoogle();
+    const { hall, book, page, cancel, link, unlink, calendars, choose, calendarLink, sent } = await start(googleConfig(google));
+    await link('code-1');
+    const cancelled = (await book('Baloo', 'louveteaux', hall, '2099-01-18T14:00', '2099-01-18T17:00', 'Annulée')).data.id;
+    await book('Baloo', 'louveteaux', hall, '2099-01-25T14:00', '2099-01-25T17:00', 'Gardée');
+    await sent();
+    const [first] = google.calendars.keys();
+
+    await unlink();
+    assert.equal((await link('code-1')).data.calendar.calendarId, null);
+    assert.equal(google.calendars.size, 1);
+    assert.equal((await page('Baloo')).calendarLinked, false);
+    assert.equal((await sent()).status, 200);
+    assert.deepEqual(await calendars(), [{ id: first, firstDay: '2099-01-18' }]);
+
+    // A new one all the same: the first misses what changes meanwhile.
+    const second = (await choose(null)).data.calendar.calendarId;
+    await cancel('Baloo', cancelled);
+    await book('Baloo', 'louveteaux', hall, '2099-02-01T14:00', '2099-02-01T17:00', 'Ajoutée');
+    await sent();
+    assert.equal(google.calendars.size, 2);
+
+    await unlink();
+    await link('code-1');
+    assert.deepEqual(await calendars(), [{ id: first, firstDay: '2099-01-18' }, { id: second, firstDay: '2099-01-25' }]);
+    assert.equal((await choose(first)).data.calendar.calendarId, first);
+    await sent();
+    assert.equal(google.calendars.size, 2);
+    assert.deepEqual([...google.calendars.get(first).events.values()].map((e) => e.summary.split(' : ')[1]), ['Gardée', 'Ajoutée']);
+    assert.equal((await calendarLink()).due, 0);
+  });
+
+  test('a calendar of that name the app did not make, or of another name, is neither offered nor taken', async () => {
+    const google = linkedGoogle();
+    google.calendars.set('main', { email: 'unite@gmail.com', summary: '99e Admin – Locaux', events: new Map() });
+    google.calendars.set('camps', { email: 'unite@gmail.com', summary: 'Camps', events: new Map(), byApp: true });
+    const { link, choose, calendars } = await start(googleConfig(google));
+    assert.equal((await choose(null)).data.error, 'calendar_not_linked');
+    const { calendarId } = (await link('code-1')).data.calendar;
+    assert.equal(google.calendars.get(calendarId).byApp, true);
+    assert.deepEqual(await calendars(), [{ id: calendarId, firstDay: null }]);
+    assert.equal((await choose('main')).data.field, 'calendarId');
+    assert.equal((await choose('camps')).data.field, 'calendarId');
   });
 
   test('the administrator reads of the linked account that Google refuses its access', async () => {

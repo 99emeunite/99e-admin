@@ -82,9 +82,9 @@ export function taskEvents(db) {
       );
     },
     count: () => db.prepare('SELECT COUNT(*) AS due FROM task_turns WHERE calendar_due > 0').get().due,
-    renew() {
-      db.exec('UPDATE task_turns SET calendar_due = 0 WHERE removed = 1');
-      db.prepare('UPDATE task_turns SET calendar_due = calendar_due + 1 WHERE removed = 0 AND to_day >= ?').run(today());
+    renew({ found }) {
+      if (!found) db.exec('UPDATE task_turns SET calendar_due = 0 WHERE removed = 1');
+      db.prepare('UPDATE task_turns SET calendar_due = calendar_due + 1 WHERE (removed = 0 OR ?) AND to_day >= ?').run(found ? 1 : 0, today());
     },
   };
 }
@@ -260,7 +260,7 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       skippedDays: JSON.parse(t.skipped_days),
       doneOn: t.done_on,
       doneBy: t.done_by,
-      inCalendar: calendar.linked() ? t.calendar_due === 0 : null,
+      inCalendar: calendar.receives() ? t.calendar_due === 0 : null,
       canDo: own || decides,
       canOffer: own && isToCome(t),
       // The link is its section's to pass on.
@@ -315,7 +315,7 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       tasks: tasksOf(listed),
       turns: listed.map((t) => turnJson(t, rights)),
       today: today(),
-      calendarLinked: !!calendar.linked(),
+      calendarLinked: calendar.receives(),
       meetingsLinked: !!meetings.linked()?.calendar_id,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
     };

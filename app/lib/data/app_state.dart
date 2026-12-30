@@ -1797,6 +1797,30 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  /// The calendars of the rooms the account linked has already.
+  Future<List<FoundCalendar>> foundCalendars() async {
+    final data =
+        await _call(() => api.get('/api/admin/calendar/calendars')) as Map;
+    return [
+      for (final c in data['calendars'] as List)
+        (
+          id: (c as Map)['id'] as String,
+          firstDay: switch (c['firstDay']) {
+            final String day => DateTime.parse(day),
+            _ => null,
+          },
+        ),
+    ];
+  }
+
+  /// Shows the bookings and the tasks in [calendarId], or in a new calendar if null.
+  Future<CalendarLink?> chooseCalendar(String? calendarId) async =>
+      _calendarLink(
+        await _call(
+          () => api.patch('/api/admin/calendar', {'calendarId': calendarId}),
+        ),
+      );
+
   /// Sends the calendar what it has yet to receive.
   Future<CalendarLink?> sendToCalendar() async => _calendarLink(
     await _call(() => api.post('/api/admin/calendar/send', {})),

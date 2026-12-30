@@ -20,8 +20,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
  * [files] is what the accounts' Drives hold, by id: { email, name, mimeType, parents, appProperties,
  * trashed, bytes }; an account reads its own only. [enabled] false: the Drive API refuses every call, as
  * in a project where it is not enabled; [down]: it fails every call, and so does the Calendar.
- * [calendars] is what the accounts' Calendars hold, by id: { email, summary, timeZone, events }; the lists
- * come two items a page.
+ * [calendars] is what the accounts' Calendars hold, by id: { email, summary, timeZone, events, byApp };
+ * the lists come two items a page. The app opens only those it made, [byApp], but reads the events of all.
  */
 export function fakeGoogle(codes) {
   const google = { files: new Map(), calendars: new Map(), revoked: [], refreshed: 0, enabled: true };
@@ -123,15 +123,16 @@ export function fakeGoogle(codes) {
     const [, , , , id, list, eventId] = pathname.split('/').map(decodeURIComponent);
     if (!id) {
       const made = `calendar-${google.calendars.size + 1}@group.calendar.google.com`;
-      google.calendars.set(made, { email, ...JSON.parse(init.body), events: new Map() });
+      google.calendars.set(made, { email, ...JSON.parse(init.body), events: new Map(), byApp: true });
       return json({ id: made });
     }
     const calendar = google.calendars.get(id);
     if (calendar?.email !== email) return json({}, 404);
+    if (!init.method && !list && !calendar.byApp) return json({ error: { code: 403, status: 'PERMISSION_DENIED' } }, 403);
     if (!init.method && list === 'events') {
       const at = (when) => Date.parse(when.dateTime ?? `${when.date}T00:00:00Z`);
-      const [min, max] = ['timeMin', 'timeMax'].map((bound) => Date.parse(searchParams.get(bound)));
-      return page([...calendar.events.values()].filter((e) => at(e.end) > min && at(e.start) < max).sort((a, b) => at(a.start) - at(b.start)));
+      const [min, max] = ['timeMin', 'timeMax'].map((bound) => searchParams.has(bound) && Date.parse(searchParams.get(bound)));
+      return page([...calendar.events.values()].filter((e) => (min === false || at(e.end) > min) && (max === false || at(e.start) < max)).sort((a, b) => at(a.start) - at(b.start)));
     }
     if (init.method === 'POST') {
       const event = JSON.parse(init.body);

@@ -1307,6 +1307,21 @@ const MIGRATIONS = [
   INSERT INTO camp_activity_values (activity_id, value) SELECT id, pass_value FROM camp_activities WHERE pass_value IS NOT NULL;
   ALTER TABLE camp_activities DROP COLUMN pass_value;
   `,
+  // v86. The calendar of the rooms is null until an administrator chooses it, in an account that has
+  // some of its name already (calendar.js). The table is rebuilt for its NOT NULL.
+  `
+  CREATE TABLE calendar_v86 (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    email TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    calendar_id TEXT,
+    linked_at INTEGER NOT NULL
+  );
+  INSERT INTO calendar_v86 (id, email, refresh_token, calendar_id, linked_at)
+    SELECT id, email, refresh_token, calendar_id, linked_at FROM calendar;
+  DROP TABLE calendar;
+  ALTER TABLE calendar_v86 RENAME TO calendar;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
