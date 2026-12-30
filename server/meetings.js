@@ -109,16 +109,16 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
 
   const namedSections = () => db.prepare('SELECT name, branch FROM sections').all();
   const eventOf = (event, sections) => ({ id: event.id, summary: event.summary?.trim() ?? '', meeting: meetingOf(event, sections) });
-  const eventsUrl = () => `${API}/calendars/${encodeURIComponent(linked().calendar_id)}/events`;
+  const eventsOf = (calendarId) => `calendars/${encodeURIComponent(calendarId)}/events`;
 
   /**
-   * The calendar's events held on a day from [fromDay] to [toDay], in Belgium, the first to start
-   * first: the [id] and the [summary] of each, and the [meeting] it is read as.
+   * The events of the calendar [calendarId], the one chosen unless told, held on a day from [fromDay]
+   * to [toDay], in Belgium, the first to start first: the [id] and the [summary] of each, and the
+   * [meeting] it is read as.
    */
-  async function events(fromDay, toDay) {
-    const calendarId = linked()?.calendar_id;
+  async function events(fromDay, toDay, calendarId = linked()?.calendar_id) {
     if (!calendarId) throw new HttpError(409, 'calendar_not_linked');
-    const held = await all(`calendars/${encodeURIComponent(calendarId)}/events`, {
+    const held = await all(eventsOf(calendarId), {
       singleEvents: true,
       orderBy: 'startTime',
       // A day more at each end: these are UTC's days, not Belgium's.
@@ -135,9 +135,9 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
       .filter(({ meeting }) => meeting.toDay >= fromDay && meeting.fromDay <= toDay);
   }
 
-  /** The calendar's event [id] as [events] has it, on any day; null once it is deleted. */
-  async function event(id) {
-    const res = await call(await accessToken(), `${eventsUrl()}/${encodeURIComponent(id)}`);
+  /** The event [id] of the calendar [calendarId] as [events] has it, on any day; null once it is deleted. */
+  async function event(id, calendarId) {
+    const res = await call(await accessToken(), `${API}/${eventsOf(calendarId)}/${encodeURIComponent(id)}`);
     const held = res && (await res.json());
     // Google still answers for a while with an event deleted.
     return held && held.status !== 'cancelled' ? eventOf(held, namedSections()) : null;
@@ -177,7 +177,7 @@ export function createMeetings(db, { google, fetchCalendar, shows }) {
    */
   async function deliver({ id, ownId, event }) {
     const token = await accessToken();
-    const url = eventsUrl();
+    const url = `${API}/${eventsOf(linked().calendar_id)}`;
     const at = (eventId) => `${url}/${encodeURIComponent(eventId)}`;
     if (!event) {
       await call(token, at(id), { method: 'DELETE' });

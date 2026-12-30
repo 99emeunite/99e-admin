@@ -126,6 +126,17 @@ export function createScheduleSync(db, meetings) {
     db.prepare('UPDATE schedule_activities SET kind = ?, from_day = ?, to_day = ?, starts_at = ?, ends_at = ?, title = ? WHERE id = ?').run(kind, fromDay, toDay, startsAt, endsAt, title, a.id);
   }
 
+  /** The events the calendar [calendarId] holds, by their id: those of every year, and those of [shown], wherever they are. */
+  async function heldIn(calendarId, shown) {
+    const held = new Map((await meetings.events(yearDays(FIRST_YEAR)[0], yearDays(scoutYearOf(today()) + 1)[1], calendarId)).map((e) => [e.id, e]));
+    // One the list lacks may only be on a day it does not go to.
+    for (const id of shown.keys()) {
+      const event = held.has(id) ? null : await meetings.event(id, calendarId);
+      if (event) held.set(id, event);
+    }
+    return held;
+  }
+
   async function read() {
     const calendarId = meetings.linked()?.calendar_id;
     if (!calendarId) return;
@@ -133,12 +144,7 @@ export function createScheduleSync(db, meetings) {
     if (meetings.receives()) await meetings.send().catch((err) => console.error(`Google Calendar did not receive every change: ${err.message}`));
     const before = shownIn(calendarId);
     const leaving = new Set(db.prepare('SELECT event_id FROM meetings_gone_events').all().map((e) => e.event_id));
-    const held = new Map((await meetings.events(yearDays(FIRST_YEAR)[0], yearDays(scoutYearOf(today()) + 1)[1])).map((e) => [e.id, e]));
-    // One the list lacks may only be on a day it does not go to.
-    for (const id of before.keys()) {
-      const event = held.has(id) ? null : await meetings.event(id);
-      if (event) held.set(id, event);
-    }
+    const held = await heldIn(calendarId, before);
     if (meetings.linked()?.calendar_id !== calendarId) return;
     tx(db, () => {
       const now = shownIn(calendarId);
