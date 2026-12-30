@@ -51,13 +51,34 @@ class _ExploDialogState extends State<ExploDialog> with SavesForm {
       if (m.activityId == null) m,
   ];
 
-  /// Those to choose from for the section: its own, and those the explo holds already.
-  List<ExploActivity> get _offered => [
-    for (final a in widget.activities)
-      if (!widget.taken.contains(a.id) &&
-          (a.sectionIds.contains(_sectionId) || _chosen.contains(a.id)))
-        a,
+  /// The activities the explo holds: they stay to choose whatever the schedule made of them
+  /// since, which the page may no longer offer.
+  late final _held = <ExploActivity>[
+    for (final m in widget.explo?.meetings ?? const <ExploMeeting>[])
+      if (m.activityId case final id?)
+        (
+          id: id,
+          fromDay: m.fromDay,
+          toDay: m.toDay,
+          startsAt: m.startsAt,
+          endsAt: m.endsAt,
+          title: m.title,
+          sectionIds: [widget.explo!.sectionId],
+        ),
   ];
+
+  /// Those to choose from for the section, by date.
+  List<ExploActivity> get _offered {
+    final held = {for (final a in _held) a.id};
+    return [
+      ..._held,
+      for (final a in widget.activities)
+        if (!held.contains(a.id) &&
+            !widget.taken.contains(a.id) &&
+            a.sectionIds.contains(_sectionId))
+          a,
+    ]..sort((a, b) => a.fromDay.compareTo(b.fromDay));
+  }
 
   Future<void> _delete() async {
     final sure = await confirm(
@@ -106,10 +127,7 @@ class _ExploDialogState extends State<ExploDialog> with SavesForm {
                 id: widget.explo?.id,
                 personId: widget.pionnier.id,
                 sectionId: _sectionId!,
-                activityIds: [
-                  for (final a in widget.activities)
-                    if (_chosen.contains(a.id)) a.id,
-                ],
+                activityIds: _chosen.toList(),
               ),
             )
           : null,
@@ -151,7 +169,7 @@ class _ExploDialogState extends State<ExploDialog> with SavesForm {
         if (_sectionId != null) ...[
           const SizedBox(height: 16),
           Text(
-            'À quelles activités du calendrier ?',
+            'À quelles réunions, quels weekends ou quels camps ?',
             style: theme.textTheme.titleSmall,
           ),
           if (offered.isEmpty)
@@ -159,8 +177,8 @@ class _ExploDialogState extends State<ExploDialog> with SavesForm {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 widget.explo == null
-                    ? 'Le Calendrier n’a aucune activité libre pour cette section : le staff d’unité les y planifie.'
-                    : 'Le Calendrier n’a plus aucune activité pour cette section.',
+                    ? 'Le Calendrier n’a ni réunion, ni weekend, ni camp libre pour cette section : le staff d’unité les y planifie.'
+                    : 'Le Calendrier n’a plus ni réunion, ni weekend, ni camp pour cette section.',
               ),
             ),
           for (final a in toCome) _activity(a),

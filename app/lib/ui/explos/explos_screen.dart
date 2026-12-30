@@ -395,7 +395,7 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
             const SizedBox(height: 24),
           ],
           Text(
-            'Une explo est un stage d’un pionnier dans une autre section, à des activités de son calendrier, pour apprendre à animer. L’objectif : passer dans chaque branche, puis dans chaque section. Les animateurs des pionniers et le staff d’unité planifient les explos ; la section qui accueille écrit ensuite comment ça s’est passé.',
+            'Une explo est un stage d’un pionnier dans une autre section, à des réunions, des weekends ou des camps de son calendrier, pour apprendre à animer. L’objectif : passer dans chaque branche, puis dans chaque section. Les animateurs des pionniers et le staff d’unité planifient les explos ; la section qui accueille écrit ensuite comment ça s’est passé.',
             style: theme.textTheme.bodySmall,
           ),
         ],

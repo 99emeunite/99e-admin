@@ -214,7 +214,7 @@ String errorText(Object error) {
     'invalid' when error.data['field'] == 'sectionIds' =>
       'Choisis au moins une section.',
     'invalid' when error.data['field'] == 'activityIds' =>
-      'Choisis au moins une activité, parmi celles que le calendrier a encore pour cette section.',
+      'Choisis au moins une réunion, un weekend ou un camp, parmi ceux que le calendrier a encore pour cette section.',
     'invalid' when error.data['field'] == 'categories' =>
       'Les montants des catégories doivent faire, ensemble, celui de l’opération.',
     'invalid' when error.data['field'] == 'file' =>

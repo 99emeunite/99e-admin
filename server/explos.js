@@ -9,6 +9,8 @@ import { roomRights, sectionsByBranch } from './rooms.js';
 const MAX_ID = Number.MAX_SAFE_INTEGER;
 /** The branches of the animés younger than the pionniers, whose sections take them in. */
 const HOSTS = ['baladins', 'louveteaux', 'eclaireurs'];
+/** What a pionnier explores a section at: neither its soupers, nor the « Veillée de Noël », nor anything else. */
+const KINDS = ['meeting', 'weekend', 'camp'];
 // A stay is a few activities; a scout year has some forty meetings.
 const MAX_MEETINGS = 40;
 const MAX_FEEDBACK = 4000;
@@ -79,16 +81,17 @@ export function addExploRoutes(r, db, notifications) {
     };
   };
 
-  /** The activities of the schedule since [fromDay], each for those of the sections that take pionniers in. */
+  /** The meetings, weekends and camps of the schedule since [fromDay], each for those of the sections that take pionniers in. */
   const hostActivities = (fromDay) => {
     const sectionIds = new Set(hostSections().map((s) => s.id));
     const held = new Map();
     const rows = db
       .prepare(
         `SELECT a.id, a.from_day AS fromDay, a.to_day AS toDay, a.starts_at AS startsAt, a.ends_at AS endsAt, a.title, x.section_id
-         FROM schedule_activities a JOIN schedule_activity_sections x ON x.activity_id = a.id WHERE a.from_day >= ? ORDER BY a.from_day, a.starts_at, a.id`,
+         FROM schedule_activities a JOIN schedule_activity_sections x ON x.activity_id = a.id
+         WHERE a.from_day >= ? AND a.kind IN (SELECT value FROM json_each(?)) ORDER BY a.from_day, a.starts_at, a.id`,
       )
-      .all(fromDay);
+      .all(fromDay, JSON.stringify(KINDS));
     for (const { section_id: sectionId, ...activity } of rows) {
       if (!sectionIds.has(sectionId)) continue;
       if (!held.has(activity.id)) held.set(activity.id, { ...activity, sectionIds: [] });
@@ -98,16 +101,18 @@ export function addExploRoutes(r, db, notifications) {
   };
 
   /**
-   * The activities an explo is to hold from now on, among those of its section; one it holds
-   * already stays its own whatever its sections became. A pionnier is at an activity in one section.
+   * The activities an explo is to hold from now on, among the meetings, weekends and camps of its
+   * section; one it holds already stays its own whatever the schedule made of it since. A pionnier
+   * is at an activity in one section.
    */
   const readActivityIds = (v, { personId, sectionId, exploId = 0 }) => {
     if (!Array.isArray(v) || v.length > MAX_MEETINGS || new Set(v).size !== v.length || !v.every(Number.isSafeInteger)) throw new HttpError(400, 'invalid', { field: 'activityIds' });
     const known = db.prepare(
-      `SELECT 1 FROM schedule_activities a WHERE a.id = ? AND (EXISTS (SELECT 1 FROM schedule_activity_sections x WHERE x.activity_id = a.id AND x.section_id = ?)
+      `SELECT 1 FROM schedule_activities a WHERE a.id = ?
+         AND (a.kind IN (SELECT value FROM json_each(?)) AND EXISTS (SELECT 1 FROM schedule_activity_sections x WHERE x.activity_id = a.id AND x.section_id = ?)
          OR EXISTS (SELECT 1 FROM explo_meetings m WHERE m.activity_id = a.id AND m.explo_id = ?))`,
     );
-    if (!v.every((id) => known.get(id, sectionId, exploId))) throw new HttpError(400, 'invalid', { field: 'activityIds' });
+    if (!v.every((id) => known.get(id, JSON.stringify(KINDS), sectionId, exploId))) throw new HttpError(400, 'invalid', { field: 'activityIds' });
     const elsewhere = db.prepare('SELECT 1 FROM explo_meetings m JOIN explos e ON e.id = m.explo_id WHERE m.activity_id = ? AND e.person_id = ? AND e.id <> ?');
     if (v.some((id) => elsewhere.get(id, personId, exploId))) throw new HttpError(409, 'explo_meeting_taken');
     return v;

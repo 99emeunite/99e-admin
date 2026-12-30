@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { startUnit, UNIT } from './unit.js';
 import { line, csv } from './desk-file.js';
 import { addDays, belgianNow, frDay } from '../server/calendar.js';
+import { scoutYearOf } from '../server/receipts.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -156,6 +157,29 @@ describe('Explos π: the explorations of the pionniers', () => {
     assert.equal((await plan('Chil', 'Rama', 'troupe', [rangers])).status, 201);
     assert.deepEqual((await change('Chil', 3, [rangers, everyone])).data, { error: 'explo_meeting_taken' });
     assert.deepEqual(await planned(), [`Rama: meute ${TOMORROW} planned`, `Ikki: troupe ${TOMORROW} ${NEXT_WEEK} planned`, `Rama: troupe ${NEXT_WEEK} planned`]);
+  });
+
+  test('an explo is at the meetings, the weekends and the camps of its section only: a souper, the « Veillée de Noël » or anything else of the schedule is neither offered nor taken; a meeting that becomes something else stays in the explo that holds it', async () => {
+    const { page, plan, change, meeting, meetingBody, planned, as, hosts } = await withExplos();
+    const scheduled = async (kind, title) => {
+      const { fromDay, toDay, ...body } = meetingBody(TOMORROW, hosts, { kind, title });
+      assert.equal((await as('Hathi', 'POST', '/api/schedule/activities', { ...body, periods: [{ fromDay, toDay }] })).status, 201);
+      return (await as('Hathi', 'GET', `/api/schedule?year=${scoutYearOf(TOMORROW)}`)).data.activities.find((a) => a.title === title).id;
+    };
+    const reunion = await meeting(TOMORROW);
+    const weekend = await meeting(NEXT_WEEK, hosts, { kind: 'weekend', startsAt: null, endsAt: null, title: 'Weekend' });
+    const camp = await meeting(addDays(NEXT_WEEK, 7), hosts, { kind: 'camp', title: 'Grand camp' });
+    const others = [await scheduled('souper', 'Souper'), await scheduled('christmas', 'Veillée de Noël'), await scheduled('other', 'Fête d’unité')];
+    assert.deepEqual((await page()).activities.map((a) => a.title), ['Réunion 14-18', 'Weekend', 'Grand camp']);
+    for (const id of others) assert.deepEqual((await plan('Chil', 'Rama', 'meute', [reunion, id])).data, { error: 'invalid', field: 'activityIds' });
+    assert.equal((await plan('Chil', 'Rama', 'meute', [reunion, weekend, camp])).status, 201);
+    assert.deepEqual((await change('Chil', 1, [reunion, others[0]])).data, { error: 'invalid', field: 'activityIds' });
+
+    assert.equal((await as('Hathi', 'PATCH', `/api/schedule/activities/${reunion}`, meetingBody(TOMORROW, hosts, { kind: 'other', title: 'Journée des passages' }))).status, 200);
+    assert.deepEqual((await page()).activities.map((a) => a.title), ['Weekend', 'Grand camp']);
+    assert.equal((await change('Chil', 1, [reunion, weekend])).status, 200);
+    assert.deepEqual(await planned(), [`Rama: meute ${TOMORROW} ${NEXT_WEEK} planned`]);
+    assert.deepEqual((await plan('Chil', 'Ikki', 'meute', [reunion])).data, { error: 'invalid', field: 'activityIds' });
   });
 
   test('who plans an explo changes its meetings and deletes it', async () => {

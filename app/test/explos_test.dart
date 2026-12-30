@@ -424,6 +424,47 @@ void main() {
   );
 
   testWidgets(
+    'an activity an explo holds that the calendar no longer offers for explos, a meeting become a souper, stays among those to choose, ticked, and is saved with the others',
+    (tester) async {
+      final asked = server(
+        explos: () => page(
+          explos: [
+            explo(2, 31, troupe, 'planned', [
+              meeting(103, '2026-10-18'),
+              meeting(
+                110,
+                '2026-10-24',
+                startsAt: '18:30',
+                endsAt: '22:00',
+                title: 'Souper Rangers',
+              ),
+            ]),
+          ],
+        ),
+        more: {
+          'PATCH /api/explos/2': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, asked, user: chil, location: '/explos');
+      await wholePage(tester);
+      await press(tester, find.byTooltip('Modifier l’explo'));
+      expect(offered(tester), [
+        'dim. 18/10 · 14:00 – 18:00 ✓',
+        'sam. 24/10 · 18:30 – 22:00 ✓',
+        'dim. 25/10 · 14:00 – 18:00',
+        'dim. 08/11 · 14:00 – 18:00',
+      ]);
+      await press(tester, find.text('dim. 25/10 · 14:00 – 18:00'));
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('PATCH /api/explos/2'), [
+        {
+          'activityIds': [103, 110, 104],
+        },
+      ]);
+    },
+  );
+
+  testWidgets(
     'an explo is deleted once confirmed, and the section’s feedback with it, which the question says',
     (tester) async {
       final asked = server(
