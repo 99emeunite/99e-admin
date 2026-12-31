@@ -50,6 +50,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 22 avril | Jour de la Terre |
 | 1er mai | 1er mai |
 | 4 mai | Jour de Star Wars |
+| 5 mai | Anniversaire du rail belge |
 | 21 juillet | Fête nationale |
 | 12 août | Nuit des Perséides |
 | Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |

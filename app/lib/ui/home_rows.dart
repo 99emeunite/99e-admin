@@ -95,6 +95,8 @@ class RowDecorPainter extends CustomPainter {
         for (var c = 0; c < frame.crests; c++) {
           _stitches(canvas, Offset(_crestX(c), crestY));
         }
+      case RowDecor.rails when !over:
+        _rails(canvas, _serpentine(size, frame));
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -605,6 +607,30 @@ class RowDecorPainter extends CustomPainter {
     6,
     5.5,
   );
+
+  /// A railway along [line]: its two rails over their sleepers.
+  void _rails(Canvas canvas, Path line) {
+    Paint stroke(double width, Color color) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width
+      ..color = color;
+    _dashed(canvas, line, stroke(11, const Color(0xFF8A4F33)), 2.6, 6.4);
+    for (final side in [-3.0, 3.0]) {
+      for (final metric in line.computeMetrics()) {
+        final rail = Path();
+        for (var at = 0.0; at <= metric.length; at += 3) {
+          final tangent = metric.getTangentForOffset(at)!;
+          final point =
+              tangent.position +
+              Offset(-tangent.vector.dy, tangent.vector.dx) * side;
+          at == 0
+              ? rail.moveTo(point.dx, point.dy)
+              : rail.lineTo(point.dx, point.dy);
+        }
+        canvas.drawPath(rail, stroke(1.6, const Color(0xFF6D7C8C)));
+      }
+    }
+  }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.
   void _crown(Canvas canvas, Offset at, double side) {

@@ -23,6 +23,7 @@ enum RowDecor {
   meteors,
   stems,
   stitches,
+  rails,
 }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
@@ -485,6 +486,21 @@ class HomeDress {
         (color: Color(0xFFCFEAB8), top: 70),
         (color: Color(0xFFA9D98F), top: 104),
         (color: Color(0xFF6BBF62), top: 134),
+      ],
+    ),
+    Feast.rail => const HomeDress._(
+      Feast.rail,
+      ground: Color(0xFFF6EEDD),
+      hello: 'En voiture',
+      wish: '5 mai 1835 : le premier train du continent quitte Bruxelles.',
+      scattered: 6,
+      scatter: Scatter.between,
+      rows: RowDecor.rails,
+      sceneHeight: 140,
+      hills: [
+        (color: Color(0xFFDFE8B8), top: 66),
+        (color: Color(0xFFC2D98F), top: 98),
+        (color: Color(0xFFC9B48A), top: 122),
       ],
     ),
     Feast.chandeleur => const HomeDress._(
