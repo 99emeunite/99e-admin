@@ -43,7 +43,7 @@ Future<void> _open(
 
 void main() {
   testWidgets(
-    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, the Chinese New Year with the animal of its year, Candlemas, Saint Valentine’s Day, Shrove Tuesday, World Scout Day, Pi Day, Saint Patrick’s Day, April Fools’ Day, Earth Day, Saint George’s Day, 1 May, 4 May, the birthday of the Belgian railway, Dinosaur Day, the day of Waterloo, Belgium’s National Day, the night of the Perseids, a Friday the 13th, the International Day of Peace, Halloween, the two days of the Día de los Muertos, 11 November, Christmas Jumper Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, the Chinese New Year with the animal of its year, Candlemas, Saint Valentine’s Day, Shrove Tuesday, World Scout Day, Pi Day, Saint Patrick’s Day, April Fools’ Day, Earth Day, Saint George’s Day, 1 May, 4 May, the birthday of the Belgian railway, Mother’s Day on the second Sunday of May, Dinosaur Day, the day of Waterloo, Belgium’s National Day, the night of the Perseids, a Friday the 13th, the International Day of Peace, Halloween, the two days of the Día de los Muertos, 11 November, Christmas Jumper Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
     (tester) async {
       for (final (day, feast, greeting, wish) in [
         (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
@@ -142,6 +142,12 @@ void main() {
           'rail',
           'En voiture',
           '5 mai 1835 : le premier train du continent quitte Bruxelles.',
+        ),
+        (
+          DateTime(2027, 5, 9),
+          'feteMeres',
+          'C’est la fête des mères',
+          'Un petit-déjeuner au lit, ça compte comme B.A.',
         ),
         (
           DateTime(2027, 6, 1),
@@ -258,9 +264,10 @@ void main() {
       await _open(tester, DateTime(2027));
       expect(find.text('2027', skipOffstage: false), findsOneWidget);
 
-      // The day after Easter, and the second Friday of December.
+      // The day after Easter, the first Sunday of May and the second Friday of December.
       for (final day in [
         DateTime(2026, 4, 6, 10),
+        DateTime(2027, 5, 2, 10),
         DateTime(2027, 12, 10, 10),
       ]) {
         await _open(tester, day);

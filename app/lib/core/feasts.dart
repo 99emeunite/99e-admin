@@ -18,6 +18,7 @@ enum Feast {
   premierMai,
   quatreMai,
   rail,
+  feteMeres,
   dinosaures,
   waterloo,
   printemps,
@@ -153,6 +154,10 @@ Feast? feastOn(
     // Christmas Jumper Day, the third Friday of December.
     final third = day.day >= 15 && day.day <= 21;
     if (day.month == 12 && third) return Feast.pullNoel;
+  }
+  // Mother's Day in Belgium, the second Sunday of May.
+  if (day.weekday == DateTime.sunday && day.day >= 8 && day.day <= 14) {
+    if (day.month == 5) return Feast.feteMeres;
   }
   final date = DateTime.utc(day.year, day.month, day.day);
   for (final (i, season) in _seasons.indexed) {

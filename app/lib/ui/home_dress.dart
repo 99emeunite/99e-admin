@@ -625,6 +625,18 @@ class HomeDress {
         (color: Color(0xFF8F161C), top: 129),
       ],
     ),
+    Feast.feteMeres => const HomeDress._(
+      Feast.feteMeres,
+      ground: Color(0xFFFFF3D6),
+      hello: 'C’est la fête des mères',
+      wish: 'Un petit-déjeuner au lit, ça compte comme B.A.',
+      scattered: 6,
+      sceneHeight: 146,
+      hills: [
+        (color: Color(0xFFFFFFFF), top: 120),
+        (color: Color(0xFFF4A9BC), top: 124),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),

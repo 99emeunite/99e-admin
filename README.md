@@ -54,6 +54,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 1er mai | 1er mai |
 | 4 mai | Jour de Star Wars |
 | 5 mai | Anniversaire du rail belge |
+| 2e dimanche de mai | Fête des mères |
 | 1er juin | Journée mondiale des dinosaures |
 | 18 juin | Bataille de Waterloo |
 | 21 juillet | Fête nationale |
