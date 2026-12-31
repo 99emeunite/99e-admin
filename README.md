@@ -53,6 +53,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 4 mai | Jour de Star Wars |
 | 5 mai | Anniversaire du rail belge |
 | 1er juin | Journée mondiale des dinosaures |
+| 18 juin | Bataille de Waterloo |
 | 21 juillet | Fête nationale |
 | 12 août | Nuit des Perséides |
 | Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |

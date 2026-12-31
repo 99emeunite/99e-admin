@@ -561,6 +561,19 @@ class HomeDress {
         (color: Color(0xFF96BB6A), top: 134),
       ],
     ),
+    Feast.waterloo => const HomeDress._(
+      Feast.waterloo,
+      ground: Color(0xFFEAF4FB),
+      hello: 'Waterloo, morne plaine',
+      wish: '18 juin 1815, à deux pas d’ici.',
+      scattered: 6,
+      sceneHeight: 146,
+      hills: [
+        (color: Color(0xFFE6D98A), top: 72),
+        (color: Color(0xFFC2D98F), top: 104),
+        (color: Color(0xFF96BB6A), top: 134),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),
