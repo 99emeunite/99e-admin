@@ -41,6 +41,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 1er janvier | Jour de l'An |
 | 6 janvier | Épiphanie |
 | 2 février | Chandeleur |
+| 14 février | Saint-Valentin |
 | Mardi gras, 47 jours avant Pâques | Carnaval |
 | 22 février | Journée mondiale du scoutisme |
 | 14 mars | Jour de π |
@@ -53,7 +54,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 31 décembre | Saint-Sylvestre |
 | L'anniversaire du membre auquel le compte est relié | Anniversaire |
 
-- L'anniversaire passe avant la fête du jour, et la fête du jour avant la saison. Un Mardi gras qui tombe un 22 février laisse la page à la Journée mondiale du scoutisme, et le poisson d'avril la laisse à Pâques quand Pâques tombe un 1er avril. Né un 29 février, on est fêté le 28 les années qui n'en ont pas.
+- L'anniversaire passe avant la fête du jour, et la fête du jour avant la saison. Un Mardi gras qui tombe un 14 ou un 22 février laisse la page à la Saint-Valentin ou à la Journée mondiale du scoutisme, et le poisson d'avril la laisse à Pâques quand Pâques tombe un 1er avril. Né un 29 février, on est fêté le 28 les années qui n'en ont pas.
 - L'anniversaire vient de la date de naissance que Desk donne au membre ; le serveur n'en dit au compte que le jour et le mois. Un compte relié à aucun membre n'a pas ce thème.
 - Le jour est celui de l'horloge de l'appareil, comme pour « Bonjour » et « Bonsoir ».
 - Le décor suit les rangées d'écussons, quels que soient le nombre de modules du membre et la largeur de l'écran ; l'ornement à côté du message s'efface quand le message a besoin de la place.

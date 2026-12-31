@@ -75,6 +75,10 @@ class RowDecorPainter extends CustomPainter {
               _belt(canvas, at);
           }
         }
+      case RowDecor.hearts when !over:
+        for (var c = 0; c < frame.crests; c++) {
+          _heart(canvas, Offset(_crestX(c), crestY));
+        }
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -482,6 +486,25 @@ class RowDecorPainter extends CustomPainter {
       );
     }
     canvas.restore();
+  }
+
+  /// The heart the crest at [at] lies in.
+  void _heart(Canvas canvas, Offset at) {
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy + 8)
+      ..scale(5.3)
+      ..drawPath(
+        Path()
+          ..moveTo(0, 9)
+          ..cubicTo(-14, -1, -9, -11, -3.6, -9.4)
+          ..quadraticBezierTo(-1, -8.6, 0, -5.6)
+          ..quadraticBezierTo(1, -8.6, 3.6, -9.4)
+          ..cubicTo(9, -11, 14, -1, 0, 9)
+          ..close(),
+        Paint()..color = const Color(0xFFF7B3C4),
+      )
+      ..restore();
   }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.
