@@ -8,6 +8,7 @@ enum Feast {
   carnaval,
   scoutisme,
   pi,
+  poissonAvril,
   paques,
   printemps,
   ete,
@@ -33,27 +34,29 @@ Feast? feastOn(DateTime day, {String? birthday}) {
       birthday == '02-29' && monthDay == '02-28' && !leap) {
     return Feast.anniversaire;
   }
-  final feast = switch (monthDay) {
-    '01-01' => Feast.nouvelAn,
-    '01-06' => Feast.epiphanie,
-    '02-02' => Feast.chandeleur,
-    '02-22' => Feast.scoutisme,
-    '03-14' => Feast.pi,
-    '12-06' => Feast.nicolas,
-    '12-25' => Feast.noel,
-    '12-31' => Feast.sylvestre,
-    _ => null,
-  };
-  if (feast != null) return feast;
   final easter = easterOf(day.year);
   bool fromEaster(int days) {
     final date = DateTime(easter.year, easter.month, easter.day + days);
     return day.month == date.month && day.day == date.day;
   }
 
+  // On 1 April some years, before April Fools' Day.
+  if (fromEaster(0)) return Feast.paques;
+  final feast = switch (monthDay) {
+    '01-01' => Feast.nouvelAn,
+    '01-06' => Feast.epiphanie,
+    '02-02' => Feast.chandeleur,
+    '02-22' => Feast.scoutisme,
+    '03-14' => Feast.pi,
+    '04-01' => Feast.poissonAvril,
+    '12-06' => Feast.nicolas,
+    '12-25' => Feast.noel,
+    '12-31' => Feast.sylvestre,
+    _ => null,
+  };
+  if (feast != null) return feast;
   // Shrove Tuesday, the eve of the forty days of Lent and its six Sundays.
   if (fromEaster(-47)) return Feast.carnaval;
-  if (fromEaster(0)) return Feast.paques;
   final date = DateTime.utc(day.year, day.month, day.day);
   for (final (i, season) in _seasons.indexed) {
     final began = _seasonStart(day.year, i);

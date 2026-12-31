@@ -43,6 +43,7 @@ class HomeDress {
     this.scatter = Scatter.both,
     this.scatterSize = const Size.square(32),
     this.rows = RowDecor.none,
+    this.upsideDown = false,
     required this.sceneHeight,
     required this.hills,
   });
@@ -71,6 +72,9 @@ class HomeDress {
   final Scatter scatter;
   final Size scatterSize;
   final RowDecor rows;
+
+  /// The crests stand on their heads.
+  final bool upsideDown;
 
   /// Of the scene as drawn, [sceneWidth] wide.
   final double sceneHeight;
@@ -296,6 +300,21 @@ class HomeDress {
         (color: Color(0xFFDCA55C), top: 112),
         (color: Color(0xFFB9773A), top: 116),
       ],
+    ),
+    Feast.poissonAvril => const HomeDress._(
+      Feast.poissonAvril,
+      ground: Color(0xFF2F8FC4),
+      dark: true,
+      ink: Color(0xFFFFFFFF),
+      soft: Color(0xFFDDF1FA),
+      line: Color(0xFFBFE6F5),
+      hello: 'Poisson d’avril',
+      wish: 'Aujourd’hui, on nage en plein n’importe quoi.',
+      strip: Size(120, 26),
+      scattered: 6,
+      upsideDown: true,
+      sceneHeight: 150,
+      hills: [(color: Color(0xFFE9D29A), top: 124)],
     ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,

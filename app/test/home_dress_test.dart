@@ -43,7 +43,7 @@ Future<void> _open(
 
 void main() {
   testWidgets(
-    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, Shrove Tuesday, World Scout Day, Pi Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, Shrove Tuesday, World Scout Day, Pi Day, April Fools’ Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
     (tester) async {
       for (final (day, feast, greeting, wish) in [
         (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
@@ -82,6 +82,19 @@ void main() {
           'pi',
           'Bon jour de π',
           '3,14159 26535… tu connais la suite ?',
+        ),
+        (
+          DateTime(2027, 4, 1),
+          'poissonAvril',
+          'Poisson d’avril',
+          'Aujourd’hui, on nage en plein n’importe quoi.',
+        ),
+        // Easter Sunday on 1 April.
+        (
+          DateTime(2029, 4, 1),
+          'paques',
+          'Joyeuses Pâques',
+          'Bonne chasse aux œufs !',
         ),
         (
           DateTime(2026, 4, 5),
@@ -334,6 +347,21 @@ void main() {
           );
         }
       }
+    },
+  );
+
+  testWidgets(
+    'on April Fools’ Day the crests stand on their heads, under their names; on another feast they stand upright',
+    (tester) async {
+      final onTheirHeads = find.byWidgetPredicate(
+        (w) => w is RotatedBox && w.quarterTurns == 2,
+      );
+      await _open(tester, DateTime(2027, 4, 1, 10));
+      expect(onTheirHeads, findsNWidgets(10));
+      expect(find.text('Compta'), findsOneWidget);
+
+      await _open(tester, DateTime(2027, 3, 14, 10));
+      expect(onTheirHeads, findsNothing);
     },
   );
 

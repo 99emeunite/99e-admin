@@ -295,17 +295,17 @@ class _ModuleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dress = this.dress;
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final (i, m) in modules.indexed) ...[
           if (i > 0) const SizedBox(width: 16),
-          _ModuleTile(module: m),
+          _ModuleTile(module: m, upsideDown: dress?.upsideDown ?? false),
         ],
       ],
     );
-    final dress = this.dress;
     if (dress == null) return row;
     final Size(:width, :height) = dress.scatterSize;
     Widget scattered(int nth, double middle) => Positioned(
@@ -343,9 +343,10 @@ class _ModuleRow extends StatelessWidget {
 }
 
 class _ModuleTile extends StatelessWidget {
-  const _ModuleTile({required this.module});
+  const _ModuleTile({required this.module, required this.upsideDown});
 
   final Module module;
+  final bool upsideDown;
 
   @override
   Widget build(BuildContext context) {
@@ -358,11 +359,14 @@ class _ModuleTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Column(
             children: [
-              SvgPicture.asset(
-                module.crest,
-                width: 72,
-                height: 72,
-                excludeFromSemantics: true,
+              RotatedBox(
+                quarterTurns: upsideDown ? 2 : 0,
+                child: SvgPicture.asset(
+                  module.crest,
+                  width: 72,
+                  height: 72,
+                  excludeFromSemantics: true,
+                ),
               ),
               const SizedBox(height: 8),
               Text(module.name, textAlign: TextAlign.center),
