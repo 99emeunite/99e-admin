@@ -161,21 +161,43 @@ class RowDecorPainter extends CustomPainter {
     }
   }
 
-  void _tracks(Canvas canvas, Path path) {
-    final paint = Paint()..color = const Color(0xFFB3A8DC);
+  /// A [mark] at every step along [line], [stride] apart from the [first]: the canvas at the step
+  /// and turned the way of the walk, to the left and to the right of the line in turn.
+  void _walk(
+    Canvas canvas,
+    Path line, {
+    required double first,
+    required double stride,
+    required VoidCallback mark,
+  }) {
     var step = 0;
-    for (final metric in path.computeMetrics()) {
-      for (var at = 4.0; at < metric.length; at += 15) {
+    for (final metric in line.computeMetrics()) {
+      for (var at = first; at < metric.length; at += stride) {
         final tangent = metric.getTangentForOffset(at)!;
         canvas
           ..save()
           ..translate(tangent.position.dx, tangent.position.dy)
           ..rotate(-tangent.angle + pi / 2)
-          ..translate(step.isEven ? -5 : 5, 0)
-          ..drawOval(
-            Rect.fromCenter(center: const Offset(0, 2), width: 6, height: 5.4),
-            paint,
-          );
+          ..translate(step.isEven ? -5 : 5, 0);
+        mark();
+        canvas.restore();
+        step++;
+      }
+    }
+  }
+
+  void _tracks(Canvas canvas, Path path) {
+    final paint = Paint()..color = const Color(0xFFB3A8DC);
+    _walk(
+      canvas,
+      path,
+      first: 4,
+      stride: 15,
+      mark: () {
+        canvas.drawOval(
+          Rect.fromCenter(center: const Offset(0, 2), width: 6, height: 5.4),
+          paint,
+        );
         for (final (x, y) in [
           (-3.4, -2.6),
           (-1.2, -4.6),
@@ -187,10 +209,8 @@ class RowDecorPainter extends CustomPainter {
             paint,
           );
         }
-        canvas.restore();
-        step++;
-      }
-    }
+      },
+    );
   }
 
   void _garland(Canvas canvas, Size size) {
@@ -651,15 +671,13 @@ class RowDecorPainter extends CustomPainter {
   /// The three-toed footprints of a dinosaur along [line], left and right in turn.
   void _footprints(Canvas canvas, Path line) {
     final paint = Paint()..color = const Color(0xFFC9B48A);
-    var step = 0;
-    for (final metric in line.computeMetrics()) {
-      for (var at = 10.0; at < metric.length; at += 42) {
-        final tangent = metric.getTangentForOffset(at)!;
+    _walk(
+      canvas,
+      line,
+      first: 10,
+      stride: 42,
+      mark: () {
         canvas
-          ..save()
-          ..translate(tangent.position.dx, tangent.position.dy)
-          ..rotate(-tangent.angle + pi / 2)
-          ..translate(step.isEven ? -5 : 5, 0)
           ..scale(0.7)
           ..drawOval(
             Rect.fromCenter(center: const Offset(0, 5), width: 10, height: 8.8),
@@ -684,10 +702,8 @@ class RowDecorPainter extends CustomPainter {
             )
             ..restore();
         }
-        canvas.restore();
-        step++;
-      }
-    }
+      },
+    );
   }
 
   /// The poppy of remembrance pinned at [at].
