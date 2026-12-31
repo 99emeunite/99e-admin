@@ -18,9 +18,10 @@ String exploWhen(ExploMeeting m) =>
     scheduleWhen(m.fromDay, m.toDay, m.startsAt, m.endsAt);
 
 /// Sends pionniers in explo at [activity]: one of the sections it is for, then those who explore
-/// it there, among the pionniers the member plans for, section after section. Those who have no
-/// explo at the activity yet come first, then those who have none in the section's branch, then
-/// those who have none in the section. Pops true once saved.
+/// it there, among the pionniers the member plans for, section after section. Those the section
+/// already takes in at the activity come first and those another section takes in come last;
+/// between them, those who have no explo in the section's branch, then those who have none in the
+/// section. Pops true once saved.
 class ExploPlanDialog extends StatefulWidget {
   const ExploPlanDialog({
     super.key,
@@ -70,10 +71,14 @@ class _ExploPlanDialogState extends State<ExploPlanDialog> with SavesForm {
   ExploState? _state(ExploPionnier pionnier, ExploHost host) =>
       exploStateIn(widget.page, pionnier.id, host.id);
 
-  /// Those the search leaves, the ones to send first on top.
+  /// Those the search leaves, the ones [section] already takes in on top, then the ones to send first.
   List<ExploPionnier> _listed(ExploHost section) {
     int rank(ExploPionnier p) =>
-        (_saved.containsKey(p.id) ? 4 : 0) +
+        switch (_saved[p.id]) {
+          null => 0,
+          final id when id == section.id => -4,
+          _ => 4,
+        } +
         (widget.page.hosts.any(
               (host) =>
                   host.branch == section.branch && _state(p, host) != null,

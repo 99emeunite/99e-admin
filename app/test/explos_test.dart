@@ -536,7 +536,7 @@ void main() {
   );
 
   testWidgets(
-    'an activity opens on its sections, then on the pionniers to send to the one chosen, each with their totem, their year and the sections they explored: first those who have no explo at the activity, then those who have none in the branch, then those who have none in the section; they are searched by name and by totem',
+    'an activity opens on its sections, then on the pionniers to send to the one chosen, each with their totem, their year and the sections they explored: first those already sent to that section at the activity, then those who have none in the branch, then those who have none in the section, and last those sent to another section at the activity; they are searched by name and by totem',
     (tester) async {
       await pumpApp(tester, server(), user: chil, location: '/explos');
       await wholePage(tester);
@@ -592,10 +592,10 @@ void main() {
 
       await press(tester, chip('Troupe · 1'));
       expect(offered(tester), [
+        'Rama Buffle ✓',
         'Ikki Porc-épic',
         'Messua Dulia',
         'Tabaqui Chacal',
-        'Rama Buffle ✓',
       ]);
       await press(tester, chip('Meute'));
       expect(offered(tester), [
