@@ -27,6 +27,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// How far under the modules the scene stands, as the page is laid out.
   final _toScene = ValueNotifier(0.0);
 
+  /// Where a backdrop starts: under a greeting and a wish of one line each.
+  static const _underGreeting = 96.0;
+
   @override
   void initState() {
     super.initState();
@@ -53,46 +56,59 @@ class _HomeScreenState extends State<HomeScreen> {
       builder: (_, box) {
         final margin = pageMargin(box.maxWidth);
         return SingleChildScrollView(
-          child: _Fitted(
-            screen: box.maxHeight,
-            strip: dress.strip?.height ?? 0,
-            scene: dress.sceneHeightOn(box.maxWidth),
-            toScene: _toScene,
+          child: Stack(
             children: [
-              dress.strip == null
-                  ? const SizedBox.shrink()
-                  : HomeStrip(dress: dress),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  margin,
-                  dress.strip == null ? 16 : 4,
-                  margin,
-                  0,
+              if (dress.backdrop)
+                Positioned.fill(
+                  top: _underGreeting,
+                  child: SvgPicture.asset(
+                    dress.asset('backdrop'),
+                    alignment: Alignment.bottomCenter,
+                    excludeFromSemantics: true,
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _Greeting(
-                      title: switch (dress.hello) {
-                        null => '$greeting $name',
-                        final hello => '$hello, $name !',
-                      },
-                      wish: dress.wish
-                          ?.replaceAll('{year}', '${now.year}')
-                          .replaceAll('{animal}', chineseYearOf(now.year)),
-                      dress: dress,
+              _Fitted(
+                screen: box.maxHeight,
+                strip: dress.strip?.height ?? 0,
+                scene: dress.sceneHeightOn(box.maxWidth),
+                toScene: _toScene,
+                children: [
+                  dress.strip == null
+                      ? const SizedBox.shrink()
+                      : HomeStrip(dress: dress),
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      margin,
+                      dress.strip == null ? 16 : 4,
+                      margin,
+                      0,
                     ),
-                    const SizedBox(height: 24),
-                    _ModuleGrid(
-                      user: user,
-                      dress: dress,
-                      margin: margin,
-                      toScene: _toScene,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Greeting(
+                          title: switch (dress.hello) {
+                            null => '$greeting $name',
+                            final hello => '$hello, $name !',
+                          },
+                          wish: dress.wish
+                              ?.replaceAll('{year}', '${now.year}')
+                              .replaceAll('{animal}', chineseYearOf(now.year)),
+                          dress: dress,
+                        ),
+                        const SizedBox(height: 24),
+                        _ModuleGrid(
+                          user: user,
+                          dress: dress,
+                          margin: margin,
+                          toScene: _toScene,
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  HomeScene(dress: dress, year: now.year),
+                ],
               ),
-              HomeScene(dress: dress, year: now.year),
             ],
           ),
         );

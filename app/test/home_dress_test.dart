@@ -96,7 +96,7 @@ void main() {
           DateTime(2026, 2, 22),
           'scoutisme',
           'Bonne fête du scoutisme',
-          'Aujourd’hui, on porte son foulard !',
+          'Le 22 février 1857 naissait Baden-Powell.',
         ),
         (
           DateTime(2027, 3, 14),
@@ -540,6 +540,46 @@ void main() {
   );
 
   testWidgets(
+    'on World Scout Day the profile of Baden-Powell stands behind the crests, down to the foot of the page where the hills hide its tip; another feast has nothing behind its crests',
+    (tester) async {
+      final profile = _drawing('scoutisme_backdrop');
+      for (final screen in [_phone, _desk]) {
+        await _open(tester, DateTime(2027, 2, 22, 10), screen: screen);
+        final behind = tester.getRect(profile);
+        expect(
+          behind.bottom,
+          tester.getRect(find.byType(HomeScene, skipOffstage: false)).bottom,
+        );
+        expect(behind.contains(tester.getCenter(find.text('Membres'))), isTrue);
+        final drawings = tester
+            .widgetList<SvgPicture>(find.byType(SvgPicture))
+            .map((w) => (w.bytesLoader as SvgAssetLoader).assetName)
+            .toList();
+        expect(
+          drawings.indexOf('assets/home/scoutisme_backdrop.svg'),
+          lessThan(drawings.indexWhere((d) => d.startsWith('assets/modules/'))),
+        );
+        expect(
+          drawings.indexOf('assets/home/scoutisme_backdrop.svg'),
+          lessThan(drawings.indexOf('assets/home/scoutisme_scene.svg')),
+        );
+      }
+
+      await _open(tester, DateTime(2027, 4, 23, 10));
+      expect(
+        find.byWidgetPredicate(
+          (w) =>
+              w is SvgPicture &&
+              (w.bytesLoader as SvgAssetLoader).assetName.endsWith(
+                '_backdrop.svg',
+              ),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
     'the scene stands whole at the foot of the screen, under the modules, without scrolling: as drawn where the screen leaves it the room, smaller where it does not, and the strip under the bar smaller by as much; on a screen the modules alone run past, the dress is as drawn, its scene at the end of the page',
     (tester) async {
       double scrolled() => tester
@@ -796,6 +836,7 @@ void main() {
         'scene',
         if (dress.header != null) 'header',
         if (dress.strip != null) 'top',
+        if (dress.backdrop) 'backdrop',
         for (var i = 1; i <= dress.scattered; i++) '$i',
       ]) {
         final drawing = await tester.runAsync(

@@ -52,6 +52,7 @@ class HomeDress {
     this.wish,
     this.header,
     this.strip,
+    this.backdrop = false,
     required this.scattered,
     this.scatter = Scatter.both,
     this.scatterSize = const Size.square(32),
@@ -84,6 +85,9 @@ class HomeDress {
 
   /// The size of what repeats under the bar, of a dress that has it.
   final Size? strip;
+
+  /// The dress has a drawing that stands behind the modules, as large as the page lets it.
+  final bool backdrop;
 
   /// How many small things the dress has to scatter.
   final int scattered;
@@ -275,15 +279,16 @@ class HomeDress {
     ),
     Feast.scoutisme => const HomeDress._(
       Feast.scoutisme,
-      ground: Color(0xFFE8F4E4),
+      ground: Color(0xFFF6F1E7),
       hello: 'Bonne fête du scoutisme',
-      wish: 'Aujourd’hui, on porte son foulard !',
+      wish: 'Le 22 février 1857 naissait Baden-Powell.',
+      backdrop: true,
       scattered: 6,
-      sceneHeight: 140,
+      scatter: Scatter.sides,
+      sceneHeight: 44,
       hills: [
-        (color: Color(0xFF8FCF7A), top: 60),
-        (color: Color(0xFF46A356), top: 88),
-        (color: Color(0xFF2C7A3A), top: 126),
+        (color: Color(0xFFC7B6D6), top: 12),
+        (color: Color(0xFF7B4D9A), top: 28),
       ],
     ),
     Feast.printemps => const HomeDress._(
