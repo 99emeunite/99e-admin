@@ -291,6 +291,22 @@ class HomeDress {
         (color: Color(0xFF7B4D9A), top: 28),
       ],
     ),
+    Feast.femmes => const HomeDress._(
+      Feast.femmes,
+      ground: Color(0xFF1C1A4A),
+      dark: true,
+      ink: Color(0xFFF4F1FF),
+      soft: Color(0xFFBDB8E6),
+      line: Color(0xFFFFE7A3),
+      hello: 'C’est le 8 mars',
+      wish: 'Sans elles, il manquerait la moitié des étoiles.',
+      scattered: 4,
+      sceneHeight: 176,
+      hills: [
+        (color: Color(0xFF2B2868), top: 122),
+        (color: Color(0xFF15133C), top: 150),
+      ],
+    ),
     Feast.printemps => const HomeDress._(
       Feast.printemps,
       ground: Color(0xFFEEF7E2),

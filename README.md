@@ -45,6 +45,7 @@ La page d'accueil et sa barre sont habillées tous les jours, de la même façon
 | 14 février | Saint-Valentin |
 | Mardi gras, 47 jours avant Pâques | Carnaval |
 | 22 février | Journée mondiale du scoutisme |
+| 8 mars | Journée internationale des droits des femmes |
 | 14 mars | Jour de π |
 | 17 mars | Saint-Patrick |
 | 22 mars | Journée mondiale de l'eau |
