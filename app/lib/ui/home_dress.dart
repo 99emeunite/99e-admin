@@ -574,6 +574,23 @@ class HomeDress {
         (color: Color(0xFF96BB6A), top: 134),
       ],
     ),
+    Feast.muertos => const HomeDress._(
+      Feast.muertos,
+      ground: Color(0xFF0F2A3A),
+      dark: true,
+      ink: Color(0xFFFFF1DC),
+      soft: Color(0xFFC9DDE3),
+      line: Color(0xFFEF4F8F),
+      hello: 'Feliz Día de Muertos',
+      wish: 'Aujourd’hui, on fête ceux qu’on n’oublie pas.',
+      strip: Size(150, 36),
+      scattered: 6,
+      sceneHeight: 150,
+      hills: [
+        (color: Color(0xFF16384A), top: 100),
+        (color: Color(0xFF0A1F2C), top: 128),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),

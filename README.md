@@ -59,6 +59,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |
 | 21 septembre | Journée internationale de la Paix |
 | 31 octobre | Halloween |
+| 1er et 2 novembre | Día de los Muertos |
 | 11 novembre | 11 novembre |
 | 6 décembre | Saint-Nicolas |
 | 3e vendredi de décembre | Journée du pull de Noël |
