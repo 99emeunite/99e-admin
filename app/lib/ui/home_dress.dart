@@ -274,24 +274,31 @@ class HomeStrip extends StatelessWidget {
 }
 
 /// The scene at the foot of a page [width] wide: as drawn in the middle, no larger than half as big
-/// again, its hills level from there to the page's edges. [year], for the dress that writes it.
+/// again, its hills level from there to the page's edges. On a screen with less [room] under the
+/// modules than it is high, it stands smaller, whole without scrolling. [year], for the dress that
+/// writes it.
 class HomeScene extends StatelessWidget {
   const HomeScene({
     super.key,
     required this.dress,
     required this.width,
+    required this.room,
     required this.year,
   });
 
   final HomeDress dress;
   final double width;
+  final double room;
   final int year;
 
   static const _drawn = 390.0;
+  static const _least = 16.0;
 
   @override
   Widget build(BuildContext context) {
-    final scale = min(width / _drawn, 1.5);
+    final drawn = min(width / _drawn, 1.5);
+    // With next to no room, the modules fill the screen or run past it: the scene is scrolled to.
+    final scale = room < _least ? drawn : min(drawn, room / dress.sceneHeight);
     final height = dress.sceneHeight * scale;
     // On a board of the signpost, by its middle in the scene as drawn.
     Widget written(String word, Offset middle, double size) => Positioned(

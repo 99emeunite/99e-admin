@@ -229,6 +229,44 @@ void main() {
   );
 
   testWidgets(
+    'the scene stands whole at the foot of the screen, under the modules, without scrolling: as drawn where the screen leaves it the room, smaller where it does not; on a screen the modules alone run past, it is as drawn at the end of the page',
+    (tester) async {
+      const drawn = 132 * 400 / 390;
+      for (final (height, fits) in [
+        (1000.0, true),
+        (870.0, true),
+        (500.0, false),
+      ]) {
+        await _open(
+          tester,
+          DateTime(2026, 12, 25, 10),
+          screen: Size(400, height),
+        );
+        final scene = tester.getRect(
+          find.byType(HomeScene, skipOffstage: false),
+        );
+        final scrolled = tester
+            .state<ScrollableState>(find.byType(Scrollable))
+            .position
+            .maxScrollExtent;
+        if (fits) {
+          expect(scrolled, 0);
+          expect(scene.bottom, height);
+          expect(
+            scene.top,
+            greaterThanOrEqualTo(tester.getRect(find.text('Explos π')).bottom),
+          );
+        } else {
+          expect(scrolled, greaterThan(0));
+        }
+        height == 870
+            ? expect(scene.height, lessThan(drawn / 2))
+            : expect(scene.height, closeTo(drawn, .01));
+      }
+    },
+  );
+
+  testWidgets(
     'an administrator chooses in Mon compte a feast to see the home page dressed for, on this device until the day ends, when it wears the day’s own again; another member is not offered it',
     (tester) async {
       var now = DateTime(2026, 12, 25, 10);

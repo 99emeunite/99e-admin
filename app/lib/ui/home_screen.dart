@@ -57,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 margin,
                 dress?.strip == null ? 16 : 4,
                 margin,
-                16,
+                dress == null ? 16 : 0,
               ),
               sliver: SliverList.list(
                 children: [
@@ -68,26 +68,25 @@ class _HomeScreenState extends State<HomeScreen> {
                     wish: dress?.wish.replaceAll('{year}', '${now.year}'),
                     dress: dress,
                   ),
-                  if (user.isAdmin) ...[
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Invite les autres utilisateurs depuis le mode admin, par le bouton en haut à droite.',
-                    ),
-                  ],
                   const SizedBox(height: 24),
                   _ModuleGrid(user: user, dress: dress, margin: margin),
                 ],
               ),
             ),
             if (dress != null)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Align(
-                  alignment: Alignment.bottomCenter,
-                  child: HomeScene(
-                    dress: dress,
-                    width: box.maxWidth,
-                    year: now.year,
+              SliverLayoutBuilder(
+                builder: (_, sliver) => SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: HomeScene(
+                      dress: dress,
+                      width: box.maxWidth,
+                      room:
+                          sliver.viewportMainAxisExtent -
+                          sliver.precedingScrollExtent,
+                      year: now.year,
+                    ),
                   ),
                 ),
               ),
