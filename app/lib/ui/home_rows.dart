@@ -87,6 +87,10 @@ class RowDecorPainter extends CustomPainter {
         for (var c = 0; c < frame.crests; c++) {
           _meteorTail(canvas, Offset(_crestX(c), crestY));
         }
+      case RowDecor.stems when over:
+        for (var c = 0; c < frame.crests; c++) {
+          _stem(canvas, Offset(_crestX(c), crestY - _crest));
+        }
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -560,6 +564,29 @@ class RowDecorPainter extends CustomPainter {
         Paint()..color = const Color(0xFFFFE9A8).withValues(alpha: opacity),
       );
     }
+  }
+
+  /// The stalk and the leaf of the pumpkin a crest is, on its top at [at].
+  void _stem(Canvas canvas, Offset at) {
+    canvas
+      ..drawPath(
+        Path()
+          ..moveTo(at.dx - 2, at.dy + 4)
+          ..quadraticBezierTo(at.dx - 4, at.dy - 8, at.dx + 5, at.dy - 11),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 6
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFF3F7A2C),
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(at.dx + 2, at.dy)
+          ..quadraticBezierTo(at.dx + 10, at.dy - 12, at.dx + 22, at.dy - 5)
+          ..quadraticBezierTo(at.dx + 12, at.dy + 4, at.dx + 2, at.dy)
+          ..close(),
+        Paint()..color = const Color(0xFF5A9A3A),
+      );
   }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.

@@ -21,6 +21,7 @@ enum RowDecor {
   hearts,
   sprouts,
   meteors,
+  stems,
 }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
@@ -438,6 +439,23 @@ class HomeDress {
         (color: Color(0xFFCFE6A8), top: 64),
         (color: Color(0xFFA9D484), top: 98),
         (color: Color(0xFF7DBF5E), top: 134),
+      ],
+    ),
+    Feast.halloween => const HomeDress._(
+      Feast.halloween,
+      ground: Color(0xFF1E1233),
+      dark: true,
+      ink: Color(0xFFF7E8D8),
+      soft: Color(0xFFD9BFA6),
+      line: Color(0xFFF08A2B),
+      hello: 'Joyeux Halloween',
+      wish: 'Des bonbons ou un sort ?',
+      scattered: 6,
+      rows: RowDecor.stems,
+      sceneHeight: 150,
+      hills: [
+        (color: Color(0xFF2A1A47), top: 98),
+        (color: Color(0xFF160C28), top: 126),
       ],
     ),
     Feast.chandeleur => const HomeDress._(
