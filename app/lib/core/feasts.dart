@@ -3,6 +3,7 @@ import 'holidays.dart';
 /// A day the home page dresses for.
 enum Feast {
   nouvelAn,
+  epiphanie,
   scoutisme,
   paques,
   printemps,
@@ -31,6 +32,7 @@ Feast? feastOn(DateTime day, {String? birthday}) {
   }
   final feast = switch (monthDay) {
     '01-01' => Feast.nouvelAn,
+    '01-06' => Feast.epiphanie,
     '02-22' => Feast.scoutisme,
     '12-06' => Feast.nicolas,
     '12-25' => Feast.noel,

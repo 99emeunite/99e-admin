@@ -3,6 +3,7 @@ import 'package:admin_scouts/data/app_state.dart';
 import 'package:admin_scouts/data/device_store.dart';
 import 'package:admin_scouts/main.dart';
 import 'package:admin_scouts/ui/home_dress.dart';
+import 'package:admin_scouts/ui/home_rows.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,10 +43,16 @@ Future<void> _open(
 
 void main() {
   testWidgets(
-    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, World Scout Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, World Scout Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
     (tester) async {
       for (final (day, feast, greeting, wish) in [
         (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
+        (
+          DateTime(2027, 1, 6),
+          'epiphanie',
+          'Bonne fête des Rois',
+          'Qui aura la fève cette année ?',
+        ),
         (
           DateTime(2026, 2, 22),
           'scoutisme',
@@ -285,6 +292,21 @@ void main() {
       expect(strip() / 46, closeTo(scene().height / (142 * 400 / 390), .001));
     },
   );
+
+  testWidgets('on Epiphany, every crest wears a paper crown', (tester) async {
+    await _open(tester, DateTime(2027, 1, 6, 10));
+    final rows = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.foregroundPainter is RowDecorPainter,
+    );
+    // Ten modules three abreast.
+    expect(rows, findsNWidgets(4));
+    for (final (row, crests) in [(0, 3), (3, 1)]) {
+      expect(
+        tester.renderObject(rows.at(row)),
+        paintsExactlyCountTimes(#drawPath, 2 * crests),
+      );
+    }
+  });
 
   testWidgets(
     'an administrator chooses in Mon compte a feast to see the home page dressed for, on this device until the day ends, when it wears the day’s own again; another member is not offered it',

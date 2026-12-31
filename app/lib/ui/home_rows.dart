@@ -57,6 +57,14 @@ class RowDecorPainter extends CustomPainter {
         for (var c = 0; c < frame.crests; c++) {
           _bowTie(canvas, Offset(_crestX(c), crestY + _crest + 1));
         }
+      case RowDecor.crowns when over:
+        for (var c = 0; c < frame.crests; c++) {
+          _crown(
+            canvas,
+            Offset(_crestX(c), crestY - _crest),
+            c.isEven ? -1 : 1,
+          );
+        }
       default:
     }
   }
@@ -290,6 +298,51 @@ class RowDecorPainter extends CustomPainter {
         RRect.fromLTRBR(-2.6, -3, 2.6, 3, const Radius.circular(1.6)),
         black,
       )
+      ..restore();
+  }
+
+  /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.
+  void _crown(Canvas canvas, Offset at, double side) {
+    canvas
+      ..save()
+      ..translate(at.dx + side * 13, at.dy + 4)
+      ..rotate(side * 0.38)
+      ..scale(0.8)
+      ..drawPath(
+        Path()
+          ..moveTo(-22, 10)
+          ..lineTo(-22, -8)
+          ..lineTo(-11, 2)
+          ..lineTo(0, -14)
+          ..lineTo(11, 2)
+          ..lineTo(22, -8)
+          ..lineTo(22, 10)
+          ..quadraticBezierTo(0, 16, -22, 10)
+          ..close(),
+        Paint()..color = const Color(0xFFFFD257),
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(-22, 3.4)
+          ..quadraticBezierTo(0, 9.4, 22, 3.4)
+          ..lineTo(22, 10)
+          ..quadraticBezierTo(0, 16, -22, 10)
+          ..close(),
+        Paint()..color = const Color(0xFFF0B429),
+      );
+    final tip = Paint()..color = const Color(0xFFFFE9A8);
+    for (final (x, y) in [(-22.0, -8.6), (0.0, -14.6), (22.0, -8.6)]) {
+      canvas.drawCircle(Offset(x, y), 2.6, tip);
+    }
+    final blue = Paint()..color = const Color(0xFF3B7DD8);
+    canvas
+      ..drawCircle(const Offset(-12, 8.2), 2, blue)
+      ..drawCircle(
+        const Offset(0, 9.6),
+        2.3,
+        Paint()..color = const Color(0xFFE8443A),
+      )
+      ..drawCircle(const Offset(12, 8.2), 2, blue)
       ..restore();
   }
 
