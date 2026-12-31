@@ -83,6 +83,10 @@ class RowDecorPainter extends CustomPainter {
         for (var c = 0; c < frame.crests; c++) {
           _sprout(canvas, Offset(_crestX(c), crestY - _crest));
         }
+      case RowDecor.meteors when !over:
+        for (var c = 0; c < frame.crests; c++) {
+          _meteorTail(canvas, Offset(_crestX(c), crestY));
+        }
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -538,6 +542,24 @@ class RowDecorPainter extends CustomPainter {
           ..close(),
         Paint()..color = const Color(0xFF8FCF7A),
       );
+  }
+
+  /// The trail of the shooting star the crest at [at] is, falling to the lower left.
+  void _meteorTail(Canvas canvas, Offset at) {
+    for (final (width, length, opacity) in [
+      (52.0, 54.0, 0.10),
+      (36.0, 50.0, 0.16),
+      (18.0, 46.0, 0.30),
+    ]) {
+      canvas.drawPath(
+        Path()
+          ..moveTo(at.dx - width * 0.42, at.dy - width * 0.42)
+          ..lineTo(at.dx + length, at.dy - length)
+          ..lineTo(at.dx + width * 0.42, at.dy + width * 0.42)
+          ..close(),
+        Paint()..color = const Color(0xFFFFE9A8).withValues(alpha: opacity),
+      );
+    }
   }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.

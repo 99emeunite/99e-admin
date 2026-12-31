@@ -50,6 +50,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 22 avril | Jour de la Terre |
 | 4 mai | Jour de Star Wars |
 | 21 juillet | Fête nationale |
+| 12 août | Nuit des Perséides |
 | Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |
 | 6 décembre | Saint-Nicolas |
 | 25 décembre | Noël |
