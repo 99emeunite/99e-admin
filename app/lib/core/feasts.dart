@@ -5,6 +5,7 @@ enum Feast {
   nouvelAn,
   epiphanie,
   chandeleur,
+  carnaval,
   scoutisme,
   paques,
   printemps,
@@ -43,7 +44,14 @@ Feast? feastOn(DateTime day, {String? birthday}) {
   };
   if (feast != null) return feast;
   final easter = easterOf(day.year);
-  if (day.month == easter.month && day.day == easter.day) return Feast.paques;
+  bool fromEaster(int days) {
+    final date = DateTime(easter.year, easter.month, easter.day + days);
+    return day.month == date.month && day.day == date.day;
+  }
+
+  // Shrove Tuesday, the eve of the forty days of Lent and its six Sundays.
+  if (fromEaster(-47)) return Feast.carnaval;
+  if (fromEaster(0)) return Feast.paques;
   final date = DateTime.utc(day.year, day.month, day.day);
   for (final (i, season) in _seasons.indexed) {
     final began = _seasonStart(day.year, i);

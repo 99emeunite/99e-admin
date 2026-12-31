@@ -43,7 +43,7 @@ Future<void> _open(
 
 void main() {
   testWidgets(
-    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, World Scout Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, Shrove Tuesday, World Scout Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
     (tester) async {
       for (final (day, feast, greeting, wish) in [
         (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
@@ -58,6 +58,18 @@ void main() {
           'chandeleur',
           'Bonne Chandeleur',
           'À la Chandeleur, l’hiver se meurt ou prend vigueur.',
+        ),
+        (
+          DateTime(2026, 2, 17),
+          'carnaval',
+          'Joyeux Carnaval',
+          'Et toi, en quoi te déguises-tu ?',
+        ),
+        (
+          DateTime(2027, 2, 9),
+          'carnaval',
+          'Joyeux Carnaval',
+          'Et toi, en quoi te déguises-tu ?',
         ),
         (
           DateTime(2026, 2, 22),
