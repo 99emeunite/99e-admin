@@ -62,9 +62,16 @@ class HomeDress {
   final Size scatterSize;
   final RowDecor rows;
 
-  /// Of the scene as drawn, 390 wide.
+  /// Of the scene as drawn, [sceneWidth] wide.
   final double sceneHeight;
   final List<Hill> hills;
+
+  static const sceneWidth = 390.0;
+
+  /// How high the scene stands on a page [width] wide that has the room: as drawn, no larger than
+  /// half as big again.
+  double sceneHeightOn(double width) =>
+      sceneHeight * min(width / sceneWidth, 1.5);
 
   String asset(String part) => 'assets/home/${feast.name}_$part.svg';
 
@@ -239,70 +246,58 @@ class HomeDress {
   };
 }
 
-/// What a dress repeats under the bar, from one side of the page to the other.
+/// What a dress repeats under the bar, from one side of the page to the other: as large as the
+/// height it is given.
 class HomeStrip extends StatelessWidget {
   const HomeStrip({super.key, required this.dress});
 
   final HomeDress dress;
 
   @override
-  Widget build(BuildContext context) {
-    final Size(:width, :height) = dress.strip!;
-    return LayoutBuilder(
-      builder: (_, box) => SizedBox(
-        height: height,
-        child: ClipRect(
-          child: OverflowBox(
-            maxWidth: double.infinity,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (var i = 0; i < box.maxWidth / width + 1; i++)
-                  SvgPicture.asset(
-                    dress.asset('top'),
-                    width: width,
-                    height: height,
-                    excludeFromSemantics: true,
-                  ),
-              ],
-            ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, box) {
+      final height = box.maxHeight;
+      final width = dress.strip!.width * height / dress.strip!.height;
+      return ClipRect(
+        child: OverflowBox(
+          maxWidth: double.infinity,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < box.maxWidth / width + 1; i++)
+                SvgPicture.asset(
+                  dress.asset('top'),
+                  width: width,
+                  height: height,
+                  excludeFromSemantics: true,
+                ),
+            ],
           ),
         ),
-      ),
-    );
-  }
+      );
+    },
+  );
 }
 
-/// The scene at the foot of a page [width] wide: as drawn in the middle, no larger than half as big
-/// again, its hills level from there to the page's edges. On a screen with less [room] under the
-/// modules than it is high, it stands smaller, whole without scrolling. [year], for the dress that
-/// writes it.
+/// The scene at the foot of the page: in the middle, as large as the height it is given, its hills
+/// level from there to the page's edges. [year], for the dress that writes it.
 class HomeScene extends StatelessWidget {
-  const HomeScene({
-    super.key,
-    required this.dress,
-    required this.width,
-    required this.room,
-    required this.year,
-  });
+  const HomeScene({super.key, required this.dress, required this.year});
 
   final HomeDress dress;
-  final double width;
-  final double room;
   final int year;
 
-  static const _drawn = 390.0;
-  static const _least = 16.0;
-
   @override
-  Widget build(BuildContext context) {
-    final drawn = min(width / _drawn, 1.5);
-    // With next to no room, the modules fill the screen or run past it: the scene is scrolled to.
-    final scale = room < _least ? drawn : min(drawn, room / dress.sceneHeight);
-    final height = dress.sceneHeight * scale;
+  Widget build(BuildContext context) =>
+      LayoutBuilder(builder: (_, box) => _sized(box.biggest));
+
+  Widget _sized(Size given) {
+    const drawn = HomeDress.sceneWidth;
+    final Size(:width, :height) = given;
+    final scale = height / dress.sceneHeight;
     // On a board of the signpost, by its middle in the scene as drawn.
     Widget written(String word, Offset middle, double size) => Positioned(
-      left: width / 2 + (middle.dx - _drawn / 2 - 40) * scale,
+      left: width / 2 + (middle.dx - drawn / 2 - 40) * scale,
       width: 80 * scale,
       top: (middle.dy - size / 2) * scale,
       child: Text(
@@ -329,14 +324,14 @@ class HomeScene extends StatelessWidget {
                 painter: _HillsPainter(
                   dress.hills,
                   scale: scale,
-                  drawn: _drawn * scale,
+                  drawn: drawn * scale,
                 ),
               ),
             ),
             Center(
               child: SvgPicture.asset(
                 dress.asset('scene'),
-                width: _drawn * scale,
+                width: drawn * scale,
                 height: height,
               ),
             ),

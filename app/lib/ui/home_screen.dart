@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -48,53 +49,126 @@ class _HomeScreenState extends State<HomeScreen> {
     return LayoutBuilder(
       builder: (_, box) {
         final margin = pageMargin(box.maxWidth);
-        return CustomScrollView(
-          slivers: [
-            if (dress?.strip != null)
-              SliverToBoxAdapter(child: HomeStrip(dress: dress!)),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                margin,
-                dress?.strip == null ? 16 : 4,
-                margin,
-                dress == null ? 16 : 0,
-              ),
-              sliver: SliverList.list(
-                children: [
-                  _Greeting(
-                    title: dress == null
-                        ? '$greeting $name'
-                        : '${dress.hello}, $name !',
-                    wish: dress?.wish.replaceAll('{year}', '${now.year}'),
-                    dress: dress,
-                  ),
-                  const SizedBox(height: 24),
-                  _ModuleGrid(user: user, dress: dress, margin: margin),
-                ],
-              ),
-            ),
-            if (dress != null)
-              SliverLayoutBuilder(
-                builder: (_, sliver) => SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: HomeScene(
+        return SingleChildScrollView(
+          child: _Fitted(
+            screen: box.maxHeight,
+            strip: dress?.strip?.height ?? 0,
+            scene: dress?.sceneHeightOn(box.maxWidth) ?? 0,
+            children: [
+              dress?.strip == null
+                  ? const SizedBox.shrink()
+                  : HomeStrip(dress: dress!),
+              Padding(
+                padding: EdgeInsets.fromLTRB(
+                  margin,
+                  dress?.strip == null ? 16 : 4,
+                  margin,
+                  dress == null ? 16 : 0,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _Greeting(
+                      title: dress == null
+                          ? '$greeting $name'
+                          : '${dress.hello}, $name !',
+                      wish: dress?.wish.replaceAll('{year}', '${now.year}'),
                       dress: dress,
-                      width: box.maxWidth,
-                      room:
-                          sliver.viewportMainAxisExtent -
-                          sliver.precedingScrollExtent,
-                      year: now.year,
                     ),
-                  ),
+                    const SizedBox(height: 24),
+                    _ModuleGrid(user: user, dress: dress, margin: margin),
+                  ],
                 ),
               ),
-          ],
+              dress == null
+                  ? const SizedBox.shrink()
+                  : HomeScene(dress: dress, year: now.year),
+            ],
+          ),
         );
       },
     );
   }
+}
+
+/// The page down the [screen]: a dress's strip, the greeting and the modules, then its scene at the
+/// foot of the screen. Where the modules leave the [strip] and the [scene] less room than they are
+/// high, both stand smaller by as much, for the whole dress to show without scrolling.
+class _Fitted extends MultiChildRenderObjectWidget {
+  const _Fitted({
+    required this.screen,
+    required this.strip,
+    required this.scene,
+    required super.children,
+  });
+
+  final double screen;
+  final double strip;
+  final double scene;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFitted(screen, strip, scene);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderFitted renderObject) =>
+      renderObject.fit(screen, strip, scene);
+}
+
+class _Part extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderFitted extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _Part>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _Part> {
+  _RenderFitted(this._screen, this._strip, this._scene);
+
+  double _screen;
+  double _strip;
+  double _scene;
+
+  /// With less room than this, the modules fill the screen or run past it: the dress is as drawn,
+  /// its scene scrolled to.
+  static const _least = 16.0;
+
+  void fit(double screen, double strip, double scene) {
+    if (screen == _screen && strip == _strip && scene == _scene) return;
+    _screen = screen;
+    _strip = strip;
+    _scene = scene;
+    markNeedsLayout();
+  }
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _Part) child.parentData = _Part();
+  }
+
+  @override
+  void performLayout() {
+    final strip = firstChild!;
+    final words = childAfter(strip)!;
+    final scene = childAfter(words)!;
+    final width = constraints.maxWidth;
+    words.layout(BoxConstraints.tightFor(width: width), parentUsesSize: true);
+    final drawn = _strip + _scene;
+    final room = _screen - words.size.height;
+    final scale = room >= drawn || room < _least ? 1.0 : room / drawn;
+    strip.layout(BoxConstraints.tight(Size(width, _strip * scale)));
+    scene.layout(BoxConstraints.tight(Size(width, _scene * scale)));
+    final height = max(_screen, words.size.height + drawn * scale);
+    (words.parentData! as _Part).offset = Offset(0, _strip * scale);
+    (scene.parentData! as _Part).offset = Offset(0, height - _scene * scale);
+    size = Size(width, height);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) =>
+      defaultPaint(context, offset);
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 /// The greeting, a feast's [wish] under it and, where both leave it room on their lines, the

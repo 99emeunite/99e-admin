@@ -229,8 +229,15 @@ void main() {
   );
 
   testWidgets(
-    'the scene stands whole at the foot of the screen, under the modules, without scrolling: as drawn where the screen leaves it the room, smaller where it does not; on a screen the modules alone run past, it is as drawn at the end of the page',
+    'the scene stands whole at the foot of the screen, under the modules, without scrolling: as drawn where the screen leaves it the room, smaller where it does not, and the strip under the bar smaller by as much; on a screen the modules alone run past, the dress is as drawn, its scene at the end of the page',
     (tester) async {
+      double scrolled() => tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position
+          .maxScrollExtent;
+      Rect scene() =>
+          tester.getRect(find.byType(HomeScene, skipOffstage: false));
+
       const drawn = 132 * 400 / 390;
       for (final (height, fits) in [
         (1000.0, true),
@@ -242,27 +249,40 @@ void main() {
           DateTime(2026, 12, 25, 10),
           screen: Size(400, height),
         );
-        final scene = tester.getRect(
-          find.byType(HomeScene, skipOffstage: false),
-        );
-        final scrolled = tester
-            .state<ScrollableState>(find.byType(Scrollable))
-            .position
-            .maxScrollExtent;
         if (fits) {
-          expect(scrolled, 0);
-          expect(scene.bottom, height);
+          expect(scrolled(), 0);
+          expect(scene().bottom, height);
           expect(
-            scene.top,
+            scene().top,
             greaterThanOrEqualTo(tester.getRect(find.text('Explos π')).bottom),
           );
         } else {
-          expect(scrolled, greaterThan(0));
+          expect(scrolled(), greaterThan(0));
         }
         height == 870
-            ? expect(scene.height, lessThan(drawn / 2))
-            : expect(scene.height, closeTo(drawn, .01));
+            ? expect(scene().height, lessThan(drawn / 2))
+            : expect(scene().height, closeTo(drawn, .01));
       }
+
+      // Winter has a strip, 46 high as drawn, and a scene of 142.
+      double strip() => tester.getSize(find.byType(HomeStrip)).height;
+      await _open(
+        tester,
+        DateTime(2026, 12, 22, 10),
+        screen: const Size(400, 1100),
+      );
+      expect(strip(), 46);
+      expect(scene().height, closeTo(142 * 400 / 390, .01));
+
+      await _open(
+        tester,
+        DateTime(2026, 12, 22, 10),
+        screen: const Size(400, 900),
+      );
+      expect(scrolled(), 0);
+      expect(scene().bottom, 900);
+      expect(strip(), inExclusiveRange(10, 40));
+      expect(strip() / 46, closeTo(scene().height / (142 * 400 / 390), .001));
     },
   );
 
