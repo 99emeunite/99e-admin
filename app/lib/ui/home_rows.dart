@@ -97,6 +97,8 @@ class RowDecorPainter extends CustomPainter {
         }
       case RowDecor.rails when !over:
         _rails(canvas, _serpentine(size, frame));
+      case RowDecor.footprints when !over:
+        _footprints(canvas, _serpentine(size, frame));
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -628,6 +630,48 @@ class RowDecorPainter extends CustomPainter {
               : rail.lineTo(point.dx, point.dy);
         }
         canvas.drawPath(rail, stroke(1.6, const Color(0xFF6D7C8C)));
+      }
+    }
+  }
+
+  /// The three-toed footprints of a dinosaur along [line], left and right in turn.
+  void _footprints(Canvas canvas, Path line) {
+    final paint = Paint()..color = const Color(0xFFC9B48A);
+    var step = 0;
+    for (final metric in line.computeMetrics()) {
+      for (var at = 10.0; at < metric.length; at += 42) {
+        final tangent = metric.getTangentForOffset(at)!;
+        canvas
+          ..save()
+          ..translate(tangent.position.dx, tangent.position.dy)
+          ..rotate(-tangent.angle + pi / 2)
+          ..translate(step.isEven ? -5 : 5, 0)
+          ..scale(0.7)
+          ..drawOval(
+            Rect.fromCenter(center: const Offset(0, 5), width: 10, height: 8.8),
+            paint,
+          )
+          ..drawOval(
+            Rect.fromCenter(
+              center: const Offset(0, -5),
+              width: 5.6,
+              height: 12,
+            ),
+            paint,
+          );
+        for (final side in [-1.0, 1.0]) {
+          canvas
+            ..save()
+            ..translate(side * 6, -2)
+            ..rotate(side * 0.56)
+            ..drawOval(
+              Rect.fromCenter(center: Offset.zero, width: 5.2, height: 10.8),
+              paint,
+            )
+            ..restore();
+        }
+        canvas.restore();
+        step++;
       }
     }
   }

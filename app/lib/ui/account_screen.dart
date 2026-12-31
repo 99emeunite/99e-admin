@@ -24,6 +24,7 @@ String _named(Feast feast) => switch (feast) {
   Feast.premierMai => '1er mai',
   Feast.quatreMai => 'Jour de Star Wars',
   Feast.rail => 'Anniversaire du rail belge',
+  Feast.dinosaures => 'Journée mondiale des dinosaures',
   Feast.printemps => 'Printemps',
   Feast.ete => 'Été',
   Feast.feteNationale => 'Fête nationale',

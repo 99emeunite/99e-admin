@@ -24,6 +24,7 @@ enum RowDecor {
   stems,
   stitches,
   rails,
+  footprints,
 }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
@@ -514,6 +515,21 @@ class HomeDress {
         (color: Color(0xFFCFE6A8), top: 66),
         (color: Color(0xFFA9D484), top: 100),
         (color: Color(0xFF7DBF5E), top: 134),
+      ],
+    ),
+    Feast.dinosaures => const HomeDress._(
+      Feast.dinosaures,
+      ground: Color(0xFFEEF6DF),
+      hello: 'Rrrooaar',
+      wish: 'Bonne journée mondiale des dinosaures !',
+      scattered: 6,
+      scatter: Scatter.between,
+      rows: RowDecor.footprints,
+      sceneHeight: 150,
+      hills: [
+        (color: Color(0xFFCFE6A8), top: 66),
+        (color: Color(0xFFA9D484), top: 100),
+        (color: Color(0xFF7DBF5E), top: 138),
       ],
     ),
     Feast.chandeleur => const HomeDress._(
