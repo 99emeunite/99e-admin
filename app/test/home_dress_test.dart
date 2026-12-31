@@ -1,4 +1,7 @@
 import 'package:admin_scouts/core/feasts.dart';
+import 'package:admin_scouts/data/app_state.dart';
+import 'package:admin_scouts/data/device_store.dart';
+import 'package:admin_scouts/main.dart';
 import 'package:admin_scouts/ui/home_dress.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -222,6 +225,67 @@ void main() {
       );
       expect(find.text('Cotisations'), findsOneWidget);
       expect(scattered(), findsNWidgets(2 * (5 + 2)));
+    },
+  );
+
+  testWidgets(
+    'an administrator chooses in Mon compte a feast to see the home page dressed for, on this device until the day ends, when it wears the day’s own again; another member is not offered it',
+    (tester) async {
+      var now = DateTime(2026, 12, 25, 10);
+      final admin = userJson();
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': admin}),
+        'GET /api/auth/status': (_) => (200, status()),
+      });
+      await pumpApp(tester, server, user: admin, now: () => now);
+      expect(find.text('Joyeux Noël, Akela !'), findsOneWidget);
+
+      Future<void> choose(String feast) async {
+        await tester.tap(find.byTooltip('Mon compte'));
+        await tester.pumpAndSettle();
+        await wholePage(tester);
+        await tester.tap(find.byType(DropdownButtonFormField<Feast?>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(feast).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Modules'));
+        await tester.pumpAndSettle();
+      }
+
+      await choose('Pâques');
+      expect(find.text('Joyeuses Pâques, Akela !'), findsOneWidget);
+
+      now = DateTime(2026, 12, 25, 23, 59);
+      final reopened = AppState(
+        serverUrl: 'http://server.test',
+        filePick: FakeFilePick([]),
+        store: MemoryStore(),
+        httpClient: server.client,
+        now: () => now,
+      );
+      await tester.runAsync(reopened.init);
+      await tester.pumpWidget(AdminApp(key: UniqueKey(), state: reopened));
+      await tester.pumpAndSettle();
+      expect(find.text('Joyeuses Pâques, Akela !'), findsOneWidget);
+
+      // The day after Christmas, in the week of the winter solstice.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      now = DateTime(2026, 12, 26);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('Bon hiver, Akela !'), findsOneWidget);
+
+      await choose('Été');
+      expect(find.text('Bon été, Akela !'), findsOneWidget);
+      await choose('Celui du jour');
+      expect(find.text('Bon hiver, Akela !'), findsOneWidget);
+
+      await _open(tester, DateTime(2026, 12, 26, 10));
+      await tester.tap(find.byTooltip('Mon compte'));
+      await tester.pumpAndSettle();
+      await wholePage(tester);
+      expect(find.text('Apparence'), findsOneWidget);
+      expect(find.text('Thème de la page d’accueil'), findsNothing);
     },
   );
 

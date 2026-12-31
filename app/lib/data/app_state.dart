@@ -151,6 +151,7 @@ class AppState extends ChangeNotifier {
 
   /// Read by web/theme.js too, for the page shown while the app loads.
   static const _brightnessKey = 'brightness';
+  static const _triedFeastKey = 'triedFeast';
   static const _tokenKey = 'token';
   static const _userKey = 'user';
   static const _ownSessionKey = 'own-session';
@@ -195,8 +196,29 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// What the home page dresses for today.
-  Feast? get feast => feastOn(now(), birthday: user?.birthday);
+  /// What the home page dresses for today: the feast an administrator tries, else the day's own.
+  Feast? get feast => triedFeast ?? feastOn(now(), birthday: user?.birthday);
+
+  /// The feast an administrator chose to see the home page in, on this device until the day ends.
+  Feast? get triedFeast {
+    if (!(user?.isAdmin ?? false)) return null;
+    return switch (_prefs.getString(_triedFeastKey)?.split(' ')) {
+      [final day, final name] when day == isoDate(now()) =>
+        Feast.values.asNameMap()[name],
+      _ => null,
+    };
+  }
+
+  /// [feast] null: the day's own again.
+  Future<void> tryFeast(Feast? feast) async {
+    feast == null
+        ? await _prefs.remove(_triedFeastKey)
+        : await _prefs.setString(
+            _triedFeastKey,
+            '${isoDate(now())} ${feast.name}',
+          );
+    notifyListeners();
+  }
 
   Future<void> setBrightness(Brightness? brightness) async {
     _brightness.value = brightness;

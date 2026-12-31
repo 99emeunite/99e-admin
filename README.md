@@ -32,6 +32,29 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 
 Les règles détaillées sont dans les tests et dans les messages de commit.
 
+## L'accueil au fil des fêtes
+
+Certains jours, la page d'accueil et sa barre s'habillent, de la même façon sur un appareil clair ou sombre : un message et un vœu à la place de « Bonjour », de petits motifs entre les écussons des modules et une scène en bas de page.
+
+| Quand | Thème |
+| --- | --- |
+| 1er janvier | Jour de l'An |
+| 22 février | Journée mondiale du scoutisme |
+| Dimanche de Pâques | Pâques |
+| Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |
+| 6 décembre | Saint-Nicolas |
+| 25 décembre | Noël |
+| 31 décembre | Saint-Sylvestre |
+| L'anniversaire du membre auquel le compte est relié | Anniversaire |
+
+- L'anniversaire passe avant la fête du jour, et la fête du jour avant la saison. Né un 29 février, on est fêté le 28 les années qui n'en ont pas.
+- L'anniversaire vient de la date de naissance que Desk donne au membre ; le serveur n'en dit au compte que le jour et le mois. Un compte relié à aucun membre n'a pas ce thème.
+- Le jour est celui de l'horloge de l'appareil, comme pour « Bonjour » et « Bonsoir ».
+- Le décor suit les rangées d'écussons, quels que soient le nombre de modules du membre et la largeur de l'écran ; l'ornement à côté du message s'efface quand le message a besoin de la place.
+- Un administrateur essaie un thème dans **Mon compte › Apparence** : sur cet appareil, jusqu'à la fin de la journée, après quoi la page reprend le thème du jour.
+
+Le calendrier des fêtes est dans `app/lib/core/feasts.dart`, l'habillage de chacune dans `app/lib/ui/home_dress.dart` et ses dessins dans `app/assets/home`.
+
 ## Hors ligne
 
 L'application et la webapp s'ouvrent sans connexion. Un bandeau, au-dessus de chaque page, dit « Hors ligne », de quand datent les données et combien de saisies attendent.

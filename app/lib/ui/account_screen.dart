@@ -1,12 +1,27 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/feasts.dart';
 import 'icons.dart';
 import 'messages.dart';
 import 'notification_settings.dart';
 import 'scope.dart';
 import 'shell.dart';
 import 'sign_out.dart';
+
+String _named(Feast feast) => switch (feast) {
+  Feast.nouvelAn => 'Jour de l’An',
+  Feast.scoutisme => 'Journée mondiale du scoutisme',
+  Feast.paques => 'Pâques',
+  Feast.printemps => 'Printemps',
+  Feast.ete => 'Été',
+  Feast.automne => 'Automne',
+  Feast.nicolas => 'Saint-Nicolas',
+  Feast.hiver => 'Hiver',
+  Feast.noel => 'Noël',
+  Feast.sylvestre => 'Saint-Sylvestre',
+  Feast.anniversaire => 'Anniversaire',
+};
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -188,6 +203,26 @@ class _AccountScreenState extends State<AccountScreen> {
         const Text(
           'Sur cet appareil seulement. « Automatique » suit son mode, clair ou sombre.',
         ),
+        if (user.isAdmin) ...[
+          const SizedBox(height: 16),
+          DropdownButtonFormField<Feast?>(
+            // Built again when the day ends what was tried.
+            key: ValueKey(app.triedFeast),
+            initialValue: app.triedFeast,
+            isExpanded: true,
+            decoration: const InputDecoration(
+              labelText: 'Thème de la page d’accueil',
+              helperText:
+                  'Pour l’essayer : sur cet appareil, jusqu’à la fin de la journée.',
+            ),
+            items: [
+              const DropdownMenuItem(child: Text('Celui du jour')),
+              for (final feast in Feast.values)
+                DropdownMenuItem(value: feast, child: Text(_named(feast))),
+            ],
+            onChanged: app.tryFeast,
+          ),
+        ],
         const SizedBox(height: 32),
         Align(
           alignment: Alignment.centerLeft,
