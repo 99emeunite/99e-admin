@@ -19,6 +19,7 @@ enum Feast {
   hiver,
   noel,
   sylvestre,
+  vendredi13,
   anniversaire,
 }
 
@@ -61,6 +62,7 @@ Feast? feastOn(DateTime day, {String? birthday}) {
   if (feast != null) return feast;
   // Shrove Tuesday, the eve of the forty days of Lent and its six Sundays.
   if (fromEaster(-47)) return Feast.carnaval;
+  if (day.day == 13 && day.weekday == DateTime.friday) return Feast.vendredi13;
   final date = DateTime.utc(day.year, day.month, day.day);
   for (final (i, season) in _seasons.indexed) {
     final began = _seasonStart(day.year, i);

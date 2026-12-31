@@ -350,6 +350,22 @@ class HomeDress {
         (color: Color(0xFFE98AA4), top: 128),
       ],
     ),
+    Feast.vendredi13 => const HomeDress._(
+      Feast.vendredi13,
+      ground: Color(0xFF1F1B33),
+      dark: true,
+      ink: Color(0xFFEDE8F7),
+      soft: Color(0xFFC6BCE0),
+      line: Color(0xFFFFD84D),
+      hello: 'Bon vendredi 13',
+      wish: 'Un scout n’est pas superstitieux… ça porte malheur.',
+      scattered: 6,
+      sceneHeight: 146,
+      hills: [
+        (color: Color(0xFF4B4370), top: 94),
+        (color: Color(0xFF3A3358), top: 98),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),

@@ -52,6 +52,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 6 décembre | Saint-Nicolas |
 | 25 décembre | Noël |
 | 31 décembre | Saint-Sylvestre |
+| Un vendredi 13 | Vendredi 13 |
 | L'anniversaire du membre auquel le compte est relié | Anniversaire |
 
 - L'anniversaire passe avant la fête du jour, et la fête du jour avant la saison. Un Mardi gras qui tombe un 14 ou un 22 février laisse la page à la Saint-Valentin ou à la Journée mondiale du scoutisme, et le poisson d'avril la laisse à Pâques quand Pâques tombe un 1er avril. Né un 29 février, on est fêté le 28 les années qui n'en ont pas.

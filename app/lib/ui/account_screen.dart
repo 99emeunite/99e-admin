@@ -27,6 +27,7 @@ String _named(Feast feast) => switch (feast) {
   Feast.hiver => 'Hiver',
   Feast.noel => 'Noël',
   Feast.sylvestre => 'Saint-Sylvestre',
+  Feast.vendredi13 => 'Vendredi 13',
   Feast.anniversaire => 'Anniversaire',
 };
 
