@@ -699,6 +699,18 @@ class HomeDress {
         (color: Color(0xFF9DBA7C), top: 122),
       ],
     ),
+    Feast.enfance => const HomeDress._(
+      Feast.enfance,
+      ground: Color(0xFFFFFDF4),
+      hello: 'Bonne journée de l’enfance',
+      wish: 'Jouer est un droit. Merci de le faire vivre.',
+      scattered: 4,
+      sceneHeight: 170,
+      hills: [
+        (color: Color(0xFF51A84A), top: 146.5),
+        (color: Color(0xFFC9ECB5), top: 149.5),
+      ],
+    ),
     Feast.paix => const HomeDress._(
       Feast.paix,
       ground: Color(0xFFFCEFE6),
