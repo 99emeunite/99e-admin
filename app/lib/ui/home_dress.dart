@@ -427,6 +427,19 @@ class HomeDress {
         (color: Color(0xFF0B2A33), top: 122),
       ],
     ),
+    Feast.passages => const HomeDress._(
+      Feast.passages,
+      ground: Color(0xFFFFF3E0),
+      hello: 'Bons Passages',
+      wish: 'Ce n’est qu’un au revoir…',
+      scattered: 6,
+      sceneHeight: 146,
+      hills: [
+        (color: Color(0xFFCFE6A8), top: 64),
+        (color: Color(0xFFA9D484), top: 98),
+        (color: Color(0xFF7DBF5E), top: 134),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),

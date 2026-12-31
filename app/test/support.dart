@@ -103,6 +103,7 @@ Map<String, dynamic> userJson({
   String? totem,
   String? birthday,
   List<String> campDays = const [],
+  List<String> passageDays = const [],
   bool hasPassword = true,
   String? googleEmail,
 }) => {
@@ -115,6 +116,7 @@ Map<String, dynamic> userJson({
   'totem': totem,
   'birthday': birthday,
   'campDays': campDays,
+  'passageDays': passageDays,
   'hasPassword': hasPassword,
   'googleEmail': googleEmail,
 };

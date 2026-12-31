@@ -95,6 +95,19 @@ describe('Calendrier: the unit’s schedule', () => {
     assert.deepEqual([await campDays(tokens.Hathi), await campDays(admin)], [[], []]);
   });
 
+  test('every account is told the first day of the activities to come or under way whose title names the passages, for the home page to dress for them: not one that is over, nor one whose title only holds the word in another', async () => {
+    const { plan, call, tokens, admin } = await withSchedule();
+    const today = belgianNow().slice(0, 10);
+    const day = (n, title) => plan([addDays(today, n)], { kind: 'other', title });
+    await day(40, 'Souper de passage');
+    await day(5, 'Journée des Passages');
+    await day(6, 'Réunion 14-18');
+    await day(7, 'Atelier repassage');
+    await day(-3, 'Passages');
+    const passageDays = async (token) => (await call('/api/me', { token })).data.user.passageDays;
+    for (const token of [tokens.Baloo, tokens.Hathi, admin]) assert.deepEqual(await passageDays(token), [addDays(today, 5), addDays(today, 40)]);
+  });
+
   test('the unit staff changes an activity, its day, its hours, its sections and its title, and deletes it', async () => {
     const { plan, change, open, planned, as, sections } = await withSchedule();
     await plan(['2026-10-04', '2026-10-11']);

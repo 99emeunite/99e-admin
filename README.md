@@ -57,11 +57,13 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 31 décembre | Saint-Sylvestre |
 | Un vendredi 13 | Vendredi 13 |
 | Le jour où une section du membre part en camp | Départ en camp |
+| Le jour des passages de l'unité | Journée des Passages |
 | L'anniversaire du membre auquel le compte est relié | Anniversaire |
 
-- L'anniversaire passe avant le départ en camp, le départ en camp avant la fête du jour, et la fête du jour avant la saison. Un Mardi gras qui tombe un 14 ou un 22 février laisse la page à la Saint-Valentin ou à la Journée mondiale du scoutisme, et le poisson d'avril ou le Jour de la Terre la laissent à Pâques quand Pâques tombe un 1er ou un 22 avril. Né un 29 février, on est fêté le 28 les années qui n'en ont pas.
+- L'anniversaire passe avant le départ en camp, le départ en camp avant la journée des Passages, celle-ci avant la fête du jour, et la fête du jour avant la saison. Un Mardi gras qui tombe un 14 ou un 22 février laisse la page à la Saint-Valentin ou à la Journée mondiale du scoutisme, et le poisson d'avril ou le Jour de la Terre la laissent à Pâques quand Pâques tombe un 1er ou un 22 avril. Né un 29 février, on est fêté le 28 les années qui n'en ont pas.
 - L'anniversaire vient de la date de naissance que Desk donne au membre ; le serveur n'en dit au compte que le jour et le mois. Un compte relié à aucun membre n'a pas ce thème.
 - Le départ en camp est le premier jour d'une activité « Camp » publiée au Calendrier pour une section dont le membre fait partie cette année ; un week-end n'en est pas un. Un compte relié à aucun membre, ou dont le membre n'est d'aucune section qui part, n'a pas ce thème.
+- La journée des Passages est le premier jour d'une activité publiée au Calendrier dont le titre contient le mot « passage » ou « passages », pour tous les comptes.
 - Le jour est celui de l'horloge de l'appareil, comme pour « Bonjour » et « Bonsoir ».
 - Le décor suit les rangées d'écussons, quels que soient le nombre de modules du membre et la largeur de l'écran ; l'ornement à côté du message s'efface quand le message a besoin de la place.
 - La scène du bas tient à l'écran sans défiler : à sa taille là où l'écran lui laisse la place sous les modules, plus petite sinon, et la frise sous la barre rétrécit d'autant. Sur un écran que les modules dépassent à eux seuls, le thème est à sa taille, sa scène au bout de la page.

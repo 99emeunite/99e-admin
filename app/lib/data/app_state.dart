@@ -203,6 +203,7 @@ class AppState extends ChangeNotifier {
         now(),
         birthday: user?.birthday,
         campDays: user?.campDays ?? const [],
+        passageDays: user?.passageDays ?? const [],
       );
 
   /// The feast an administrator chose to see the home page in, on this device until the day ends.

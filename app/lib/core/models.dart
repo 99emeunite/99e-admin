@@ -13,6 +13,7 @@ class User {
     this.totem,
     this.birthday,
     required this.campDays,
+    required this.passageDays,
     required this.hasPassword,
     this.googleEmail,
   });
@@ -31,6 +32,7 @@ class User {
     birthday: j['birthday'] as String?,
     // An account kept on the device from before the server told them has none.
     campDays: [...?(j['campDays'] as List?)?.cast<String>()],
+    passageDays: [...?(j['passageDays'] as List?)?.cast<String>()],
     hasPassword: j['hasPassword'] == true,
     googleEmail: j['googleEmail'] as String?,
   );
@@ -57,6 +59,9 @@ class User {
   /// The first day (YYYY-MM-DD) of each camp to come of the sections the member the account is
   /// linked to is in.
   final List<String> campDays;
+
+  /// The first day (YYYY-MM-DD) of each activity to come the schedule names the passages.
+  final List<String> passageDays;
   final bool hasPassword;
 
   /// The Google account linked to this one, null when none is.
@@ -72,6 +77,7 @@ class User {
     'totem': totem,
     'birthday': birthday,
     'campDays': campDays,
+    'passageDays': passageDays,
     'hasPassword': hasPassword,
     'googleEmail': googleEmail,
   };

@@ -24,6 +24,7 @@ enum Feast {
   sylvestre,
   vendredi13,
   camp,
+  passages,
   anniversaire,
 }
 
@@ -31,12 +32,13 @@ const _seasons = [Feast.printemps, Feast.ete, Feast.automne, Feast.hiver];
 
 /// What the home page dresses for on [day] of the device's calendar: the birthday ([birthday], as
 /// MM-DD) of the member the account is linked to, else the day one of their sections leaves for camp
-/// ([campDays], as YYYY-MM-DD), else the feast of the day, else the season that began within the
-/// week.
+/// ([campDays], as YYYY-MM-DD), else the day of the unit's passages ([passageDays], as they are),
+/// else the feast of the day, else the season that began within the week.
 Feast? feastOn(
   DateTime day, {
   String? birthday,
   List<String> campDays = const [],
+  List<String> passageDays = const [],
 }) {
   String two(int n) => n.toString().padLeft(2, '0');
   final monthDay = '${two(day.month)}-${two(day.day)}';
@@ -46,7 +48,9 @@ Feast? feastOn(
       birthday == '02-29' && monthDay == '02-28' && !leap) {
     return Feast.anniversaire;
   }
-  if (campDays.contains('${day.year}-$monthDay')) return Feast.camp;
+  final iso = '${day.year}-$monthDay';
+  if (campDays.contains(iso)) return Feast.camp;
+  if (passageDays.contains(iso)) return Feast.passages;
   final easter = easterOf(day.year);
   bool fromEaster(int days) {
     final date = DateTime(easter.year, easter.month, easter.day + days);

@@ -54,6 +54,7 @@ describe('sign-up', () => {
       totem: null,
       birthday: null,
       campDays: [],
+      passageDays: [],
       hasPassword: true,
       googleEmail: null,
     });

@@ -248,6 +248,34 @@ void main() {
   );
 
   testWidgets(
+    'on the day of the unit’s passages the home page says « Ce n’est qu’un au revoir… »: before the feast of the day, after the departure for camp, and on no other day',
+    (tester) async {
+      Map<String, dynamic> member({List<String> campDays = const []}) =>
+          userJson(
+            id: 2,
+            name: 'Baloo',
+            isAdmin: false,
+            campDays: campDays,
+            passageDays: ['2027-09-25'],
+          );
+      // In the week of the autumn equinox.
+      await _open(tester, DateTime(2027, 9, 25, 10), user: member());
+      expect(find.text('Bons Passages, Baloo !'), findsOneWidget);
+      expect(find.text('Ce n’est qu’un au revoir…'), findsOneWidget);
+      expect(_drawing('passages_scene'), findsOneWidget);
+
+      await _open(
+        tester,
+        DateTime(2027, 9, 25, 10),
+        user: member(campDays: ['2027-09-25']),
+      );
+      expect(find.text('C’est le grand départ, Baloo !'), findsOneWidget);
+      await _open(tester, DateTime(2027, 9, 26, 10), user: member());
+      expect(find.text('Bon automne, Baloo !'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'the home page and its bar wear the colours of the dress, the same on a light and on a dark device; the other pages keep the app’s',
     (tester) async {
       Color ground() =>

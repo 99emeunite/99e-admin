@@ -77,6 +77,21 @@ export const campDaysOf = (db, userId) =>
     .all(userId, currentYearId(db), today())
     .map((a) => a.from_day);
 
+const PASSAGES = word('passages?');
+/**
+ * The first day of each activity the schedule publishes, to come or under way, whose title names the
+ * passages, when the members move up to the next section: the home page dresses for it.
+ */
+export const passageDaysOf = (db) => [
+  ...new Set(
+    db
+      .prepare('SELECT from_day, title FROM schedule_activities WHERE draft = 0 AND to_day >= ? ORDER BY from_day')
+      .all(today())
+      .filter((a) => PASSAGES.test(plain(a.title)))
+      .map((a) => a.from_day),
+  ),
+];
+
 /**
  * The activities as the meetings' calendar shows them (meetings.js), each under its title, and the
  * drafts among them as the calendar of the drafts does.
