@@ -47,6 +47,7 @@ La page d'accueil et sa barre sont habillées tous les jours, de la même façon
 | 22 février | Journée mondiale du scoutisme |
 | 14 mars | Jour de π |
 | 17 mars | Saint-Patrick |
+| 22 mars | Journée mondiale de l'eau |
 | 1er avril | Poisson d'avril |
 | Dimanche de Pâques | Pâques |
 | 22 avril | Jour de la Terre |

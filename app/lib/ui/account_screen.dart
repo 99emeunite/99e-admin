@@ -19,6 +19,7 @@ String _named(Feast feast) => switch (feast) {
   Feast.scoutisme => 'Journée mondiale du scoutisme',
   Feast.pi => 'Jour de π',
   Feast.patrick => 'Saint-Patrick',
+  Feast.eau => 'Journée mondiale de l’eau',
   Feast.poissonAvril => 'Poisson d’avril',
   Feast.paques => 'Pâques',
   Feast.terre => 'Jour de la Terre',

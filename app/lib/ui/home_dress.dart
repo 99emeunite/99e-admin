@@ -738,6 +738,20 @@ class HomeDress {
         (color: Color(0xFF0F2F20), top: 124),
       ],
     ),
+    Feast.eau => const HomeDress._(
+      Feast.eau,
+      ground: Color(0xFFDDE7EE),
+      hello: 'Il pleut, il mouille',
+      wish: 'C’est la fête à la grenouille… et la journée mondiale de l’eau.',
+      strip: Size(150, 44),
+      scattered: 6,
+      sceneHeight: 150,
+      hills: [
+        (color: Color(0xFFB9DCB0), top: 72),
+        (color: Color(0xFF8FC98A), top: 102),
+        (color: Color(0xFF5FAE5C), top: 140),
+      ],
+    ),
     Feast.nouvelAnChinois => const HomeDress._(
       Feast.nouvelAnChinois,
       ground: Color(0xFFB3202A),
