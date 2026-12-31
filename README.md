@@ -482,7 +482,7 @@ Deux environnements, chacun avec sa base : **qa** (`https://admin-test.99eme.be`
 
 | Étape | Lancée | Workflow | Ce qu'elle fait |
 | --- | --- | --- | --- |
-| 1. Commit | à chaque push sur `main` | Deliver | les tests, et l'image Docker construite une fois (`ghcr.io/99emeunite/admin-scouts:<sha>`) |
+| 1. Commit | à chaque push sur `main` | Deliver | les tests, et l'image Docker construite une fois (`ghcr.io/99emeunite/99e-admin:<sha>`) |
 | 2. Recette | juste après | Deliver | l'image déployée en qa, puis les tests de recette contre elle ; tag `qa-<sha>` |
 | 3. qa | à la main | *Deploy to qa* (`deploy-qa.yml`) | le web (s'il n'y est pas déjà), puis les APK qa et prod, celui de qa envoyé au groupe Firebase `admin-test` |
 | 4. Production | à la main : c'est l'approbation | *Promote to prod* (`promote.yml`) | la même image en prod, après un instantané du volume ; l'APK prod envoyé au groupe Firebase `admin-prod` |

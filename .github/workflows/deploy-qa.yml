@@ -33,7 +33,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  IMAGE: ghcr.io/99emeunite/admin-scouts
+  IMAGE: ghcr.io/99emeunite/99e-admin
 
 jobs:
   resolve:

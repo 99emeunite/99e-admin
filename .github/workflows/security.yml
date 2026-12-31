@@ -99,7 +99,7 @@ jobs:
       contents: read
       packages: read
     env:
-      IMAGE: ghcr.io/99emeunite/admin-scouts:prod
+      IMAGE: ghcr.io/99emeunite/99e-admin:prod
     steps:
       - name: Fetch the image
         env:

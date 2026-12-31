@@ -25,7 +25,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/99emeunite/admin-scouts
+  IMAGE: ghcr.io/99emeunite/99e-admin
   # One Flutter version for the tests and for the image that ships.
   FLUTTER_VERSION: 3.50.4 # keep equal to android-build.yml
 

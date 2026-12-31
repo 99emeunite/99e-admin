@@ -15,7 +15,7 @@ on:
         type: string
         required: true
       digest:
-        description: Image digest in ghcr.io/99emeunite/admin-scouts (sha256:…).
+        description: Image digest in ghcr.io/99emeunite/99e-admin (sha256:…).
         type: string
         required: true
       sha:
@@ -52,7 +52,7 @@ permissions:
   deployments: write
 
 env:
-  IMAGE: ghcr.io/99emeunite/admin-scouts
+  IMAGE: ghcr.io/99emeunite/99e-admin
 
 jobs:
   deploy:
