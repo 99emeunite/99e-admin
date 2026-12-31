@@ -659,3 +659,11 @@ Sinon, un administrateur génère un mot de passe temporaire depuis la page du c
 npm run reset-password -- prenom@example.be
 flyctl ssh console -a 99eme-admin -C "npm run reset-password -- prenom@example.be"   # sur Fly
 ```
+
+## Licence
+
+Le code de 99e Admin est sous licence MIT, © 2026 Les Amis de la 99ème ASBL : voir `LICENSE`.
+
+La licence ne couvre pas le nom « 99e » ni le logo de l'unité (`app/assets/logos/unite.png` et les icônes de l'application), qui restent ceux de la 99e unité. Les logos des branches (les autres fichiers de `app/assets/logos/`) restent ceux des Scouts : ils viennent de leur modèle de site d'unité, sous la licence de `app/assets/logos/LICENSE.md`.
+
+Les polices et la liste des mots de passe courants gardent leur propre licence : `app/assets/fonts/OFL.txt` (Barlow), `app/assets/fonts/Phosphor-LICENSE.txt` (Phosphor) et `server/common-passwords.LICENSE.md`.

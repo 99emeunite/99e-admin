@@ -14,5 +14,5 @@
     "acceptance": "node --test test/acceptance/*.test.js",
     "reset-password": "node --disable-warning=ExperimentalWarning scripts/reset-password.js"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }

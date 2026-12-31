@@ -8,5 +8,5 @@
     "tesseract.js": "7.0.0",
     "tesseract.js-core": "7.0.0"
   },
-  "license": "UNLICENSED"
+  "license": "MIT"
 }
