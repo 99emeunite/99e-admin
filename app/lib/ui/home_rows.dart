@@ -99,6 +99,10 @@ class RowDecorPainter extends CustomPainter {
         _rails(canvas, _serpentine(size, frame));
       case RowDecor.footprints when !over:
         _footprints(canvas, _serpentine(size, frame));
+      case RowDecor.poppies when over:
+        for (var c = 0; c < frame.crests; c++) {
+          _poppy(canvas, Offset(_crestX(c) + 26, crestY + 26));
+        }
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -674,6 +678,24 @@ class RowDecorPainter extends CustomPainter {
         step++;
       }
     }
+  }
+
+  /// The poppy of remembrance pinned at [at].
+  void _poppy(Canvas canvas, Offset at) {
+    final dark = Paint()..color = const Color(0xFFB3262B);
+    final red = Paint()..color = const Color(0xFFD9342B);
+    Rect petal(double x, double y, double width, double height) =>
+        Rect.fromCenter(
+          center: at + Offset(x, y),
+          width: width,
+          height: height,
+        );
+    canvas
+      ..drawOval(petal(-5.3, -1.2, 13.4, 15.4), dark)
+      ..drawOval(petal(5.3, -1.2, 13.4, 15.4), dark)
+      ..drawOval(petal(0, -6, 14.4, 13), red)
+      ..drawOval(petal(0, 3.6, 14.4, 12.4), red)
+      ..drawCircle(at, 3.1, Paint()..color = const Color(0xFF1B1B2A));
   }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.

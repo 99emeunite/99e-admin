@@ -25,6 +25,7 @@ enum RowDecor {
   stitches,
   rails,
   footprints,
+  poppies,
 }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
@@ -530,6 +531,20 @@ class HomeDress {
         (color: Color(0xFFCFE6A8), top: 66),
         (color: Color(0xFFA9D484), top: 100),
         (color: Color(0xFF7DBF5E), top: 138),
+      ],
+    ),
+    Feast.armistice => const HomeDress._(
+      Feast.armistice,
+      ground: Color(0xFFF5F1E8),
+      hello: 'N’oublions pas',
+      wish: '11 novembre 1918, 11 heures : les armes se taisent.',
+      scattered: 6,
+      rows: RowDecor.poppies,
+      sceneHeight: 140,
+      hills: [
+        (color: Color(0xFFD5DFB8), top: 66),
+        (color: Color(0xFFB9CC96), top: 96),
+        (color: Color(0xFF9DBA7C), top: 122),
       ],
     ),
     Feast.chandeleur => const HomeDress._(
