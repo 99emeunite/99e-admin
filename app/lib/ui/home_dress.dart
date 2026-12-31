@@ -503,6 +503,19 @@ class HomeDress {
         (color: Color(0xFFC9B48A), top: 122),
       ],
     ),
+    Feast.georges => const HomeDress._(
+      Feast.georges,
+      ground: Color(0xFFEAF4FB),
+      hello: 'Bonne Saint-Georges',
+      wish: 'Bonne fête au patron des scouts… et à son dragon.',
+      scattered: 6,
+      sceneHeight: 146,
+      hills: [
+        (color: Color(0xFFCFE6A8), top: 66),
+        (color: Color(0xFFA9D484), top: 100),
+        (color: Color(0xFF7DBF5E), top: 134),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),

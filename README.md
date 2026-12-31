@@ -48,6 +48,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 1er avril | Poisson d'avril |
 | Dimanche de Pâques | Pâques |
 | 22 avril | Jour de la Terre |
+| 23 avril | Saint-Georges |
 | 1er mai | 1er mai |
 | 4 mai | Jour de Star Wars |
 | 5 mai | Anniversaire du rail belge |
@@ -64,7 +65,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | Le jour des passages de l'unité | Journée des Passages |
 | L'anniversaire du membre auquel le compte est relié | Anniversaire |
 
-- L'anniversaire passe avant le départ en camp, le départ en camp avant la journée des Passages, celle-ci avant la fête du jour, et la fête du jour avant la saison. Un Mardi gras qui tombe un 14 ou un 22 février laisse la page à la Saint-Valentin ou à la Journée mondiale du scoutisme, et le poisson d'avril ou le Jour de la Terre la laissent à Pâques quand Pâques tombe un 1er ou un 22 avril. Né un 29 février, on est fêté le 28 les années qui n'en ont pas.
+- L'anniversaire passe avant le départ en camp, le départ en camp avant la journée des Passages, celle-ci avant la fête du jour, et la fête du jour avant la saison. Un Mardi gras qui tombe un 14 ou un 22 février laisse la page à la Saint-Valentin ou à la Journée mondiale du scoutisme, et le poisson d'avril, le Jour de la Terre ou la Saint-Georges la laissent à Pâques quand Pâques tombe ce jour-là. Né un 29 février, on est fêté le 28 les années qui n'en ont pas.
 - L'anniversaire vient de la date de naissance que Desk donne au membre ; le serveur n'en dit au compte que le jour et le mois. Un compte relié à aucun membre n'a pas ce thème.
 - Le départ en camp est le premier jour d'une activité « Camp » publiée au Calendrier pour une section dont le membre fait partie cette année ; un week-end n'en est pas un. Un compte relié à aucun membre, ou dont le membre n'est d'aucune section qui part, n'a pas ce thème.
 - La journée des Passages est le premier jour d'une activité publiée au Calendrier dont le titre contient le mot « passage » ou « passages », pour tous les comptes.

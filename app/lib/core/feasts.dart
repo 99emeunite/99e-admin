@@ -12,6 +12,7 @@ enum Feast {
   poissonAvril,
   paques,
   terre,
+  georges,
   premierMai,
   quatreMai,
   rail,
@@ -61,7 +62,7 @@ Feast? feastOn(
     return day.month == date.month && day.day == date.day;
   }
 
-  // On 1 April or 22 April some years, before April Fools' Day and Earth Day.
+  // Some years on the day of an April feast, which it comes before.
   if (fromEaster(0)) return Feast.paques;
   final feast = switch (monthDay) {
     '01-01' => Feast.nouvelAn,
@@ -72,6 +73,7 @@ Feast? feastOn(
     '03-14' => Feast.pi,
     '04-01' => Feast.poissonAvril,
     '04-22' => Feast.terre,
+    '04-23' => Feast.georges,
     '05-01' => Feast.premierMai,
     '05-04' => Feast.quatreMai,
     '05-05' => Feast.rail,
