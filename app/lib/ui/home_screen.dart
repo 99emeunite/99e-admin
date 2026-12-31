@@ -50,28 +50,29 @@ class _HomeScreenState extends State<HomeScreen> {
         return SingleChildScrollView(
           child: _Fitted(
             screen: box.maxHeight,
-            strip: dress?.strip?.height ?? 0,
-            scene: dress?.sceneHeightOn(box.maxWidth) ?? 0,
+            strip: dress.strip?.height ?? 0,
+            scene: dress.sceneHeightOn(box.maxWidth),
             children: [
-              dress?.strip == null
+              dress.strip == null
                   ? const SizedBox.shrink()
-                  : HomeStrip(dress: dress!),
+                  : HomeStrip(dress: dress),
               Padding(
                 padding: EdgeInsets.fromLTRB(
                   margin,
-                  dress?.strip == null ? 16 : 4,
+                  dress.strip == null ? 16 : 4,
                   margin,
-                  dress == null ? 16 : 0,
+                  0,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     _Greeting(
-                      title: dress == null
-                          ? '$greeting $name'
-                          : '${dress.hello}, $name !',
-                      wish: dress?.wish
-                          .replaceAll('{year}', '${now.year}')
+                      title: switch (dress.hello) {
+                        null => '$greeting $name',
+                        final hello => '$hello, $name !',
+                      },
+                      wish: dress.wish
+                          ?.replaceAll('{year}', '${now.year}')
                           .replaceAll('{animal}', chineseYearOf(now.year)),
                       dress: dress,
                     ),
@@ -80,9 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ),
-              dress == null
-                  ? const SizedBox.shrink()
-                  : HomeScene(dress: dress, year: now.year),
+              HomeScene(dress: dress, year: now.year),
             ],
           ),
         );
@@ -174,11 +173,11 @@ class _RenderFitted extends RenderBox
 /// The greeting, a feast's [wish] under it and, where both leave it room on their lines, the
 /// ornament of the [dress] beside them.
 class _Greeting extends StatelessWidget {
-  const _Greeting({required this.title, this.wish, this.dress});
+  const _Greeting({required this.title, this.wish, required this.dress});
 
   final String title;
   final String? wish;
-  final HomeDress? dress;
+  final HomeDress dress;
 
   @override
   Widget build(BuildContext context) {
@@ -196,7 +195,7 @@ class _Greeting extends StatelessWidget {
         ],
       ],
     );
-    final header = dress?.header;
+    final header = dress.header;
     if (header == null) return words;
     return LayoutBuilder(
       builder: (context, box) {
@@ -216,7 +215,7 @@ class _Greeting extends StatelessWidget {
           children: [
             Expanded(child: words),
             SvgPicture.asset(
-              dress!.asset('header'),
+              dress.asset('header'),
               width: header.width,
               height: header.height,
               excludeFromSemantics: true,
@@ -229,12 +228,16 @@ class _Greeting extends StatelessWidget {
 }
 
 /// The modules of [user] in rows of as many as the page is wide: in its middle on a phone, from
-/// its left on a wider screen. A [dress] hangs its decor on each row.
+/// its left on a wider screen. The [dress] hangs its decor on each row.
 class _ModuleGrid extends StatelessWidget {
-  const _ModuleGrid({required this.user, this.dress, required this.margin});
+  const _ModuleGrid({
+    required this.user,
+    required this.dress,
+    required this.margin,
+  });
 
   final User user;
-  final HomeDress? dress;
+  final HomeDress dress;
 
   /// What the page leaves at each side of the grid's own room.
   final double margin;
@@ -284,10 +287,14 @@ class _ModuleGrid extends StatelessWidget {
 }
 
 class _ModuleRow extends StatelessWidget {
-  const _ModuleRow({required this.modules, this.dress, required this.frame});
+  const _ModuleRow({
+    required this.modules,
+    required this.dress,
+    required this.frame,
+  });
 
   final List<Module> modules;
-  final HomeDress? dress;
+  final HomeDress dress;
   final RowFrame frame;
 
   /// How far from the middle of the crests a scattered thing stands, in turn.
@@ -295,18 +302,16 @@ class _ModuleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dress = this.dress;
     final row = Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final (i, m) in modules.indexed) ...[
           if (i > 0) const SizedBox(width: 16),
-          _ModuleTile(module: m, upsideDown: dress?.upsideDown ?? false),
+          _ModuleTile(module: m, upsideDown: dress.upsideDown),
         ],
       ],
     );
-    if (dress == null) return row;
     final Size(:width, :height) = dress.scatterSize;
     Widget scattered(int nth, double middle) => Positioned(
       left: middle - width / 2,

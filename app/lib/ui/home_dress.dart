@@ -36,17 +36,19 @@ enum Scatter { between, sides, both }
 /// meets both sides, where it goes on level to the edges of a wider page.
 typedef Hill = ({Color color, double top});
 
-/// How the home page dresses for a [Feast]: the same on a light and on a dark device.
+/// How the home page dresses for a [Feast], or in a [Scenery] on a day without one: the same on a
+/// light and on a dark device.
 class HomeDress {
   const HomeDress._(
-    this.feast, {
+    this.occasion, {
+    this.season,
     required this.ground,
     this.dark = false,
     this.ink,
     this.soft,
     this.line,
-    required this.hello,
-    required this.wish,
+    this.hello,
+    this.wish,
     this.header,
     this.strip,
     required this.scattered,
@@ -58,19 +60,23 @@ class HomeDress {
     required this.hills,
   });
 
-  final Feast feast;
+  /// The [Feast] or the [Scenery] the dress is of.
+  final Enum occasion;
+
+  /// Of a scenery: the season it is drawn in.
+  final Season? season;
   final Color ground;
   final bool dark;
   final Color? ink;
   final Color? soft;
   final Color? line;
 
-  /// Before the member's name.
-  final String hello;
+  /// Before the member's name on a feast.
+  final String? hello;
 
   /// Under the greeting, « {year} » standing for the year and « {animal} » for whose year the
   /// Chinese one that starts in it is.
-  final String wish;
+  final String? wish;
 
   /// The size of the ornament beside the greeting, of a dress that has one.
   final Size? header;
@@ -98,7 +104,16 @@ class HomeDress {
   double sceneHeightOn(double width) =>
       sceneHeight * min(width / sceneWidth, 1.5);
 
-  String asset(String part) => 'assets/home/${feast.name}_$part.svg';
+  /// A scenery has a scene for each season, and the third and the sixth of what it scatters are
+  /// the season's own.
+  String asset(String part) {
+    final drawing = switch ((season, part)) {
+      (final season?, 'scene') => '${occasion.name}_${season.name}_scene',
+      (final season?, '3' || '6') => '${season.name}_jour_$part',
+      _ => '${occasion.name}_$part',
+    };
+    return 'assets/home/$drawing.svg';
+  }
 
   ThemeData get theme {
     final scheme = schemeOf(dark ? Brightness.dark : Brightness.light);
@@ -112,11 +127,100 @@ class HomeDress {
     );
   }
 
-  /// How the home page dresses today, on a day that has a feast.
-  static HomeDress? today(AppState app) => switch (app.feast) {
-    null => null,
+  /// How the home page dresses today: for the feast, else in the scenery drawn for the day.
+  static HomeDress today(AppState app) => switch (app.feast) {
+    null => HomeDress.scenery(app.scenery, seasonOn(app.now())),
     final feast => of(feast),
   };
+
+  static const _land = [
+    [Color(0xFFD9EFC2), Color(0xFFB5E0A0), Color(0xFF7FCB6E)],
+    [Color(0xFFCFEAB8), Color(0xFFA9D98F), Color(0xFF6BBF62)],
+    [Color(0xFFEEDFAE), Color(0xFFDCBF78), Color(0xFFBD9148)],
+    [Color(0xFFF4F8FC), Color(0xFFE1EBF5), Color(0xFFCBDBEC)],
+  ];
+  static const _rock = [
+    Color(0xFFB5CBE2),
+    Color(0xFFB5CBE2),
+    Color(0xFFBCC4D6),
+    Color(0xFFD3E0EE),
+  ];
+  static const _night = [
+    [Color(0xFF1F3A4D), Color(0xFF122536)],
+    [Color(0xFF1D2A55), Color(0xFF0E1530)],
+    [Color(0xFF3A2A44), Color(0xFF1F1630)],
+    [Color(0xFF4B5C88), Color(0xFF93A5C9)],
+  ];
+  static const _water = [
+    [Color(0xFF7CC4E8), Color(0xFF62B3DC)],
+    [Color(0xFF7CC4E8), Color(0xFF62B3DC)],
+    [Color(0xFF86BCD2), Color(0xFF6EA4BF)],
+    [Color(0xFFD6EAF6), Color(0xFFBCDCEF)],
+  ];
+
+  /// [scenery] as [season] colours it.
+  factory HomeDress.scenery(Scenery scenery, Season season) {
+    final [far, near, front] = _land[season.index];
+    final [dusk, dark] = _night[season.index];
+    final [stream, deep] = _water[season.index];
+    List<Hill> hills(List<Color> colors, List<double> tops) => [
+      for (final (i, color) in colors.indexed) (color: color, top: tops[i]),
+    ];
+    final (grounds, slopes) = switch (scenery) {
+      Scenery.prairie => (
+        const [0xFFFDF1E7, 0xFFFFF3E0, 0xFFFBEBD3, 0xFFEDF1F8],
+        hills([far, near, front], [70, 100, 134]),
+      ),
+      Scenery.rando => (
+        const [0xFFE6F4F3, 0xFFE9F3FB, 0xFFF6EFE2, 0xFFE8EFF8],
+        hills([_rock[season.index], near, front], [96, 118, 136]),
+      ),
+      Scenery.feu => (
+        const [0xFF16223C, 0xFF141B3A, 0xFF1E1830, 0xFF18203F],
+        hills([dusk, dark], [96, 128]),
+      ),
+      Scenery.riviere => (
+        const [0xFFE8F6EC, 0xFFE6F5F2, 0xFFF7F0E0, 0xFFECF2F9],
+        hills([far, near, stream, deep, front], [66, 84, 98, 120, 140]),
+      ),
+      Scenery.ronde => (
+        const [0xFFF4F8E0, 0xFFFFF6DC, 0xFFFBEEDC, 0xFFEFF3FA],
+        hills([far, near, front], [74, 96, 140]),
+      ),
+      Scenery.foret => (
+        const [0xFFEEF7E2, 0xFFEAF4E4, 0xFFF5ECDB, 0xFFEBF0F7],
+        hills([far, near, front], [64, 100, 136]),
+      ),
+      Scenery.jeu => (
+        const [0xFFF2F8E4, 0xFFFDF6E0, 0xFFFAEEDD, 0xFFEEF2F9],
+        hills([far, near, front], [72, 100, 138]),
+      ),
+      Scenery.woodcraft => (
+        const [0xFFF3F6E6, 0xFFFBF3E3, 0xFFF8ECD8, 0xFFEDF1F7],
+        hills([far, near, front], [70, 100, 138]),
+      ),
+      Scenery.orientation => (
+        const [0xFFEAF5EE, 0xFFE8F4F6, 0xFFF6EEDF, 0xFFEAF0F8],
+        hills([far, near, front], [68, 100, 138]),
+      ),
+    };
+    final byNight = scenery == Scenery.feu;
+    final onTrail = scenery == Scenery.rando;
+    return HomeDress._(
+      scenery,
+      season: season,
+      ground: Color(grounds[season.index]),
+      dark: byNight,
+      ink: byNight ? const Color(0xFFF6ECDC) : null,
+      soft: byNight ? const Color(0xFFCDBFA8) : null,
+      line: byNight ? const Color(0xFFF0822E) : null,
+      scattered: 6,
+      scatter: onTrail ? Scatter.sides : Scatter.both,
+      rows: onTrail ? RowDecor.trail : RowDecor.none,
+      sceneHeight: 150,
+      hills: slopes,
+    );
+  }
 
   static HomeDress of(Feast feast) => switch (feast) {
     Feast.paques => const HomeDress._(
@@ -762,7 +866,7 @@ class HomeScene extends StatelessWidget {
                 height: height,
               ),
             ),
-            if (dress.feast == Feast.nouvelAn) ...[
+            if (dress.occasion == Feast.nouvelAn) ...[
               written('$year', const Offset(309, 68.5), 15),
               written('CAMPS', const Offset(270, 94), 9.6),
             ],

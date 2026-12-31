@@ -279,7 +279,63 @@ void main() {
         await _open(tester, day);
         expect(find.text('Bonjour Baloo'), findsOneWidget);
       }
-      expect(find.byType(HomeScene, skipOffstage: false), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'on a day without a feast the home page greets as ever and shows a scenery in the colours of the season; the nine sceneries pass, one a day, before any comes back, and a feast among those days takes none',
+    (tester) async {
+      var now = DateTime(2027, 7, 15, 10);
+      final user = userJson(id: 2, name: 'Baloo', isAdmin: false);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': user}),
+        'GET /api/auth/status': (_) => (200, status()),
+      });
+      tester.view.physicalSize = _phone * tester.view.devicePixelRatio;
+      addTearDown(tester.view.resetPhysicalSize);
+      await pumpApp(tester, server, user: user, now: () => now);
+      await tester.binding.setSurfaceSize(_phone);
+      await tester.pumpAndSettle();
+      Future<void> comeBack(DateTime day) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        now = day;
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      HomeDress dress() => tester
+          .widget<HomeScene>(find.byType(HomeScene, skipOffstage: false))
+          .dress;
+
+      final shown = <Enum>[];
+      for (var day = 15; day <= 25; day++) {
+        await comeBack(DateTime(2027, 7, day, 10));
+        if (day == 21) {
+          expect(_drawing('feteNationale_scene'), findsOneWidget);
+          continue;
+        }
+        expect(find.text('Bonjour Baloo'), findsOneWidget);
+        expect(dress().season, Season.ete);
+        expect(_drawing('${dress().occasion.name}_ete_scene'), findsOneWidget);
+        expect(_drawing('ete_jour_3'), findsWidgets);
+        shown.add(dress().occasion);
+      }
+      expect(shown.take(9).toSet(), Scenery.values.toSet());
+      expect(shown[9], isNot(shown[8]));
+
+      await comeBack(DateTime(2027, 7, 25, 20));
+      expect(find.text('Bonsoir Baloo'), findsOneWidget);
+      expect(dress().occasion, shown[9]);
+
+      await comeBack(DateTime(2027, 11, 20, 10));
+      expect(
+        _drawing('${dress().occasion.name}_automne_scene'),
+        findsOneWidget,
+      );
     },
   );
 
@@ -636,6 +692,20 @@ void main() {
           () => vg.loadPicture(SvgAssetLoader(dress.asset(part)), null),
         );
         expect(drawing!.size.isEmpty, isFalse, reason: dress.asset(part));
+      }
+    }
+    for (final scenery in Scenery.values) {
+      for (final season in Season.values) {
+        final dress = HomeDress.scenery(scenery, season);
+        for (final part in [
+          'scene',
+          for (var i = 1; i <= dress.scattered; i++) '$i',
+        ]) {
+          final drawing = await tester.runAsync(
+            () => vg.loadPicture(SvgAssetLoader(dress.asset(part)), null),
+          );
+          expect(drawing!.size.isEmpty, isFalse, reason: dress.asset(part));
+        }
       }
     }
   });

@@ -34,7 +34,7 @@ Les règles détaillées sont dans les tests et dans les messages de commit.
 
 ## L'accueil au fil des fêtes
 
-Certains jours, la page d'accueil et sa barre s'habillent, de la même façon sur un appareil clair ou sombre : un message et un vœu à la place de « Bonjour », de petits motifs entre les écussons des modules et une scène en bas de page.
+La page d'accueil et sa barre sont habillées tous les jours, de la même façon sur un appareil clair ou sombre : de petits motifs entre les écussons des modules et une scène en bas de page. Les jours de fête, un message et un vœu prennent la place de « Bonjour » :
 
 | Quand | Thème |
 | --- | --- |
@@ -79,6 +79,8 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 - Le départ en camp est le premier jour d'une activité « Camp » publiée au Calendrier pour une section dont le membre fait partie cette année ; un week-end n'en est pas un. Un compte relié à aucun membre, ou dont le membre n'est d'aucune section qui part, n'a pas ce thème.
 - La journée des Passages est le premier jour d'une activité publiée au Calendrier dont le titre contient le mot « passage » ou « passages », pour tous les comptes.
 - Le nouvel an chinois vient d'une table de dates qui va jusqu'en 2050 (`app/lib/core/feasts.dart`) ; son vœu nomme l'animal de l'année. Il laisse la page à la Chandeleur, à la Saint-Valentin ou à Mardi gras quand il tombe le même jour (2029, 2043, 2046, 2048, 2049).
+- Un jour sans fête, la page garde « Bonjour » ou « Bonsoir » et montre un des neuf décors de la vie de l'unité : la prairie au matin, la rando, le feu de camp, la rivière, la ronde, la forêt, le grand jeu, le woodcraft, carte et boussole. Chacun est dessiné aux quatre saisons (on patine sur la rivière en hiver) et sort dans celle du jour ; deux des six motifs entre les écussons sont ceux de la saison.
+- Le décor du jour est tiré au sort sur l'appareil et y reste jusqu'au lendemain : les neuf passent tous, un par jour sans fête, avant qu'un seul ne revienne, et jamais le même deux jours de suite. Deux appareils n'ont donc pas le même ordre.
 - Le jour est celui de l'horloge de l'appareil, comme pour « Bonjour » et « Bonsoir ».
 - Le décor suit les rangées d'écussons, quels que soient le nombre de modules du membre et la largeur de l'écran ; l'ornement à côté du message s'efface quand le message a besoin de la place.
 - La scène du bas tient à l'écran sans défiler : à sa taille là où l'écran lui laisse la place sous les modules, plus petite sinon, et la frise sous la barre rétrécit d'autant. Sur un écran que les modules dépassent à eux seuls, le thème est à sa taille, sa scène au bout de la page.

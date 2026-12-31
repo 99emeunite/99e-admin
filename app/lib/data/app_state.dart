@@ -152,6 +152,7 @@ class AppState extends ChangeNotifier {
   /// Read by web/theme.js too, for the page shown while the app loads.
   static const _brightnessKey = 'brightness';
   static const _triedFeastKey = 'triedFeast';
+  static const _sceneryKey = 'scenery';
   static const _tokenKey = 'token';
   static const _userKey = 'user';
   static const _ownSessionKey = 'own-session';
@@ -205,6 +206,29 @@ class AppState extends ChangeNotifier {
         campDays: user?.campDays ?? const [],
         passageDays: user?.passageDays ?? const [],
       );
+
+  /// What the home page shows on a day without a feast, the same until the day ends: drawn among
+  /// the sceneries this device has not shown since it last showed them all.
+  Scenery get scenery {
+    final today = isoDate(now());
+    final [day, ...names] = (_prefs.getString(_sceneryKey) ?? '').split(' ');
+    final kept = [
+      ...names.map((name) => Scenery.values.asNameMap()[name]).nonNulls,
+    ];
+    if (day == today && kept.isNotEmpty) return kept.first;
+    final left = kept.length > 1 ? kept.sublist(1) : [...Scenery.values];
+    // A new round never opens on the scenery the last one closed on.
+    final open = [...left.where((scenery) => scenery != kept.firstOrNull)];
+    final drawn = open[_random.nextInt(open.length)];
+    left.remove(drawn);
+    unawaited(
+      _prefs.setString(
+        _sceneryKey,
+        [today, drawn.name, ...left.map((scenery) => scenery.name)].join(' '),
+      ),
+    );
+    return drawn;
+  }
 
   /// The feast an administrator chose to see the home page in, on this device until the day ends.
   Feast? get triedFeast {

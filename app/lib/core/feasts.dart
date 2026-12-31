@@ -90,6 +90,30 @@ String chineseYearOf(int year) => const [
 
 const _seasons = [Feast.printemps, Feast.ete, Feast.automne, Feast.hiver];
 
+enum Season { printemps, ete, automne, hiver }
+
+/// What the home page shows of the life of the unit on a day without a feast.
+enum Scenery {
+  prairie,
+  rando,
+  feu,
+  riviere,
+  ronde,
+  foret,
+  jeu,
+  woodcraft,
+  orientation,
+}
+
+/// The season [day] of the device's calendar is in.
+Season seasonOn(DateTime day) {
+  var season = Season.hiver;
+  for (final next in Season.values) {
+    if (!day.isBefore(_seasonStart(day.year, next.index))) season = next;
+  }
+  return season;
+}
+
 /// What the home page dresses for on [day] of the device's calendar: the birthday ([birthday], as
 /// MM-DD) of the member the account is linked to, else the day one of their sections leaves for camp
 /// ([campDays], as YYYY-MM-DD), else the day of the unit's passages ([passageDays], as they are),

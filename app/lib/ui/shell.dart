@@ -114,7 +114,7 @@ class _ShellState extends State<Shell> {
   }
 }
 
-/// [child] in the colours of [dress], when there is one.
+/// [child] in the colours of [dress], on the page that wears it.
 class _Dressed extends StatelessWidget {
   const _Dressed({required this.dress, required this.child});
 
