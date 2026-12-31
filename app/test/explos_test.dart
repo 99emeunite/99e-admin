@@ -485,7 +485,7 @@ void main() {
   }
 
   testWidgets(
-    'who plans starts from the month’s meetings, weekends and camps, on a grid then in a list: each tells who explores which section there, the section in a pill of the colour of its branch, and the month turns to the next',
+    'who plans starts from the month’s meetings, weekends and camps, on a grid then in a list: each tells who explores which section there, the section in a pill of the colour of its branch, its bar says « Planifier », and the month turns to the next',
     (tester) async {
       await pumpApp(tester, server(), user: chil, location: '/explos');
       await wholePage(tester);
@@ -498,6 +498,14 @@ void main() {
         'Réunion 14-18 | 14-18',
         'Réunion 14-18 | 14-18',
       ]);
+
+      expect(
+        find.descendant(
+          of: find.byType(EventBar),
+          matching: find.text('Planifier'),
+        ),
+        findsNWidgets(4),
+      );
 
       /// « Meute (louveteaux) » for each section an activity of the list tells of.
       List<String> sent(int bar) => [
@@ -540,7 +548,7 @@ void main() {
     (tester) async {
       await pumpApp(tester, server(), user: chil, location: '/explos');
       await wholePage(tester);
-      await press(tester, find.byType(EventBar).last);
+      await press(tester, find.text('Planifier').last);
       expect(find.text('Envoyer en explo'), findsNWidgets(2));
       expect(find.text('dim. 25/10 · 14:00 – 18:00'), findsOneWidget);
       expect(

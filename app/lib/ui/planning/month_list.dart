@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../icons.dart';
 import '../messages.dart';
 import '../rooms/event_colors.dart';
 import 'meeting_texts.dart';
@@ -85,7 +86,8 @@ class DayRow extends StatelessWidget {
 }
 
 /// What a day of the list holds, in its [colors]: its title, then its detail, between what leads it
-/// and what trails it. A tap opens it on its [details], given while it is open.
+/// and what trails it. A tap opens it on its [details], given while it is open, or does what
+/// [action] says at the end of the bar.
 class EventBar extends StatelessWidget {
   const EventBar({
     super.key,
@@ -94,6 +96,7 @@ class EventBar extends StatelessWidget {
     required this.title,
     required this.detail,
     this.trailing,
+    this.action,
     this.onTap,
     this.details,
   });
@@ -103,6 +106,7 @@ class EventBar extends StatelessWidget {
   final String title;
   final String detail;
   final Widget? trailing;
+  final String? action;
   final VoidCallback? onTap;
   final Widget? details;
 
@@ -132,6 +136,7 @@ class EventBar extends StatelessWidget {
                 const SizedBox(width: 8),
               ],
               Flexible(
+                fit: action == null ? FlexFit.loose : FlexFit.tight,
                 child: Text.rich(
                   TextSpan(
                     text: title,
@@ -151,6 +156,15 @@ class EventBar extends StatelessWidget {
               if (trailing case final trailing?) ...[
                 const SizedBox(width: 8),
                 trailing,
+              ],
+              if (action case final action?) ...[
+                const SizedBox(width: 8),
+                Text(
+                  action,
+                  style: theme.textTheme.labelLarge?.copyWith(color: ink),
+                ),
+                const SizedBox(width: 2),
+                Icon(LineIcons.caretRight, size: 18, color: ink),
               ],
             ],
           ),

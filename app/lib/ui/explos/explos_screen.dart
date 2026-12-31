@@ -262,6 +262,7 @@ class _ExplosScreenState extends State<ExplosScreen> with ReloadsWhenBack {
               colors: colors(a),
               title: a.title,
               detail: hours(a) ?? '',
+              action: 'Planifier',
               onTap: () => _plan(page, a),
               details: switch (sent(a)) {
                 [] => null,
