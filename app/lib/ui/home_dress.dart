@@ -591,6 +591,22 @@ class HomeDress {
         (color: Color(0xFF0A1F2C), top: 128),
       ],
     ),
+    Feast.patrick => const HomeDress._(
+      Feast.patrick,
+      ground: Color(0xFF123524),
+      dark: true,
+      ink: Color(0xFFF1F7E8),
+      soft: Color(0xFFBFD9C6),
+      line: Color(0xFFFFD23A),
+      hello: 'Bonne Saint-Patrick',
+      wish: 'Aujourd’hui, tout le monde est un peu irlandais.',
+      scattered: 6,
+      sceneHeight: 146,
+      hills: [
+        (color: Color(0xFF1A4A33), top: 98),
+        (color: Color(0xFF0F2F20), top: 124),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),

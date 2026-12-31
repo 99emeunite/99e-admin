@@ -45,6 +45,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | Mardi gras, 47 jours avant Pâques | Carnaval |
 | 22 février | Journée mondiale du scoutisme |
 | 14 mars | Jour de π |
+| 17 mars | Saint-Patrick |
 | 1er avril | Poisson d'avril |
 | Dimanche de Pâques | Pâques |
 | 22 avril | Jour de la Terre |
