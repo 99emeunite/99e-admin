@@ -1,0 +1,299 @@
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'home_dress.dart';
+
+/// A row of crests as its decor sees it: the crests are [pitch] apart from the left of the row,
+/// their middle [crestY] under its top, and the page goes on [before] and [after] its two ends.
+typedef RowFrame = ({
+  int index,
+  bool last,
+  int columns,
+  int crests,
+  double before,
+  double after,
+});
+
+const pitch = 112.0;
+const crestY = 44.0;
+const _crest = 36.0;
+
+/// Half of what parts two rows.
+const _between = 8.0;
+
+double _crestX(int column) => column * pitch + 48;
+
+/// What a dress runs behind a row of crests ([over]: in front of it).
+class RowDecorPainter extends CustomPainter {
+  const RowDecorPainter(this.decor, this.frame, {this.over = false});
+
+  final RowDecor decor;
+  final RowFrame frame;
+  final bool over;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    switch (decor) {
+      case RowDecor.trail when !over:
+        _dashed(
+          canvas,
+          _serpentine(size),
+          Paint()
+            ..color = const Color(0xFF46A356)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.4
+            ..strokeCap = StrokeCap.round,
+          7,
+          6,
+        );
+      case RowDecor.tracks when !over:
+        _tracks(canvas, _serpentine(size));
+      case RowDecor.garland when !over:
+        _garland(canvas, size);
+      case RowDecor.strings when !over:
+        _strings(canvas, size);
+      case RowDecor.bowTies when over:
+        for (var c = 0; c < frame.crests; c++) {
+          _bowTie(canvas, Offset(_crestX(c), crestY + _crest + 1));
+        }
+      default:
+    }
+  }
+
+  /// A line that comes along the top of the row and goes down one of its sides, the left and the
+  /// right in turn, to the top of the next row; from under the last one, back to the middle.
+  Path _serpentine(Size size) {
+    const turn = 14.0;
+    final left = -min(frame.before - 6, 18.0);
+    final right = size.width + min(frame.after - 6, 18.0);
+    const top = -_between;
+    final bottom = size.height + _between;
+    final leftward = frame.index.isEven;
+    final (from, side, into) = leftward
+        ? (right, left, turn)
+        : (left, right, -turn);
+    final path = Path()
+      ..moveTo(frame.index == 0 ? size.width + frame.after : from - into, top)
+      ..lineTo(side + into, top)
+      ..quadraticBezierTo(side, top, side, top + turn)
+      ..lineTo(side, bottom - turn)
+      ..quadraticBezierTo(side, bottom, side + into, bottom);
+    if (frame.last) {
+      final middle = size.width / 2;
+      path
+        ..lineTo(middle - into, bottom)
+        ..quadraticBezierTo(middle, bottom, middle, bottom + turn)
+        ..lineTo(middle, bottom + 30);
+    }
+    return path;
+  }
+
+  void _dashed(Canvas canvas, Path path, Paint paint, double on, double off) {
+    for (final metric in path.computeMetrics()) {
+      for (var at = 0.0; at < metric.length; at += on + off) {
+        canvas.drawPath(metric.extractPath(at, at + on), paint);
+      }
+    }
+  }
+
+  void _tracks(Canvas canvas, Path path) {
+    final paint = Paint()..color = const Color(0xFFB3A8DC);
+    var step = 0;
+    for (final metric in path.computeMetrics()) {
+      for (var at = 4.0; at < metric.length; at += 15) {
+        final tangent = metric.getTangentForOffset(at)!;
+        canvas
+          ..save()
+          ..translate(tangent.position.dx, tangent.position.dy)
+          ..rotate(-tangent.angle + pi / 2)
+          ..translate(step.isEven ? -5 : 5, 0)
+          ..drawOval(
+            Rect.fromCenter(center: const Offset(0, 2), width: 6, height: 5.4),
+            paint,
+          );
+        for (final (x, y) in [
+          (-3.4, -2.6),
+          (-1.2, -4.6),
+          (1.2, -4.6),
+          (3.4, -2.6),
+        ]) {
+          canvas.drawOval(
+            Rect.fromCenter(center: Offset(x, y), width: 2.8, height: 3.6),
+            paint,
+          );
+        }
+        canvas.restore();
+        step++;
+      }
+    }
+  }
+
+  void _garland(Canvas canvas, Size size) {
+    const high = -20.0;
+    const low = 2.0;
+    final swags = Path();
+    final knots = <double>[];
+    var x = -8 - (frame.before / pitch).ceil() * pitch;
+    swags.moveTo(x, high);
+    while (x < size.width + frame.after) {
+      swags.quadraticBezierTo(x + pitch / 2, low, x + pitch, high);
+      x += pitch;
+      knots.add(x);
+    }
+    final branch = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 9
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF2C7A3A);
+    canvas.drawPath(swags, branch);
+    _dashed(
+      canvas,
+      swags,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9
+        ..color = const Color(0xFF46A356),
+      5,
+      6,
+    );
+    _dashed(
+      canvas,
+      swags,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0xFF8FCF7A),
+      3,
+      5,
+    );
+    final red = Paint()..color = const Color(0xFFE8443A);
+    final darkRed = Paint()..color = const Color(0xFFC4352C);
+    for (final knot in knots) {
+      final at = Offset(knot, high + 1);
+      for (final way in [-1.0, 1.0]) {
+        canvas
+          ..drawPath(
+            Path()
+              ..moveTo(at.dx, at.dy)
+              ..relativeLineTo(way * 9, -6)
+              ..relativeLineTo(0, 12)
+              ..close(),
+            red,
+          )
+          ..drawPath(
+            Path()
+              ..moveTo(at.dx + way, at.dy + 1)
+              ..relativeLineTo(way * 4, 10)
+              ..relativeLineTo(-way * 4, -2)
+              ..close(),
+            darkRed,
+          );
+      }
+      canvas.drawCircle(at, 2.8, darkRed);
+    }
+    final gold = Paint()..color = const Color(0xFFFFC94F);
+    final thread = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = const Color(0xFFD19A1F);
+    final top = crestY - _crest;
+    for (var c = 0; c < frame.crests; c++) {
+      final x = _crestX(c);
+      canvas
+        ..drawLine(Offset(x, low - 8), Offset(x, top - 7), thread)
+        ..drawCircle(Offset(x, top - 8), 3, thread)
+        ..drawRRect(
+          RRect.fromLTRBR(
+            x - 6,
+            top - 6,
+            x + 6,
+            top + 2,
+            const Radius.circular(2),
+          ),
+          gold,
+        );
+    }
+  }
+
+  void _strings(Canvas canvas, Size size) {
+    final knot = Paint()..color = const Color(0xFF8A97AB);
+    final string = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF9FB4CC);
+    final under = crestY + _crest;
+    for (var c = 0; c < frame.crests; c++) {
+      final x = _crestX(c);
+      final wave = Path()..moveTo(x, under + 4);
+      for (var y = under + 4; y < size.height + _between; y += 18) {
+        wave.relativeQuadraticBezierTo(6, 9, 0, 18);
+      }
+      canvas
+        ..drawPath(wave, string)
+        ..drawPath(
+          Path()
+            ..moveTo(x - 4.6, under + 7)
+            ..lineTo(x, under - 2)
+            ..lineTo(x + 4.6, under + 7)
+            ..close(),
+          knot,
+        );
+    }
+  }
+
+  void _bowTie(Canvas canvas, Offset at) {
+    final white = Paint()..color = Colors.white;
+    final black = Paint()..color = const Color(0xFF080B18);
+    final sheen = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF4A5870);
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..scale(1.2);
+    for (final way in [-1.0, 1.0]) {
+      canvas
+        ..save()
+        ..scale(way, 1)
+        ..drawPath(
+          Path()
+            ..moveTo(12, -8)
+            ..lineTo(0, 1)
+            ..lineTo(17, 5)
+            ..close(),
+          white,
+        )
+        ..drawPath(
+          Path()
+            ..moveTo(1.6, 0)
+            ..cubicTo(5, -5.4, 11, -7.4, 12.4, -5.4)
+            ..lineTo(12.4, 5.4)
+            ..cubicTo(11, 7.4, 5, 5.4, 1.6, 0)
+            ..close(),
+          black,
+        )
+        ..drawPath(
+          Path()
+            ..moveTo(10.4, -3.4)
+            ..quadraticBezierTo(7, -2, 4.6, -1.4),
+          sheen,
+        )
+        ..restore();
+    }
+    canvas
+      ..drawRRect(
+        RRect.fromLTRBR(-2.6, -3, 2.6, 3, const Radius.circular(1.6)),
+        black,
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(RowDecorPainter old) =>
+      old.decor != decor || old.frame != frame || old.over != over;
+}

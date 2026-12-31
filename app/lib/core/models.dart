@@ -11,6 +11,7 @@ class User {
     required this.unitStaff,
     this.branch,
     this.totem,
+    this.birthday,
     required this.hasPassword,
     this.googleEmail,
   });
@@ -26,6 +27,7 @@ class User {
       _ => null,
     },
     totem: j['totem'] as String?,
+    birthday: j['birthday'] as String?,
     hasPassword: j['hasPassword'] == true,
     googleEmail: j['googleEmail'] as String?,
   );
@@ -44,6 +46,10 @@ class User {
 
   /// Desk's, of the member the account is linked to; never their louveteau totem.
   final String? totem;
+
+  /// The month and the day (MM-DD) the member the account is linked to was born; as [unitStaff],
+  /// null for every account the administration lists.
+  final String? birthday;
   final bool hasPassword;
 
   /// The Google account linked to this one, null when none is.
@@ -57,6 +63,7 @@ class User {
     'unitStaff': unitStaff,
     'branch': branch?.name,
     'totem': totem,
+    'birthday': birthday,
     'hasPassword': hasPassword,
     'googleEmail': googleEmail,
   };

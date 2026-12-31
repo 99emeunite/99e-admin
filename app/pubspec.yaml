@@ -42,6 +42,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/bar/
+    - assets/home/
     - assets/logos/
     - assets/modules/
   fonts:

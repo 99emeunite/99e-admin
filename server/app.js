@@ -49,17 +49,22 @@ function password(v, field = 'password') {
   return v;
 }
 
-export const publicUser = (u, db) => ({
-  id: u.id,
-  email: u.email,
-  name: u.name,
-  isAdmin: !!u.is_admin,
-  unitStaff: comptaRights(db, u.id).unitStaff,
-  branch: accountBranch(db, u.id),
-  totem: db.prepare('SELECT totem FROM people WHERE user_id = ?').get(u.id)?.totem ?? null,
-  hasPassword: u.password_hash !== '',
-  googleEmail: db.prepare('SELECT email FROM google_identities WHERE user_id = ?').get(u.id)?.email ?? null,
-});
+export const publicUser = (u, db) => {
+  const person = db.prepare('SELECT totem, birth_date FROM people WHERE user_id = ?').get(u.id);
+  return {
+    id: u.id,
+    email: u.email,
+    name: u.name,
+    isAdmin: !!u.is_admin,
+    unitStaff: comptaRights(db, u.id).unitStaff,
+    branch: accountBranch(db, u.id),
+    totem: person?.totem ?? null,
+    // The month and the day alone: the home page dresses for the birthday, it does not tell the age.
+    birthday: person?.birth_date?.slice(5) || null,
+    hasPassword: u.password_hash !== '',
+    googleEmail: db.prepare('SELECT email FROM google_identities WHERE user_id = ?').get(u.id)?.email ?? null,
+  };
+};
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',

@@ -489,6 +489,12 @@ describe('Desk import', () => {
     assert.deepEqual([await totem(tokens.Baloo), await totem(tokens.Mowgli), await totem(admin)], ['Ours brun', null, null]);
   });
 
+  test('an account is told the day and the month its member was born, for the home page to dress for their birthday: not the year, and nothing when it is linked to no member', async () => {
+    const { call, admin, tokens } = await startUnit(servers);
+    const birthday = async (token) => (await call('/api/me', { token })).data.user.birthday;
+    assert.deepEqual([await birthday(tokens.Baloo), await birthday(tokens.Mowgli), await birthday(admin)], ['05-06', '03-04', null]);
+  });
+
   test('an animateur invited by name has the account they open with the code linked to them, and is invited once', async () => {
     const { call, register, admin, importDesk, sections, people } = await start();
     await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur'), line(kaa, 'meute', 'Animateur')), true);

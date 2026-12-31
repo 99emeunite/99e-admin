@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/attestations_pdf.dart';
 import '../core/bank_statement.dart';
 import '../core/epc.dart';
+import '../core/feasts.dart';
 import '../core/models.dart';
 import '../core/receipt_reading.dart';
 import '../core/shrink.dart';
@@ -193,6 +194,9 @@ class AppState extends ChangeNotifier {
       // Offline, the account last seen stays; a session the server no longer knows has ended.
     }
   }
+
+  /// What the home page dresses for today.
+  Feast? get feast => feastOn(now(), birthday: user?.birthday);
 
   Future<void> setBrightness(Brightness? brightness) async {
     _brightness.value = brightness;

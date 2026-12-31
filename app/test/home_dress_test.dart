@@ -1,0 +1,246 @@
+import 'package:admin_scouts/core/feasts.dart';
+import 'package:admin_scouts/ui/home_dress.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support.dart';
+
+/// A drawing of a dress, by its name in assets/home: under the fold too, where a long page puts
+/// its scene.
+Finder _drawing(String name) => find.byWidgetPredicate(
+  (w) =>
+      w is SvgPicture &&
+      (w.bytesLoader as SvgAssetLoader).assetName == 'assets/home/$name.svg',
+  skipOffstage: false,
+);
+
+const _phone = Size(400, 800);
+const _desk = Size(1100, 800);
+
+/// The home page on [day], on a [screen] of that size.
+Future<void> _open(
+  WidgetTester tester,
+  DateTime day, {
+  Map<String, dynamic>? user,
+  Size screen = _phone,
+}) async {
+  user ??= userJson(id: 2, name: 'Baloo', isAdmin: false);
+  final server = FakeServer({
+    'GET /api/me': (_) => (200, {'user': user}),
+    'GET /api/auth/status': (_) => (200, status()),
+  });
+  tester.view.physicalSize = screen * tester.view.devicePixelRatio;
+  addTearDown(tester.view.resetPhysicalSize);
+  await pumpApp(tester, server, user: user, now: () => day);
+  await tester.binding.setSurfaceSize(screen);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets(
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, World Scout Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    (tester) async {
+      for (final (day, feast, greeting, wish) in [
+        (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
+        (
+          DateTime(2026, 2, 22),
+          'scoutisme',
+          'Bonne fête du scoutisme',
+          'Aujourd’hui, on porte son foulard !',
+        ),
+        (
+          DateTime(2026, 4, 5),
+          'paques',
+          'Joyeuses Pâques',
+          'Bonne chasse aux œufs !',
+        ),
+        (
+          DateTime(2027, 3, 28),
+          'paques',
+          'Joyeuses Pâques',
+          'Bonne chasse aux œufs !',
+        ),
+        (
+          DateTime(2026, 12, 6),
+          'nicolas',
+          'Bonne Saint-Nicolas',
+          'As-tu été sage cette année ?',
+        ),
+        (
+          DateTime(2026, 12, 25),
+          'noel',
+          'Joyeux Noël',
+          'Paix et joie à toi et aux tiens.',
+        ),
+        (
+          DateTime(2026, 12, 31, 20),
+          'sylvestre',
+          'Bon réveillon',
+          'Merci pour tout ce que tu as donné cette année.',
+        ),
+      ]) {
+        await _open(tester, day);
+        expect(find.text('$greeting, Baloo !'), findsOneWidget);
+        expect(find.text(wish), findsOneWidget);
+        expect(_drawing('${feast}_scene'), findsOneWidget);
+      }
+      // On the signpost of New Year's Day, the last of them.
+      await _open(tester, DateTime(2027));
+      expect(find.text('2027', skipOffstage: false), findsOneWidget);
+
+      await _open(tester, DateTime(2026, 4, 6, 10));
+      expect(find.text('Bonjour Baloo'), findsOneWidget);
+      expect(find.byType(HomeScene, skipOffstage: false), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a season dresses the home page for a week from the day of its equinox or solstice',
+    (tester) async {
+      for (final (day, greeting) in [
+        (DateTime(2026, 3, 19), 'Bonjour Baloo'),
+        (DateTime(2026, 3, 20), 'Bon printemps, Baloo !'),
+        (DateTime(2026, 3, 26), 'Bon printemps, Baloo !'),
+        (DateTime(2026, 3, 27), 'Bonjour Baloo'),
+        (DateTime(2026, 6, 23), 'Bon été, Baloo !'),
+        (DateTime(2026, 9, 25), 'Bon automne, Baloo !'),
+        (DateTime(2026, 12, 23), 'Bon hiver, Baloo !'),
+        (DateTime(2027, 12, 24), 'Bon hiver, Baloo !'),
+      ]) {
+        await _open(tester, day.add(const Duration(hours: 10)));
+        expect(find.text(greeting), findsOneWidget);
+      }
+    },
+  );
+
+  testWidgets(
+    'the feast of the day comes before the season, and the birthday of the member the account is linked to before both: on 28 February for who was born on the 29th, in a year without one',
+    (tester) async {
+      Map<String, dynamic> born(String? birthday) =>
+          userJson(id: 2, name: 'Baloo', isAdmin: false, birthday: birthday);
+      for (final (day, birthday, greeting) in [
+        (DateTime(2026, 12, 25, 10), null, 'Joyeux Noël, Baloo !'),
+        (DateTime(2026, 12, 25, 10), '12-25', 'Bon anniversaire, Baloo !'),
+        (DateTime(2026, 6, 22, 10), '06-22', 'Bon anniversaire, Baloo !'),
+        (DateTime(2026, 6, 22, 10), '06-23', 'Bon été, Baloo !'),
+        (DateTime(2027, 2, 28, 10), '02-29', 'Bon anniversaire, Baloo !'),
+        (DateTime(2028, 2, 28, 10), '02-29', 'Bonjour Baloo'),
+        (DateTime(2028, 2, 29, 10), '02-29', 'Bon anniversaire, Baloo !'),
+      ]) {
+        await _open(tester, day, user: born(birthday));
+        expect(find.text(greeting), findsOneWidget);
+      }
+      expect(
+        find.text('Toute la 99e te souhaite une belle journée.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'the home page and its bar wear the colours of the dress, the same on a light and on a dark device; the other pages keep the app’s',
+    (tester) async {
+      Color ground() =>
+          Theme.of(tester.element(find.byType(AppBar))).colorScheme.surface;
+      for (final device in Brightness.values) {
+        tester.platformDispatcher.platformBrightnessTestValue = device;
+        addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+        await _open(tester, DateTime(2026, 12, 25, 10));
+        expect(ground(), const Color(0xFF0C1F45));
+        expect(
+          Theme.of(tester.element(find.text('Compta'))).brightness,
+          Brightness.dark,
+        );
+        await tester.tap(find.byTooltip('Mon compte'));
+        await tester.pumpAndSettle();
+        expect(
+          Theme.of(tester.element(find.byType(AppBar))).brightness,
+          device,
+        );
+        expect(ground(), isNot(const Color(0xFF0C1F45)));
+        await tester.tap(find.byTooltip('Modules'));
+        await tester.pumpAndSettle();
+
+        await _open(tester, DateTime(2026, 4, 5, 10));
+        expect(ground(), const Color(0xFFDCEFF8));
+        expect(
+          Theme.of(tester.element(find.text('Compta'))).brightness,
+          Brightness.light,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'the ornament beside the greeting gives way when the greeting and the wish need the width',
+    (tester) async {
+      await _open(tester, DateTime(2026, 6, 22, 10), screen: _desk);
+      expect(find.text('Bon été, Baloo !'), findsOneWidget);
+      expect(_drawing('ete_header'), findsOneWidget);
+
+      await _open(
+        tester,
+        DateTime(2026, 6, 22, 10),
+        screen: _desk,
+        user: userJson(
+          id: 2,
+          name: 'Baloo',
+          isAdmin: false,
+          totem: 'Ours brun attentif et patient',
+        ),
+      );
+      expect(
+        find.text('Bon été, Ours brun attentif et patient !'),
+        findsOneWidget,
+      );
+      expect(_drawing('ete_header'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a dress scatters its small things between the crests of each row and at its sides, as many rows and columns as the member has modules and the page is wide',
+    (tester) async {
+      Finder scattered() => find.byWidgetPredicate(
+        (w) =>
+            w is SvgPicture &&
+            RegExp(
+              r'assets/home/automne_\d\.svg',
+            ).hasMatch((w.bytesLoader as SvgAssetLoader).assetName),
+      );
+      // Ten modules: three rows of three and one alone, each with a thing at both sides.
+      await _open(tester, DateTime(2026, 9, 25, 10));
+      expect(find.text('Cotisations'), findsNothing);
+      expect(scattered(), findsNWidgets(4 * (2 + 2)));
+
+      // Twelve modules six abreast, on a screen wide enough to leave room at both sides.
+      await _open(
+        tester,
+        DateTime(2026, 9, 25, 10),
+        screen: _desk,
+        user: userJson(id: 2, name: 'Baloo', isAdmin: false, unitStaff: true),
+      );
+      expect(find.text('Cotisations'), findsOneWidget);
+      expect(scattered(), findsNWidgets(2 * (5 + 2)));
+    },
+  );
+
+  testWidgets('every drawing a dress names is one the app draws', (
+    tester,
+  ) async {
+    for (final feast in Feast.values) {
+      final dress = HomeDress.of(feast);
+      for (final part in [
+        'scene',
+        if (dress.header != null) 'header',
+        if (dress.strip != null) 'top',
+        for (var i = 1; i <= dress.scattered; i++) '$i',
+      ]) {
+        final drawing = await tester.runAsync(
+          () => vg.loadPicture(SvgAssetLoader(dress.asset(part)), null),
+        );
+        expect(drawing!.size.isEmpty, isFalse, reason: dress.asset(part));
+      }
+    }
+  });
+}

@@ -1,0 +1,73 @@
+import 'holidays.dart';
+
+/// A day the home page dresses for.
+enum Feast {
+  nouvelAn,
+  scoutisme,
+  paques,
+  printemps,
+  ete,
+  automne,
+  nicolas,
+  hiver,
+  noel,
+  sylvestre,
+  anniversaire,
+}
+
+const _seasons = [Feast.printemps, Feast.ete, Feast.automne, Feast.hiver];
+
+/// What the home page dresses for on [day] of the device's calendar: the birthday ([birthday], as
+/// MM-DD) of the member the account is linked to, else the feast of the day, else the season that
+/// began within the week.
+Feast? feastOn(DateTime day, {String? birthday}) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  final monthDay = '${two(day.month)}-${two(day.day)}';
+  // Born on 29 February: the 28th of a year without one.
+  final leap = DateTime(day.year, 2, 29).month == 2;
+  if (birthday == monthDay ||
+      birthday == '02-29' && monthDay == '02-28' && !leap) {
+    return Feast.anniversaire;
+  }
+  final feast = switch (monthDay) {
+    '01-01' => Feast.nouvelAn,
+    '02-22' => Feast.scoutisme,
+    '12-06' => Feast.nicolas,
+    '12-25' => Feast.noel,
+    '12-31' => Feast.sylvestre,
+    _ => null,
+  };
+  if (feast != null) return feast;
+  final easter = easterOf(day.year);
+  if (day.month == easter.month && day.day == easter.day) return Feast.paques;
+  final date = DateTime.utc(day.year, day.month, day.day);
+  for (final (i, season) in _seasons.indexed) {
+    final began = _seasonStart(day.year, i);
+    final since = date
+        .difference(DateTime.utc(began.year, began.month, began.day))
+        .inDays;
+    if (since >= 0 && since < 7) return season;
+  }
+  return null;
+}
+
+/// When the March equinox, the June solstice, the September equinox or the December solstice
+/// ([index] 0 to 3) of [year] falls on the device's clock.
+DateTime _seasonStart(int year, int index) {
+  // Meeus, Astronomical Algorithms, table 27.B: the mean instant in Julian days, within a quarter
+  // of an hour of the true one from the year 1000 to 3000.
+  const mean = [
+    [2451623.80984, 365242.37404, 0.05169, -0.00411, -0.00057],
+    [2451716.56767, 365241.62603, 0.00325, 0.00888, -0.00030],
+    [2451810.21715, 365242.01767, -0.11575, 0.00337, 0.00078],
+    [2451900.05952, 365242.74049, -0.06223, -0.00823, 0.00032],
+  ];
+  final y = (year - 2000) / 1000;
+  final [a, b, c, d, e] = mean[index];
+  final julian = a + y * (b + y * (c + y * (d + y * e)));
+  // 2440587.5: the Julian day of 1 January 1970 at 0:00 UTC.
+  return DateTime.fromMillisecondsSinceEpoch(
+    ((julian - 2440587.5) * 86400000).round(),
+    isUtc: true,
+  ).toLocal();
+}

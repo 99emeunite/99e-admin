@@ -5,8 +5,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_info.dart';
+import '../core/feasts.dart';
 import '../core/models.dart';
 import 'branch_logo.dart';
+import 'home_dress.dart';
 import 'icons.dart';
 import 'modules.dart';
 import 'notifications_screen.dart';
@@ -21,7 +23,8 @@ class ModeMemory {
 }
 
 /// The usual frame: the modules, from the home page, the notifications and the member's account.
-class Shell extends StatelessWidget {
+/// On the home page, it is dressed for the feast of the day as the page is.
+class Shell extends StatefulWidget {
   const Shell({
     super.key,
     required this.location,
@@ -34,8 +37,30 @@ class Shell extends StatelessWidget {
   final Widget child;
 
   @override
+  State<Shell> createState() => _ShellState();
+}
+
+class _ShellState extends State<Shell> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Left open on a feast's eve, the app may come back to the front on the day.
+    _lifecycle = AppLifecycleListener(onResume: () => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final Shell(:location, :memory, :child) = widget;
     memory.usual = location;
+    final feast = location == '/' ? context.app.feast : null;
     final module = modules
         .where((m) => location == m.path || location.startsWith('${m.path}/'))
         .firstOrNull;
@@ -46,45 +71,62 @@ class Shell extends StatelessWidget {
       onPopInvokedWithResult: (popped, _) {
         if (!popped) context.go('/');
       },
-      child: Scaffold(
-        appBar: PageBar(
-          leading: location == '/'
-              ? const Center(child: UnitLogo(size: 36))
-              : Center(
-                  child: BarButton(
-                    tooltip: 'Modules',
-                    icon: 'modules',
-                    onPressed: () => context.go('/'),
+      child: _Dressed(
+        feast: feast,
+        child: Scaffold(
+          appBar: PageBar(
+            leading: location == '/'
+                ? const Center(child: UnitLogo(size: 36))
+                : Center(
+                    child: BarButton(
+                      tooltip: 'Modules',
+                      icon: 'modules',
+                      onPressed: () => context.go('/'),
+                    ),
                   ),
-                ),
-          title: Text(
-            module?.name ??
-                switch (location) {
-                  '/account' => 'Mon compte',
-                  notificationsPath => 'Notifications',
-                  _ => appName,
-                },
-          ),
-          actions: [
-            if (context.app.user?.isAdmin ?? false)
-              _AdminModeButton(memory: memory),
-            NotificationsButton(location: location),
-            BarButton(
-              tooltip: 'Mon compte',
-              icon: switch (context.app.user?.branch) {
-                null => 'account',
-                Branch.route || Branch.iama => 'account_route',
-                final branch => 'account_${branch.name}',
-              },
-              isSelected: location == '/account',
-              onPressed: () => context.go('/account'),
+            title: Text(
+              module?.name ??
+                  switch (location) {
+                    '/account' => 'Mon compte',
+                    notificationsPath => 'Notifications',
+                    _ => appName,
+                  },
             ),
-          ],
+            actions: [
+              if (context.app.user?.isAdmin ?? false)
+                _AdminModeButton(memory: memory),
+              NotificationsButton(location: location),
+              BarButton(
+                tooltip: 'Mon compte',
+                icon: switch (context.app.user?.branch) {
+                  null => 'account',
+                  Branch.route || Branch.iama => 'account_route',
+                  final branch => 'account_${branch.name}',
+                },
+                isSelected: location == '/account',
+                onPressed: () => context.go('/account'),
+              ),
+            ],
+          ),
+          body: child,
         ),
-        body: child,
       ),
     );
   }
+}
+
+/// [child] in the colours of the dress of [feast], when there is one.
+class _Dressed extends StatelessWidget {
+  const _Dressed({required this.feast, required this.child});
+
+  final Feast? feast;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => switch (feast) {
+    null => child,
+    final feast => Theme(data: HomeDress.of(feast).theme, child: child),
+  };
 }
 
 /// The admin mode: the accounts with their invites, and what the server is connected to, under a bar of its own

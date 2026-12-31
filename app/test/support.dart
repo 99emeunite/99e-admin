@@ -101,6 +101,7 @@ Map<String, dynamic> userJson({
   bool unitStaff = false,
   String? branch,
   String? totem,
+  String? birthday,
   bool hasPassword = true,
   String? googleEmail,
 }) => {
@@ -111,6 +112,7 @@ Map<String, dynamic> userJson({
   'unitStaff': unitStaff,
   'branch': branch,
   'totem': totem,
+  'birthday': birthday,
   'hasPassword': hasPassword,
   'googleEmail': googleEmail,
 };

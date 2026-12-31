@@ -1,0 +1,375 @@
+import 'dart:math';
+
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/feasts.dart';
+import 'theme.dart';
+
+/// What runs along the rows of crests, drawn to their number and to the page's width.
+enum RowDecor { none, trail, garland, tracks, strings, bowTies }
+
+/// Where the small things of a dress are scattered: between the crests of a row, at its sides.
+enum Scatter { between, sides, both }
+
+/// A hill of the scene at the foot of the page: its [color], and how far under the scene's top it
+/// meets both sides, where it goes on level to the edges of a wider page.
+typedef Hill = ({Color color, double top});
+
+/// How the home page dresses for a [Feast]: the same on a light and on a dark device.
+class HomeDress {
+  const HomeDress._(
+    this.feast, {
+    required this.ground,
+    this.dark = false,
+    this.ink,
+    this.soft,
+    this.line,
+    required this.hello,
+    required this.wish,
+    this.header,
+    this.strip,
+    required this.scattered,
+    this.scatter = Scatter.both,
+    this.scatterSize = const Size.square(32),
+    this.rows = RowDecor.none,
+    required this.sceneHeight,
+    required this.hills,
+  });
+
+  final Feast feast;
+  final Color ground;
+  final bool dark;
+  final Color? ink;
+  final Color? soft;
+  final Color? line;
+
+  /// Before the member's name.
+  final String hello;
+
+  /// Under the greeting, « {year} » standing for the year.
+  final String wish;
+
+  /// The size of the ornament beside the greeting, of a dress that has one.
+  final Size? header;
+
+  /// The size of what repeats under the bar, of a dress that has it.
+  final Size? strip;
+
+  /// How many small things the dress has to scatter.
+  final int scattered;
+  final Scatter scatter;
+  final Size scatterSize;
+  final RowDecor rows;
+
+  /// Of the scene as drawn, 390 wide.
+  final double sceneHeight;
+  final List<Hill> hills;
+
+  String asset(String part) => 'assets/home/${feast.name}_$part.svg';
+
+  ThemeData get theme {
+    final scheme = schemeOf(dark ? Brightness.dark : Brightness.light);
+    return themeOf(
+      scheme.copyWith(
+        surface: ground,
+        onSurface: ink,
+        onSurfaceVariant: soft,
+        outline: line,
+      ),
+    );
+  }
+
+  static HomeDress of(Feast feast) => switch (feast) {
+    Feast.paques => const HomeDress._(
+      Feast.paques,
+      ground: Color(0xFFDCEFF8),
+      hello: 'Joyeuses Pâques',
+      wish: 'Bonne chasse aux œufs !',
+      header: Size(72, 44),
+      scattered: 6,
+      scatter: Scatter.between,
+      rows: RowDecor.trail,
+      sceneHeight: 116,
+      hills: [
+        (color: Color(0xFF8FCF7A), top: 38),
+        (color: Color(0xFF46A356), top: 60),
+        (color: Color(0xFF2C7A3A), top: 102),
+      ],
+    ),
+    Feast.noel => const HomeDress._(
+      Feast.noel,
+      ground: Color(0xFF0C1F45),
+      dark: true,
+      ink: Color(0xFFE8EEF7),
+      soft: Color(0xFFB4C6DE),
+      line: Color(0xFFCFE0FA),
+      hello: 'Joyeux Noël',
+      wish: 'Paix et joie à toi et aux tiens.',
+      header: Size(48, 48),
+      scattered: 3,
+      rows: RowDecor.garland,
+      sceneHeight: 132,
+      hills: [
+        (color: Color(0xFFB9CFE8), top: 54),
+        (color: Color(0xFFEEF5FB), top: 82),
+        (color: Color(0xFFCFDFF0), top: 118),
+      ],
+    ),
+    Feast.nicolas => const HomeDress._(
+      Feast.nicolas,
+      ground: Color(0xFF2B1D52),
+      dark: true,
+      ink: Color(0xFFEDE8F7),
+      soft: Color(0xFFC6BCE0),
+      line: Color(0xFFD9D0F0),
+      hello: 'Bonne Saint-Nicolas',
+      wish: 'As-tu été sage cette année ?',
+      header: Size(44, 44),
+      scattered: 6,
+      sceneHeight: 118,
+      hills: [(color: Color(0xFF160D2E), top: 72)],
+    ),
+    Feast.scoutisme => const HomeDress._(
+      Feast.scoutisme,
+      ground: Color(0xFFE8F4E4),
+      hello: 'Bonne fête du scoutisme',
+      wish: 'Aujourd’hui, on porte son foulard !',
+      scattered: 6,
+      sceneHeight: 140,
+      hills: [
+        (color: Color(0xFF8FCF7A), top: 60),
+        (color: Color(0xFF46A356), top: 88),
+        (color: Color(0xFF2C7A3A), top: 126),
+      ],
+    ),
+    Feast.printemps => const HomeDress._(
+      Feast.printemps,
+      ground: Color(0xFFEEF7E2),
+      hello: 'Bon printemps',
+      wish: 'Les hirondelles sont de retour… et les shorts aussi 😉',
+      strip: Size(390, 44),
+      scattered: 6,
+      sceneHeight: 116,
+      hills: [
+        (color: Color(0xFFB5E0A0), top: 46),
+        (color: Color(0xFF8FCF7A), top: 72),
+        (color: Color(0xFF46A356), top: 100),
+      ],
+    ),
+    Feast.ete => const HomeDress._(
+      Feast.ete,
+      ground: Color(0xFFDFF1FA),
+      hello: 'Bon été',
+      wish: 'Sors la crème solaire et le chapeau.',
+      header: Size(56, 56),
+      scattered: 4,
+      sceneHeight: 136,
+      hills: [
+        (color: Color(0xFF8FCF7A), top: 54),
+        (color: Color(0xFF6BB7DD), top: 80),
+        (color: Color(0xFF4A9FCA), top: 96),
+      ],
+    ),
+    Feast.automne => const HomeDress._(
+      Feast.automne,
+      ground: Color(0xFFF4EFE4),
+      hello: 'Bon automne',
+      wish: 'Les feuilles tombent, les réunions reprennent.',
+      scattered: 5,
+      sceneHeight: 134,
+      hills: [(color: Color(0xFFC98F3C), top: 112)],
+    ),
+    Feast.hiver => const HomeDress._(
+      Feast.hiver,
+      ground: Color(0xFFECE8F6),
+      hello: 'Bon hiver',
+      wish: 'Qui est passé par ici cette nuit ?',
+      strip: Size(264, 46),
+      scattered: 2,
+      scatter: Scatter.between,
+      rows: RowDecor.tracks,
+      sceneHeight: 142,
+      hills: [
+        (color: Color(0xFFD9D2EE), top: 64),
+        (color: Color(0xFFF7F5FC), top: 92),
+        (color: Color(0xFFD9D2EE), top: 130),
+      ],
+    ),
+    Feast.anniversaire => const HomeDress._(
+      Feast.anniversaire,
+      ground: Color(0xFFE6F3FB),
+      hello: 'Bon anniversaire',
+      wish: 'Toute la 99e te souhaite une belle journée.',
+      header: Size(30, 56),
+      scattered: 4,
+      scatter: Scatter.sides,
+      scatterSize: Size(28, 60),
+      rows: RowDecor.strings,
+      sceneHeight: 84,
+      hills: [(color: Color(0xFF8FCF7A), top: 62)],
+    ),
+    Feast.sylvestre => const HomeDress._(
+      Feast.sylvestre,
+      ground: Color(0xFF101A3A),
+      dark: true,
+      ink: Color(0xFFE8EEF7),
+      soft: Color(0xFFB9C4E0),
+      line: Color(0xFFFFC94F),
+      hello: 'Bon réveillon',
+      wish: 'Merci pour tout ce que tu as donné cette année.',
+      scattered: 4,
+      rows: RowDecor.bowTies,
+      sceneHeight: 140,
+      hills: [(color: Color(0xFF070C20), top: 124)],
+    ),
+    Feast.nouvelAn => const HomeDress._(
+      Feast.nouvelAn,
+      ground: Color(0xFFFFEEE0),
+      hello: 'Bonne année',
+      wish: 'Cap sur {year} !',
+      scattered: 3,
+      sceneHeight: 124,
+      hills: [
+        (color: Color(0xFFDFEAF5), top: 78),
+        (color: Color(0xFFFFFFFF), top: 104),
+        (color: Color(0xFFDFEAF5), top: 118),
+      ],
+    ),
+  };
+}
+
+/// What a dress repeats under the bar, from one side of the page to the other.
+class HomeStrip extends StatelessWidget {
+  const HomeStrip({super.key, required this.dress});
+
+  final HomeDress dress;
+
+  @override
+  Widget build(BuildContext context) {
+    final Size(:width, :height) = dress.strip!;
+    return LayoutBuilder(
+      builder: (_, box) => SizedBox(
+        height: height,
+        child: ClipRect(
+          child: OverflowBox(
+            maxWidth: double.infinity,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < box.maxWidth / width + 1; i++)
+                  SvgPicture.asset(
+                    dress.asset('top'),
+                    width: width,
+                    height: height,
+                    excludeFromSemantics: true,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The scene at the foot of a page [width] wide: as drawn in the middle, no larger than half as big
+/// again, its hills level from there to the page's edges. [year], for the dress that writes it.
+class HomeScene extends StatelessWidget {
+  const HomeScene({
+    super.key,
+    required this.dress,
+    required this.width,
+    required this.year,
+  });
+
+  final HomeDress dress;
+  final double width;
+  final int year;
+
+  static const _drawn = 390.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final scale = min(width / _drawn, 1.5);
+    final height = dress.sceneHeight * scale;
+    // On a board of the signpost, by its middle in the scene as drawn.
+    Widget written(String word, Offset middle, double size) => Positioned(
+      left: width / 2 + (middle.dx - _drawn / 2 - 40) * scale,
+      width: 80 * scale,
+      top: (middle.dy - size / 2) * scale,
+      child: Text(
+        word,
+        textAlign: TextAlign.center,
+        textScaler: TextScaler.noScaling,
+        style: TextStyle(
+          fontFamily: 'BarlowSemiCondensed',
+          fontWeight: FontWeight.w600,
+          fontSize: size * scale,
+          height: 1,
+          color: Colors.white,
+        ),
+      ),
+    );
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: width,
+        height: height,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: CustomPaint(
+                painter: _HillsPainter(
+                  dress.hills,
+                  scale: scale,
+                  drawn: _drawn * scale,
+                ),
+              ),
+            ),
+            Center(
+              child: SvgPicture.asset(
+                dress.asset('scene'),
+                width: _drawn * scale,
+                height: height,
+              ),
+            ),
+            if (dress.feast == Feast.nouvelAn) ...[
+              written('$year', const Offset(309, 68.5), 15),
+              written('CAMPS', const Offset(270, 94), 9.6),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _HillsPainter extends CustomPainter {
+  const _HillsPainter(this.hills, {required this.scale, required this.drawn});
+
+  final List<Hill> hills;
+  final double scale;
+
+  /// The width of the scene itself, in the middle.
+  final double drawn;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = (size.width - drawn) / 2;
+    if (side <= 0) return;
+    for (final hill in hills) {
+      final paint = Paint()..color = hill.color;
+      final top = hill.top * scale;
+      // A hair under the scene, for no seam to show between them.
+      canvas.drawRect(Rect.fromLTRB(0, top, side + 1, size.height), paint);
+      canvas.drawRect(
+        Rect.fromLTRB(size.width - side - 1, top, size.width, size.height),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HillsPainter old) =>
+      old.hills != hills || old.scale != scale || old.drawn != drawn;
+}
