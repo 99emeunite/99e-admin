@@ -860,10 +860,13 @@ class HomeScene extends StatelessWidget {
               ),
             ),
             Center(
-              child: SvgPicture.asset(
-                dress.asset('scene'),
-                width: drawn * scale,
-                height: height,
+              child: ClipRect(
+                clipper: width > drawn * scale ? const _WithinEdges() : null,
+                child: SvgPicture.asset(
+                  dress.asset('scene'),
+                  width: drawn * scale,
+                  height: height,
+                ),
               ),
             ),
             if (dress.occasion == Feast.nouvelAn) ...[
@@ -875,6 +878,19 @@ class HomeScene extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A scene without its two edges, on a page that goes on past them: where they fall between two
+/// pixels of the screen, each of its hills shows through the one drawn over it, as a line down
+/// the scene's side.
+class _WithinEdges extends CustomClipper<Rect> {
+  const _WithinEdges();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(1, 0, size.width - 1, size.height);
+
+  @override
+  bool shouldReclip(_WithinEdges old) => false;
 }
 
 class _HillsPainter extends CustomPainter {
@@ -893,10 +909,10 @@ class _HillsPainter extends CustomPainter {
     for (final hill in hills) {
       final paint = Paint()..color = hill.color;
       final top = hill.top * scale;
-      // A hair under the scene, for no seam to show between them.
-      canvas.drawRect(Rect.fromLTRB(0, top, side + 1, size.height), paint);
+      // Under the scene past the edge it is clipped of, for no seam to show between them.
+      canvas.drawRect(Rect.fromLTRB(0, top, side + 2, size.height), paint);
       canvas.drawRect(
-        Rect.fromLTRB(size.width - side - 1, top, size.width, size.height),
+        Rect.fromLTRB(size.width - side - 2, top, size.width, size.height),
         paint,
       );
     }

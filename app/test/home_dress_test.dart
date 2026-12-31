@@ -6,6 +6,7 @@ import 'package:admin_scouts/data/device_store.dart';
 import 'package:admin_scouts/main.dart';
 import 'package:admin_scouts/ui/home_dress.dart';
 import 'package:admin_scouts/ui/home_rows.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -633,6 +634,47 @@ void main() {
           inInclusiveRange(scene.top - 20, scene.top),
         );
       }
+    },
+  );
+
+  testWidgets(
+    'on a screen wider than the scene, its hills go on level to both edges of the screen with no line down where the scene ends',
+    (tester) async {
+      // Saint Valentine's Day has three hills. At a pixel for a point, the scene ends between two
+      // pixels of this screen.
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await _open(tester, DateTime(2027, 2, 14, 10), screen: _desk);
+      // The drawings load out of the test's clock.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pumpAndSettle();
+      final scene = tester.getRect(find.byType(HomeScene));
+      final side =
+          (scene.width - scene.height * HomeDress.sceneWidth / 140) / 2;
+      expect(side, 257.5);
+
+      final pixels = (await tester.runAsync(() async {
+        final layer = tester.binding.renderViews.single.debugLayer!;
+        final image = await (layer as OffsetLayer).toImage(Offset.zero & _desk);
+        return image.toByteData();
+      }))!;
+      int pixel(int x, int y) =>
+          pixels.getUint32((y * _desk.width.toInt() + x) * 4);
+      // A column that stands out of what is alike at both its sides, by how many pixels high.
+      final lines = <int, int>{};
+      for (final edge in [side, scene.width - side]) {
+        for (var y = scene.top.ceil(); y < scene.bottom; y++) {
+          for (var x = edge.round() - 4; x <= edge.round() + 4; x++) {
+            if (pixel(x - 6, y) == pixel(x + 6, y) &&
+                pixel(x, y) != pixel(x - 6, y)) {
+              lines[x] = (lines[x] ?? 0) + 1;
+            }
+          }
+        }
+      }
+      expect(lines, isEmpty);
     },
   );
 
