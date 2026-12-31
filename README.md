@@ -69,6 +69,7 @@ La page d'accueil et sa barre sont habillées tous les jours, de la même façon
 | 1er et 2 novembre | Día de los Muertos |
 | 11 novembre | 11 novembre |
 | 20 novembre | Journée mondiale de l'enfance |
+| 3 décembre | Journée internationale des personnes handicapées |
 | 6 décembre | Saint-Nicolas |
 | 3e vendredi de décembre | Journée du pull de Noël |
 | 25 décembre | Noël |

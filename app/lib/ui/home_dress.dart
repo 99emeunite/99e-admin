@@ -711,6 +711,19 @@ class HomeDress {
         (color: Color(0xFFC9ECB5), top: 149.5),
       ],
     ),
+    Feast.handicap => const HomeDress._(
+      Feast.handicap,
+      ground: Color(0xFFFFF3DF),
+      hello: 'C’est le 3 décembre',
+      wish: 'Autour du feu, il y a une place pour chacun.',
+      scattered: 3,
+      sceneHeight: 166,
+      hills: [
+        (color: Color(0xFFE6DCAE), top: 84),
+        (color: Color(0xFFC9C27E), top: 116),
+        (color: Color(0xFFAAA35E), top: 150),
+      ],
+    ),
     Feast.paix => const HomeDress._(
       Feast.paix,
       ground: Color(0xFFFCEFE6),
