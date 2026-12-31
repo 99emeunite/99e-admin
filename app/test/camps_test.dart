@@ -139,6 +139,8 @@ Map<String, dynamic> page({
   bool reads = true,
   bool linked = true,
   bool decides = false,
+  int year = 2026,
+  List<int> years = const [2026],
   List<Map<String, dynamic>>? camps,
   List<Map<String, dynamic>> planned = const [],
 }) => {
@@ -146,6 +148,8 @@ Map<String, dynamic> page({
   'decides': decides,
   'linked': linked,
   'today': '2026-12-29',
+  'year': year,
+  'years': years,
   'sections': sections,
   'camps': camps ?? [camp()],
   'planned': planned,
@@ -236,6 +240,123 @@ void main() {
       expect(top('Camp d’unité'), lessThan(top('Grand camp')));
       expect(top('Grand camp'), lessThan(top('Camps passés')));
       expect(top('Camps passés'), lessThan(top('Camp de Toussaint')));
+    },
+  );
+
+  testWidgets(
+    'the camps are read a scout year at a time, the one under way first: the arrows turn to the years beside it, each with its camps to come and over, and « Année en cours » comes back; a year without a camp says so, and one that cannot be read says that instead',
+    (tester) async {
+      var read = 2026;
+      final fake = server(
+        camps: () => page(
+          year: read,
+          years: [2027, 2026, 2025, 2024],
+          camps: switch (read) {
+            2026 => [camp()],
+            2025 => [
+              camp(
+                id: 2,
+                name: 'Camp de Pâques',
+                fromDay: '2026-04-04',
+                toDay: '2026-04-06',
+              ),
+            ],
+            _ => [],
+          },
+        ),
+      );
+      await pumpApp(tester, fake, user: baloo, location: '/camps');
+      expect(fake.requests.last.query, isEmpty);
+      expect(find.text('2026-2027'), findsOneWidget);
+      expect(find.text('Année en cours'), findsNothing);
+      expect(find.text('Grand camp'), findsOneWidget);
+      expect(find.text('Camps passés'), findsNothing);
+
+      read = 2025;
+      await press(tester, find.byTooltip('Année précédente'));
+      expect(fake.requests.last.query, {'year': '2025'});
+      expect(find.text('2025-2026'), findsOneWidget);
+      expect(find.text('Grand camp'), findsNothing);
+      expect(
+        tester.getTopLeft(find.text('Camps passés')).dy,
+        lessThan(tester.getTopLeft(find.text('Camp de Pâques')).dy),
+      );
+
+      read = 2026;
+      await press(tester, find.text('Année en cours'));
+      expect(fake.requests.last.query, {'year': '2026'});
+      expect(find.text('Grand camp'), findsOneWidget);
+
+      read = 2027;
+      final next = find.byTooltip('Année suivante');
+      await press(tester, next);
+      expect(
+        find.text('Aucun camp pour tes sections en 2027-2028 pour l’instant.'),
+        findsOneWidget,
+      );
+      expect(find.text('Nouveau camp'), findsOneWidget);
+      final asked = fake.requests.length;
+      await press(tester, next);
+      expect(fake.requests, hasLength(asked));
+
+      fake.offline = true;
+      await press(tester, find.text('Année en cours'));
+      expect(find.text('Grand camp'), findsOneWidget);
+      await press(tester, find.byTooltip('Année précédente'));
+      await press(tester, find.byTooltip('Année précédente'));
+      expect(find.text('2024-2025'), findsOneWidget);
+      expect(
+        find.textContaining('pas encore été ouverte sur cet appareil'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Aucun camp'), findsNothing);
+      expect(find.text('Camp de Pâques'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'with camps in the scout year under way only, nothing names the year',
+    (tester) async {
+      await pumpApp(tester, server(), user: baloo, location: '/camps');
+      expect(find.text('Grand camp'), findsOneWidget);
+      expect(find.text('2026-2027'), findsNothing);
+      expect(find.byTooltip('Année précédente'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a participant who leads nothing, with no camp in the scout year under way, reads so and turns to the year of the camp they take part in',
+    (tester) async {
+      var read = 2026;
+      await pumpApp(
+        tester,
+        server(
+          camps: () => page(
+            reads: false,
+            year: read,
+            years: [2027, 2026],
+            camps: [
+              if (read == 2027)
+                camp(
+                  organizes: false,
+                  fromDay: '2027-10-30',
+                  toDay: '2027-11-01',
+                ),
+            ],
+          ),
+        ),
+        user: baloo,
+        location: '/camps',
+      );
+      expect(
+        find.text('Tu ne participes à aucun camp en 2026-2027 pour l’instant.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('s’afficheront ici'), findsNothing);
+      read = 2027;
+      await press(tester, find.byTooltip('Année suivante'));
+      expect(find.text('Tu participes'), findsOneWidget);
+      expect(find.text('Nouveau camp'), findsNothing);
     },
   );
 

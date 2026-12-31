@@ -4,6 +4,7 @@ import { isDate } from './compta.js';
 import { LED, currentYearId, listBySection } from './desk.js';
 import { addDays, belgianNow, dayNumber } from './calendar.js';
 import { explorersAt } from './explos.js';
+import { scoutYearOf } from './receipts.js';
 import { readRichText, richTextJson } from './rich-text.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 import { isHour } from './tasks.js';
@@ -178,6 +179,7 @@ export function campReader(db) {
  * back, and what is published. Its PASS is the organizers' own: what they intend for their scouts,
  * and what of scouting each activity is tied to. A weekend or a camp of the schedule (schedule.js)
  * is a camp for each of its sections, made once the section opens it, on the days the schedule has.
+ * The camps are listed a scout year at a time.
  */
 export function addCampRoutes(r, db) {
   const rightsOf = (ctx) => roomRights(db, ctx.user);
@@ -281,18 +283,25 @@ export function addCampRoutes(r, db) {
     return activity;
   };
 
+  // A camp is of the scout year of its first day, as an activity of the schedule (schedule.js). The
+  // years to choose from: the one under way and those that hold something of the member's.
   r.add('GET', '/api/camps', (ctx) => {
     const rights = rightsOf(ctx);
+    const day = today();
+    const asked = ctx.query.get('year');
+    const year = asked === null ? scoutYearOf(day) : int(asked, 1900, 2100, 'year');
+    const theirs = camps(LISTED).filter((c) => organizes(rights, c) || participates(ctx.user, c));
+    const planned = toPlan(rights);
     return {
       reads: rights.reads,
       decides: rights.decides,
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
-      today: today(),
+      today: day,
+      year,
+      years: [...new Set([day, ...theirs.map((c) => c.from_day), ...planned.map((p) => p.fromDay)].map(scoutYearOf))].sort((a, b) => b - a),
       sections: sectionsFor(rights),
-      camps: camps(LISTED)
-        .filter((c) => organizes(rights, c) || participates(ctx.user, c))
-        .map((c) => campJson(c, rights)),
-      planned: toPlan(rights),
+      camps: theirs.filter((c) => scoutYearOf(c.from_day) === year).map((c) => campJson(c, rights)),
+      planned: planned.filter((p) => scoutYearOf(p.fromDay) === year),
     };
   });
 

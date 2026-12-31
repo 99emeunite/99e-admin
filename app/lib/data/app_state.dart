@@ -2767,13 +2767,22 @@ class AppState extends ChangeNotifier {
   Future<void> deleteMeetingTemplate(int id) =>
       _call(() => api.delete('/api/schedule/templates/$id'));
 
-  Future<CampsPage> camps() async {
-    final data = await _read('/api/camps') as Map;
+  /// The camps of the scout year that starts in [year], the one under way if null.
+  Future<CampsPage> camps([int? year]) async {
+    final data =
+        await _read(year == null ? '/api/camps' : '/api/camps?year=$year')
+            as Map;
+    final today = DateTime.parse(data['today'] as String);
+    // A page kept on the device since before the camps were listed a year at a time has all of
+    // them, and tells no year.
+    final shown = data['year'] as int? ?? scoutYearOf(today);
     return (
       reads: data['reads'] as bool,
       decides: data['decides'] as bool,
       linked: data['linked'] as bool,
-      today: DateTime.parse(data['today'] as String),
+      today: today,
+      year: shown,
+      years: (data['years'] as List?)?.cast<int>() ?? [shown],
       sections: _campSections(data['sections']),
       camps: [
         for (final c in data['camps'] as List)

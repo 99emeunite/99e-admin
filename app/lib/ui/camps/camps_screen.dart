@@ -7,13 +7,14 @@ import '../messages.dart';
 import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
+import '../year_bar.dart';
 import 'camp_dialogs.dart';
 import 'scheduled_camp.dart';
 
 /// The camps the member organizes, every camp for the unit staff and the administrators, and those
-/// they take part in: those under way and to come, then those over. Each opens on its planning.
-/// Among those to come, the weekends and the camps of the schedule their sections have yet to make
-/// a camp of: a tap makes it.
+/// they take part in, a scout year at a time: those under way and to come, then those over. Each
+/// opens on its planning. Among those to come, the weekends and the camps of the schedule their
+/// sections have yet to make a camp of: a tap makes it.
 class CampsScreen extends StatefulWidget {
   const CampsScreen({super.key});
 
@@ -23,6 +24,7 @@ class CampsScreen extends StatefulWidget {
 
 class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
   CampsPage? _page;
+  int? _year;
   Object? _error;
 
   @override
@@ -35,16 +37,27 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
   void reload() => _load();
 
   Future<void> _load() async {
+    final asked = _year;
     try {
-      final page = await context.readApp.camps();
-      if (!mounted) return;
+      final page = await context.readApp.camps(asked);
+      // Another year may have been turned to meanwhile.
+      if (!mounted || asked != _year) return;
       setState(() {
         _page = page;
+        _year = page.year;
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (mounted && asked == _year) setState(() => _error = e);
     }
+  }
+
+  Future<void> _choose(int year) async {
+    setState(() {
+      _year = year;
+      _error = null;
+    });
+    await _load();
   }
 
   Future<void> _open(int id) async {
@@ -148,7 +161,10 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
           ? const Center(child: CircularProgressIndicator())
           : PageBody(children: [Text(errorText(_error!))]);
     }
-    if (!page.reads && page.camps.isEmpty) {
+    // A year whose last camp was just deleted is still the one shown.
+    final years = {...page.years, _year!}.toList()
+      ..sort((a, b) => b.compareTo(a));
+    if (!page.reads && page.camps.isEmpty && years.length == 1) {
       return PageBody(
         children: [
           Text(
@@ -160,6 +176,7 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
       );
     }
     final theme = Theme.of(context);
+    final year = scoutYearLabel(page.year);
     // The server gives each list by first day: what is planned goes before a camp of a later one.
     final planned = [...page.planned];
     final toCome = <Widget>[];
@@ -179,6 +196,16 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
       onRefresh: _load,
       child: PageBody(
         children: [
+          if (years.length > 1) ...[
+            YearBar(
+              years: years,
+              year: _year!,
+              current: scoutYearOf(page.today),
+              label: scoutYearLabel,
+              onShow: _choose,
+            ),
+            const SizedBox(height: 16),
+          ],
           if (page.reads) ...[
             Align(
               alignment: Alignment.centerLeft,
@@ -190,17 +217,25 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
             ),
             const SizedBox(height: 16),
           ],
-          if (page.camps.isEmpty && page.planned.isEmpty)
-            Text(
-              page.decides
-                  ? 'Aucun camp pour l’instant.'
-                  : 'Aucun camp pour tes sections pour l’instant.',
-            ),
-          ...toCome,
-          if (over.isNotEmpty) ...[
-            SizedBox(height: toCome.isEmpty ? 0 : 24),
-            Text('Camps passés', style: theme.textTheme.titleLarge),
-            for (final c in over) _campCard(page, c),
+          if (page.year != _year)
+            _error == null
+                ? const Center(child: CircularProgressIndicator())
+                : Text(errorText(_error!))
+          else ...[
+            if (page.camps.isEmpty && page.planned.isEmpty)
+              Text(
+                page.decides
+                    ? 'Aucun camp en $year pour l’instant.'
+                    : page.reads
+                    ? 'Aucun camp pour tes sections en $year pour l’instant.'
+                    : 'Tu ne participes à aucun camp en $year pour l’instant.',
+              ),
+            ...toCome,
+            if (over.isNotEmpty) ...[
+              SizedBox(height: toCome.isEmpty ? 0 : 24),
+              Text('Camps passés', style: theme.textTheme.titleLarge),
+              for (final c in over) _campCard(page, c),
+            ],
           ],
         ],
       ),

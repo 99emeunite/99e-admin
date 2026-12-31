@@ -2826,15 +2826,18 @@ typedef ScheduleActivityPage = ({
 /// A section that may organize a camp. [led]: by the member, whose own camps are of one such at least.
 typedef CampSection = ({int id, String name, Branch branch, bool led});
 
-/// The module of the camps. [reads] is false for whoever leads no section, and makes no camp;
-/// [decides]: the unit staff and the administrators, who open every camp. [today] is the day in
-/// Belgium, and [camps] those the member organizes or takes part in, the first one first.
-/// [planned]: the weekends and the camps of the schedule they have yet to make a camp of.
+/// The module of the camps in the scout year that starts in [year], one of [years], the latest
+/// first. [reads] is false for whoever leads no section, and makes no camp; [decides]: the unit
+/// staff and the administrators, who open every camp. [today] is the day in Belgium, and [camps]
+/// those of that year the member organizes or takes part in, the first one first. [planned]: the
+/// weekends and the camps the schedule has in it they have yet to make a camp of.
 typedef CampsPage = ({
   bool reads,
   bool decides,
   bool linked,
   DateTime today,
+  int year,
+  List<int> years,
   List<CampSection> sections,
   List<Camp> camps,
   List<PlannedCamp> planned,
