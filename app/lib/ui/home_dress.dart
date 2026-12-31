@@ -547,6 +547,20 @@ class HomeDress {
         (color: Color(0xFF9DBA7C), top: 122),
       ],
     ),
+    Feast.paix => const HomeDress._(
+      Feast.paix,
+      ground: Color(0xFFFCEFE6),
+      hello: 'Bonne journée de la Paix',
+      wish: 'Sème la paix autour de toi.',
+      strip: Size(150, 40),
+      scattered: 6,
+      sceneHeight: 146,
+      hills: [
+        (color: Color(0xFFD9E6B0), top: 72),
+        (color: Color(0xFFB9D48A), top: 106),
+        (color: Color(0xFF96BB6A), top: 134),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),
