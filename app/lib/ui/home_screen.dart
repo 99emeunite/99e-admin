@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
@@ -23,6 +24,9 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   late final AppLifecycleListener _lifecycle;
 
+  /// How far under the modules the scene stands, as the page is laid out.
+  final _toScene = ValueNotifier(0.0);
+
   @override
   void initState() {
     super.initState();
@@ -33,6 +37,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    _toScene.dispose();
     super.dispose();
   }
 
@@ -52,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
             screen: box.maxHeight,
             strip: dress.strip?.height ?? 0,
             scene: dress.sceneHeightOn(box.maxWidth),
+            toScene: _toScene,
             children: [
               dress.strip == null
                   ? const SizedBox.shrink()
@@ -77,7 +83,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       dress: dress,
                     ),
                     const SizedBox(height: 24),
-                    _ModuleGrid(user: user, dress: dress, margin: margin),
+                    _ModuleGrid(
+                      user: user,
+                      dress: dress,
+                      margin: margin,
+                      toScene: _toScene,
+                    ),
                   ],
                 ),
               ),
@@ -92,26 +103,31 @@ class _HomeScreenState extends State<HomeScreen> {
 
 /// The page down the [screen]: a dress's strip, the greeting and the modules, then its scene at the
 /// foot of the screen. Where the modules leave the [strip] and the [scene] less room than they are
-/// high, both stand smaller by as much, for the whole dress to show without scrolling.
+/// high, both stand smaller by as much, for the whole dress to show without scrolling. It tells
+/// [toScene] how far under the modules it puts the scene.
 class _Fitted extends MultiChildRenderObjectWidget {
   const _Fitted({
     required this.screen,
     required this.strip,
     required this.scene,
+    required this.toScene,
     required super.children,
   });
 
   final double screen;
   final double strip;
   final double scene;
+  final ValueNotifier<double> toScene;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderFitted(screen, strip, scene);
+      _RenderFitted(screen, strip, scene, toScene);
 
   @override
   void updateRenderObject(BuildContext context, _RenderFitted renderObject) =>
-      renderObject.fit(screen, strip, scene);
+      renderObject
+        ..toScene = toScene
+        ..fit(screen, strip, scene);
 }
 
 class _Part extends ContainerBoxParentData<RenderBox> {}
@@ -120,11 +136,12 @@ class _RenderFitted extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, _Part>,
         RenderBoxContainerDefaultsMixin<RenderBox, _Part> {
-  _RenderFitted(this._screen, this._strip, this._scene);
+  _RenderFitted(this._screen, this._strip, this._scene, this.toScene);
 
   double _screen;
   double _strip;
   double _scene;
+  ValueNotifier<double> toScene;
 
   /// With less room than this, the modules fill the screen or run past it: the dress is as drawn,
   /// its scene scrolled to.
@@ -158,6 +175,7 @@ class _RenderFitted extends RenderBox
     final height = max(_screen, words.size.height + drawn * scale);
     (words.parentData! as _Part).offset = Offset(0, _strip * scale);
     (scene.parentData! as _Part).offset = Offset(0, height - _scene * scale);
+    toScene.value = height - drawn * scale - words.size.height;
     size = Size(width, height);
   }
 
@@ -234,6 +252,7 @@ class _ModuleGrid extends StatelessWidget {
     required this.user,
     required this.dress,
     required this.margin,
+    required this.toScene,
   });
 
   final User user;
@@ -241,6 +260,7 @@ class _ModuleGrid extends StatelessWidget {
 
   /// What the page leaves at each side of the grid's own room.
   final double margin;
+  final ValueListenable<double> toScene;
 
   static const _tile = 96.0;
   static const _between = 16.0;
@@ -276,6 +296,7 @@ class _ModuleGrid extends StatelessWidget {
                     before: before,
                     after: margin + spare - (before - margin),
                   ),
+                  toScene: toScene,
                 ),
               ],
             ],
@@ -291,11 +312,13 @@ class _ModuleRow extends StatelessWidget {
     required this.modules,
     required this.dress,
     required this.frame,
+    required this.toScene,
   });
 
   final List<Module> modules;
   final HomeDress dress;
   final RowFrame frame;
+  final ValueListenable<double> toScene;
 
   /// How far from the middle of the crests a scattered thing stands, in turn.
   static const _shifts = [-10.0, 18.0, 4.0, -16.0, 12.0, -4.0];
@@ -326,8 +349,13 @@ class _ModuleRow extends StatelessWidget {
     final across = frame.columns * pitch - 16;
     final nth = frame.index * (frame.columns + 2);
     return CustomPaint(
-      painter: RowDecorPainter(dress.rows, frame),
-      foregroundPainter: RowDecorPainter(dress.rows, frame, over: true),
+      painter: RowDecorPainter(dress.rows, frame, toScene),
+      foregroundPainter: RowDecorPainter(
+        dress.rows,
+        frame,
+        toScene,
+        over: true,
+      ),
       child: Stack(
         clipBehavior: Clip.none,
         children: [

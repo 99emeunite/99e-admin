@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:admin_scouts/core/feasts.dart';
 import 'package:admin_scouts/data/app_state.dart';
 import 'package:admin_scouts/data/device_store.dart';
@@ -578,6 +580,59 @@ void main() {
       expect(scene().bottom, 900);
       expect(strip(), inExclusiveRange(10, 40));
       expect(strip() / 46, closeTo(scene().height / (142 * 400 / 390), .001));
+    },
+  );
+
+  testWidgets(
+    'the line a dress runs along the rows starts over the corner of the first row, not at the edge of a wide screen, and comes down from under the last row to the scene at the foot of a tall one: the decimals of π on Pi Day, the trail at Easter',
+    (tester) async {
+      final rows = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.foregroundPainter is RowDecorPainter,
+      );
+      // What the row and its decor draw, on the screen: a digit by where it is put, a dash of the
+      // trail by its bounds.
+      List<Rect> drawn(Finder row) {
+        final marks = <Rect>[];
+        expect(
+          tester.renderObject(row),
+          paints..everything((method, arguments) {
+            if (method == #drawParagraph) {
+              marks.add((arguments[1] as Offset) & Size.zero);
+            } else if (method == #drawPath) {
+              marks.add((arguments[0] as Path).getBounds());
+            }
+            return true;
+          }),
+        );
+        return [for (final mark in marks) mark.shift(tester.getTopLeft(row))];
+      }
+
+      for (final day in [
+        DateTime(2027, 3, 14, 10),
+        DateTime(2027, 3, 28, 10),
+      ]) {
+        await _open(tester, day, screen: const Size(1600, 900));
+        // Ten modules six abreast, in the middle 720 of the screen.
+        expect(rows, findsNWidgets(2));
+        final first = tester.getRect(rows.first);
+        expect(first.left, 456);
+        final marks = drawn(rows.first);
+        expect(
+          marks.map((mark) => mark.left).reduce(min),
+          inInclusiveRange(first.left - 24, first.left),
+        );
+        expect(
+          marks.map((mark) => mark.right).reduce(max),
+          inInclusiveRange(first.right, first.right + 24),
+        );
+
+        final scene = tester.getRect(find.byType(HomeScene));
+        expect(scene.top - tester.getRect(rows.last).bottom, greaterThan(200));
+        expect(
+          drawn(rows.last).map((mark) => mark.bottom).reduce(max),
+          inInclusiveRange(scene.top - 20, scene.top),
+        );
+      }
     },
   );
 

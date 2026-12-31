@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'home_dress.dart';
@@ -26,10 +27,18 @@ double _crestX(int column) => column * pitch + 48;
 
 /// What a dress runs behind a row of crests ([over]: in front of it).
 class RowDecorPainter extends CustomPainter {
-  const RowDecorPainter(this.decor, this.frame, {this.over = false});
+  const RowDecorPainter(
+    this.decor,
+    this.frame,
+    this.toScene, {
+    this.over = false,
+  }) : super(repaint: toScene);
 
   final RowDecor decor;
   final RowFrame frame;
+
+  /// How far under the last row the scene stands, as the page is laid out.
+  final ValueListenable<double> toScene;
   final bool over;
 
   @override
@@ -115,8 +124,9 @@ class RowDecorPainter extends CustomPainter {
     }
   }
 
-  /// A line that comes along the top of [row] and goes down one of its sides, the left and the
-  /// right in turn, to the top of the next row; from under the last one, back to the middle.
+  /// A line that comes along the top of [row] from over one of its sides and goes down the other,
+  /// the left and the right in turn, to the top of the next row; from under the last one, back to
+  /// the middle and down to the scene.
   Path _serpentine(Size size, RowFrame row) {
     const turn = 14.0;
     final left = -min(row.before - 6, 18.0);
@@ -128,7 +138,7 @@ class RowDecorPainter extends CustomPainter {
         ? (right, left, turn)
         : (left, right, -turn);
     final path = Path()
-      ..moveTo(row.index == 0 ? size.width + row.after : from - into, top)
+      ..moveTo(row.index == 0 ? from : from - into, top)
       ..lineTo(side + into, top)
       ..quadraticBezierTo(side, top, side, top + turn)
       ..lineTo(side, bottom - turn)
@@ -138,7 +148,7 @@ class RowDecorPainter extends CustomPainter {
       path
         ..lineTo(middle - into, bottom)
         ..quadraticBezierTo(middle, bottom, middle, bottom + turn)
-        ..lineTo(middle, bottom + 30);
+        ..lineTo(middle, max(bottom + 30, size.height + toScene.value));
     }
     return path;
   }
@@ -745,5 +755,8 @@ class RowDecorPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(RowDecorPainter old) =>
-      old.decor != decor || old.frame != frame || old.over != over;
+      old.decor != decor ||
+      old.frame != frame ||
+      old.toScene != toScene ||
+      old.over != over;
 }
