@@ -4,6 +4,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/feasts.dart';
+import '../data/app_state.dart';
 import 'theme.dart';
 
 /// What runs along the rows of crests, drawn to their number and to the page's width.
@@ -110,6 +111,12 @@ class HomeDress {
       ),
     );
   }
+
+  /// How the home page dresses today, on a day that has a feast.
+  static HomeDress? today(AppState app) => switch (app.feast) {
+    null => null,
+    final feast => of(feast),
+  };
 
   static HomeDress of(Feast feast) => switch (feast) {
     Feast.paques => const HomeDress._(

@@ -42,10 +42,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = app.user!;
     final now = app.now();
     final greeting = now.hour >= 5 && now.hour < 18 ? 'Bonjour' : 'Bonsoir';
-    final dress = switch (app.feast) {
-      null => null,
-      final feast => HomeDress.of(feast),
-    };
+    final dress = HomeDress.today(app);
     final name = user.totem ?? user.name;
     return LayoutBuilder(
       builder: (_, box) {

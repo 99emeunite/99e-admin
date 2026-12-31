@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/app_info.dart';
-import '../core/feasts.dart';
 import '../core/models.dart';
 import 'branch_logo.dart';
 import 'home_dress.dart';
@@ -60,7 +59,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final Shell(:location, :memory, :child) = widget;
     memory.usual = location;
-    final feast = location == '/' ? context.app.feast : null;
+    final dress = location == '/' ? HomeDress.today(context.app) : null;
     final module = modules
         .where((m) => location == m.path || location.startsWith('${m.path}/'))
         .firstOrNull;
@@ -72,7 +71,7 @@ class _ShellState extends State<Shell> {
         if (!popped) context.go('/');
       },
       child: _Dressed(
-        feast: feast,
+        dress: dress,
         child: Scaffold(
           appBar: PageBar(
             leading: location == '/'
@@ -115,17 +114,17 @@ class _ShellState extends State<Shell> {
   }
 }
 
-/// [child] in the colours of the dress of [feast], when there is one.
+/// [child] in the colours of [dress], when there is one.
 class _Dressed extends StatelessWidget {
-  const _Dressed({required this.feast, required this.child});
+  const _Dressed({required this.dress, required this.child});
 
-  final Feast? feast;
+  final HomeDress? dress;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => switch (feast) {
+  Widget build(BuildContext context) => switch (dress) {
     null => child,
-    final feast => Theme(data: HomeDress.of(feast).theme, child: child),
+    final dress => Theme(data: dress.theme, child: child),
   };
 }
 
