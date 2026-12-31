@@ -610,7 +610,7 @@ class _CampLeadersDialogState extends State<CampLeadersDialog> with SavesForm {
   Widget build(BuildContext context) {
     final app = context.readApp;
     return FormDialog(
-      title: 'Animateurs responsables',
+      title: 'Animateurs en charge',
       save: busy
           ? null
           : () => save(

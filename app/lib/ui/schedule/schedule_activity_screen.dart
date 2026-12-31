@@ -13,8 +13,9 @@ import '../shell.dart';
 import 'schedule_texts.dart';
 
 /// An activity of the schedule, a meeting above all: the pionniers who explore its sections there,
-/// those who come to the member's sections first; then, for each section the member plans for,
-/// the animateurs in charge and what is planned at each hour, tied to the PASS as in a camp.
+/// those who come to the member's sections first; then, for a section the member plans for, the
+/// animateurs in charge and what is planned at each hour, tied to the PASS as in a camp. Who plans
+/// for several sections reads one at a time, their own first.
 class ScheduleActivityScreen extends StatefulWidget {
   const ScheduleActivityScreen({super.key, required this.activityId});
 
@@ -28,6 +29,9 @@ class _ScheduleActivityScreenState extends State<ScheduleActivityScreen>
     with ReloadsWhenBack {
   ScheduleActivityPage? _page;
   Object? _error;
+
+  /// The section whose plan is shown, the first until the member chooses another.
+  int? _sectionId;
 
   @override
   void initState() {
@@ -131,19 +135,18 @@ class _ScheduleActivityScreenState extends State<ScheduleActivityScreen>
     final inCharge = camp?.inCharge ?? const <CampLeader>[];
     final days = camp?.camp.days ?? const <DateTime>[];
     return [
-      const SizedBox(height: 32),
       Text(section.name, style: theme.textTheme.titleLarge),
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const AppIcon(AppIcons.circlesThree),
-        title: const Text('Animateurs responsables'),
+        title: const Text('Animateurs en charge'),
         subtitle: Text(
           inCharge.isEmpty
               ? 'Pas encore choisis'
               : inCharge.map((l) => l.name).join(', '),
         ),
         trailing: IconButton(
-          tooltip: 'Choisir les animateurs responsables : ${section.name}',
+          tooltip: 'Choisir les animateurs en charge : ${section.name}',
           icon: const AppIcon(AppIcons.pencilSimple),
           onPressed: () => _open(
             CampLeadersDialog(
@@ -188,6 +191,14 @@ class _ScheduleActivityScreenState extends State<ScheduleActivityScreen>
       ...p.sections.where((s) => s.led),
       ...p.sections.where((s) => !s.led),
     ];
+    final plans = [
+      for (final section in sections)
+        for (final plan in p.plans)
+          if (plan.sectionId == section.id) (plan, section),
+    ];
+    final shown =
+        plans.where((plan) => plan.$2.id == _sectionId).firstOrNull ??
+        plans.firstOrNull;
     return [
       Text(
         scheduleWhen(a.fromDay, a.toDay, a.startsAt, a.endsAt),
@@ -201,9 +212,25 @@ class _ScheduleActivityScreenState extends State<ScheduleActivityScreen>
         ),
       if (a.kind == ActivityKind.meeting || p.explorers.isNotEmpty)
         ..._explos(p, sections),
-      for (final section in sections)
-        for (final plan in p.plans)
-          if (plan.sectionId == section.id) ..._plan(plan, section),
+      if (shown case (final plan, final section)) ...[
+        const SizedBox(height: 32),
+        if (plans.length > 1) ...[
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final (_, other) in plans)
+                ChoiceChip(
+                  label: Text(other.name),
+                  selected: other.id == section.id,
+                  onSelected: (_) => setState(() => _sectionId = other.id),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
+        ..._plan(plan, section),
+      ],
     ];
   }
 

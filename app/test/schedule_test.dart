@@ -1055,9 +1055,10 @@ void main() {
         top('Rama Buffle · Bison placide'),
         lessThan(top('Ikki Porc-épic')),
       );
-      expect(top('Ikki Porc-épic'), lessThan(top('Animateurs responsables')));
+      expect(top('Ikki Porc-épic'), lessThan(top('Animateurs en charge')));
       expect(find.text('Pas encore choisis'), findsOneWidget);
       expect(find.text('Rien n’est encore prévu.'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNothing);
 
       await press(tester, find.text('Ajouter une activité'));
       expect(fake.bodiesOf('POST /api/schedule/activities/3/camps'), [
@@ -1084,7 +1085,7 @@ void main() {
 
       await press(
         tester,
-        find.byTooltip('Choisir les animateurs responsables : Meute'),
+        find.byTooltip('Choisir les animateurs en charge : Meute'),
       );
       await press(tester, find.widgetWithText(FilterChip, 'Raksha Louve'));
       await press(tester, find.text('Enregistrer'));
@@ -1098,6 +1099,83 @@ void main() {
         hasLength(1),
       );
       expect(find.text('Raksha Louve'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'who plans for several sections of a meeting reads what one of them plans at a time, their own first, and chooses another among the sections',
+    (tester) async {
+      final fake = server(
+        more: {
+          'GET /api/schedule/activities/3': (_) => (
+            200,
+            {
+              'today': '2026-12-29',
+              'activity': january,
+              'sections': [
+                for (final s in sections.take(3)) {...s, 'led': s['id'] == 2},
+              ],
+              'explorers': const <Object>[],
+              'plans': [
+                for (final id in [1, 2, 3])
+                  {
+                    'sectionId': id,
+                    'leaders': [camps.balooOurs],
+                    'camp': id == 3
+                        ? campOfMeute(
+                            activities: [
+                              camps.activity(
+                                1,
+                                'Grand jeu',
+                                '14:00',
+                                day: '2027-01-10',
+                              ),
+                            ],
+                          )
+                        : null,
+                  },
+              ],
+            },
+          ),
+        },
+      );
+      await pumpApp(
+        tester,
+        fake,
+        user: hathi,
+        location: '/schedule/activities/3',
+      );
+      await wholePage(tester);
+      List<(String, bool)> chips() => [
+        for (final chip in tester.widgetList<ChoiceChip>(
+          find.byType(ChoiceChip),
+        ))
+          ((chip.label as Text).data!, chip.selected),
+      ];
+      expect(chips(), [
+        ('Meute', true),
+        ('Baladins', false),
+        ('Troupe', false),
+      ]);
+      expect(find.text('Animateurs en charge'), findsOneWidget);
+      expect(
+        find.byTooltip('Choisir les animateurs en charge : Meute'),
+        findsOneWidget,
+      );
+      expect(find.text('Rien n’est encore prévu.'), findsOneWidget);
+
+      await press(tester, find.widgetWithText(ChoiceChip, 'Troupe'));
+      expect(chips(), [
+        ('Meute', false),
+        ('Baladins', false),
+        ('Troupe', true),
+      ]);
+      expect(
+        find.byTooltip('Choisir les animateurs en charge : Troupe'),
+        findsOneWidget,
+      );
+      expect(find.text('Grand jeu'), findsOneWidget);
+      expect(find.text('Rien n’est encore prévu.'), findsNothing);
     },
   );
 
