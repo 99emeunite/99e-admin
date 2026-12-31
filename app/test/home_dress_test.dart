@@ -43,7 +43,7 @@ Future<void> _open(
 
 void main() {
   testWidgets(
-    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, Saint Valentine’s Day, Shrove Tuesday, World Scout Day, Pi Day, April Fools’ Day, Earth Day, 4 May, Belgium’s National Day, the night of the Perseids, a Friday the 13th, Halloween, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, Saint Valentine’s Day, Shrove Tuesday, World Scout Day, Pi Day, April Fools’ Day, Earth Day, 4 May, Belgium’s National Day, the night of the Perseids, a Friday the 13th, Halloween, Christmas Jumper Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
     (tester) async {
       for (final (day, feast, greeting, wish) in [
         (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
@@ -131,6 +131,19 @@ void main() {
           'Joyeux Halloween',
           'Des bonbons ou un sort ?',
         ),
+        (
+          DateTime(2027, 12, 17),
+          'pullNoel',
+          'Sors ton pull de Noël',
+          'Plus il est moche, mieux c’est.',
+        ),
+        // The third Friday of December on the day of the winter solstice.
+        (
+          DateTime(2029, 12, 21),
+          'pullNoel',
+          'Sors ton pull de Noël',
+          'Plus il est moche, mieux c’est.',
+        ),
         // Easter Sunday on 1 April.
         (
           DateTime(2029, 4, 1),
@@ -178,8 +191,14 @@ void main() {
       await _open(tester, DateTime(2027));
       expect(find.text('2027', skipOffstage: false), findsOneWidget);
 
-      await _open(tester, DateTime(2026, 4, 6, 10));
-      expect(find.text('Bonjour Baloo'), findsOneWidget);
+      // The day after Easter, and the second Friday of December.
+      for (final day in [
+        DateTime(2026, 4, 6, 10),
+        DateTime(2027, 12, 10, 10),
+      ]) {
+        await _open(tester, day);
+        expect(find.text('Bonjour Baloo'), findsOneWidget);
+      }
       expect(find.byType(HomeScene, skipOffstage: false), findsNothing);
     },
   );

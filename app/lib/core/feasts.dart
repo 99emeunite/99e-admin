@@ -20,6 +20,7 @@ enum Feast {
   automne,
   halloween,
   nicolas,
+  pullNoel,
   hiver,
   noel,
   sylvestre,
@@ -81,7 +82,12 @@ Feast? feastOn(
   if (feast != null) return feast;
   // Shrove Tuesday, the eve of the forty days of Lent and its six Sundays.
   if (fromEaster(-47)) return Feast.carnaval;
-  if (day.day == 13 && day.weekday == DateTime.friday) return Feast.vendredi13;
+  if (day.weekday == DateTime.friday) {
+    if (day.day == 13) return Feast.vendredi13;
+    // Christmas Jumper Day, the third Friday of December.
+    if (day.month == 12 && day.day >= 15 && day.day <= 21)
+      return Feast.pullNoel;
+  }
   final date = DateTime.utc(day.year, day.month, day.day);
   for (final (i, season) in _seasons.indexed) {
     final began = _seasonStart(day.year, i);

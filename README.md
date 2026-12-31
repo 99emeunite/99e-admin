@@ -54,6 +54,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |
 | 31 octobre | Halloween |
 | 6 décembre | Saint-Nicolas |
+| 3e vendredi de décembre | Journée du pull de Noël |
 | 25 décembre | Noël |
 | 31 décembre | Saint-Sylvestre |
 | Un vendredi 13 | Vendredi 13 |

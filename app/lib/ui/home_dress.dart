@@ -22,6 +22,7 @@ enum RowDecor {
   sprouts,
   meteors,
   stems,
+  stitches,
 }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
@@ -457,6 +458,21 @@ class HomeDress {
         (color: Color(0xFF2A1A47), top: 98),
         (color: Color(0xFF160C28), top: 126),
       ],
+    ),
+    Feast.pullNoel => const HomeDress._(
+      Feast.pullNoel,
+      ground: Color(0xFFB3262B),
+      dark: true,
+      ink: Color(0xFFFFFFFF),
+      soft: Color(0xFFF7D9D6),
+      line: Color(0xFFFFFFFF),
+      hello: 'Sors ton pull de Noël',
+      wish: 'Plus il est moche, mieux c’est.',
+      strip: Size(60, 22),
+      scattered: 6,
+      rows: RowDecor.stitches,
+      sceneHeight: 120,
+      hills: [(color: Color(0xFF9E2620), top: 104)],
     ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,

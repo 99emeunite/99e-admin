@@ -91,6 +91,10 @@ class RowDecorPainter extends CustomPainter {
         for (var c = 0; c < frame.crests; c++) {
           _stem(canvas, Offset(_crestX(c), crestY - _crest));
         }
+      case RowDecor.stitches when over:
+        for (var c = 0; c < frame.crests; c++) {
+          _stitches(canvas, Offset(_crestX(c), crestY));
+        }
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -588,6 +592,19 @@ class RowDecorPainter extends CustomPainter {
         Paint()..color = const Color(0xFF5A9A3A),
       );
   }
+
+  /// The thread that sews the crest at [at] on the jumper.
+  void _stitches(Canvas canvas, Offset at) => _dashed(
+    canvas,
+    Path()..addOval(Rect.fromCircle(center: at, radius: _crest + 5)),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.4
+      ..strokeCap = StrokeCap.round
+      ..color = Colors.white,
+    6,
+    5.5,
+  );
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.
   void _crown(Canvas canvas, Offset at, double side) {
