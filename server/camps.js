@@ -23,15 +23,10 @@ const VALUES = ['trust', 'welcome', 'equity', 'fraternity', 'curiosity', 'commit
 const today = () => belgianNow().slice(0, 10);
 
 /**
- * The camps, each of one or several sections: its days, from the first to the last, with what is
- * planned at each hour, and its day types, timetables copied onto the days chosen. The animateurs
- * of a camp's sections organize it, reading and writing it all; the unit staff and the
- * administrators, every camp. Its participants, of any section, read the camp, how they get there and
- * back, and what is published. Its PASS is the organizers' own: what they intend for their scouts,
- * and what of scouting each activity is tied to.
+ * What is read of the camps: who organizes one, who takes part in it, and what each of them reads
+ * of it; for the routes of the camps, and for another module to read some.
  */
-export function addCampRoutes(r, db) {
-  const rightsOf = (ctx) => roomRights(db, ctx.user);
+export function campReader(db) {
   const sectionIdsOf = (campId) => db.prepare('SELECT section_id FROM camp_sections WHERE camp_id = ?').all(campId).map((s) => s.section_id);
   const organizes = ({ decides, leads }, camp) => decides || camp.sectionIds.some(leads);
   const participates = (user, camp) =>
@@ -44,23 +39,6 @@ export function addCampRoutes(r, db) {
   const campJson = (c, rights) => ({ id: c.id, name: c.name, place: c.place, address: c.address, fromDay: c.from_day, toDay: c.to_day, sectionIds: c.sectionIds, organizes: organizes(rights, c) });
   /** Every section, for a camp to be of some, and whether the member leads it. */
   const sectionsFor = ({ leads }) => sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, led: leads(s.id) }));
-
-  const campAsked = (ctx) => {
-    const [camp] = camps('id = ?', int(ctx.params.id, 1, MAX_ID, 'id'));
-    if (!camp) throw new HttpError(404, 'not_found');
-    return camp;
-  };
-  /** The camp asked for, for one of its organizers. */
-  const campOf = (ctx) => {
-    const camp = campAsked(ctx);
-    if (!organizes(rightsOf(ctx), camp)) throw new HttpError(403, 'forbidden');
-    return camp;
-  };
-  const dayTypeOf = (ctx, camp) => {
-    const dayType = db.prepare('SELECT id, name FROM camp_day_types WHERE id = ? AND camp_id = ?').get(int(ctx.params.typeId, 1, MAX_ID, 'typeId'), camp.id);
-    if (!dayType) throw new HttpError(404, 'not_found');
-    return dayType;
-  };
 
   /** The animateurs of the camp's sections in the scout year under way, by name. */
   const leadersOf = (camp) =>
@@ -135,6 +113,57 @@ export function addCampRoutes(r, db) {
     published: true,
     leaders: [],
   });
+  /** What an organizer and a participant both read of [camp]. */
+  const outline = (camp, rights) => ({ ...campJson(camp, rights), decides: rights.decides, today: today(), sections: sectionsFor(rights), journeys: journeysOf(camp) });
+  /** All of [camp], as its organizers read it. */
+  const planning = (camp, rights) => ({
+    ...outline(camp, rights),
+    intentions: richTextJson(camp.intentions),
+    participants: participantsOf(camp).map(memberJson),
+    leaders: leadersOf(camp),
+    dayTypes: db.prepare('SELECT id, name FROM camp_day_types WHERE camp_id = ? ORDER BY name').all(camp.id),
+    activities: activities('camp_id = ?', camp.id).map(activityJson),
+  });
+  /** What is published of [camp], as whoever only takes part in it reads it. */
+  const programme = (camp, rights) => ({
+    ...outline(camp, rights),
+    intentions: null,
+    leaders: [],
+    participants: [],
+    dayTypes: [],
+    activities: activities('camp_id = ? AND day IS NOT NULL AND published', camp.id).map(publishedJson),
+  });
+  return { organizes, participates, camps, campJson, sectionsFor, leadersOf, mayParticipate, memberJson, inCharge, valuesOf, activities, planning, programme };
+}
+
+/**
+ * The camps, each of one or several sections: its days, from the first to the last, with what is
+ * planned at each hour, and its day types, timetables copied onto the days chosen. The animateurs
+ * of a camp's sections organize it, reading and writing it all; the unit staff and the
+ * administrators, every camp. Its participants, of any section, read the camp, how they get there and
+ * back, and what is published. Its PASS is the organizers' own: what they intend for their scouts,
+ * and what of scouting each activity is tied to.
+ */
+export function addCampRoutes(r, db) {
+  const rightsOf = (ctx) => roomRights(db, ctx.user);
+  const { organizes, participates, camps, campJson, sectionsFor, leadersOf, mayParticipate, memberJson, inCharge, valuesOf, activities, planning, programme } = campReader(db);
+
+  const campAsked = (ctx) => {
+    const [camp] = camps('id = ?', int(ctx.params.id, 1, MAX_ID, 'id'));
+    if (!camp) throw new HttpError(404, 'not_found');
+    return camp;
+  };
+  /** The camp asked for, for one of its organizers. */
+  const campOf = (ctx) => {
+    const camp = campAsked(ctx);
+    if (!organizes(rightsOf(ctx), camp)) throw new HttpError(403, 'forbidden');
+    return camp;
+  };
+  const dayTypeOf = (ctx, camp) => {
+    const dayType = db.prepare('SELECT id, name FROM camp_day_types WHERE id = ? AND camp_id = ?').get(int(ctx.params.typeId, 1, MAX_ID, 'typeId'), camp.id);
+    if (!dayType) throw new HttpError(404, 'not_found');
+    return dayType;
+  };
 
   const readPeriod = ({ fromDay, toDay }) => {
     if (!isDate(fromDay) || !isDate(toDay) || toDay < fromDay || dayNumber(toDay) - dayNumber(fromDay) >= MAX_DAYS) throw new HttpError(400, 'camp_period');
@@ -228,19 +257,9 @@ export function addCampRoutes(r, db) {
   r.add('GET', '/api/camps/:id', (ctx) => {
     const camp = campAsked(ctx);
     const rights = rightsOf(ctx);
-    const read = { ...campJson(camp, rights), decides: rights.decides, today: today(), sections: sectionsFor(rights), journeys: journeysOf(camp) };
-    if (!read.organizes) {
-      if (!participates(ctx.user, camp)) throw new HttpError(403, 'forbidden');
-      return { ...read, intentions: null, leaders: [], participants: [], dayTypes: [], activities: activities('camp_id = ? AND day IS NOT NULL AND published', camp.id).map(publishedJson) };
-    }
-    return {
-      ...read,
-      intentions: richTextJson(camp.intentions),
-      participants: participantsOf(camp).map(memberJson),
-      leaders: leadersOf(camp),
-      dayTypes: db.prepare('SELECT id, name FROM camp_day_types WHERE camp_id = ? ORDER BY name').all(camp.id),
-      activities: activities('camp_id = ?', camp.id).map(activityJson),
-    };
+    if (organizes(rights, camp)) return planning(camp, rights);
+    if (!participates(ctx.user, camp)) throw new HttpError(403, 'forbidden');
+    return programme(camp, rights);
   });
 
   // With [moveActivities], what is planned follows the first day; otherwise it stays on its dates,
