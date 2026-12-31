@@ -40,6 +40,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | --- | --- |
 | 1er janvier | Jour de l'An |
 | 6 janvier | Épiphanie |
+| Nouvelle lune du nouvel an chinois, entre le 21 janvier et le 20 février | Nouvel an chinois |
 | 2 février | Chandeleur |
 | 14 février | Saint-Valentin |
 | Mardi gras, 47 jours avant Pâques | Carnaval |
@@ -75,6 +76,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 - L'anniversaire vient de la date de naissance que Desk donne au membre ; le serveur n'en dit au compte que le jour et le mois. Un compte relié à aucun membre n'a pas ce thème.
 - Le départ en camp est le premier jour d'une activité « Camp » publiée au Calendrier pour une section dont le membre fait partie cette année ; un week-end n'en est pas un. Un compte relié à aucun membre, ou dont le membre n'est d'aucune section qui part, n'a pas ce thème.
 - La journée des Passages est le premier jour d'une activité publiée au Calendrier dont le titre contient le mot « passage » ou « passages », pour tous les comptes.
+- Le nouvel an chinois vient d'une table de dates qui va jusqu'en 2050 (`app/lib/core/feasts.dart`) ; son vœu nomme l'animal de l'année. Il laisse la page à la Chandeleur, à la Saint-Valentin ou à Mardi gras quand il tombe le même jour (2029, 2043, 2046, 2048, 2049).
 - Le jour est celui de l'horloge de l'appareil, comme pour « Bonjour » et « Bonsoir ».
 - Le décor suit les rangées d'écussons, quels que soient le nombre de modules du membre et la largeur de l'écran ; l'ornement à côté du message s'efface quand le message a besoin de la place.
 - La scène du bas tient à l'écran sans défiler : à sa taille là où l'écran lui laisse la place sous les modules, plus petite sinon, et la frise sous la barre rétrécit d'autant. Sur un écran que les modules dépassent à eux seuls, le thème est à sa taille, sa scène au bout de la page.

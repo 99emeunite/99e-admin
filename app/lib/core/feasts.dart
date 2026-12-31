@@ -4,6 +4,7 @@ import 'holidays.dart';
 enum Feast {
   nouvelAn,
   epiphanie,
+  nouvelAnChinois,
   chandeleur,
   valentin,
   carnaval,
@@ -38,6 +39,52 @@ enum Feast {
   passages,
   anniversaire,
 }
+
+/// The day (MM-DD) the Chinese year starts in each year, as its calendar sets it: that of a new
+/// moon in Beijing, which no rule of ours would tell apart in the years two of them fit.
+const _chineseNewYears = {
+  2026: '02-17',
+  2027: '02-06',
+  2028: '01-26',
+  2029: '02-13',
+  2030: '02-03',
+  2031: '01-23',
+  2032: '02-11',
+  2033: '01-31',
+  2034: '02-19',
+  2035: '02-08',
+  2036: '01-28',
+  2037: '02-15',
+  2038: '02-04',
+  2039: '01-24',
+  2040: '02-12',
+  2041: '02-01',
+  2042: '01-22',
+  2043: '02-10',
+  2044: '01-30',
+  2045: '02-17',
+  2046: '02-06',
+  2047: '01-26',
+  2048: '02-14',
+  2049: '02-02',
+  2050: '01-23',
+};
+
+/// Whose year the Chinese year that starts in [year] is, as « l’année … » goes on.
+String chineseYearOf(int year) => const [
+  'du Rat',
+  'du Bœuf',
+  'du Tigre',
+  'du Lapin',
+  'du Dragon',
+  'du Serpent',
+  'du Cheval',
+  'de la Chèvre',
+  'du Singe',
+  'du Coq',
+  'du Chien',
+  'du Cochon',
+][(year - 4) % 12];
 
 const _seasons = [Feast.printemps, Feast.ete, Feast.automne, Feast.hiver];
 
@@ -100,6 +147,7 @@ Feast? feastOn(
   if (feast != null) return feast;
   // Shrove Tuesday, the eve of the forty days of Lent and its six Sundays.
   if (fromEaster(-47)) return Feast.carnaval;
+  if (_chineseNewYears[day.year] == monthDay) return Feast.nouvelAnChinois;
   if (day.weekday == DateTime.friday) {
     if (day.day == 13) return Feast.vendredi13;
     // Christmas Jumper Day, the third Friday of December.

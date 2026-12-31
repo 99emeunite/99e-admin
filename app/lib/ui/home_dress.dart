@@ -67,7 +67,8 @@ class HomeDress {
   /// Before the member's name.
   final String hello;
 
-  /// Under the greeting, « {year} » standing for the year.
+  /// Under the greeting, « {year} » standing for the year and « {animal} » for whose year the
+  /// Chinese one that starts in it is.
   final String wish;
 
   /// The size of the ornament beside the greeting, of a dress that has one.
@@ -605,6 +606,23 @@ class HomeDress {
       hills: [
         (color: Color(0xFF1A4A33), top: 98),
         (color: Color(0xFF0F2F20), top: 124),
+      ],
+    ),
+    Feast.nouvelAnChinois => const HomeDress._(
+      Feast.nouvelAnChinois,
+      ground: Color(0xFFB3202A),
+      dark: true,
+      ink: Color(0xFFFFF1DC),
+      soft: Color(0xFFF7D9C6),
+      line: Color(0xFFFFD23A),
+      hello: 'Xin nian kuai le',
+      wish: 'Voici l’année {animal} !',
+      strip: Size(120, 42),
+      scattered: 6,
+      sceneHeight: 150,
+      hills: [
+        (color: Color(0xFFFFD23A), top: 126),
+        (color: Color(0xFF8F161C), top: 129),
       ],
     ),
     Feast.chandeleur => const HomeDress._(

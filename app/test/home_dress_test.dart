@@ -43,7 +43,7 @@ Future<void> _open(
 
 void main() {
   testWidgets(
-    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, Saint Valentine’s Day, Shrove Tuesday, World Scout Day, Pi Day, Saint Patrick’s Day, April Fools’ Day, Earth Day, Saint George’s Day, 1 May, 4 May, the birthday of the Belgian railway, Dinosaur Day, the day of Waterloo, Belgium’s National Day, the night of the Perseids, a Friday the 13th, the International Day of Peace, Halloween, the two days of the Día de los Muertos, 11 November, Christmas Jumper Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, the Chinese New Year with the animal of its year, Candlemas, Saint Valentine’s Day, Shrove Tuesday, World Scout Day, Pi Day, Saint Patrick’s Day, April Fools’ Day, Earth Day, Saint George’s Day, 1 May, 4 May, the birthday of the Belgian railway, Dinosaur Day, the day of Waterloo, Belgium’s National Day, the night of the Perseids, a Friday the 13th, the International Day of Peace, Halloween, the two days of the Día de los Muertos, 11 November, Christmas Jumper Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
     (tester) async {
       for (final (day, feast, greeting, wish) in [
         (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
@@ -52,6 +52,18 @@ void main() {
           'epiphanie',
           'Bonne fête des Rois',
           'Qui aura la fève cette année ?',
+        ),
+        (
+          DateTime(2027, 2, 6),
+          'nouvelAnChinois',
+          'Xin nian kuai le',
+          'Voici l’année de la Chèvre !',
+        ),
+        (
+          DateTime(2028, 1, 26),
+          'nouvelAnChinois',
+          'Xin nian kuai le',
+          'Voici l’année du Singe !',
         ),
         (
           DateTime(2027, 2, 2),

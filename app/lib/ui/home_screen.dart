@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../core/feasts.dart';
 import '../core/models.dart';
 import 'home_dress.dart';
 import 'home_rows.dart';
@@ -72,7 +73,9 @@ class _HomeScreenState extends State<HomeScreen> {
                       title: dress == null
                           ? '$greeting $name'
                           : '${dress.hello}, $name !',
-                      wish: dress?.wish.replaceAll('{year}', '${now.year}'),
+                      wish: dress?.wish
+                          .replaceAll('{year}', '${now.year}')
+                          .replaceAll('{animal}', chineseYearOf(now.year)),
                       dress: dress,
                     ),
                     const SizedBox(height: 24),
