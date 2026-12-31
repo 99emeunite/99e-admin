@@ -23,6 +23,7 @@ String _named(Feast feast) => switch (feast) {
   Feast.quatreMai => 'Jour de Star Wars',
   Feast.printemps => 'Printemps',
   Feast.ete => 'Été',
+  Feast.feteNationale => 'Fête nationale',
   Feast.automne => 'Automne',
   Feast.nicolas => 'Saint-Nicolas',
   Feast.hiver => 'Hiver',

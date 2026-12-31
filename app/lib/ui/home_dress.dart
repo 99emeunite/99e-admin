@@ -396,6 +396,19 @@ class HomeDress {
         (color: Color(0xFF46A356), top: 128),
       ],
     ),
+    Feast.feteNationale => const HomeDress._(
+      Feast.feteNationale,
+      ground: Color(0xFFFFF7E0),
+      hello: 'Bonne fête nationale',
+      wish: 'Une frite, une gaufre, et vive la Belgique !',
+      strip: Size(450, 38),
+      scattered: 6,
+      sceneHeight: 144,
+      hills: [
+        (color: Color(0xFFE3DCD2), top: 118),
+        (color: Color(0xFFCFC7BD), top: 121),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),
