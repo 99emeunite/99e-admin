@@ -17,6 +17,7 @@ enum RowDecor {
   crowns,
   crepes,
   digits,
+  planets,
 }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
@@ -315,6 +316,24 @@ class HomeDress {
       upsideDown: true,
       sceneHeight: 150,
       hills: [(color: Color(0xFFE9D29A), top: 124)],
+    ),
+    Feast.quatreMai => const HomeDress._(
+      Feast.quatreMai,
+      ground: Color(0xFF0B1026),
+      dark: true,
+      ink: Color(0xFFFFD84D),
+      soft: Color(0xFFC9D2EA),
+      line: Color(0xFFFFD84D),
+      hello: 'Que la Force soit avec toi',
+      wish: 'May the 4th be with you.',
+      scattered: 6,
+      rows: RowDecor.planets,
+      sceneHeight: 172,
+      hills: [
+        (color: Color(0xFFB9773A), top: 124),
+        (color: Color(0xFF8A4F33), top: 142),
+        (color: Color(0xFF5C3320), top: 160),
+      ],
     ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,

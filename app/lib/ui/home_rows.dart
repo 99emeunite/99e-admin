@@ -63,6 +63,18 @@ class RowDecorPainter extends CustomPainter {
         }
       case RowDecor.digits when !over:
         _digits(canvas, size);
+      case RowDecor.planets:
+        for (var c = 0; c < frame.crests; c++) {
+          final at = Offset(_crestX(c), crestY);
+          switch ((frame.index * frame.columns + c) % 3) {
+            case 0:
+              _ring(canvas, at);
+            case 1:
+              _moons(canvas, at);
+            default:
+              _belt(canvas, at);
+          }
+        }
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -386,6 +398,90 @@ class RowDecorPainter extends CustomPainter {
       )..layout();
       digit.paint(canvas, place - digit.size.center(Offset.zero));
     }
+  }
+
+  /// The ring of the planet the crest at [at] is: behind it, and its near half in front.
+  void _ring(Canvas canvas, Offset at) {
+    final oval = Rect.fromCenter(center: Offset.zero, width: 94, height: 24);
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFFFFE9A8);
+    final shade = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.4
+      ..color = const Color(0xFFD9B45C);
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(-0.3);
+    if (over) {
+      canvas
+        ..drawArc(oval, 0.12, pi - 0.24, false, ring)
+        ..drawArc(oval, 0.12, pi - 0.24, false, shade);
+    } else {
+      canvas
+        ..drawOval(oval, ring)
+        ..drawOval(oval, shade);
+    }
+    canvas.restore();
+  }
+
+  /// Two moons around the crest at [at], the far one behind it on their orbit, the near one in
+  /// front.
+  void _moons(Canvas canvas, Offset at) {
+    final moon = Paint()..color = const Color(0xFFDCE3EE);
+    final crater = Paint()..color = const Color(0xFFAAB8C6);
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(0.35);
+    if (over) {
+      canvas
+        ..drawCircle(const Offset(-40, 9), 6.4, moon)
+        ..drawCircle(const Offset(-42, 7.6), 1.6, crater)
+        ..drawCircle(const Offset(-38, 11), 1.2, crater);
+    } else {
+      _dashed(
+        canvas,
+        Path()..addOval(
+          Rect.fromCenter(center: Offset.zero, width: 100, height: 30),
+        ),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.4
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0x99DCE3EE),
+        2,
+        5,
+      );
+      canvas.drawCircle(const Offset(34, -11), 3.6, moon);
+    }
+    canvas.restore();
+  }
+
+  /// A belt of rocks around the crest at [at]: those of its far half behind it.
+  void _belt(Canvas canvas, Offset at) {
+    const sizes = [1.8, 2.6, 1.3, 2.1];
+    final rocks = [
+      Paint()..color = const Color(0xFFB8A58A),
+      Paint()..color = const Color(0xFF8F7F6A),
+    ];
+    canvas
+      ..save()
+      ..translate(at.dx, at.dy)
+      ..rotate(-0.22);
+    for (var i = 0; i < 22; i++) {
+      final angle = i * 2 * pi / 22 + 0.1;
+      if ((sin(angle) > 0) != over) continue;
+      canvas.drawCircle(
+        Offset(cos(angle) * (50 + i % 3), sin(angle) * (12 + i % 2)),
+        sizes[i % sizes.length],
+        rocks[i % rocks.length],
+      );
+    }
+    canvas.restore();
   }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.
