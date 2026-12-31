@@ -43,7 +43,7 @@ Future<void> _open(
 
 void main() {
   testWidgets(
-    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, World Scout Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, World Scout Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
     (tester) async {
       for (final (day, feast, greeting, wish) in [
         (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
@@ -52,6 +52,12 @@ void main() {
           'epiphanie',
           'Bonne fête des Rois',
           'Qui aura la fève cette année ?',
+        ),
+        (
+          DateTime(2027, 2, 2),
+          'chandeleur',
+          'Bonne Chandeleur',
+          'À la Chandeleur, l’hiver se meurt ou prend vigueur.',
         ),
         (
           DateTime(2026, 2, 22),
@@ -293,20 +299,25 @@ void main() {
     },
   );
 
-  testWidgets('on Epiphany, every crest wears a paper crown', (tester) async {
-    await _open(tester, DateTime(2027, 1, 6, 10));
-    final rows = find.byWidgetPredicate(
-      (w) => w is CustomPaint && w.foregroundPainter is RowDecorPainter,
-    );
-    // Ten modules three abreast.
-    expect(rows, findsNWidgets(4));
-    for (final (row, crests) in [(0, 3), (3, 1)]) {
-      expect(
-        tester.renderObject(rows.at(row)),
-        paintsExactlyCountTimes(#drawPath, 2 * crests),
+  testWidgets(
+    'on Epiphany, every crest wears a paper crown; at Candlemas, it lies on a crêpe',
+    (tester) async {
+      final rows = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.foregroundPainter is RowDecorPainter,
       );
-    }
-  });
+      for (final day in [DateTime(2027, 1, 6, 10), DateTime(2027, 2, 2, 10)]) {
+        await _open(tester, day);
+        // Ten modules three abreast.
+        expect(rows, findsNWidgets(4));
+        for (final (row, crests) in [(0, 3), (3, 1)]) {
+          expect(
+            tester.renderObject(rows.at(row)),
+            paintsExactlyCountTimes(#drawPath, 2 * crests),
+          );
+        }
+      }
+    },
+  );
 
   testWidgets(
     'an administrator chooses in Mon compte a feast to see the home page dressed for, on this device until the day ends, when it wears the day’s own again; another member is not offered it',

@@ -57,6 +57,10 @@ class RowDecorPainter extends CustomPainter {
         for (var c = 0; c < frame.crests; c++) {
           _bowTie(canvas, Offset(_crestX(c), crestY + _crest + 1));
         }
+      case RowDecor.crepes when !over:
+        for (var c = 0; c < frame.crests; c++) {
+          _crepe(canvas, Offset(_crestX(c), crestY), frame.index * 3.0 + c);
+        }
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -299,6 +303,34 @@ class RowDecorPainter extends CustomPainter {
         black,
       )
       ..restore();
+  }
+
+  /// The crêpe a crest lies on, at [at]: its edge waves from [turn], for no two to be the same.
+  void _crepe(Canvas canvas, Offset at, double turn) {
+    Path edge(double radius) {
+      final path = Path();
+      for (var i = 0; i < 48; i++) {
+        final angle = i / 48 * 2 * pi;
+        final point =
+            at +
+            Offset(cos(angle), sin(angle)) *
+                (radius + 1.6 * sin(7 * angle + turn));
+        i == 0
+            ? path.moveTo(point.dx, point.dy)
+            : path.lineTo(point.dx, point.dy);
+      }
+      return path..close();
+    }
+
+    canvas
+      ..drawPath(edge(44), Paint()..color = const Color(0xFFF4CC7F))
+      ..drawPath(
+        edge(41.6),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = const Color(0xFFE2A955),
+      );
   }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.

@@ -7,7 +7,7 @@ import '../core/feasts.dart';
 import 'theme.dart';
 
 /// What runs along the rows of crests, drawn to their number and to the page's width.
-enum RowDecor { none, trail, garland, tracks, strings, bowTies, crowns }
+enum RowDecor { none, trail, garland, tracks, strings, bowTies, crowns, crepes }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
 enum Scatter { between, sides, both }
@@ -254,6 +254,19 @@ class HomeDress {
       hills: [
         (color: Color(0xFFFFFFFF), top: 84),
         (color: Color(0xFFC8413A), top: 88),
+      ],
+    ),
+    Feast.chandeleur => const HomeDress._(
+      Feast.chandeleur,
+      ground: Color(0xFFFFF6D6),
+      hello: 'Bonne Chandeleur',
+      wish: 'À la Chandeleur, l’hiver se meurt ou prend vigueur.',
+      scattered: 6,
+      rows: RowDecor.crepes,
+      sceneHeight: 150,
+      hills: [
+        (color: Color(0xFFDCA55C), top: 118),
+        (color: Color(0xFFB9773A), top: 123),
       ],
     ),
   };

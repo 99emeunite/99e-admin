@@ -12,6 +12,7 @@ import 'sign_out.dart';
 String _named(Feast feast) => switch (feast) {
   Feast.nouvelAn => 'Jour de l’An',
   Feast.epiphanie => 'Épiphanie',
+  Feast.chandeleur => 'Chandeleur',
   Feast.scoutisme => 'Journée mondiale du scoutisme',
   Feast.paques => 'Pâques',
   Feast.printemps => 'Printemps',

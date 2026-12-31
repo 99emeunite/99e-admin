@@ -40,6 +40,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | --- | --- |
 | 1er janvier | Jour de l'An |
 | 6 janvier | Épiphanie |
+| 2 février | Chandeleur |
 | 22 février | Journée mondiale du scoutisme |
 | Dimanche de Pâques | Pâques |
 | Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |
