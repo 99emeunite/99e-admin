@@ -255,6 +255,9 @@ class BarButton extends StatelessWidget {
 /// As wide as reads well.
 const _pageWidth = BoxConstraints(maxWidth: 720);
 
+/// What a page [width] wide leaves at each side of what it holds.
+double pageMargin(double width) => 16 + max(0, width - _pageWidth.maxWidth) / 2;
+
 /// A page's bar: its ground and its line cross the whole window, what it holds stands over the
 /// [PageBody].
 class PageBar extends StatelessWidget implements PreferredSizeWidget {
@@ -335,7 +338,7 @@ class PageBody extends StatelessWidget {
     builder: (_, box) => ListView(
       padding: EdgeInsets.symmetric(
         vertical: 16,
-        horizontal: 16 + max(0, box.maxWidth - _pageWidth.maxWidth) / 2,
+        horizontal: pageMargin(box.maxWidth),
       ),
       children: children,
     ),

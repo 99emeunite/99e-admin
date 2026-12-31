@@ -76,8 +76,12 @@ const _title = TextStyle(
   letterSpacing: 0,
 );
 
-ThemeData buildTheme(Brightness brightness) {
-  final scheme = brightness == Brightness.light ? _light : _dark;
+ColorScheme schemeOf(Brightness brightness) =>
+    brightness == Brightness.light ? _light : _dark;
+
+ThemeData buildTheme(Brightness brightness) => themeOf(schemeOf(brightness));
+
+ThemeData themeOf(ColorScheme scheme) {
   final line = BorderSide(color: scheme.outline, width: 1.5);
   const corners = RoundedRectangleBorder(
     borderRadius: BorderRadius.all(Radius.circular(8)),
