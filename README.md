@@ -59,6 +59,7 @@ La page d'accueil et sa barre sont habillées tous les jours, de la même façon
 | 2e dimanche de juin | Fête des pères |
 | 18 juin | Bataille de Waterloo |
 | 21 juillet | Fête nationale |
+| 31 juillet | Anniversaire de Harry Potter |
 | 12 août | Nuit des Perséides |
 | Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |
 | 21 septembre | Journée internationale de la Paix |

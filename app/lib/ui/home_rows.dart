@@ -108,6 +108,8 @@ class RowDecorPainter extends CustomPainter {
         _rails(canvas, _serpentine(size, frame));
       case RowDecor.footprints when !over:
         _footprints(canvas, _serpentine(size, frame));
+      case RowDecor.soles when !over:
+        _soles(canvas, _serpentine(size, frame));
       case RowDecor.poppies when over:
         for (var c = 0; c < frame.crests; c++) {
           _poppy(canvas, Offset(_crestX(c) + 26, crestY + 26));
@@ -703,6 +705,27 @@ class RowDecorPainter extends CustomPainter {
             ..restore();
         }
       },
+    );
+  }
+
+  /// The prints of a pair of shoes along [line], as the map shows who walks where.
+  void _soles(Canvas canvas, Path line) {
+    final paint = Paint()..color = const Color(0xFFA98A5C);
+    _walk(
+      canvas,
+      line,
+      first: 10,
+      stride: 21,
+      mark: () => canvas
+        ..scale(0.8)
+        ..drawOval(
+          Rect.fromCenter(center: Offset.zero, width: 6, height: 9.2),
+          paint,
+        )
+        ..drawOval(
+          Rect.fromCenter(center: const Offset(0, 7), width: 4.8, height: 4.4),
+          paint,
+        ),
     );
   }
 

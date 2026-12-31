@@ -27,6 +27,7 @@ enum RowDecor {
   rails,
   footprints,
   poppies,
+  soles,
 }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
@@ -525,6 +526,24 @@ class HomeDress {
       hills: [
         (color: Color(0xFFE3DCD2), top: 118),
         (color: Color(0xFFCFC7BD), top: 121),
+      ],
+    ),
+    Feast.potter => const HomeDress._(
+      Feast.potter,
+      ground: Color(0xFFF3E6C8),
+      ink: Color(0xFF4A2E1A),
+      soft: Color(0xFF7A5A3C),
+      line: Color(0xFF4A2E1A),
+      hello: 'Méfait accompli',
+      wish: '31 juillet : bon anniversaire, Harry Potter !',
+      scattered: 6,
+      scatter: Scatter.between,
+      rows: RowDecor.soles,
+      sceneHeight: 150,
+      hills: [
+        (color: Color(0xFFEAD8AE), top: 66),
+        (color: Color(0xFFDFC893), top: 102),
+        (color: Color(0xFFD2B67A), top: 136),
       ],
     ),
     Feast.perseides => const HomeDress._(
