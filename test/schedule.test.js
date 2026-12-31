@@ -80,6 +80,21 @@ describe('Calendrier: the unit’s schedule', () => {
     );
   });
 
+  test('an account is told the first day of the camps to come or under way of the sections its member is in, for the home page to dress for the departure: not a weekend, not the camp of another section, not a camp that is over, and nothing when its member is in no section that leaves or it is linked to no member', async () => {
+    const { plan, call, tokens, admin, sections } = await withSchedule();
+    const today = belgianNow().slice(0, 10);
+    const leave = (from, to, sectionIds, kind = 'camp') =>
+      plan([{ fromDay: addDays(today, from), toDay: addDays(today, to) }], { kind, startsAt: null, endsAt: null, title: 'Grand camp', sectionIds });
+    await leave(200, 210, [sections.louveteaux, sections.eclaireurs]);
+    await leave(0, 9, [sections.louveteaux]);
+    await leave(20, 30, [sections.eclaireurs]);
+    await leave(-20, -10, [sections.louveteaux]);
+    await leave(40, 42, [sections.louveteaux], 'weekend');
+    const campDays = async (token) => (await call('/api/me', { token })).data.user.campDays;
+    assert.deepEqual(await campDays(tokens.Baloo), [today, addDays(today, 200)]);
+    assert.deepEqual([await campDays(tokens.Hathi), await campDays(admin)], [[], []]);
+  });
+
   test('the unit staff changes an activity, its day, its hours, its sections and its title, and deletes it', async () => {
     const { plan, change, open, planned, as, sections } = await withSchedule();
     await plan(['2026-10-04', '2026-10-11']);

@@ -5,7 +5,7 @@ import { tx } from './db.js';
 import { isDate } from './compta.js';
 import { belgianNow, dayNumber } from './calendar.js';
 import { CAMP_KINDS, campReader } from './camps.js';
-import { membersOf, plain } from './desk.js';
+import { currentYearId, membersOf, plain } from './desk.js';
 import { explorersAt } from './explos.js';
 import { eventTimes, HAS_CALENDAR, takeAway } from './meetings.js';
 import { scoutYearOf } from './receipts.js';
@@ -62,6 +62,20 @@ const setSections = (db, activityId, sectionIds) => {
   db.prepare('DELETE FROM schedule_activity_sections WHERE activity_id = ?').run(activityId);
   for (const id of sectionIds) db.prepare('INSERT INTO schedule_activity_sections (activity_id, section_id) VALUES (?, ?)').run(activityId, id);
 };
+
+/**
+ * The first day of each camp the schedule publishes, to come or under way, for a section the member
+ * the account [userId] is linked to is in this scout year: the home page dresses for the departure.
+ */
+export const campDaysOf = (db, userId) =>
+  db
+    .prepare(
+      `SELECT DISTINCT a.from_day FROM people p JOIN memberships m ON m.person_id = p.id
+         JOIN schedule_activity_sections s ON s.section_id = m.section_id JOIN schedule_activities a ON a.id = s.activity_id
+       WHERE p.user_id = ? AND m.scout_year_id = ? AND a.kind = 'camp' AND a.draft = 0 AND a.to_day >= ? ORDER BY a.from_day`,
+    )
+    .all(userId, currentYearId(db), today())
+    .map((a) => a.from_day);
 
 /**
  * The activities as the meetings' calendar shows them (meetings.js), each under its title, and the

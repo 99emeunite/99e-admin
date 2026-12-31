@@ -53,6 +53,7 @@ describe('sign-up', () => {
       branch: null,
       totem: null,
       birthday: null,
+      campDays: [],
       hasPassword: true,
       googleEmail: null,
     });

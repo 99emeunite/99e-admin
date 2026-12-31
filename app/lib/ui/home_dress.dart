@@ -381,6 +381,21 @@ class HomeDress {
         (color: Color(0xFF6BBF62), top: 128),
       ],
     ),
+    Feast.camp => const HomeDress._(
+      Feast.camp,
+      ground: Color(0xFFFFF3E0),
+      hello: 'C’est le grand départ',
+      wish: 'Bon camp à toute la section !',
+      scattered: 6,
+      scatter: Scatter.between,
+      rows: RowDecor.trail,
+      sceneHeight: 140,
+      hills: [
+        (color: Color(0xFFB5E0A0), top: 62),
+        (color: Color(0xFF8FCF7A), top: 94),
+        (color: Color(0xFF46A356), top: 128),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),

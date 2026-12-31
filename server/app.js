@@ -17,7 +17,7 @@ import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addCuRoutes, councilEvents, createCuReminders } from './cu.js';
 import { addCampRoutes } from './camps.js';
-import { addScheduleRoutes, createScheduleSync, scheduleEvents } from './schedule.js';
+import { addScheduleRoutes, campDaysOf, createScheduleSync, scheduleEvents } from './schedule.js';
 import { addTrainingRoutes } from './trainings.js';
 import { addExploRoutes } from './explos.js';
 import { addRoomRoutes, bookingEvents, createRoomReminders, roomRequests } from './rooms.js';
@@ -61,6 +61,7 @@ export const publicUser = (u, db) => {
     totem: person?.totem ?? null,
     // The month and the day alone: the home page dresses for the birthday, it does not tell the age.
     birthday: person?.birth_date?.slice(5) || null,
+    campDays: campDaysOf(db, u.id),
     hasPassword: u.password_hash !== '',
     googleEmail: db.prepare('SELECT email FROM google_identities WHERE user_id = ?').get(u.id)?.email ?? null,
   };

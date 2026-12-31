@@ -210,6 +210,32 @@ void main() {
   );
 
   testWidgets(
+    'the day a section of the member leaves for camp, the home page wishes them a good camp: before the feast of the day, after their birthday, and on no other day',
+    (tester) async {
+      Map<String, dynamic> leaving(String? birthday) => userJson(
+        id: 2,
+        name: 'Baloo',
+        isAdmin: false,
+        birthday: birthday,
+        campDays: ['2027-05-04', '2027-07-01'],
+      );
+      for (final (day, birthday, greeting) in [
+        (DateTime(2027, 7, 1, 10), null, 'C’est le grand départ, Baloo !'),
+        (DateTime(2027, 5, 4, 10), null, 'C’est le grand départ, Baloo !'),
+        (DateTime(2027, 7, 1, 10), '07-01', 'Bon anniversaire, Baloo !'),
+        (DateTime(2027, 7, 2, 10), null, 'Bonjour Baloo'),
+        (DateTime(2028, 7, 1, 10), null, 'Bonjour Baloo'),
+      ]) {
+        await _open(tester, day, user: leaving(birthday));
+        expect(find.text(greeting), findsOneWidget);
+      }
+      await _open(tester, DateTime(2027, 7, 1, 10), user: leaving(null));
+      expect(find.text('Bon camp à toute la section !'), findsOneWidget);
+      expect(_drawing('camp_scene'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'the home page and its bar wear the colours of the dress, the same on a light and on a dark device; the other pages keep the app’s',
     (tester) async {
       Color ground() =>

@@ -12,6 +12,7 @@ class User {
     this.branch,
     this.totem,
     this.birthday,
+    required this.campDays,
     required this.hasPassword,
     this.googleEmail,
   });
@@ -28,6 +29,8 @@ class User {
     },
     totem: j['totem'] as String?,
     birthday: j['birthday'] as String?,
+    // An account kept on the device from before the server told them has none.
+    campDays: [...?(j['campDays'] as List?)?.cast<String>()],
     hasPassword: j['hasPassword'] == true,
     googleEmail: j['googleEmail'] as String?,
   );
@@ -50,6 +53,10 @@ class User {
   /// The month and the day (MM-DD) the member the account is linked to was born; as [unitStaff],
   /// null for every account the administration lists.
   final String? birthday;
+
+  /// The first day (YYYY-MM-DD) of each camp to come of the sections the member the account is
+  /// linked to is in.
+  final List<String> campDays;
   final bool hasPassword;
 
   /// The Google account linked to this one, null when none is.
@@ -64,6 +71,7 @@ class User {
     'branch': branch?.name,
     'totem': totem,
     'birthday': birthday,
+    'campDays': campDays,
     'hasPassword': hasPassword,
     'googleEmail': googleEmail,
   };

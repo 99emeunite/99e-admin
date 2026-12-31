@@ -197,7 +197,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// What the home page dresses for today: the feast an administrator tries, else the day's own.
-  Feast? get feast => triedFeast ?? feastOn(now(), birthday: user?.birthday);
+  Feast? get feast =>
+      triedFeast ??
+      feastOn(
+        now(),
+        birthday: user?.birthday,
+        campDays: user?.campDays ?? const [],
+      );
 
   /// The feast an administrator chose to see the home page in, on this device until the day ends.
   Feast? get triedFeast {
