@@ -6,17 +6,43 @@ import 'modules.dart';
 import 'scope.dart';
 import 'shell.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
   @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    // Left open in the morning, the app may come back to the front in the evening.
+    _lifecycle = AppLifecycleListener(onResume: () => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final user = context.app.user!;
+    final app = context.app;
+    final user = app.user!;
+    final hour = app.now().hour;
+    final greeting = hour >= 5 && hour < 18 ? 'Bonjour' : 'Bonsoir';
     final theme = Theme.of(context);
     final narrow = MediaQuery.sizeOf(context).width < 600;
     return PageBody(
       children: [
-        Text('Bonjour ${user.name}', style: theme.textTheme.headlineSmall),
+        Text(
+          '$greeting ${user.totem ?? user.name}',
+          style: theme.textTheme.headlineSmall,
+        ),
         if (user.isAdmin) ...[
           const SizedBox(height: 8),
           const Text(

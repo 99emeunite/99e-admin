@@ -483,6 +483,12 @@ describe('Desk import', () => {
     assert.deepEqual(await branches('Raksha', 'Baloo', 'Kaa', 'Hathi'), ['eclaireurs', 'iama', 'route', 'staff']);
   });
 
+  test('an account is told the totem Desk gives its member, for the greeting of the home page: not the louveteau totem, and none without one or when it is linked to no member', async () => {
+    const { call, admin, tokens } = await startUnit(servers);
+    const totem = async (token) => (await call('/api/me', { token })).data.user.totem;
+    assert.deepEqual([await totem(tokens.Baloo), await totem(tokens.Mowgli), await totem(admin)], ['Ours brun', null, null]);
+  });
+
   test('an animateur invited by name has the account they open with the code linked to them, and is invited once', async () => {
     const { call, register, admin, importDesk, sections, people } = await start();
     await importDesk(csv(line(mowgli, 'meute'), line(baloo, 'meute', 'Animateur'), line(kaa, 'meute', 'Animateur')), true);

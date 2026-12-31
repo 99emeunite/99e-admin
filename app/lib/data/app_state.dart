@@ -51,6 +51,7 @@ class AppState extends ChangeNotifier {
     this.takePhotos,
     this.push,
     this.webVersion,
+    this.now = DateTime.now,
     DeviceStore? store,
     http.Client? httpClient,
   }) : api = Api(baseUrl: serverUrl, client: httpClient),
@@ -94,6 +95,9 @@ class AppState extends ChangeNotifier {
 
   /// Null where the app is not the server's to update.
   final WebVersion? webVersion;
+
+  /// The device's clock, but in a test.
+  final DateTime Function() now;
   final Api api;
   late final SharedPreferences _prefs;
 

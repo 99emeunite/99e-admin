@@ -56,6 +56,7 @@ export const publicUser = (u, db) => ({
   isAdmin: !!u.is_admin,
   unitStaff: comptaRights(db, u.id).unitStaff,
   branch: accountBranch(db, u.id),
+  totem: db.prepare('SELECT totem FROM people WHERE user_id = ?').get(u.id)?.totem ?? null,
   hasPassword: u.password_hash !== '',
   googleEmail: db.prepare('SELECT email FROM google_identities WHERE user_id = ?').get(u.id)?.email ?? null,
 });

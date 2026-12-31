@@ -172,6 +172,49 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the home page greets a member by their totem, or by their name without one: « Bonjour » from 5:00, « Bonsoir » from 18:00, also when the app comes back to the front',
+    (tester) async {
+      final baloo = userJson(
+        id: 2,
+        name: 'Baloo Ours',
+        isAdmin: false,
+        totem: 'Ours brun',
+      );
+      var me = baloo;
+      var now = DateTime(2026, 10, 1, 4, 59);
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': me}),
+      });
+      final app = await pumpApp(tester, server, user: baloo, now: () => now);
+      expect(find.text('Bonsoir Ours brun'), findsOneWidget);
+      expect(find.textContaining('Baloo Ours'), findsNothing);
+
+      Future<void> comeBackAt(int hour, int minute) async {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        now = DateTime(2026, 10, 1, hour, minute);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await comeBackAt(5, 0);
+      expect(find.text('Bonjour Ours brun'), findsOneWidget);
+      await comeBackAt(17, 59);
+      expect(find.text('Bonjour Ours brun'), findsOneWidget);
+      await comeBackAt(18, 0);
+      expect(find.text('Bonsoir Ours brun'), findsOneWidget);
+
+      me = userJson(id: 2, name: 'Baloo Ours', isAdmin: false);
+      await tester.runAsync(app.refreshUser);
+      await tester.pumpAndSettle();
+      expect(find.text('Bonsoir Baloo Ours'), findsOneWidget);
+    },
+  );
+
   testWidgets('each module has its crest on the home page', (tester) async {
     final server = FakeServer({
       'GET /api/me': (_) => (200, {'user': userJson()}),

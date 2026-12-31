@@ -100,6 +100,7 @@ Map<String, dynamic> userJson({
   bool isAdmin = true,
   bool unitStaff = false,
   String? branch,
+  String? totem,
   bool hasPassword = true,
   String? googleEmail,
 }) => {
@@ -109,6 +110,7 @@ Map<String, dynamic> userJson({
   'isAdmin': isAdmin,
   'unitStaff': unitStaff,
   'branch': branch,
+  'totem': totem,
   'hasPassword': hasPassword,
   'googleEmail': googleEmail,
 };
@@ -387,6 +389,7 @@ Future<AppState> pumpApp(
   PushDevice? push,
   WebVersion? webVersion,
   DeviceStore? store,
+  DateTime Function()? now,
   String location = '/',
 }) async {
   SharedPreferences.setMockInitialValues({
@@ -406,6 +409,7 @@ Future<AppState> pumpApp(
     takePhotos: takePhotos,
     push: push,
     webVersion: webVersion,
+    now: now ?? () => DateTime(2026, 10, 1, 10),
     store: store ?? MemoryStore(),
     httpClient: server.client,
   );
