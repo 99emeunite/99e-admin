@@ -19,6 +19,7 @@ enum RowDecor {
   digits,
   planets,
   hearts,
+  sprouts,
 }
 
 /// Where the small things of a dress are scattered: between the crests of a row, at its sides.
@@ -364,6 +365,20 @@ class HomeDress {
       hills: [
         (color: Color(0xFF4B4370), top: 94),
         (color: Color(0xFF3A3358), top: 98),
+      ],
+    ),
+    Feast.terre => const HomeDress._(
+      Feast.terre,
+      ground: Color(0xFFF3F9E6),
+      hello: 'Bon Jour de la Terre',
+      wish: 'On n’en a qu’une : prends-en soin.',
+      scattered: 6,
+      rows: RowDecor.sprouts,
+      sceneHeight: 140,
+      hills: [
+        (color: Color(0xFFCFEAB8), top: 66),
+        (color: Color(0xFFA9D98F), top: 98),
+        (color: Color(0xFF6BBF62), top: 128),
       ],
     ),
     Feast.chandeleur => const HomeDress._(

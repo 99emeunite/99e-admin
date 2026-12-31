@@ -79,6 +79,10 @@ class RowDecorPainter extends CustomPainter {
         for (var c = 0; c < frame.crests; c++) {
           _heart(canvas, Offset(_crestX(c), crestY));
         }
+      case RowDecor.sprouts when over:
+        for (var c = 0; c < frame.crests; c++) {
+          _sprout(canvas, Offset(_crestX(c), crestY - _crest));
+        }
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -505,6 +509,35 @@ class RowDecorPainter extends CustomPainter {
         Paint()..color = const Color(0xFFF7B3C4),
       )
       ..restore();
+  }
+
+  /// A seedling on the top of a crest, at [at].
+  void _sprout(Canvas canvas, Offset at) {
+    canvas
+      ..drawLine(
+        at + const Offset(0, 3),
+        at + const Offset(0, -9),
+        Paint()
+          ..strokeWidth = 2.4
+          ..strokeCap = StrokeCap.round
+          ..color = const Color(0xFF2C7A3A),
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(at.dx, at.dy - 9)
+          ..relativeQuadraticBezierTo(-12, -2, -12, -11)
+          ..relativeQuadraticBezierTo(10, 0, 12, 11)
+          ..close(),
+        Paint()..color = const Color(0xFF46A356),
+      )
+      ..drawPath(
+        Path()
+          ..moveTo(at.dx, at.dy - 7)
+          ..relativeQuadraticBezierTo(11, -1, 12, -10)
+          ..relativeQuadraticBezierTo(-10, 0, -12, 10)
+          ..close(),
+        Paint()..color = const Color(0xFF8FCF7A),
+      );
   }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.
