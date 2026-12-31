@@ -61,6 +61,8 @@ class RowDecorPainter extends CustomPainter {
         for (var c = 0; c < frame.crests; c++) {
           _crepe(canvas, Offset(_crestX(c), crestY), frame.index * 3.0 + c);
         }
+      case RowDecor.digits when !over:
+        _digits(canvas, size);
       case RowDecor.crowns when over:
         for (var c = 0; c < frame.crests; c++) {
           _crown(
@@ -331,6 +333,59 @@ class RowDecorPainter extends CustomPainter {
           ..strokeWidth = 3
           ..color = const Color(0xFFE2A955),
       );
+  }
+
+  static const _pi =
+      '3,141592653589793238462643383279502884197169399375105820974944592307816406286208'
+      '99862803482534211706798214808651328230664709384460955058223172535940812848111745'
+      '02841027019385211055596446229489549303819644288109756659334461284756482337867831'
+      '65271201909145648566923460348610454326648213393607260249141273724587006606315588'
+      '17488152092096282925409171536436789259036001133053054882046652138414695194151160'
+      '9';
+
+  /// The decimals of π in chalk along the line of the rows, each row from where the one above
+  /// stops: the line is mirrored, for the first row to read from the left of the page.
+  void _digits(Canvas canvas, Size size) {
+    const apart = 10.5;
+    Iterable<Offset> places(int index, {required bool last}) sync* {
+      final line = _serpentine(size, (
+        index: index,
+        last: last,
+        columns: frame.columns,
+        crests: frame.crests,
+        before: frame.after,
+        after: frame.before,
+      ));
+      for (final metric in line.computeMetrics()) {
+        for (var at = apart / 2; at < metric.length; at += apart) {
+          final along = metric.getTangentForOffset(at)!.position;
+          yield Offset(size.width - along.dx, along.dy);
+        }
+      }
+    }
+
+    // The rows above are as high as this one.
+    var nth = 0;
+    for (var above = 0; above < frame.index; above++) {
+      nth += places(above, last: false).length;
+    }
+    for (final place in places(frame.index, last: frame.last)) {
+      if (nth == _pi.length) return;
+      final digit = TextPainter(
+        text: TextSpan(
+          text: _pi[nth++],
+          style: const TextStyle(
+            fontFamily: 'BarlowSemiCondensed',
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+            height: 1,
+            color: Color(0xD9F4F1E8),
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      digit.paint(canvas, place - digit.size.center(Offset.zero));
+    }
   }
 
   /// A paper crown worn askew on the top of a crest at [at], leaning to the [side] it is on.

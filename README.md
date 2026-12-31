@@ -43,6 +43,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 2 février | Chandeleur |
 | Mardi gras, 47 jours avant Pâques | Carnaval |
 | 22 février | Journée mondiale du scoutisme |
+| 14 mars | Jour de π |
 | Dimanche de Pâques | Pâques |
 | Une semaine à partir de l'équinoxe de mars, du solstice de juin, de l'équinoxe de septembre et du solstice de décembre | Printemps, été, automne, hiver |
 | 6 décembre | Saint-Nicolas |
