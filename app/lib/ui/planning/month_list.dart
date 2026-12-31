@@ -84,8 +84,8 @@ class DayRow extends StatelessWidget {
   }
 }
 
-/// What a day of the list holds, in its [colors]: its title, then its detail. A tap opens it on its
-/// [details], given while it is open.
+/// What a day of the list holds, in its [colors]: its title, then its detail, between what leads it
+/// and what trails it. A tap opens it on its [details], given while it is open.
 class EventBar extends StatelessWidget {
   const EventBar({
     super.key,
@@ -93,6 +93,7 @@ class EventBar extends StatelessWidget {
     this.leading,
     required this.title,
     required this.detail,
+    this.trailing,
     this.onTap,
     this.details,
   });
@@ -101,6 +102,7 @@ class EventBar extends StatelessWidget {
   final Widget? leading;
   final String title;
   final String detail;
+  final Widget? trailing;
   final VoidCallback? onTap;
   final Widget? details;
 
@@ -146,6 +148,10 @@ class EventBar extends StatelessWidget {
                   ),
                 ),
               ),
+              if (trailing case final trailing?) ...[
+                const SizedBox(width: 8),
+                trailing,
+              ],
             ],
           ),
         ),

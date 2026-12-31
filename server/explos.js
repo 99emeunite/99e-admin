@@ -20,6 +20,16 @@ const stateOf = (meetings, day) => (!meetings.length ? 'undated' : toCome(meetin
 /** « le 04/10/2026 », « à 3 activités, dès le 04/10/2026 ». */
 const whenOf = (meetings) => (meetings.length === 1 ? `le ${frDay(meetings[0].fromDay)}` : `à ${meetings.length} activités, dès le ${frDay(meetings[0].fromDay)}`);
 
+/** The pionniers who explore a section at an activity of the schedule, by name, each with that section. */
+export const explorersAt = (db, activityId) =>
+  db
+    .prepare(
+      `SELECT e.section_id AS sectionId, p.id, p.first_name || ' ' || p.last_name AS name, p.totem
+       FROM explo_meetings m JOIN explos e ON e.id = m.explo_id JOIN people p ON p.id = e.person_id
+       WHERE m.activity_id = ? ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
+    )
+    .all(activityId);
+
 /**
  * The explos of the pionniers: their stays in the sections of the younger branches, where they learn
  * to lead. An explo is a pionnier in a section during a scout year, at some of its meetings,

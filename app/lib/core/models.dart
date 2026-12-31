@@ -2688,8 +2688,14 @@ enum ActivityKind {
 }
 
 /// A section an activity may be for. [usual]: one of animés, which an activity is for unless the
-/// unit staff says otherwise.
-typedef ScheduleSection = ({int id, String name, Branch branch, bool usual});
+/// unit staff says otherwise. [led]: the member is one of its animateurs.
+typedef ScheduleSection = ({
+  int id,
+  String name,
+  Branch branch,
+  bool usual,
+  bool led,
+});
 
 /// Hours under a [name], to plan meetings with: « 14:00 », « 18:00 ».
 typedef MeetingTemplate = ({
@@ -2714,11 +2720,13 @@ typedef ScheduleCouncil = ({
 typedef ScheduleAgenda = ({bool linked, bool receives, int due, bool failed});
 
 /// The unit's schedule in the scout year that starts in [year], one of [years], the latest first.
-/// [writes]: the unit staff and the administrators. [today] is the day in Belgium. [drafts]: what
-/// is planned in that year is a draft, until it is published. [beside]: what its months show of the
-/// years beside it, the September after it and what goes on into its first.
+/// [writes]: the unit staff and the administrators. [reads]: the animateurs, the Route and the unit
+/// staff, who open an activity on what its sections plan of it. [today] is the day in Belgium.
+/// [drafts]: what is planned in that year is a draft, until it is published. [beside]: what its
+/// months show of the years beside it, the September after it and what goes on into its first.
 typedef SchedulePage = ({
   bool writes,
+  bool reads,
   DateTime today,
   int year,
   bool drafts,
@@ -2744,6 +2752,8 @@ class ScheduleActivity {
     required this.title,
     required this.draft,
     required this.sectionIds,
+    required this.explo,
+    required this.camps,
   });
 
   factory ScheduleActivity.fromJson(Map<String, dynamic> j) => ScheduleActivity(
@@ -2757,6 +2767,13 @@ class ScheduleActivity {
     // A page kept on the device since before the drafts has none.
     draft: j['draft'] == true,
     sectionIds: (j['sectionIds'] as List).cast<int>(),
+    // A page kept on the device since before the schedule told of them has neither.
+    explo: j['explo'] == true,
+    camps: [
+      for (final c
+          in ((j['camps'] as List?) ?? const []).cast<Map<String, dynamic>>())
+        (id: c['id'] as int, sectionIds: (c['sectionIds'] as List).cast<int>()),
+    ],
   );
 
   final int id;
@@ -2774,7 +2791,37 @@ class ScheduleActivity {
   /// Whether only the unit staff and the administrators read it, until its year is published.
   final bool draft;
   final List<int> sectionIds;
+
+  /// Whether pionniers explore a section there; false for who does not read the explos.
+  final bool explo;
+
+  /// The camps of a weekend or a camp the member may open, each of some of its sections.
+  final List<ScheduledCamp> camps;
 }
+
+/// The camp the sections [sectionIds] have of an activity of the schedule.
+typedef ScheduledCamp = ({int id, List<int> sectionIds});
+
+/// A pionnier who explores the section [sectionId] at an activity of the schedule.
+typedef Explorer = ({int sectionId, String name, String? totem});
+
+/// What the section [sectionId] plans of an activity of the schedule: its [camp], null until it
+/// plans something. [leaders]: its animateurs, to put in charge.
+typedef SectionPlan = ({
+  int sectionId,
+  List<CampLeader> leaders,
+  CampPlanning? camp,
+});
+
+/// An activity of the schedule as its page shows it: who explores each of its [sections] there,
+/// and what each of those the member plans for plans of it. [today] is the day in Belgium.
+typedef ScheduleActivityPage = ({
+  DateTime today,
+  ScheduleActivity activity,
+  List<CampSection> sections,
+  List<Explorer> explorers,
+  List<SectionPlan> plans,
+});
 
 /// A section that may organize a camp. [led]: by the member, whose own camps are of one such at least.
 typedef CampSection = ({int id, String name, Branch branch, bool led});
@@ -2782,6 +2829,7 @@ typedef CampSection = ({int id, String name, Branch branch, bool led});
 /// The module of the camps. [reads] is false for whoever leads no section, and makes no camp;
 /// [decides]: the unit staff and the administrators, who open every camp. [today] is the day in
 /// Belgium, and [camps] those the member organizes or takes part in, the first one first.
+/// [planned]: the weekends and the camps of the schedule they have yet to make a camp of.
 typedef CampsPage = ({
   bool reads,
   bool decides,
@@ -2789,6 +2837,17 @@ typedef CampsPage = ({
   DateTime today,
   List<CampSection> sections,
   List<Camp> camps,
+  List<PlannedCamp> planned,
+});
+
+/// A weekend or a camp of the schedule, the activity [activityId], that those of its sections
+/// the member plans for, [sectionIds], have no camp of yet.
+typedef PlannedCamp = ({
+  int activityId,
+  String title,
+  DateTime fromDay,
+  DateTime toDay,
+  List<int> sectionIds,
 });
 
 /// A camp the sections [sectionIds] organize, from [fromDay] to [toDay].
@@ -2801,6 +2860,7 @@ class Camp {
     required this.fromDay,
     required this.toDay,
     required this.sectionIds,
+    required this.scheduleActivityId,
     required this.organizes,
   });
 
@@ -2812,6 +2872,7 @@ class Camp {
     fromDay: DateTime.parse(j['fromDay'] as String),
     toDay: DateTime.parse(j['toDay'] as String),
     sectionIds: (j['sectionIds'] as List).cast<int>(),
+    scheduleActivityId: j['scheduleActivityId'] as int?,
     organizes: j['organizes'] as bool,
   );
 
@@ -2824,6 +2885,10 @@ class Camp {
   final DateTime fromDay;
   final DateTime toDay;
   final List<int> sectionIds;
+
+  /// The activity of the schedule it is what its sections plan of, whose days it keeps; null for
+  /// a camp of its own.
+  final int? scheduleActivityId;
 
   /// Whether the member plans it, rather than only takes part in it.
   final bool organizes;
@@ -2917,10 +2982,12 @@ enum ScoutValue {
 }
 
 /// A camp with all that is planned in it. [today] is the day in Belgium. [sections]: every section,
-/// for the camp to be of others; [leaders]: the animateurs of its own. [activities] holds those of
-/// its days and those of its [dayTypes], each by its hour. [intentions]: what its organizers want
-/// for their scouts by its end, for a `RichTextView`. Whoever only takes part in it reads the
-/// [journeys] and the activities published, without their details, and none of the rest.
+/// for the camp to be of others; [leaders]: the animateurs of its own, and [inCharge] those in
+/// charge of it. [activities] holds those of its days and those of its [dayTypes], each by its
+/// hour. [intentions]: what its organizers want for their scouts by its end, for a `RichTextView`.
+/// [explorers]: the pionniers who explore its sections there, for a camp of the schedule. Whoever
+/// only takes part in it reads the [journeys] and the activities published, without their details,
+/// and none of the rest.
 typedef CampPlanning = ({
   Camp camp,
   bool decides,
@@ -2929,6 +2996,8 @@ typedef CampPlanning = ({
   Map<CampWay, CampJourney> journeys,
   List<dynamic>? intentions,
   List<CampLeader> leaders,
+  List<CampLeader> inCharge,
+  List<Explorer> explorers,
   List<SectionMember> participants,
   List<CampDayType> dayTypes,
   List<CampActivity> activities,

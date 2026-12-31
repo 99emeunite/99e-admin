@@ -4,7 +4,9 @@ import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
 import { isDate } from './compta.js';
 import { belgianNow, dayNumber } from './calendar.js';
-import { plain } from './desk.js';
+import { CAMP_KINDS, campReader } from './camps.js';
+import { membersOf, plain } from './desk.js';
+import { explorersAt } from './explos.js';
 import { eventTimes, HAS_CALENDAR, takeAway } from './meetings.js';
 import { scoutYearOf } from './receipts.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
@@ -218,17 +220,29 @@ export function createScheduleSync(db, meetings) {
  * each for some sections, among the councils added in the CU (cu.js); and the meeting templates,
  * hours the unit staff plans meetings with. The unit staff and the administrators write; every
  * member reads, but the drafts, which are theirs alone until they publish them. [sync] keeps it the
- * same as the meetings' calendar and that of the drafts (createScheduleSync).
+ * same as the meetings' calendar and that of the drafts (createScheduleSync). Those who read the
+ * explos (explos.js) read which activities pionniers explore a section at; and an activity opens on
+ * what each section plans of it, a camp (camps.js).
  */
 export function addScheduleRoutes(r, db, meetings, sync) {
-  const writes = (ctx) => roomRights(db, ctx.user).decides;
   const writer = (ctx) => {
-    if (!writes(ctx)) throw new HttpError(403, 'forbidden');
+    if (!roomRights(db, ctx.user).decides) throw new HttpError(403, 'forbidden');
   };
 
+  const reader = campReader(db);
   const activities = (where, ...args) =>
-    db.prepare(`SELECT id, kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_id, draft FROM schedule_activities WHERE ${where} ORDER BY from_day, starts_at, id`).all(...args);
-  const activityJson = (a) => ({
+    db
+      .prepare(
+        `SELECT id, kind, from_day, to_day, starts_at, ends_at, title, event_id, calendar_id, draft,
+           EXISTS (SELECT 1 FROM explo_meetings m WHERE m.activity_id = schedule_activities.id) AS explored
+         FROM schedule_activities WHERE ${where} ORDER BY from_day, starts_at, id`,
+      )
+      .all(...args);
+  /**
+   * An activity as the member reads it. [explo]: pionniers explore a section there, for who reads
+   * the explos; [camps]: those of a weekend or a camp the member may open, each with its sections.
+   */
+  const activityJson = (user, rights) => (a) => ({
     id: a.id,
     kind: a.kind,
     fromDay: a.from_day,
@@ -238,6 +252,13 @@ export function addScheduleRoutes(r, db, meetings, sync) {
     title: a.title,
     draft: a.draft === 1,
     sectionIds: sectionIdsOf(db, a.id),
+    explo: rights.reads && a.explored === 1,
+    camps: CAMP_KINDS.includes(a.kind)
+      ? reader
+          .camps('schedule_activity_id = ?', a.id)
+          .filter((c) => reader.organizes(rights, c) || reader.participates(user, c))
+          .map((c) => ({ id: c.id, sectionIds: c.sectionIds }))
+      : [],
   });
   /**
    * Whether what is planned for the scout year [year] is a draft: a year to come, until it is
@@ -298,27 +319,54 @@ export function addScheduleRoutes(r, db, meetings, sync) {
     const current = scoutYearOf(day);
     const asked = ctx.query.get('year');
     const year = asked === null ? current : int(asked, 1900, 2100, 'year');
-    const plans = writes(ctx);
+    const rights = roomRights(db, ctx.user);
+    const plans = rights.decides;
     const theirs = plans ? '1' : 'NOT draft';
+    const json = activityJson(ctx.user, rights);
     const [first, last] = yearDays(year);
     const september = [`${year + 1}-09-01`, `${year + 1}-09-30`];
     const councils = db.prepare('SELECT day, starts_at AS startsAt, ends_at AS endsAt, place FROM cu_meetings WHERE added AND day BETWEEN ? AND ? ORDER BY day');
     const held = db.prepare(`SELECT from_day AS day FROM schedule_activities WHERE ${theirs} UNION SELECT day FROM cu_meetings WHERE added`).all();
     return {
       writes: plans,
+      reads: rights.reads,
       today: day,
       year,
       drafts: plans && draftYear(year),
       years: [...new Set([current, ...(plans ? [current + 1] : []), ...held.map((h) => scoutYearOf(h.day))])].sort((a, b) => b - a),
-      sections: sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, usual: usual(s) })),
+      sections: sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, usual: usual(s), led: rights.leads(s.id) })),
       templates: db.prepare('SELECT id, name, starts_at, ends_at FROM schedule_templates ORDER BY starts_at, ends_at, id').all().map(templateJson),
-      activities: activities(`${theirs} AND from_day BETWEEN ? AND ?`, first, last).map(activityJson),
+      activities: activities(`${theirs} AND from_day BETWEEN ? AND ?`, first, last).map(json),
       councils: councils.all(first, last),
       beside: {
-        activities: activities(`${theirs} AND (from_day BETWEEN ? AND ? OR (from_day < ? AND to_day >= ?))`, ...september, first, first).map(activityJson),
+        activities: activities(`${theirs} AND (from_day BETWEEN ? AND ? OR (from_day < ? AND to_day >= ?))`, ...september, first, first).map(json),
         councils: councils.all(...september),
       },
       agenda: { linked: !!meetings.linked()?.calendar_id, receives: meetings.receives(), due: meetings.due(), failed: synced === false },
+    };
+  });
+
+  // An activity, for who reads the explos: who explores each of its sections there and, for each
+  // section the member plans for, the animateurs to put in charge and the camp it has of it, if any.
+  r.add('GET', '/api/schedule/activities/:id', (ctx) => {
+    const rights = roomRights(db, ctx.user);
+    if (!rights.reads) throw new HttpError(403, 'forbidden');
+    const activity = activityOf(ctx);
+    if (activity.draft && !rights.decides) throw new HttpError(404, 'not_found');
+    const sectionIds = sectionIdsOf(db, activity.id);
+    const sections = sectionsByBranch(db).filter((s) => sectionIds.includes(s.id));
+    const camps = reader.camps('schedule_activity_id = ?', activity.id);
+    return {
+      today: today(),
+      activity: activityJson(ctx.user, rights)(activity),
+      sections: sections.map((s) => ({ id: s.id, name: s.name, branch: s.branch, led: rights.leads(s.id) })),
+      explorers: explorersAt(db, activity.id),
+      plans: sections
+        .filter((s) => rights.decides || rights.leads(s.id))
+        .map((s) => {
+          const camp = camps.find((c) => c.sectionIds.includes(s.id));
+          return { sectionId: s.id, leaders: membersOf(db, s.id, false).map((p) => ({ id: p.id, name: p.name })), camp: camp ? reader.planning(camp, rights) : null };
+        }),
     };
   });
 

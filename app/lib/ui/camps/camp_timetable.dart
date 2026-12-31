@@ -53,7 +53,7 @@ class CampTimetable extends StatelessWidget {
   Future<void> _open(BuildContext context, CampActivity activity) async {
     final action = await showDialog<CampActivityAction>(
       context: context,
-      builder: (_) => CampActivityView(activity),
+      builder: (_) => CampActivityView(activity, publishes: onPublish != null),
     );
     if (!context.mounted) return;
     switch (action) {

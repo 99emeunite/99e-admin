@@ -1453,6 +1453,37 @@ const MIGRATIONS = [
   DROP TABLE meetings_gone_events;
   ALTER TABLE meetings_gone_events_v91 RENAME TO meetings_gone_events;
   `,
+  // v92. A camp may be what its sections plan of an activity of the schedule (camps.js): of a
+  // weekend or a camp, it is among the camps; of a meeting, it is read with the meeting. It is on the
+  // activity's days and follows them: what is planned moves with the first, and what would then be
+  // after the last is on the last. Once the activity leaves the schedule, it is a camp of its own, but
+  // that of a meeting nothing is planned in, which leaves with it. camp_leaders: the animateurs in
+  // charge of a camp. As that of v90, a migration that rebuilds schedule_activities makes the triggers
+  // again.
+  `
+  ALTER TABLE camps ADD COLUMN schedule_activity_id INTEGER REFERENCES schedule_activities(id) ON DELETE SET NULL;
+  CREATE INDEX camps_schedule_activity ON camps(schedule_activity_id);
+  CREATE TABLE camp_leaders (
+    camp_id INTEGER NOT NULL REFERENCES camps(id) ON DELETE CASCADE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    PRIMARY KEY (camp_id, person_id)
+  );
+  CREATE INDEX camp_leaders_person ON camp_leaders(person_id);
+  CREATE TRIGGER camps_follow_schedule AFTER UPDATE OF from_day, to_day ON schedule_activities
+  WHEN NEW.from_day <> OLD.from_day OR NEW.to_day <> OLD.to_day
+  BEGIN
+    UPDATE camp_activities SET day = date(day, CAST(julianday(NEW.from_day) - julianday(OLD.from_day) AS INTEGER) || ' days')
+      WHERE day IS NOT NULL AND camp_id IN (SELECT id FROM camps WHERE schedule_activity_id = NEW.id);
+    UPDATE camp_activities SET day = NEW.to_day
+      WHERE day > NEW.to_day AND camp_id IN (SELECT id FROM camps WHERE schedule_activity_id = NEW.id);
+    UPDATE camps SET from_day = NEW.from_day, to_day = NEW.to_day WHERE schedule_activity_id = NEW.id;
+  END;
+  CREATE TRIGGER camps_leave_schedule BEFORE DELETE ON schedule_activities
+  WHEN OLD.kind NOT IN ('weekend', 'camp')
+  BEGIN
+    DELETE FROM camps WHERE schedule_activity_id = OLD.id AND NOT EXISTS (SELECT 1 FROM camp_activities a WHERE a.camp_id = camps.id);
+  END;
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

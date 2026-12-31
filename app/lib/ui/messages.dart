@@ -108,6 +108,8 @@ String errorText(Object error) {
       'Le camp doit finir après son début, et durer deux mois au plus.',
     'camp_days_planned' =>
       'Des activités sont prévues un jour que le camp n’aurait plus : déplace-les ou supprime-les d’abord.',
+    'camp_days_scheduled' =>
+      'Les dates de ce camp sont celles du Calendrier : le staff d’unité les y change.',
     'day_type_name_taken' => 'Le camp a déjà une journée type de ce nom.',
     'training_step_noted' => 'Cette étape est déjà notée dans ce parcours.',
     'section_has_receipts' =>

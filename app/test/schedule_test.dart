@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:admin_scouts/core/models.dart';
 import 'package:admin_scouts/ui/dialogs.dart';
+import 'package:admin_scouts/ui/explos/host_pill.dart';
 import 'package:admin_scouts/ui/planning/month_grid.dart';
 import 'package:admin_scouts/ui/planning/month_list.dart';
 import 'package:admin_scouts/ui/schedule/schedule_texts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' hide Route;
 
+import 'camps_test.dart' as camps;
 import 'support.dart';
 
 final hathi = userJson(id: 5, name: 'Hathi', isAdmin: false, unitStaff: true);
@@ -35,6 +37,8 @@ Map<String, dynamic> activity(
   String title = 'Réunion 14-18',
   bool draft = false,
   List<int> sectionIds = const [1, 2, 3],
+  bool explo = false,
+  List<Map<String, dynamic>> camps = const [],
 }) => {
   'id': id,
   'kind': kind,
@@ -45,12 +49,16 @@ Map<String, dynamic> activity(
   'title': title,
   'draft': draft,
   'sectionIds': sectionIds,
+  'explo': explo,
+  'camps': camps,
 };
 
 /// On 29 December 2026, in the scout year 2026-2027: a meeting and a weekend over, a meeting, a
-/// council and a camp to come.
+/// council and a camp to come. [led]: the sections the member is an animateur of.
 Map<String, dynamic> page({
   bool writes = false,
+  bool reads = false,
+  List<int> led = const [],
   int year = 2026,
   bool drafts = false,
   List<Map<String, dynamic>>? activities,
@@ -63,11 +71,14 @@ Map<String, dynamic> page({
   },
 }) => {
   'writes': writes,
+  'reads': reads,
   'today': '2026-12-29',
   'year': year,
   'drafts': drafts,
   'years': [2026, 2025],
-  'sections': sections,
+  'sections': [
+    for (final s in sections) {...s, 'led': led.contains(s['id'])},
+  ],
   'templates': templates,
   'activities':
       activities ??
@@ -895,6 +906,335 @@ void main() {
     },
   );
 
+  final january = activity(
+    3,
+    '2027-01-10',
+    startsAt: '09:30',
+    endsAt: '17:00',
+    title: 'Réunion 9h30-17',
+    explo: true,
+  );
+  final toussaint = activity(
+    2,
+    '2026-10-16',
+    kind: 'weekend',
+    toDay: '2026-10-18',
+    startsAt: null,
+    endsAt: null,
+    title: 'Weekend de Toussaint',
+  );
+
+  /// What the meute, the section 2, has of an activity of the schedule, as its animateurs read it.
+  Map<String, dynamic> campOfMeute({
+    int id = 7,
+    String name = 'Réunion 9h30-17',
+    String fromDay = '2027-01-10',
+    String? toDay,
+    int scheduleActivityId = 3,
+    List<Map<String, dynamic>> activities = const [],
+    List<Map<String, dynamic>> inCharge = const [],
+  }) => {
+    ...camps.planning(
+      of: camps.camp(
+        id: id,
+        name: name,
+        place: null,
+        fromDay: fromDay,
+        toDay: toDay ?? fromDay,
+        sectionIds: [2],
+        scheduleActivityId: scheduleActivityId,
+      ),
+      activities: activities,
+      inCharge: inCharge,
+    ),
+    'sections': [
+      for (final s in sections)
+        {
+          'id': s['id'],
+          'name': s['name'],
+          'branch': s['branch'],
+          'led': s['id'] == 2,
+        },
+    ],
+  };
+
+  testWidgets(
+    'an activity pionniers explore a section at says « Explo », in the year and in the month; a meeting opens on its page: the pionniers who come, those of the member’s section first, then for that section the animateurs in charge and its activities, planned as in a camp',
+    (tester) async {
+      Map<String, dynamic>? made;
+      final fake = server(
+        schedule: () => page(
+          reads: true,
+          led: [2],
+          activities: [january, activity(8, '2027-01-17')],
+        ),
+        more: {
+          'GET /api/schedule/activities/3': (_) => (
+            200,
+            {
+              'today': '2026-12-29',
+              'activity': january,
+              'sections': [
+                for (final s in sections.take(3)) {...s, 'led': s['id'] == 2},
+              ],
+              'explorers': [
+                {'sectionId': 1, 'name': 'Ikki Porc-épic', 'totem': null},
+                {
+                  'sectionId': 2,
+                  'name': 'Rama Buffle',
+                  'totem': 'Bison placide',
+                },
+              ],
+              'plans': [
+                {
+                  'sectionId': 2,
+                  'leaders': [camps.balooOurs, camps.rakshaLouve],
+                  'camp': made,
+                },
+              ],
+            },
+          ),
+          'POST /api/schedule/activities/3/camps': (_) {
+            made ??= campOfMeute();
+            return (200, {'id': 7});
+          },
+          'POST /api/camps/7/activities': (body) {
+            made = campOfMeute(
+              activities: [
+                camps.activity(
+                  1,
+                  body['title'] as String,
+                  body['startsAt'] as String,
+                  day: body['day'] as String,
+                  endsAt: body['endsAt'] as String?,
+                ),
+              ],
+            );
+            return (201, {'id': 1});
+          },
+          'PATCH /api/camps/7/leaders': (_) {
+            made = {
+              ...made!,
+              'inCharge': [camps.rakshaLouve],
+            };
+            return (200, {'ok': true});
+          },
+        },
+      );
+      await pumpApp(tester, fake, user: baloo, location: '/schedule');
+      await wholePage(tester);
+      expect(find.byType(ExploPill), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, 'Réunion 9h30-17'),
+          matching: find.text('Explo'),
+        ),
+        findsOneWidget,
+      );
+
+      await press(tester, find.byTooltip('Grille du mois'));
+      await press(tester, find.byTooltip('Mois suivant'));
+      expect(
+        [
+          for (final bar in tester.widgetList<EventBar>(find.byType(EventBar)))
+            (bar.title, bar.trailing is ExploPill),
+        ],
+        [
+          ('Réunion 9h30-17', true),
+          ('Réunion 14-18', false),
+          ('Pour les staffs, CU', false),
+        ],
+      );
+      await press(tester, find.byType(EventBar).first);
+
+      expect(find.text('dim. 10/01 · 09:30 – 17:00'), findsOneWidget);
+      expect(find.text('Pour Baladins, Meute et Troupe'), findsOneWidget);
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Explos'), lessThan(top('Rama Buffle · Bison placide')));
+      expect(
+        top('Rama Buffle · Bison placide'),
+        lessThan(top('Ikki Porc-épic')),
+      );
+      expect(top('Ikki Porc-épic'), lessThan(top('Animateurs responsables')));
+      expect(find.text('Pas encore choisis'), findsOneWidget);
+      expect(find.text('Rien n’est encore prévu.'), findsOneWidget);
+
+      await press(tester, find.text('Ajouter une activité'));
+      expect(fake.bodiesOf('POST /api/schedule/activities/3/camps'), [
+        {'sectionId': 2},
+      ]);
+      expect(find.text('Jour'), findsNothing);
+      await tester.enterText(camps.field('Activité'), 'Grand jeu');
+      await tester.pumpAndSettle();
+      await press(tester, find.widgetWithText(FilterChip, 'Fraternité'));
+      await press(tester, find.text('Enregistrer'));
+      final [planned] = fake.bodiesOf('POST /api/camps/7/activities');
+      expect(
+        [planned['day'], planned['title'], planned['values']],
+        [
+          '2027-01-10',
+          'Grand jeu',
+          ['fraternity'],
+        ],
+      );
+      expect(find.text('Rien n’est encore prévu.'), findsNothing);
+      await press(tester, find.text('Grand jeu'));
+      expect(find.textContaining('les participants'), findsNothing);
+      await press(tester, find.byTooltip('Fermer'));
+
+      await press(
+        tester,
+        find.byTooltip('Choisir les animateurs responsables : Meute'),
+      );
+      await press(tester, find.widgetWithText(FilterChip, 'Raksha Louve'));
+      await press(tester, find.text('Enregistrer'));
+      expect(fake.bodiesOf('PATCH /api/camps/7/leaders'), [
+        {
+          'leaderIds': [12],
+        },
+      ]);
+      expect(
+        fake.bodiesOf('POST /api/schedule/activities/3/camps'),
+        hasLength(1),
+      );
+      expect(find.text('Raksha Louve'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a weekend opens on the camp of the member’s section, in the Camps, made on the way when the section has none',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(reads: true, led: [2], activities: [toussaint]),
+        more: {
+          'POST /api/schedule/activities/2/camps': (_) => (200, {'id': 7}),
+          'GET /api/camps/7': (_) => (
+            200,
+            campOfMeute(
+              name: 'Weekend de Toussaint',
+              fromDay: '2026-10-16',
+              toDay: '2026-10-18',
+              scheduleActivityId: 2,
+            ),
+          ),
+        },
+      );
+      await pumpApp(tester, fake, user: baloo, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.text('Weekend de Toussaint'));
+      expect(fake.bodiesOf('POST /api/schedule/activities/2/camps'), [
+        {'sectionId': 2},
+      ]);
+      expect(find.text('Organisé par Meute'), findsOneWidget);
+    },
+  );
+
+  for (final (who, reads, answers) in [
+    ('an animateur', true, [false, true]),
+    ('a cub', false, [false, false]),
+  ]) {
+    testWidgets(
+      'the weekend of other sections does not answer the tap of $who, who has no camp to open there${reads ? '' : ', nor a meeting, whose page is not theirs to read'}',
+      (tester) async {
+        final fake = server(
+          schedule: () => page(
+            reads: reads,
+            led: [if (reads) 2],
+            activities: [
+              {
+                ...toussaint,
+                'sectionIds': [3],
+              },
+              {...january, 'explo': reads},
+            ],
+          ),
+        );
+        await pumpApp(tester, fake, user: baloo, location: '/schedule');
+        await wholePage(tester);
+        expect([
+          for (final title in ['Weekend de Toussaint', 'Réunion 9h30-17'])
+            tester
+                    .widget<ListTile>(find.widgetWithText(ListTile, title))
+                    .onTap !=
+                null,
+        ], answers);
+        expect(find.byType(ExploPill), reads ? findsOneWidget : findsNothing);
+      },
+    );
+  }
+
+  testWidgets(
+    'the unit staff is asked which section’s camp to open, those that have one and those it is yet to prepare for; in the month, « Ouvrir » is among what its tap offers to do with the activity',
+    (tester) async {
+      final fake = server(
+        schedule: () => page(
+          writes: true,
+          reads: true,
+          activities: [
+            {
+              ...toussaint,
+              'camps': [
+                {
+                  'id': 7,
+                  'sectionIds': [2],
+                },
+              ],
+            },
+          ],
+        ),
+        more: {
+          'POST /api/schedule/activities/2/camps': (_) => (200, {'id': 9}),
+          for (final id in [7, 9])
+            'GET /api/camps/$id': (_) => (
+              200,
+              campOfMeute(
+                id: id,
+                name: 'Weekend de Toussaint',
+                fromDay: '2026-10-16',
+                toDay: '2026-10-18',
+                scheduleActivityId: 2,
+              ),
+            ),
+        },
+      );
+      await pumpApp(tester, fake, user: hathi, location: '/schedule');
+      await wholePage(tester);
+      await press(tester, find.text('Weekend de Toussaint'));
+      expect(find.text('Quelle section ?'), findsOneWidget);
+      expect(
+        [
+          for (final tile in tester.widgetList<ListTile>(
+            find.descendant(
+              of: find.byType(SimpleDialog),
+              matching: find.byType(ListTile),
+            ),
+          ))
+            ((tile.title! as Text).data, tile.subtitle != null),
+        ],
+        [('Meute', false), ('Baladins', true), ('Troupe', true)],
+      );
+      await press(tester, find.widgetWithText(ListTile, 'Troupe'));
+      expect(fake.bodiesOf('POST /api/schedule/activities/2/camps'), [
+        {'sectionId': 3},
+      ]);
+      expect(fake.requests.last.route, 'GET /api/camps/9');
+
+      await press(tester, find.byType(BackButton));
+      await press(tester, find.byTooltip('Grille du mois'));
+      await press(tester, find.byTooltip('Mois précédent'));
+      await press(tester, find.byTooltip('Mois précédent'));
+      await press(tester, find.byType(EventBar));
+      expect(find.text('Modifier'), findsOneWidget);
+      await press(tester, find.text('Ouvrir'));
+      await press(tester, find.widgetWithText(ListTile, 'Meute'));
+      expect(fake.requests.last.route, 'GET /api/camps/7');
+      expect(
+        fake.bodiesOf('POST /api/schedule/activities/2/camps'),
+        hasLength(1),
+      );
+    },
+  );
+
   test(
     'the text proposed for an activity names its sections when they are not all those of the animés: those left out when they are few, those added, or those it is for',
     () {
@@ -908,6 +1248,7 @@ void main() {
             name: s['name']! as String,
             branch: Branch.values.byName(s['branch']! as String),
             usual: s['usual']! as bool,
+            led: false,
           ),
       ];
       String? title(

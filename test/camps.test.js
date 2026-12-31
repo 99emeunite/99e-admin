@@ -2,6 +2,7 @@ import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrate } from '../server/db.js';
+import { scoutYearOf } from '../server/receipts.js';
 import { startUnit, UNIT } from './unit.js';
 import { csv } from './desk-file.js';
 
@@ -48,7 +49,18 @@ async function withCamps() {
     as(who, 'PATCH', `/api/camps/${id}/journeys/${way}`, { mode: null, meetingPlace: '', meetsAt: null, note: '', ...fields });
   const intend = (id, intentions, who = 'Baloo') => as(who, 'PATCH', `/api/camps/${id}/intentions`, { intentions });
   const leader = async (id, firstName) => (await open(id, 'Hathi')).leaders.find((p) => p.name.startsWith(firstName)).id;
-  return { ...s, as, member, invite, publish, camp, change, activityBody, plan, dayType, apply, settle, intend, open, listed, planned, leader };
+  const scheduleBody = (fields) => ({ kind: 'weekend', startsAt: null, endsAt: null, title: 'Weekend', sectionIds: [sections.louveteaux, sections.eclaireurs], fromDay: '2098-10-17', toDay: '2098-10-19', ...fields });
+  /** The unit staff plans an activity of the schedule, a weekend of the meute and the troupe unless told; answers its id. */
+  const schedule = async (fields = {}) => {
+    const { fromDay, toDay, ...body } = scheduleBody(fields);
+    assert.equal((await as('Hathi', 'POST', '/api/schedule/activities', { ...body, periods: [{ fromDay, toDay }] })).status, 201);
+    return (await as('Hathi', 'GET', `/api/schedule?year=${scoutYearOf(fromDay)}`)).data.activities.findLast((a) => a.fromDay === fromDay && a.title === body.title).id;
+  };
+  const reschedule = (activityId, fields) => as('Hathi', 'PATCH', `/api/schedule/activities/${activityId}`, scheduleBody(fields));
+  /** The camp of a section for an activity of the schedule, the meute's unless told. */
+  const campOf = (activityId, who = 'Baloo', sectionId = sections.louveteaux) => as(who, 'POST', `/api/schedule/activities/${activityId}/camps`, { sectionId });
+  const detail = async (activityId, who = 'Baloo') => (await as(who, 'GET', `/api/schedule/activities/${activityId}`)).data;
+  return { ...s, as, member, invite, publish, camp, change, activityBody, plan, dayType, apply, settle, intend, open, listed, planned, leader, schedule, reschedule, campOf, detail };
 }
 
 describe('Camps: the camps of the sections', () => {
@@ -61,8 +73,8 @@ describe('Camps: the camps of the sections', () => {
     const page = (await as('Baloo', 'GET', '/api/camps')).data;
     assert.deepEqual([page.reads, page.decides, page.linked], [true, false, true]);
     assert.deepEqual(page.camps, [
-      { id: 2, name: 'Camp d’unité', place: 'Chevetogne', address: null, fromDay: '2027-04-03', toDay: '2027-04-04', sectionIds: [sections.louveteaux, sections.eclaireurs], organizes: true },
-      { id: 1, name: 'Grand camp', place: 'Chevetogne', address: null, fromDay: '2027-07-01', toDay: '2027-07-10', sectionIds: [sections.louveteaux], organizes: true },
+      { id: 2, name: 'Camp d’unité', place: 'Chevetogne', address: null, fromDay: '2027-04-03', toDay: '2027-04-04', sectionIds: [sections.louveteaux, sections.eclaireurs], scheduleActivityId: null, organizes: true },
+      { id: 1, name: 'Grand camp', place: 'Chevetogne', address: null, fromDay: '2027-07-01', toDay: '2027-07-10', sectionIds: [sections.louveteaux], scheduleActivityId: null, organizes: true },
     ]);
     assert.deepEqual(
       page.sections.map((s) => [s.id, s.led]),
@@ -428,6 +440,124 @@ describe('Camps: the camps of the sections', () => {
     assert.deepEqual((await open(id)).participants.map((p) => [p.name, p.sectionName, p.leader]), [['Raksha Louve', 'MEUTE FLEUR ROUGE', true], ['Mowgli Jungle', 'MEUTE FLEUR ROUGE', false]]);
     assert.equal((await as('Baloo', 'PATCH', `/api/camps/${id}/participants`, { personIds: [await member(id, 'Mowgli')] })).status, 200);
     assert.deepEqual((await open(id)).participants.map((p) => p.name), ['Mowgli Jungle']);
+  });
+});
+
+describe('Camps: what the sections plan of the activities of the schedule', () => {
+  test('a weekend or a camp of the schedule still to come is among the camps of who plans for its sections, to be planned: the first to open it for a section makes the section’s camp, under its title and on its days, and the others open the same', async () => {
+    const { schedule, campOf, open, as, sections } = await withCamps();
+    const weekend = await schedule();
+    await schedule({ kind: 'meeting', title: 'Réunion 14-18', startsAt: '14:00', endsAt: '18:00', fromDay: '2098-10-05', toDay: '2098-10-05' });
+    await schedule({ title: 'Weekend passé', fromDay: '2026-10-17', toDay: '2026-10-18' });
+    const page = async (who) => (await as(who, 'GET', '/api/camps')).data;
+    const toPlan = { activityId: weekend, title: 'Weekend', fromDay: '2098-10-17', toDay: '2098-10-19' };
+    assert.deepEqual((await page('Baloo')).planned, [{ ...toPlan, sectionIds: [sections.louveteaux] }]);
+    assert.deepEqual((await page('Kaa')).planned, [{ ...toPlan, sectionIds: [sections.eclaireurs] }]);
+    assert.deepEqual((await page('Hathi')).planned, [{ ...toPlan, sectionIds: [sections.louveteaux, sections.eclaireurs] }]);
+    assert.deepEqual((await page('Mowgli')).planned, []);
+
+    const { status, data } = await campOf(weekend);
+    assert.equal(status, 200);
+    assert.deepEqual((await campOf(weekend, 'Raksha')).data, data);
+    assert.deepEqual((await campOf(weekend, 'Hathi')).data, data);
+    const theirs = await page('Baloo');
+    assert.deepEqual(theirs.camps, [{ id: data.id, name: 'Weekend', place: null, address: null, fromDay: '2098-10-17', toDay: '2098-10-19', sectionIds: [sections.louveteaux], scheduleActivityId: weekend, organizes: true }]);
+    assert.deepEqual(theirs.planned, []);
+    assert.equal((await open(data.id, 'Raksha')).name, 'Weekend');
+    assert.deepEqual((await page('Hathi')).planned, [{ ...toPlan, sectionIds: [sections.eclaireurs] }]);
+    assert.deepEqual((await page('Kaa')).camps, []);
+
+    // The schedule gives each member the camps of the weekend they may open.
+    const shown = async (who) => (await as(who, 'GET', '/api/schedule?year=2098')).data;
+    assert.deepEqual((await shown('Baloo')).activities.map((a) => a.camps), [[], [{ id: data.id, sectionIds: [sections.louveteaux] }]]);
+    assert.deepEqual((await shown('Kaa')).activities.map((a) => a.camps), [[], []]);
+    assert.deepEqual((await shown('Baloo')).sections.map((s) => s.led), [true, false, false]);
+    assert.deepEqual([(await shown('Baloo')).reads, (await shown('Mowgli')).reads], [true, false]);
+
+    assert.equal((await campOf(weekend, 'Baloo', sections.eclaireurs)).status, 403);
+    assert.equal((await campOf(weekend, 'Mowgli')).status, 403);
+    assert.deepEqual([(await campOf(weekend, 'Hathi', sections.staff)).status, (await campOf(weekend, 'Hathi', 'meute')).data.field], [400, 'sectionId']);
+    assert.equal((await campOf(999)).status, 404);
+  });
+
+  test('the camp of a weekend of the schedule is on the days the schedule has: its organizers change the rest of it, not its days; moved in the schedule, it moves with what is planned in it, and what would be after its last day is on that day', async () => {
+    const { schedule, reschedule, campOf, change, plan, planned, open, sections } = await withCamps();
+    const weekend = await schedule();
+    const { id } = (await campOf(weekend)).data;
+    await plan(id, { day: '2098-10-17', title: 'Installation', startsAt: '18:00', endsAt: null });
+    await plan(id, { day: '2098-10-19', title: 'Rangement', startsAt: '10:00', endsAt: null });
+    const days = { fromDay: '2098-10-17', toDay: '2098-10-19' };
+
+    const refused = await change(id, { ...days, toDay: '2098-10-20' });
+    assert.deepEqual([refused.status, refused.data.error], [409, 'camp_days_scheduled']);
+    assert.equal((await change(id, { ...days, name: 'Weekend de meute', place: 'Ohey', sectionIds: [sections.louveteaux, sections.eclaireurs] })).status, 200);
+
+    assert.equal((await reschedule(weekend, { fromDay: '2098-10-24', toDay: '2098-10-25' })).status, 200);
+    const moved = await open(id);
+    assert.deepEqual([moved.name, moved.fromDay, moved.toDay], ['Weekend de meute', '2098-10-24', '2098-10-25']);
+    assert.deepEqual(await planned(id, '2098-10-24'), ['18:00 Installation']);
+    assert.deepEqual(await planned(id, '2098-10-25'), ['10:00 Rangement']);
+    // Other hours or another title leave it where it is.
+    assert.equal((await reschedule(weekend, { fromDay: '2098-10-24', toDay: '2098-10-25', title: 'Weekend de Toussaint' })).status, 200);
+    assert.deepEqual(await planned(id, '2098-10-24'), ['18:00 Installation']);
+  });
+
+  test('a weekend deleted from the schedule leaves its camps as they are, camps of their own from then on, whose organizers change the days', async () => {
+    const { schedule, campOf, change, plan, planned, open, as } = await withCamps();
+    const weekend = await schedule();
+    const { id } = (await campOf(weekend)).data;
+    await plan(id, { day: '2098-10-18' });
+    assert.equal((await as('Hathi', 'DELETE', `/api/schedule/activities/${weekend}`)).status, 200);
+
+    assert.equal((await open(id)).scheduleActivityId, null);
+    assert.deepEqual(await planned(id, '2098-10-18'), ['14:00 Grand jeu']);
+    assert.equal((await change(id, { fromDay: '2098-10-18', toDay: '2098-10-20' })).status, 200);
+  });
+
+  test('what a section plans of a meeting of the schedule is read with the meeting, by its animateurs and the unit staff, not among the camps: they put animateurs of the section in charge of it and plan its activities, tied to the PASS; the meeting moved, they move with it', async () => {
+    const { schedule, reschedule, campOf, plan, detail, as, sections } = await withCamps();
+    const meeting = { kind: 'meeting', title: 'Réunion 14-18', startsAt: '14:00', endsAt: '18:00', fromDay: '2098-10-05', toDay: '2098-10-05' };
+    const activity = await schedule(meeting);
+    const before = await detail(activity);
+    assert.equal(before.activity.title, 'Réunion 14-18');
+    assert.deepEqual(before.sections.map((s) => [s.id, s.led]), [[sections.louveteaux, true], [sections.eclaireurs, false]]);
+    assert.deepEqual(before.plans.map((p) => [p.sectionId, p.leaders.map((l) => l.name), p.camp]), [[sections.louveteaux, ['Baloo Ours', 'Raksha Louve'], null]]);
+    assert.deepEqual((await detail(activity, 'Kaa')).plans.map((p) => p.sectionId), [sections.eclaireurs]);
+    assert.deepEqual((await detail(activity, 'Hathi')).plans.map((p) => p.sectionId), [sections.louveteaux, sections.eclaireurs]);
+    assert.equal((await as('Mowgli', 'GET', `/api/schedule/activities/${activity}`)).status, 403);
+    assert.equal((await as('Baloo', 'GET', '/api/schedule/activities/999')).status, 404);
+
+    const { id } = (await campOf(activity)).data;
+    const [baloo, raksha] = before.plans[0].leaders.map((l) => l.id);
+    const kaa = (await detail(activity, 'Kaa')).plans[0].leaders[0].id;
+    const inCharge = (leaderIds, who = 'Raksha') => as(who, 'PATCH', `/api/camps/${id}/leaders`, { leaderIds });
+    assert.equal((await inCharge([raksha, baloo])).status, 200);
+    assert.equal((await plan(id, { day: '2098-10-05', title: 'Grand jeu', method: 'action', ambition: 'sociable', values: ['fraternity'], leaderIds: [baloo] })).status, 201);
+    for (const leaderIds of [[kaa], [baloo, baloo], 'Baloo']) assert.deepEqual([(await inCharge(leaderIds)).status, (await inCharge(leaderIds)).data.field], [400, 'leaderIds'], JSON.stringify(leaderIds));
+    assert.equal((await inCharge([baloo], 'Kaa')).status, 403);
+
+    const [planned] = (await detail(activity, 'Hathi')).plans;
+    assert.deepEqual([planned.camp.id, planned.camp.fromDay, planned.camp.toDay, planned.camp.scheduleActivityId], [id, '2098-10-05', '2098-10-05', activity]);
+    assert.deepEqual(planned.camp.inCharge.map((l) => l.name), ['Baloo Ours', 'Raksha Louve']);
+    assert.deepEqual(planned.camp.activities.map((a) => [a.day, a.startsAt, a.title, a.method, a.ambition, a.values, a.leaders.map((l) => l.name)]), [['2098-10-05', '14:00', 'Grand jeu', 'action', 'sociable', ['fraternity'], ['Baloo Ours']]]);
+    assert.deepEqual((await detail(activity, 'Kaa')).plans.map((p) => p.camp), [null]);
+    const camps = (await as('Baloo', 'GET', '/api/camps')).data;
+    assert.deepEqual([camps.camps, camps.planned], [[], []]);
+
+    assert.equal((await reschedule(activity, { ...meeting, fromDay: '2098-10-12', toDay: '2098-10-12' })).status, 200);
+    assert.deepEqual((await detail(activity)).plans[0].camp.activities.map((a) => a.day), ['2098-10-12']);
+  });
+
+  test('a meeting deleted from the schedule leaves what a section planned in it as a camp of the section, and takes along what nothing is planned in', async () => {
+    const { schedule, campOf, plan, listed, as, sections } = await withCamps();
+    const activity = await schedule({ kind: 'meeting', title: 'Réunion 14-18', startsAt: '14:00', endsAt: '18:00', fromDay: '2098-10-05', toDay: '2098-10-05' });
+    const { id } = (await campOf(activity)).data;
+    await plan(id, { day: '2098-10-05' });
+    assert.equal((await campOf(activity, 'Kaa', sections.eclaireurs)).status, 200);
+    assert.equal((await as('Hathi', 'DELETE', `/api/schedule/activities/${activity}`)).status, 200);
+
+    assert.deepEqual(await listed('Baloo'), ['Réunion 14-18']);
+    assert.deepEqual(await listed('Kaa'), []);
   });
 });
 

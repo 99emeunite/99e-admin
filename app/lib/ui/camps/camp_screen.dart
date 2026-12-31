@@ -271,6 +271,8 @@ class _CampScreenState extends State<CampScreen> with ReloadsWhenBack {
         style: theme.textTheme.titleMedium,
       ),
       Text('Organisé par ${campSections(camp, p.sections)}'),
+      if (p.explorers.isNotEmpty)
+        Text('En explo : ${p.explorers.map((e) => e.name).join(', ')}'),
       if (camp.address case final address?)
         DetailRow(AppIcons.tent, address, trailing: googleMapsButton(address)),
       const SizedBox(height: 24),

@@ -3,6 +3,7 @@ import { tx } from './db.js';
 import { isDate } from './compta.js';
 import { LED, currentYearId, listBySection } from './desk.js';
 import { addDays, belgianNow, dayNumber } from './calendar.js';
+import { explorersAt } from './explos.js';
 import { readRichText, richTextJson } from './rich-text.js';
 import { roomRights, sectionsByBranch } from './rooms.js';
 import { isHour } from './tasks.js';
@@ -20,11 +21,22 @@ const PASS = {
 };
 const VALUES = ['trust', 'welcome', 'equity', 'fraternity', 'curiosity', 'commitment', 'justice', 'optimism', 'fulfilment', 'solidarity', 'responsibility', 'loyalty', 'perseverance', 'respect_for_others', 'sharing', 'self_respect', 'service', 'respect_for_nature'];
 
+/** What of the schedule is a camp of the Camps, for each of its sections. */
+export const CAMP_KINDS = ['weekend', 'camp'];
+/** Of an activity of the schedule a, in SQL. */
+const IS_CAMP = `a.kind IN (SELECT value FROM json_each('${JSON.stringify(CAMP_KINDS)}'))`;
+/**
+ * Of a camp, in SQL: one of the Camps, rather than what its sections plan of a meeting of the
+ * schedule, read with the meeting.
+ */
+const LISTED = `NOT EXISTS (SELECT 1 FROM schedule_activities a WHERE a.id = camps.schedule_activity_id AND NOT ${IS_CAMP})`;
+
 const today = () => belgianNow().slice(0, 10);
 
 /**
  * What is read of the camps: who organizes one, who takes part in it, and what each of them reads
- * of it; for the routes of the camps, and for another module to read some.
+ * of it; for the routes of the camps, and for the schedule, an activity of which a camp may be what
+ * its sections plan of it (schedule.js).
  */
 export function campReader(db) {
   const sectionIdsOf = (campId) => db.prepare('SELECT section_id FROM camp_sections WHERE camp_id = ?').all(campId).map((s) => s.section_id);
@@ -33,10 +45,20 @@ export function campReader(db) {
     !!db.prepare('SELECT 1 FROM camp_participants c JOIN people p ON p.id = c.person_id WHERE c.camp_id = ? AND p.user_id = ?').get(camp.id, user.id);
   const camps = (where, ...args) =>
     db
-      .prepare(`SELECT id, name, place, address, from_day, to_day, intentions FROM camps WHERE ${where} ORDER BY from_day, id`)
+      .prepare(`SELECT id, name, place, address, from_day, to_day, intentions, schedule_activity_id FROM camps WHERE ${where} ORDER BY from_day, id`)
       .all(...args)
       .map((c) => ({ ...c, sectionIds: sectionIdsOf(c.id) }));
-  const campJson = (c, rights) => ({ id: c.id, name: c.name, place: c.place, address: c.address, fromDay: c.from_day, toDay: c.to_day, sectionIds: c.sectionIds, organizes: organizes(rights, c) });
+  const campJson = (c, rights) => ({
+    id: c.id,
+    name: c.name,
+    place: c.place,
+    address: c.address,
+    fromDay: c.from_day,
+    toDay: c.to_day,
+    sectionIds: c.sectionIds,
+    scheduleActivityId: c.schedule_activity_id,
+    organizes: organizes(rights, c),
+  });
   /** Every section, for a camp to be of some, and whether the member leads it. */
   const sectionsFor = ({ leads }) => sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, led: leads(s.id) }));
 
@@ -49,6 +71,14 @@ export function campReader(db) {
          WHERE c.camp_id = ? AND m.function <> ? AND m.scout_year_id = ? ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
       )
       .all(camp.id, LED, currentYearId(db));
+  /** The animateurs in charge of the camp, by name. */
+  const inChargeOf = (camp) =>
+    db
+      .prepare(
+        `SELECT p.id, p.first_name || ' ' || p.last_name AS name FROM camp_leaders l JOIN people p ON p.id = l.person_id
+         WHERE l.camp_id = ? ORDER BY p.first_name COLLATE NOCASE, p.last_name COLLATE NOCASE`,
+      )
+      .all(camp.id);
   const participantIds = (camp) => db.prepare('SELECT person_id FROM camp_participants WHERE camp_id = ?').all(camp.id).map((p) => p.person_id);
   /**
    * Those who may take part in [camp]: every member of the unit in the scout year under way, and its
@@ -121,6 +151,8 @@ export function campReader(db) {
     intentions: richTextJson(camp.intentions),
     participants: participantsOf(camp).map(memberJson),
     leaders: leadersOf(camp),
+    inCharge: inChargeOf(camp),
+    explorers: explorersAt(db, camp.schedule_activity_id).filter((e) => camp.sectionIds.includes(e.sectionId)),
     dayTypes: db.prepare('SELECT id, name FROM camp_day_types WHERE camp_id = ? ORDER BY name').all(camp.id),
     activities: activities('camp_id = ?', camp.id).map(activityJson),
   });
@@ -129,11 +161,13 @@ export function campReader(db) {
     ...outline(camp, rights),
     intentions: null,
     leaders: [],
+    inCharge: [],
+    explorers: [],
     participants: [],
     dayTypes: [],
     activities: activities('camp_id = ? AND day IS NOT NULL AND published', camp.id).map(publishedJson),
   });
-  return { organizes, participates, camps, campJson, sectionsFor, leadersOf, mayParticipate, memberJson, inCharge, valuesOf, activities, planning, programme };
+  return { organizes, participates, camps, campJson, sectionsFor, leadersOf, inChargeOf, mayParticipate, memberJson, inCharge, valuesOf, activities, planning, programme };
 }
 
 /**
@@ -142,11 +176,12 @@ export function campReader(db) {
  * of a camp's sections organize it, reading and writing it all; the unit staff and the
  * administrators, every camp. Its participants, of any section, read the camp, how they get there and
  * back, and what is published. Its PASS is the organizers' own: what they intend for their scouts,
- * and what of scouting each activity is tied to.
+ * and what of scouting each activity is tied to. A weekend or a camp of the schedule (schedule.js)
+ * is a camp for each of its sections, made once the section opens it, on the days the schedule has.
  */
 export function addCampRoutes(r, db) {
   const rightsOf = (ctx) => roomRights(db, ctx.user);
-  const { organizes, participates, camps, campJson, sectionsFor, leadersOf, mayParticipate, memberJson, inCharge, valuesOf, activities, planning, programme } = campReader(db);
+  const { organizes, participates, camps, campJson, sectionsFor, leadersOf, inChargeOf, mayParticipate, memberJson, inCharge, valuesOf, activities, planning, programme } = campReader(db);
 
   const campAsked = (ctx) => {
     const [camp] = camps('id = ?', int(ctx.params.id, 1, MAX_ID, 'id'));
@@ -220,6 +255,26 @@ export function addCampRoutes(r, db) {
     db.prepare('DELETE FROM camp_activity_values WHERE activity_id = ?').run(activityId);
     for (const value of values) db.prepare('INSERT INTO camp_activity_values (activity_id, value) VALUES (?, ?)').run(activityId, value);
   };
+  /**
+   * The weekends and the camps of the schedule not over yet, each with those of its sections the
+   * member plans for that have no camp of it.
+   */
+  const toPlan = ({ decides, leads }) => {
+    const rows = db
+      .prepare(
+        `SELECT a.id, a.title, a.from_day AS fromDay, a.to_day AS toDay, x.section_id AS sectionId
+         FROM schedule_activities a JOIN schedule_activity_sections x ON x.activity_id = a.id
+         WHERE ${IS_CAMP} AND NOT a.draft AND a.to_day >= ?
+           AND NOT EXISTS (SELECT 1 FROM camps c JOIN camp_sections s ON s.camp_id = c.id WHERE c.schedule_activity_id = a.id AND s.section_id = x.section_id)
+         ORDER BY a.from_day, a.id`,
+      )
+      .all(today())
+      .filter((row) => decides || leads(row.sectionId));
+    return [...Map.groupBy(rows, (row) => row.id).values()].map((sections) => {
+      const [{ id, title, fromDay, toDay }] = sections;
+      return { activityId: id, title, fromDay, toDay, sectionIds: sections.map((s) => s.sectionId) };
+    });
+  };
   const activityOf = (ctx, camp) => {
     const [activity] = activities('id = ? AND camp_id = ?', int(ctx.params.activityId, 1, MAX_ID, 'activityId'), camp.id);
     if (!activity) throw new HttpError(404, 'not_found');
@@ -234,10 +289,34 @@ export function addCampRoutes(r, db) {
       linked: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(ctx.user.id),
       today: today(),
       sections: sectionsFor(rights),
-      camps: camps('TRUE')
+      camps: camps(LISTED)
         .filter((c) => organizes(rights, c) || participates(ctx.user, c))
         .map((c) => campJson(c, rights)),
+      planned: toPlan(rights),
     };
+  });
+
+  // The camp of a section for an activity of the schedule, under its title and on its days: the one
+  // the section has, made if it has none.
+  r.add('POST', '/api/schedule/activities/:id/camps', (ctx) => {
+    const rights = rightsOf(ctx);
+    const activity = db.prepare('SELECT id, title, from_day, to_day, draft FROM schedule_activities WHERE id = ?').get(int(ctx.params.id, 1, MAX_ID, 'id'));
+    if (!activity || (activity.draft && !rights.decides)) throw new HttpError(404, 'not_found');
+    const { sectionId } = ctx.body;
+    if (!Number.isInteger(sectionId) || !db.prepare('SELECT 1 FROM schedule_activity_sections WHERE activity_id = ? AND section_id = ?').get(activity.id, sectionId)) {
+      throw new HttpError(400, 'invalid', { field: 'sectionId' });
+    }
+    if (!rights.decides && !rights.leads(sectionId)) throw new HttpError(403, 'forbidden');
+    const id = tx(db, () => {
+      const theirs = camps('schedule_activity_id = ?', activity.id).find((c) => c.sectionIds.includes(sectionId));
+      if (theirs) return theirs.id;
+      const made = db
+        .prepare('INSERT INTO camps (name, from_day, to_day, schedule_activity_id, created_at) VALUES (?, ?, ?, ?, ?) RETURNING id')
+        .get(activity.title.slice(0, 100), activity.from_day, activity.to_day, activity.id, Date.now());
+      setSections(made.id, [sectionId]);
+      return made.id;
+    });
+    return { id };
   });
 
   r.add('POST', '/api/camps', (ctx) => {
@@ -271,6 +350,7 @@ export function addCampRoutes(r, db) {
     const sectionIds = readSectionIds(ctx.body.sectionIds, rightsOf(ctx));
     const { moveActivities } = ctx.body;
     if (typeof moveActivities !== 'boolean') throw new HttpError(400, 'invalid', { field: 'moveActivities' });
+    if (camp.schedule_activity_id !== null && (fromDay !== camp.from_day || toDay !== camp.to_day)) throw new HttpError(409, 'camp_days_scheduled');
     const moved = moveActivities ? dayNumber(fromDay) - dayNumber(camp.from_day) : 0;
     const planned = activities('camp_id = ? AND day IS NOT NULL', camp.id).map((a) => ({ id: a.id, day: addDays(a.day, moved) }));
     if (planned.some((a) => a.day < fromDay || a.day > toDay)) throw new HttpError(409, 'camp_days_planned');
@@ -299,6 +379,21 @@ export function addCampRoutes(r, db) {
     const settled = [mode, meetingPlace, meetsAt, note];
     if (settled.every((v) => v === null)) db.prepare('DELETE FROM camp_journeys WHERE camp_id = ? AND way = ?').run(camp.id, way);
     else db.prepare('INSERT OR REPLACE INTO camp_journeys (camp_id, way, mode, meeting_place, meets_at, note) VALUES (?, ?, ?, ?, ?, ?)').run(camp.id, way, ...settled);
+    return { ok: true };
+  });
+
+  r.add('PATCH', '/api/camps/:id/leaders', (ctx) => {
+    const camp = campOf(ctx);
+    const { leaderIds } = ctx.body;
+    // One who left the sections stays in charge of what they already were.
+    const mayLead = new Set([...leadersOf(camp), ...inChargeOf(camp)].map((p) => p.id));
+    if (!Array.isArray(leaderIds) || new Set(leaderIds).size !== leaderIds.length || !leaderIds.every((id) => mayLead.has(id))) {
+      throw new HttpError(400, 'invalid', { field: 'leaderIds' });
+    }
+    tx(db, () => {
+      db.prepare('DELETE FROM camp_leaders WHERE camp_id = ?').run(camp.id);
+      for (const id of leaderIds) db.prepare('INSERT INTO camp_leaders (camp_id, person_id) VALUES (?, ?)').run(camp.id, id);
+    });
     return { ok: true };
   });
 

@@ -1,7 +1,10 @@
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/models.dart';
+import '../camps/scheduled_camp.dart';
 import '../dialogs.dart';
+import '../explos/host_pill.dart';
 import '../icons.dart';
 import '../messages.dart';
 import '../offline.dart';
@@ -36,6 +39,9 @@ typedef _Entry = ({
 /// time on a grid. The unit staff plans them; the Google Calendar of the meetings holds the same,
 /// and what changes there changes here.
 /// What it plans for a year to come may be a draft, its own to read until it publishes it.
+/// A pill tells the activities pionniers explore a section at. A weekend or a camp opens on the
+/// camp of a section, in the Camps; another activity on its own page, with what its sections plan
+/// of it.
 class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
 
@@ -138,6 +144,46 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
     }
   }
 
+  /// What a tap on [a] opens, null when the member has nothing to open there: for a weekend or a
+  /// camp, the camp of a section, among those they may open and those they have yet to make; for
+  /// another activity, its page, for who reads what the sections plan.
+  VoidCallback? _opens(SchedulePage page, ScheduleActivity a) {
+    if (a.kind != ActivityKind.weekend && a.kind != ActivityKind.camp) {
+      return page.reads
+          ? () => _openPage('/schedule/activities/${a.id}')
+          : null;
+    }
+    String names(List<int> sectionIds) => listed([
+      for (final s in page.sections)
+        if (sectionIds.contains(s.id)) s.name,
+    ]);
+    final camps = [
+      for (final c in a.camps) (id: c.id, sections: names(c.sectionIds)),
+    ];
+    final toPlan = [
+      for (final s in page.sections)
+        if (a.sectionIds.contains(s.id) &&
+            (page.writes || s.led) &&
+            !a.camps.any((c) => c.sectionIds.contains(s.id)))
+          (id: s.id, name: s.name),
+    ];
+    if (camps.isEmpty && toPlan.isEmpty) return null;
+    return () async {
+      final id = await scheduledCampId(
+        context,
+        activityId: a.id,
+        camps: camps,
+        toPlan: toPlan,
+      );
+      if (id != null && mounted) await _openPage('/camps/$id');
+    };
+  }
+
+  Future<void> _openPage(String path) async {
+    await context.push(path);
+    if (mounted) await _load();
+  }
+
   Future<void> _export(SchedulePage page) async {
     final app = context.readApp;
     setState(() => _exporting = true);
@@ -192,7 +238,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
       ActivityKind.camp => AppIcons.campfire,
       ActivityKind.other => AppIcons.star,
     }),
-    title: Text(a.title),
+    title: a.explo
+        ? Row(
+            spacing: 8,
+            children: [
+              Flexible(child: Text(a.title)),
+              const ExploPill(),
+            ],
+          )
+        : Text(a.title),
     subtitle: Text(
       [
         if (a.draft) 'Brouillon',
@@ -200,6 +254,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
         ?unusualSections(a, page.sections),
       ].join(' · '),
     ),
+    onTap: _opens(page, a),
     trailing: page.writes
         ? PopupMenuButton<_ActivityAction>(
             icon: const Icon(LineIcons.dotsThreeVertical),
@@ -346,6 +401,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
         ].join(' · '),
       );
     }
+    final opens = _opens(page, a);
     return EventBar(
       colors: colors,
       title: a.title,
@@ -354,14 +410,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
         ?_hours(a.fromDay, a.toDay, a.startsAt, a.endsAt),
         ?unusualSections(a, page.sections),
       ].join(' · '),
+      trailing: a.explo ? const ExploPill() : null,
+      // The unit staff's tap opens what it does with the activity, the page among the rest.
       onTap: page.writes
           ? () => setState(() => _opened = _opened == a.id ? null : a.id)
-          : null,
+          : opens,
       details: page.writes && _opened == a.id
           ? Wrap(
               spacing: 8,
               runSpacing: 4,
               children: [
+                if (opens != null)
+                  FilledButton.tonal(
+                    onPressed: opens,
+                    child: const Text('Ouvrir'),
+                  ),
                 FilledButton(
                   onPressed: () => _act(_ActivityAction.edit, page, a),
                   child: const Text('Modifier'),
@@ -411,6 +474,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
             said: [
               e.activity?.title ?? _councilTitle,
               if (e.activity?.draft ?? false) 'brouillon',
+              if (e.activity?.explo ?? false) 'des pionniers en explo',
             ].join(', '),
           ),
       ],

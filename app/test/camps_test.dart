@@ -27,6 +27,7 @@ Map<String, dynamic> camp({
   String fromDay = '2027-07-01',
   String toDay = '2027-07-04',
   List<int> sectionIds = const [1],
+  int? scheduleActivityId,
   bool organizes = true,
 }) => {
   'id': id,
@@ -36,6 +37,7 @@ Map<String, dynamic> camp({
   'fromDay': fromDay,
   'toDay': toDay,
   'sectionIds': sectionIds,
+  'scheduleActivityId': scheduleActivityId,
   'organizes': organizes,
 };
 
@@ -116,6 +118,8 @@ Map<String, dynamic> planning({
   List<Map<String, dynamic>> participants = const [],
   List<Map<String, dynamic>> journeys = const [],
   List<Map<String, dynamic>>? intentions,
+  List<Map<String, dynamic>> inCharge = const [],
+  List<Map<String, dynamic>> explorers = const [],
 }) => {
   ...of ?? camp(),
   'intentions': intentions,
@@ -123,6 +127,8 @@ Map<String, dynamic> planning({
   'today': today,
   'sections': sections,
   'leaders': [balooOurs, rakshaLouve],
+  'inCharge': inCharge,
+  'explorers': explorers,
   'participants': participants,
   'journeys': journeys,
   'dayTypes': dayTypes,
@@ -132,14 +138,17 @@ Map<String, dynamic> planning({
 Map<String, dynamic> page({
   bool reads = true,
   bool linked = true,
+  bool decides = false,
   List<Map<String, dynamic>>? camps,
+  List<Map<String, dynamic>> planned = const [],
 }) => {
   'reads': reads,
-  'decides': false,
+  'decides': decides,
   'linked': linked,
   'today': '2026-12-29',
   'sections': sections,
   'camps': camps ?? [camp()],
+  'planned': planned,
 };
 
 FakeServer server({
@@ -790,6 +799,113 @@ void main() {
         contains('DELETE /api/camps/1/day-types/4'),
       );
       expect(find.text('Planning'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'a weekend or a camp of the schedule the member’s section has yet to prepare is among the camps to come, by date; a tap makes its camp and opens it, once the unit staff has said for which section',
+    (tester) async {
+      Map<String, dynamic> weekend(List<int> sectionIds) => {
+        'activityId': 4,
+        'title': 'Weekend',
+        'fromDay': '2027-03-05',
+        'toDay': '2027-03-07',
+        'sectionIds': sectionIds,
+      };
+      var planned = weekend([1]);
+      final asked = server(
+        camps: () => page(planned: [planned]),
+        more: {
+          'POST /api/schedule/activities/4/camps': (_) => (200, {'id': 7}),
+          'GET /api/camps/7': (_) => (
+            200,
+            planning(
+              of: camp(
+                id: 7,
+                name: 'Weekend',
+                place: null,
+                fromDay: '2027-03-05',
+                toDay: '2027-03-07',
+                scheduleActivityId: 4,
+              ),
+              activities: [],
+            ),
+          ),
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/camps');
+      expect(find.text('Du 05/03/2027 au 07/03/2027'), findsOneWidget);
+      expect(
+        find.text('Dans le Calendrier, pas encore préparé'),
+        findsOneWidget,
+      );
+      double top(String text) => tester.getTopLeft(find.text(text)).dy;
+      expect(top('Weekend'), lessThan(top('Grand camp')));
+
+      await press(tester, find.text('Weekend'));
+      expect(asked.bodiesOf('POST /api/schedule/activities/4/camps'), [
+        {'sectionId': 1},
+      ]);
+      expect(find.text('Organisé par Meute'), findsOneWidget);
+
+      planned = weekend([1, 2]);
+      await press(tester, find.byType(BackButton));
+      await press(tester, find.text('Weekend'));
+      expect(find.text('Quelle section ?'), findsOneWidget);
+      expect(find.text('Pas encore préparé'), findsNWidgets(2));
+      await press(tester, find.widgetWithText(ListTile, 'Troupe'));
+      expect(asked.bodiesOf('POST /api/schedule/activities/4/camps').last, {
+        'sectionId': 2,
+      });
+      expect(find.text('Organisé par Meute'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'the camp of a weekend of the schedule names the pionniers who explore its section there, and keeps the days of the schedule: its form tells whose they are, offers none to change, and saves the rest',
+    (tester) async {
+      final asked = server(
+        grandCamp: () => planning(
+          of: camp(scheduleActivityId: 4),
+          explorers: [
+            {'sectionId': 1, 'name': 'Rama Buffle', 'totem': 'Bison placide'},
+            {'sectionId': 1, 'name': 'Ikki Porc-épic', 'totem': null},
+          ],
+        ),
+        more: {
+          'PATCH /api/camps/1': (_) => (200, {'ok': true}),
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/camps/1');
+      await wholePage(tester);
+      expect(
+        find.text('En explo : Rama Buffle, Ikki Porc-épic'),
+        findsOneWidget,
+      );
+      await press(tester, find.byTooltip('Actions pour le camp'));
+      await press(tester, find.text('Modifier le camp'));
+      expect(
+        find.text(
+          'Du 01/07/2027 au 04/07/2027 : les dates sont celles du Calendrier, où le staff d’unité les change.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Premier jour'), findsNothing);
+      expect(find.text('Dernier jour'), findsNothing);
+      await tester.enterText(field('Nom'), 'Weekend de meute');
+      await tester.pumpAndSettle();
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('PATCH /api/camps/1'), [
+        {
+          'name': 'Weekend de meute',
+          'place': 'Chevetogne',
+          'address': '',
+          'fromDay': '2027-07-01',
+          'toDay': '2027-07-04',
+          'sectionIds': [1],
+          'moveActivities': false,
+        },
+      ]);
     },
   );
 

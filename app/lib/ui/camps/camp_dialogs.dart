@@ -17,9 +17,11 @@ String campDayLabel(DateTime d) =>
     '${frWeekday(d.weekday).substring(0, 3)}. ${frDate(d).substring(0, 5)}';
 
 /// « Du 01/07/2027 au 10/07/2027 », « Le 03/04/2027 ».
-String campPeriod(Camp c) => c.fromDay == c.toDay
-    ? 'Le ${frDate(c.fromDay)}'
-    : 'Du ${frDate(c.fromDay)} au ${frDate(c.toDay)}';
+String campDays(DateTime fromDay, DateTime toDay) => fromDay == toDay
+    ? 'Le ${frDate(fromDay)}'
+    : 'Du ${frDate(fromDay)} au ${frDate(toDay)}';
+
+String campPeriod(Camp c) => campDays(c.fromDay, c.toDay);
 
 /// The names of those of [sections] that organize [c].
 String campSections(Camp c, List<CampSection> sections) => [
@@ -182,20 +184,29 @@ class _CampDialogState extends State<CampDialog> {
             helperText: 'Le lien vers Google Maps se crée tout seul.',
           ),
         ),
-        // The last day follows the first: a camp put off keeps its length.
-        DayTile(
-          label: 'Premier jour',
-          day: _from,
-          onPicked: (day) => setState(() {
-            _to = _later(day, _daysBetween(_from, _to));
-            _from = day;
-          }),
-        ),
-        DayTile(
-          label: 'Dernier jour',
-          day: _to,
-          onPicked: (day) => setState(() => _to = day),
-        ),
+        if (widget.camp case Camp(scheduleActivityId: _?) && final camp)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              '${campPeriod(camp)} : les dates sont celles du Calendrier, où le staff d’unité les change.',
+            ),
+          )
+        else ...[
+          // The last day follows the first: a camp put off keeps its length.
+          DayTile(
+            label: 'Premier jour',
+            day: _from,
+            onPicked: (day) => setState(() {
+              _to = _later(day, _daysBetween(_from, _to));
+              _from = day;
+            }),
+          ),
+          DayTile(
+            label: 'Dernier jour',
+            day: _to,
+            onPicked: (day) => setState(() => _to = day),
+          ),
+        ],
         if (!ordered)
           Text(
             'Le dernier jour doit venir après le premier.',
@@ -356,7 +367,7 @@ class _CampActivityDialogState extends State<CampActivityDialog>
           ),
           onChanged: (_) => setState(() {}),
         ),
-        if (_day case final day?) ...[
+        if (_day case final day? when widget.camp.days.length > 1) ...[
           DropdownButtonFormField<DateTime>(
             initialValue: day,
             isExpanded: true,
@@ -479,11 +490,13 @@ class _CampActivityDialogState extends State<CampActivityDialog>
 
 enum CampActivityAction { edit, delete }
 
-/// All of an activity; pops what the member asks to do with it.
+/// All of an activity; pops what the member asks to do with it. [publishes]: whether it is one to
+/// show to participants, or not.
 class CampActivityView extends StatelessWidget {
-  const CampActivityView(this.activity, {super.key});
+  const CampActivityView(this.activity, {super.key, required this.publishes});
 
   final CampActivity activity;
+  final bool publishes;
 
   @override
   Widget build(BuildContext context) {
@@ -527,7 +540,7 @@ class CampActivityView extends StatelessWidget {
                 AppIcons.circlesThree,
                 'Responsables : ${a.leaders.map((l) => l.name).join(', ')}',
               ),
-            if (a.day != null)
+            if (publishes)
               row(
                 a.published ? AppIcons.eye : AppIcons.eyeSlash,
                 a.published
@@ -562,6 +575,70 @@ class CampActivityView extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Puts some of [leaders], the animateurs of a camp's sections, in charge of it, with those who
+/// already are ([inCharge]) though they left them. [campId] gives the camp, made by then if it was
+/// not. Pops true once saved.
+class CampLeadersDialog extends StatefulWidget {
+  const CampLeadersDialog({
+    super.key,
+    required this.campId,
+    required this.leaders,
+    required this.inCharge,
+  });
+
+  final Future<int> Function() campId;
+  final List<CampLeader> leaders;
+  final List<CampLeader> inCharge;
+
+  @override
+  State<CampLeadersDialog> createState() => _CampLeadersDialogState();
+}
+
+class _CampLeadersDialogState extends State<CampLeadersDialog> with SavesForm {
+  late final _leaders = [
+    ...widget.leaders,
+    for (final l in widget.inCharge)
+      if (!widget.leaders.any((known) => known.id == l.id)) l,
+  ];
+  late final _leaderIds = {for (final l in widget.inCharge) l.id};
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.readApp;
+    return FormDialog(
+      title: 'Animateurs responsables',
+      save: busy
+          ? null
+          : () => save(
+              () async => app.setCampLeaders(await widget.campId(), [
+                for (final l in _leaders)
+                  if (_leaderIds.contains(l.id)) l.id,
+              ]),
+            ),
+      children: [
+        if (error case final error?) FormError(error),
+        if (_leaders.isEmpty)
+          const Text('La section n’a pas d’animateur cette année scoute.')
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final l in _leaders)
+                FilterChip(
+                  label: Text(l.name),
+                  selected: _leaderIds.contains(l.id),
+                  onSelected: (on) => setState(
+                    () => on ? _leaderIds.add(l.id) : _leaderIds.remove(l.id),
+                  ),
+                ),
+            ],
+          ),
+      ],
     );
   }
 }

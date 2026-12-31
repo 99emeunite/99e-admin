@@ -8,9 +8,12 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'camp_dialogs.dart';
+import 'scheduled_camp.dart';
 
 /// The camps the member organizes, every camp for the unit staff and the administrators, and those
 /// they take part in: those under way and to come, then those over. Each opens on its planning.
+/// Among those to come, the weekends and the camps of the schedule their sections have yet to make
+/// a camp of: a tap makes it.
 class CampsScreen extends StatefulWidget {
   const CampsScreen({super.key});
 
@@ -61,13 +64,32 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
     if (id != null && mounted) await _open(id);
   }
 
-  Widget _card(CampsPage page, Camp c) {
+  Future<void> _prepare(CampsPage page, PlannedCamp p) async {
+    final id = await scheduledCampId(
+      context,
+      activityId: p.activityId,
+      toPlan: [
+        for (final s in page.sections)
+          if (p.sectionIds.contains(s.id)) (id: s.id, name: s.name),
+      ],
+    );
+    if (id != null && mounted) await _open(id);
+  }
+
+  /// [note]: what tells this camp from the others, if anything.
+  Widget _card({
+    required String name,
+    required String when,
+    required String sections,
+    String? note,
+    required VoidCallback onTap,
+  }) {
     final theme = Theme.of(context);
     return Card.outlined(
       margin: const EdgeInsets.only(top: 8),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _open(c.id),
+        onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Row(
@@ -78,18 +100,12 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(c.name, style: theme.textTheme.titleMedium),
-                    Text(
-                      [campPeriod(c), ?c.place].join(' · '),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    Text(
-                      campSections(c, page.sections),
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    if (!c.organizes)
+                    Text(name, style: theme.textTheme.titleMedium),
+                    Text(when, style: theme.textTheme.bodySmall),
+                    Text(sections, style: theme.textTheme.bodySmall),
+                    if (note != null)
                       Text(
-                        'Tu participes',
+                        note,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.secondary,
                         ),
@@ -104,6 +120,25 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
       ),
     );
   }
+
+  Widget _campCard(CampsPage page, Camp c) => _card(
+    name: c.name,
+    when: [campPeriod(c), ?c.place].join(' · '),
+    sections: campSections(c, page.sections),
+    note: c.organizes ? null : 'Tu participes',
+    onTap: () => _open(c.id),
+  );
+
+  Widget _plannedCard(CampsPage page, PlannedCamp p) => _card(
+    name: p.title,
+    when: campDays(p.fromDay, p.toDay),
+    sections: [
+      for (final s in page.sections)
+        if (p.sectionIds.contains(s.id)) s.name,
+    ].join(', '),
+    note: 'Dans le Calendrier, pas encore préparé',
+    onTap: () => _prepare(page, p),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -125,10 +160,17 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
       );
     }
     final theme = Theme.of(context);
-    final toCome = [
-      for (final c in page.camps)
-        if (!c.toDay.isBefore(page.today)) c,
-    ];
+    // The server gives each list by first day: what is planned goes before a camp of a later one.
+    final planned = [...page.planned];
+    final toCome = <Widget>[];
+    for (final c in page.camps) {
+      if (c.toDay.isBefore(page.today)) continue;
+      while (planned.isNotEmpty && planned.first.fromDay.isBefore(c.fromDay)) {
+        toCome.add(_plannedCard(page, planned.removeAt(0)));
+      }
+      toCome.add(_campCard(page, c));
+    }
+    toCome.addAll([for (final p in planned) _plannedCard(page, p)]);
     final over = [
       for (final c in page.camps.reversed)
         if (c.toDay.isBefore(page.today)) c,
@@ -148,17 +190,17 @@ class _CampsScreenState extends State<CampsScreen> with ReloadsWhenBack {
             ),
             const SizedBox(height: 16),
           ],
-          if (page.camps.isEmpty)
+          if (page.camps.isEmpty && page.planned.isEmpty)
             Text(
               page.decides
                   ? 'Aucun camp pour l’instant.'
                   : 'Aucun camp pour tes sections pour l’instant.',
             ),
-          for (final c in toCome) _card(page, c),
+          ...toCome,
           if (over.isNotEmpty) ...[
             SizedBox(height: toCome.isEmpty ? 0 : 24),
             Text('Camps passés', style: theme.textTheme.titleLarge),
-            for (final c in over) _card(page, c),
+            for (final c in over) _campCard(page, c),
           ],
         ],
       ),

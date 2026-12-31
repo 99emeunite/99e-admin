@@ -316,6 +316,25 @@ describe('Explos π: the explorations of the pionniers', () => {
     assert.deepEqual((await told('Baloo')).length, 4);
   });
 
+  test('the schedule tells who reads the explos which activities pionniers explore a section at, and a cub none; opened, an activity names them with the section each explores, as the camp of a section does for its own', async () => {
+    const { meeting, place, as, sections, ids } = await withExplos();
+    const [explored, quiet] = [await meeting(OCTOBER_4, undefined, { kind: 'weekend', title: 'Weekend' }), await meeting(OCTOBER_11)];
+    assert.equal((await place('Chil', explored, { Rama: 'meute', Ikki: 'troupe' })).status, 200);
+    const explos = async (who) => (await as(who, 'GET', `/api/schedule?year=${scoutYearOf(OCTOBER_4)}`)).data.activities.map((a) => [a.id, a.explo]);
+    for (const who of ['Baloo', 'Mang', 'Hathi', 'Akela']) assert.deepEqual(await explos(who), [[explored, true], [quiet, false]], who);
+    assert.deepEqual(await explos('Mowgli'), [[explored, false], [quiet, false]]);
+
+    const opened = (await as('Kaa', 'GET', `/api/schedule/activities/${explored}`)).data;
+    assert.deepEqual(opened.explorers, [
+      { sectionId: sections.troupe, id: ids.Ikki, name: 'Ikki Porc-épic', totem: null },
+      { sectionId: sections.meute, id: ids.Rama, name: 'Rama Buffle', totem: 'Bison placide' },
+    ]);
+    assert.deepEqual((await as('Kaa', 'GET', `/api/schedule/activities/${quiet}`)).data.explorers, []);
+
+    const camp = (await as('Baloo', 'POST', `/api/schedule/activities/${explored}/camps`, { sectionId: sections.meute })).data.id;
+    assert.deepEqual((await as('Baloo', 'GET', `/api/camps/${camp}`)).data.explorers.map((e) => e.name), ['Rama Buffle']);
+  });
+
   test('Mon compte lists the notifications of the explos to the animateurs', async () => {
     const { as } = await withExplos();
     const types = async (who) => (await as(who, 'GET', '/api/notifications/types')).data.types.filter((t) => t.group === 'Explos π').map((t) => t.id);

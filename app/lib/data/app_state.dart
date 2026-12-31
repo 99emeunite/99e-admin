@@ -2615,6 +2615,7 @@ class AppState extends ChangeNotifier {
     final beside = data['beside'] as Map?;
     return (
       writes: data['writes'] as bool,
+      reads: data['reads'] == true,
       today: DateTime.parse(data['today'] as String),
       year: data['year'] as int,
       // A page kept on the device since before the drafts has none.
@@ -2627,6 +2628,8 @@ class AppState extends ChangeNotifier {
             name: s['name'] as String,
             branch: Branch.values.byName(s['branch'] as String),
             usual: s['usual'] as bool,
+            // A page kept on the device since before the schedule opened on its activities.
+            led: s['led'] == true,
           ),
       ],
       templates: [
@@ -2693,6 +2696,55 @@ class AppState extends ChangeNotifier {
   Future<void> deleteScheduleActivity(int id) =>
       _call(() => api.delete('/api/schedule/activities/$id'));
 
+  List<Explorer> _explorers(dynamic list) => [
+    for (final e in (list as List).cast<Map<String, dynamic>>())
+      (
+        sectionId: e['sectionId'] as int,
+        name: e['name'] as String,
+        totem: e['totem'] as String?,
+      ),
+  ];
+
+  List<CampLeader> _campLeaders(dynamic list) => [
+    for (final l in (list as List).cast<Map<String, dynamic>>())
+      (id: l['id'] as int, name: l['name'] as String),
+  ];
+
+  /// An activity of the schedule, with who explores its sections there and what they plan of it.
+  Future<ScheduleActivityPage> scheduleActivity(int id) async {
+    final data = await _read('/api/schedule/activities/$id') as Map;
+    return (
+      today: DateTime.parse(data['today'] as String),
+      activity: ScheduleActivity.fromJson(
+        data['activity'] as Map<String, dynamic>,
+      ),
+      sections: _campSections(data['sections']),
+      explorers: _explorers(data['explorers']),
+      plans: [
+        for (final p in (data['plans'] as List).cast<Map<String, dynamic>>())
+          (
+            sectionId: p['sectionId'] as int,
+            leaders: _campLeaders(p['leaders']),
+            camp: switch (p['camp']) {
+              final Map<String, dynamic> camp => _campPlanning(camp),
+              _ => null,
+            },
+          ),
+      ],
+    );
+  }
+
+  /// The id of the camp the section [sectionId] has of the activity [activityId] of the schedule,
+  /// made if it had none.
+  Future<int> scheduledCamp(int activityId, int sectionId) async =>
+      ((await _call(
+                () => api.post('/api/schedule/activities/$activityId/camps', {
+                  'sectionId': sectionId,
+                }),
+              ))
+              as Map)['id']
+          as int;
+
   /// Publishes the drafts of the scout year that starts in [year].
   Future<void> publishSchedule(int year) =>
       _call(() => api.post('/api/schedule/published', {'year': year}));
@@ -2727,11 +2779,26 @@ class AppState extends ChangeNotifier {
         for (final c in data['camps'] as List)
           Camp.fromJson(c as Map<String, dynamic>),
       ],
+      planned: [
+        // A page kept on the device since before the camps of the schedule has none.
+        for (final p
+            in ((data['planned'] as List?) ?? const [])
+                .cast<Map<String, dynamic>>())
+          (
+            activityId: p['activityId'] as int,
+            title: p['title'] as String,
+            fromDay: DateTime.parse(p['fromDay'] as String),
+            toDay: DateTime.parse(p['toDay'] as String),
+            sectionIds: (p['sectionIds'] as List).cast<int>(),
+          ),
+      ],
     );
   }
 
-  Future<CampPlanning> camp(int id) async {
-    final data = await _read('/api/camps/$id') as Map<String, dynamic>;
+  Future<CampPlanning> camp(int id) async =>
+      _campPlanning(await _read('/api/camps/$id') as Map<String, dynamic>);
+
+  CampPlanning _campPlanning(Map<String, dynamic> data) {
     return (
       camp: Camp.fromJson(data),
       decides: data['decides'] as bool,
@@ -2750,10 +2817,10 @@ class AppState extends ChangeNotifier {
           ),
       },
       intentions: data['intentions'] as List?,
-      leaders: [
-        for (final l in (data['leaders'] as List).cast<Map<String, dynamic>>())
-          (id: l['id'] as int, name: l['name'] as String),
-      ],
+      leaders: _campLeaders(data['leaders']),
+      // A camp kept on the device since before the camps of the schedule has neither.
+      inCharge: _campLeaders(data['inCharge'] ?? const []),
+      explorers: _explorers(data['explorers'] ?? const []),
       participants: _sectionMembers(data['participants']),
       dayTypes: [
         for (final t in (data['dayTypes'] as List).cast<Map<String, dynamic>>())
@@ -2814,6 +2881,11 @@ class AppState extends ChangeNotifier {
       'meetsAt': meetsAt,
       'note': note,
     }),
+  );
+
+  /// Puts animateurs of a camp's sections in charge of it.
+  Future<void> setCampLeaders(int campId, List<int> leaderIds) => _call(
+    () => api.patch('/api/camps/$campId/leaders', {'leaderIds': leaderIds}),
   );
 
   /// What the organizers of a camp want for their scouts by its end; null for nothing yet.

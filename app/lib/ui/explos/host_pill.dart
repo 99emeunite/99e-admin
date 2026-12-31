@@ -75,6 +75,32 @@ class HostPill extends StatelessWidget {
   }
 }
 
+/// What tells that pionniers explore a section at an activity, in the red of their shirts.
+class ExploPill extends StatelessWidget {
+  const ExploPill({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Des pionniers y viennent en explo',
+    excludeSemantics: true,
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: const Color(0xFFB3261E),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        'Explo',
+        softWrap: false,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
+}
+
 /// A section under its name, in the colour of its branch.
 class SectionPill extends StatelessWidget {
   const SectionPill(this.host, {super.key});

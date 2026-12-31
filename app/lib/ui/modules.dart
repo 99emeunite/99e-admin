@@ -28,6 +28,7 @@ import 'rooms/room_list_screen.dart';
 import 'rooms/rooms_screen.dart';
 import 'sales/sales_screen.dart';
 import 'sales/shop_screen.dart';
+import 'schedule/schedule_activity_screen.dart';
 import 'schedule/schedule_screen.dart';
 import 'tasks/fixed_tasks_screen.dart';
 import 'tasks/tasks_screen.dart';
@@ -199,7 +200,13 @@ final modules = <Module>[
     name: 'Calendrier',
     unitStaffOnly: false,
     page: const ScheduleScreen(),
-    pages: {},
+    pages: {
+      'activities/:id': ModulePage(
+        (route) => ScheduleActivityScreen(
+          activityId: int.parse(route.pathParameters['id']!),
+        ),
+      ),
+    },
   ),
   (
     path: '/cu',
