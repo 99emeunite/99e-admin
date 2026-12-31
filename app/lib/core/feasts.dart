@@ -85,8 +85,8 @@ Feast? feastOn(
   if (day.weekday == DateTime.friday) {
     if (day.day == 13) return Feast.vendredi13;
     // Christmas Jumper Day, the third Friday of December.
-    if (day.month == 12 && day.day >= 15 && day.day <= 21)
-      return Feast.pullNoel;
+    final third = day.day >= 15 && day.day <= 21;
+    if (day.month == 12 && third) return Feast.pullNoel;
   }
   final date = DateTime.utc(day.year, day.month, day.day);
   for (final (i, season) in _seasons.indexed) {
