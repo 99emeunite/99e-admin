@@ -43,7 +43,7 @@ Future<void> _open(
 
 void main() {
   testWidgets(
-    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, Saint Valentine’s Day, Shrove Tuesday, World Scout Day, Pi Day, April Fools’ Day, Earth Day, 4 May, Belgium’s National Day, the night of the Perseids, a Friday the 13th, Halloween, Christmas Jumper Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
+    'on a feast, the home page greets the member for it, with a wish and its scene at the foot of the page: New Year’s Day, Epiphany, Candlemas, Saint Valentine’s Day, Shrove Tuesday, World Scout Day, Pi Day, April Fools’ Day, Earth Day, 1 May, 4 May, Belgium’s National Day, the night of the Perseids, a Friday the 13th, Halloween, Christmas Jumper Day, Easter Sunday, Saint Nicholas, Christmas and New Year’s Eve',
     (tester) async {
       for (final (day, feast, greeting, wish) in [
         (DateTime(2027), 'nouvelAn', 'Bonne année', 'Cap sur 2027 !'),
@@ -100,6 +100,12 @@ void main() {
           'terre',
           'Bon Jour de la Terre',
           'On n’en a qu’une : prends-en soin.',
+        ),
+        (
+          DateTime(2027, 5, 1),
+          'premierMai',
+          'Bon 1er mai',
+          'Aujourd’hui, même la compta fait relâche.',
         ),
         (
           DateTime(2027, 5, 4),

@@ -48,6 +48,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 1er avril | Poisson d'avril |
 | Dimanche de Pâques | Pâques |
 | 22 avril | Jour de la Terre |
+| 1er mai | 1er mai |
 | 4 mai | Jour de Star Wars |
 | 21 juillet | Fête nationale |
 | 12 août | Nuit des Perséides |

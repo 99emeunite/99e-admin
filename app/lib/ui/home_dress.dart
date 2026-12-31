@@ -474,6 +474,19 @@ class HomeDress {
       sceneHeight: 120,
       hills: [(color: Color(0xFF9E2620), top: 104)],
     ),
+    Feast.premierMai => const HomeDress._(
+      Feast.premierMai,
+      ground: Color(0xFFE4F1FB),
+      hello: 'Bon 1er mai',
+      wish: 'Aujourd’hui, même la compta fait relâche.',
+      scattered: 6,
+      sceneHeight: 144,
+      hills: [
+        (color: Color(0xFFCFEAB8), top: 70),
+        (color: Color(0xFFA9D98F), top: 104),
+        (color: Color(0xFF6BBF62), top: 134),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),
