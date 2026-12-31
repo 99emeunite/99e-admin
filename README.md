@@ -56,6 +56,7 @@ Certains jours, la page d'accueil et sa barre s'habillent, de la même façon su
 | 5 mai | Anniversaire du rail belge |
 | 2e dimanche de mai | Fête des mères |
 | 1er juin | Journée mondiale des dinosaures |
+| 2e dimanche de juin | Fête des pères |
 | 18 juin | Bataille de Waterloo |
 | 21 juillet | Fête nationale |
 | 12 août | Nuit des Perséides |

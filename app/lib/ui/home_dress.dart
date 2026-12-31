@@ -637,6 +637,19 @@ class HomeDress {
         (color: Color(0xFFF4A9BC), top: 124),
       ],
     ),
+    Feast.fetePeres => const HomeDress._(
+      Feast.fetePeres,
+      ground: Color(0xFFFFEFD9),
+      hello: 'C’est la fête des pères',
+      wish: 'Une pause dans le blocus pour appeler ton papa ?',
+      scattered: 6,
+      sceneHeight: 146,
+      hills: [
+        (color: Color(0xFFE9B77A), top: 76),
+        (color: Color(0xFFC9965A), top: 104),
+        (color: Color(0xFFA8743C), top: 134),
+      ],
+    ),
     Feast.chandeleur => const HomeDress._(
       Feast.chandeleur,
       ground: Color(0xFFFFF6D6),
