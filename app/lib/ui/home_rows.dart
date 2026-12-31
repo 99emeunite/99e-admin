@@ -38,7 +38,7 @@ class RowDecorPainter extends CustomPainter {
       case RowDecor.trail when !over:
         _dashed(
           canvas,
-          _serpentine(size),
+          _serpentine(size, frame),
           Paint()
             ..color = const Color(0xFF46A356)
             ..style = PaintingStyle.stroke
@@ -48,7 +48,7 @@ class RowDecorPainter extends CustomPainter {
           6,
         );
       case RowDecor.tracks when !over:
-        _tracks(canvas, _serpentine(size));
+        _tracks(canvas, _serpentine(size, frame));
       case RowDecor.garland when !over:
         _garland(canvas, size);
       case RowDecor.strings when !over:
@@ -73,25 +73,25 @@ class RowDecorPainter extends CustomPainter {
     }
   }
 
-  /// A line that comes along the top of the row and goes down one of its sides, the left and the
+  /// A line that comes along the top of [row] and goes down one of its sides, the left and the
   /// right in turn, to the top of the next row; from under the last one, back to the middle.
-  Path _serpentine(Size size) {
+  Path _serpentine(Size size, RowFrame row) {
     const turn = 14.0;
-    final left = -min(frame.before - 6, 18.0);
-    final right = size.width + min(frame.after - 6, 18.0);
+    final left = -min(row.before - 6, 18.0);
+    final right = size.width + min(row.after - 6, 18.0);
     const top = -_between;
     final bottom = size.height + _between;
-    final leftward = frame.index.isEven;
+    final leftward = row.index.isEven;
     final (from, side, into) = leftward
         ? (right, left, turn)
         : (left, right, -turn);
     final path = Path()
-      ..moveTo(frame.index == 0 ? size.width + frame.after : from - into, top)
+      ..moveTo(row.index == 0 ? size.width + row.after : from - into, top)
       ..lineTo(side + into, top)
       ..quadraticBezierTo(side, top, side, top + turn)
       ..lineTo(side, bottom - turn)
       ..quadraticBezierTo(side, bottom, side + into, bottom);
-    if (frame.last) {
+    if (row.last) {
       final middle = size.width / 2;
       path
         ..lineTo(middle - into, bottom)
