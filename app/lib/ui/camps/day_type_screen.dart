@@ -9,6 +9,7 @@ import '../offline.dart';
 import '../scope.dart';
 import '../shell.dart';
 import 'camp_dialogs.dart';
+import 'camp_meal.dart';
 import 'camp_timetable.dart';
 
 enum _DayTypeAction { rename, delete }
@@ -111,6 +112,12 @@ class _DayTypeScreenState extends State<DayTypeScreen> with ReloadsWhenBack {
         dayTypeId: dayType.id,
         onChanged: _load,
         actions: [
+          OutlinedButton.icon(
+            icon: const AppIcon(AppIcons.forkKnife),
+            label: const Text('Ajouter un repas'),
+            onPressed: () =>
+                _open(CampMealDialog(campId: p.camp.id, dayTypeId: dayType.id)),
+          ),
           OutlinedButton.icon(
             icon: const AppIcon(AppIcons.copy),
             label: const Text('Appliquer à des jours'),

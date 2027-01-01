@@ -541,6 +541,77 @@ void main() {
   );
 
   testWidgets(
+    'a meal is added to the day shown or to a day type in a tap on its name, at its usual hours, with its menu if wanted, and is then an activity like the others',
+    (tester) async {
+      final planned = [activity(8, 'Dîner', '12:30', dayTypeId: 4)];
+      final asked = server(
+        grandCamp: () => planning(
+          dayTypes: [
+            {'id': 4, 'name': 'Journée normale'},
+          ],
+          activities: planned,
+        ),
+        more: {
+          'POST /api/camps/1/activities': (body) {
+            planned.add({...activity(9 + planned.length, '', ''), ...body});
+            return (201, {'id': 9});
+          },
+        },
+      );
+      await pumpApp(tester, asked, user: baloo, location: '/camps/1');
+      await wholePage(tester);
+      await press(tester, find.text('Ajouter un repas'));
+      expect(find.text('Jeudi 01/07/2027'), findsWidgets);
+      expect(enabled(tester, 'Enregistrer'), isFalse);
+      await press(tester, find.widgetWithText(ChoiceChip, 'Goûter'));
+      expect(find.text('De 16:00'), findsOneWidget);
+      await press(tester, find.widgetWithText(ChoiceChip, 'Souper'));
+      expect(find.text('De 18:30'), findsOneWidget);
+      expect(find.text('À 19:30'), findsOneWidget);
+      await typeRichText(tester, 'Spaghetti');
+      await press(tester, find.text('Enregistrer'));
+      final souper = {
+        'day': '2027-07-01',
+        'dayTypeId': null,
+        'title': 'Souper',
+        'startsAt': '18:30',
+        'endsAt': '19:30',
+        'place': '',
+        'description': lines('Spaghetti'),
+        'material': '',
+        'method': null,
+        'ambition': null,
+        'values': <String>[],
+        'leaderIds': <int>[],
+      };
+      expect(asked.bodiesOf('POST /api/camps/1/activities'), [souper]);
+
+      await press(tester, find.text('Souper'));
+      expect(
+        find.textContaining('Spaghetti', findRichText: true),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Modifier l’activité'), findsOneWidget);
+      await press(tester, find.byTooltip('Fermer'));
+
+      await press(tester, find.text('Journée normale'));
+      await press(tester, find.text('Ajouter un repas'));
+      await press(tester, find.widgetWithText(ChoiceChip, 'Petit déjeuner'));
+      await press(tester, find.text('Enregistrer'));
+      expect(asked.bodiesOf('POST /api/camps/1/activities').last, {
+        ...souper,
+        'day': null,
+        'dayTypeId': 4,
+        'title': 'Petit déjeuner',
+        'startsAt': '08:00',
+        'endsAt': '09:00',
+        'description': null,
+      });
+      expect(find.text('Petit déjeuner'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'an activity opened is changed, to another day or without an end, or deleted once confirmed',
     (tester) async {
       final asked = server(
