@@ -1,7 +1,10 @@
 import 'holidays.dart';
 
+/// What the home page is dressed in on a day: a feast, or a scenery in a season.
+sealed class DayTheme {}
+
 /// A day the home page dresses for.
-enum Feast {
+enum Feast implements DayTheme {
   nouvelAn,
   epiphanie,
   nouvelAnChinois,
@@ -109,6 +112,13 @@ enum Scenery {
   jeu,
   woodcraft,
   orientation,
+}
+
+final class DayScenery implements DayTheme {
+  const DayScenery(this.scenery, this.season);
+
+  final Scenery scenery;
+  final Season season;
 }
 
 /// The season [day] of the device's calendar is in.

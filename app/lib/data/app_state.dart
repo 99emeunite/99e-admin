@@ -197,15 +197,17 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// What the home page dresses for today: the feast an administrator tries, else the day's own.
-  Feast? get feast =>
+  /// What the home page is dressed in today: the feast an administrator tries, else the day's own,
+  /// else the scenery drawn for the day.
+  DayTheme get dayTheme =>
       triedFeast ??
       feastOn(
         now(),
         birthday: user?.birthday,
         campDays: user?.campDays ?? const [],
         passageDays: user?.passageDays ?? const [],
-      );
+      ) ??
+      DayScenery(scenery, seasonOn(now()));
 
   /// What the home page shows on a day without a feast, the same until the day ends: drawn among
   /// the sceneries this device has not shown since it last showed them all.

@@ -132,10 +132,13 @@ class HomeDress {
     );
   }
 
-  /// How the home page dresses today: for the feast, else in the scenery drawn for the day.
-  static HomeDress today(AppState app) => switch (app.feast) {
-    null => HomeDress.scenery(app.scenery, seasonOn(app.now())),
-    final feast => of(feast),
+  /// How the home page dresses today.
+  static HomeDress today(AppState app) => switch (app.dayTheme) {
+    final Feast feast => of(feast),
+    DayScenery(:final scenery, :final season) => HomeDress.scenery(
+      scenery,
+      season,
+    ),
   };
 
   static const _land = [
