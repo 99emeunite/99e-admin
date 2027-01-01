@@ -54,6 +54,7 @@ String _named(DayTheme theme) => switch (theme) {
   Feast.vendredi13 => 'Vendredi 13',
   Feast.camp => 'Départ en camp',
   Feast.passages => 'Journée des Passages',
+  Feast.arcEnCiel => 'Opération Arc-en-Ciel',
   Feast.anniversaire => 'Anniversaire',
   DayScenery(:final scenery, :final season) =>
     '${_sceneryNamed(scenery)}, ${_inSeason(season)}',

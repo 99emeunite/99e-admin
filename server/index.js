@@ -68,6 +68,11 @@ const backUp = () => handler.backUp().catch((err) => console.error(`The database
 backUp();
 setInterval(backUp, 30 * 60_000).unref();
 
+// The weekend of the year's Opération Arc-en-Ciel, which the association's site is asked once a day.
+const findArcEnCiel = () => handler.findArcEnCiel().catch((err) => console.error(`The weekend of the Opération Arc-en-Ciel was not found: ${err.message}`));
+findArcEnCiel();
+setInterval(findArcEnCiel, 6 * 60 * 60_000).unref();
+
 function shutdown() {
   server.close(() => {
     db.close();

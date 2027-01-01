@@ -206,6 +206,7 @@ class AppState extends ChangeNotifier {
         birthday: user?.birthday,
         campDays: user?.campDays ?? const [],
         passageDays: user?.passageDays ?? const [],
+        arcEnCielDays: user?.arcEnCielDays ?? const [],
       ) ??
       DayScenery(scenery, seasonOn(now()));
 

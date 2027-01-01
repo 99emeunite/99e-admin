@@ -740,6 +740,18 @@ class HomeDress {
         (color: Color(0xFF6FB768), top: 158),
       ],
     ),
+    Feast.arcEnCiel => const HomeDress._(
+      Feast.arcEnCiel,
+      ground: Color(0xFFEAF5FF),
+      hello: 'Bonne récolte',
+      wish: 'Ding dong ! C’est pour l’opération Arc-en-Ciel.',
+      scattered: 6,
+      sceneHeight: 176,
+      hills: [
+        (color: Color(0xFFD6D0C6), top: 144),
+        (color: Color(0xFF9AA3AD), top: 158),
+      ],
+    ),
     Feast.paix => const HomeDress._(
       Feast.paix,
       ground: Color(0xFFFCEFE6),

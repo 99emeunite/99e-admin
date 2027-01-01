@@ -55,6 +55,7 @@ describe('sign-up', () => {
       birthday: null,
       campDays: [],
       passageDays: [],
+      arcEnCielDays: made.data.user.arcEnCielDays,
       hasPassword: true,
       googleEmail: null,
     });

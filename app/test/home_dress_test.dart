@@ -477,6 +477,39 @@ void main() {
   );
 
   testWidgets(
+    'on both days of the weekend of the Opération Arc-en-Ciel the home page goes from door to door, « Bonne récolte » and « Ding dong ! C’est pour l’opération Arc-en-Ciel. »: before the feast of the day and the season, after the unit’s passages, and on no other day',
+    (tester) async {
+      Map<String, dynamic> member({List<String> passageDays = const []}) =>
+          userJson(
+            id: 2,
+            name: 'Baloo',
+            isAdmin: false,
+            passageDays: passageDays,
+            arcEnCielDays: ['2027-03-20', '2027-03-21'],
+          );
+      // The first two days of spring.
+      for (final day in [20, 21]) {
+        await _open(tester, DateTime(2027, 3, day, 10), user: member());
+        expect(find.text('Bonne récolte, Baloo !'), findsOneWidget);
+        expect(
+          find.text('Ding dong ! C’est pour l’opération Arc-en-Ciel.'),
+          findsOneWidget,
+        );
+        expect(_drawing('arcEnCiel_scene'), findsOneWidget);
+      }
+
+      await _open(
+        tester,
+        DateTime(2027, 3, 20, 10),
+        user: member(passageDays: ['2027-03-20']),
+      );
+      expect(find.text('Bons Passages, Baloo !'), findsOneWidget);
+      await _open(tester, DateTime(2027, 3, 23, 10), user: member());
+      expect(find.text('Bon printemps, Baloo !'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'the home page and its bar wear the colours of the dress, the same on a light and on a dark device; the other pages keep the app’s',
     (tester) async {
       Color ground() =>

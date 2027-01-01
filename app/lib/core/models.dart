@@ -14,6 +14,7 @@ class User {
     this.birthday,
     required this.campDays,
     required this.passageDays,
+    required this.arcEnCielDays,
     required this.hasPassword,
     this.googleEmail,
   });
@@ -33,6 +34,7 @@ class User {
     // An account kept on the device from before the server told them has none.
     campDays: [...?(j['campDays'] as List?)?.cast<String>()],
     passageDays: [...?(j['passageDays'] as List?)?.cast<String>()],
+    arcEnCielDays: [...?(j['arcEnCielDays'] as List?)?.cast<String>()],
     hasPassword: j['hasPassword'] == true,
     googleEmail: j['googleEmail'] as String?,
   );
@@ -62,6 +64,9 @@ class User {
 
   /// The first day (YYYY-MM-DD) of each activity to come the schedule names the passages.
   final List<String> passageDays;
+
+  /// The days (YYYY-MM-DD) to come of the weekend of the Opération Arc-en-Ciel.
+  final List<String> arcEnCielDays;
   final bool hasPassword;
 
   /// The Google account linked to this one, null when none is.
@@ -78,6 +83,7 @@ class User {
     'birthday': birthday,
     'campDays': campDays,
     'passageDays': passageDays,
+    'arcEnCielDays': arcEnCielDays,
     'hasPassword': hasPassword,
     'googleEmail': googleEmail,
   };

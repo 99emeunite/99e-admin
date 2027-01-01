@@ -17,6 +17,7 @@ import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
 import { addCuRoutes, councilEvents, createCuReminders, cuNews } from './cu.js';
 import { addCampRoutes } from './camps.js';
+import { arcEnCielDaysOf, createArcEnCielLookup } from './arc-en-ciel.js';
 import { addScheduleRoutes, campDaysOf, createScheduleSync, passageDaysOf, scheduleEvents } from './schedule.js';
 import { addTrainingRoutes } from './trainings.js';
 import { addExploRoutes, exploNews } from './explos.js';
@@ -63,6 +64,7 @@ export const publicUser = (u, db) => {
     birthday: person?.birth_date?.slice(5) || null,
     campDays: campDaysOf(db, u.id),
     passageDays: passageDaysOf(db),
+    arcEnCielDays: arcEnCielDaysOf(db),
     hasPassword: u.password_hash !== '',
     googleEmail: db.prepare('SELECT email FROM google_identities WHERE user_id = ?').get(u.id)?.email ?? null,
   };
@@ -109,6 +111,7 @@ export function createApp({ db, config = {} }) {
     pushService: globalThis.fetch,
     firebaseAccount: null,
     firebase: globalThis.fetch,
+    arcEnCiel: globalThis.fetch,
     driveFolder: '99e Admin',
     backupKey: null,
     roomsCalendar: '99e Admin – Locaux',
@@ -661,5 +664,6 @@ export function createApp({ db, config = {} }) {
     for (const remind of reminders) await remind(now).catch((err) => console.error(`Some notifications were not sent: ${err.message}`));
   };
   handle.backUp = createBackups(db, { key: cfg.backupKey, drive });
+  handle.findArcEnCiel = createArcEnCielLookup(db, cfg.arcEnCiel);
   return handle;
 }

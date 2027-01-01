@@ -1501,6 +1501,13 @@ const MIGRATIONS = [
   // planned has the id of one of them, which the notifications told of it name (tasks.js). Those
   // planned before are older than any of theirs.
   'ALTER TABLE task_turns ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;',
+  // v97. The Saturday of each year's Opération Arc-en-Ciel, for the home page to dress for its
+  // weekend, and the last day the association's site was asked for one not known yet
+  // (arc-en-ciel.js). That of 2027 is the one the association announced in December 2026.
+  `
+  CREATE TABLE arc_en_ciel_weekends (year INTEGER PRIMARY KEY, saturday TEXT, looked_on TEXT);
+  INSERT INTO arc_en_ciel_weekends (year, saturday) VALUES (2027, '2027-03-20');
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
