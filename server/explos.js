@@ -20,6 +20,21 @@ const stateOf = (meetings, day) => (!meetings.length ? 'undated' : toCome(meetin
 /** « le 04/10/2026 », « à 3 activités, dès le 04/10/2026 ». */
 const whenOf = (meetings) => (meetings.length === 1 ? `le ${frDay(meetings[0].fromDay)}` : `à ${meetings.length} activités, dès le ${frDay(meetings[0].fromDay)}`);
 
+/** Whether what is told of an explo still holds, for addNotificationRoutes. */
+export const exploNews = (db) => ({
+  // One cancelled may be gone: it is read until the last day it was for, which its subject ends with.
+  explo_planned: ([id], subject, toldAt) =>
+    subject.startsWith('explo_off:')
+      ? subject.split(':')[2] > today()
+      : !!db
+          .prepare(
+            `SELECT 1 FROM explos e JOIN explo_meetings m ON m.explo_id = e.id LEFT JOIN schedule_activities a ON a.id = m.activity_id
+             WHERE e.id = ? AND e.created_at <= ? AND COALESCE(a.to_day, m.to_day) > ?`,
+          )
+          .get(id, toldAt, today()),
+  explo_feedback: ([id], _subject, toldAt) => !!db.prepare('SELECT 1 FROM explos WHERE id = ? AND created_at <= ? AND feedback IS NOT NULL').get(id, toldAt),
+});
+
 /** The pionniers who explore a section at an activity of the schedule, by name, each with that section. */
 export const explorersAt = (db, activityId) =>
   db
@@ -123,6 +138,7 @@ export function addExploRoutes(r, db, notifications) {
       title: `${!is.length ? 'Explo annulée' : was.length ? 'Explo modifiée' : 'Explo'} : ${name} (${sectionName(explo)})`,
       body: is.length ? `${name} vient en explo dans ta section ${whenOf(is)}.` : `${name} ne vient plus en explo dans ta section.`,
       url: '/explos',
+      subject: is.length ? `explo:${explo.id}` : `explo_off:${explo.id}:${was.map((m) => m.toDay).sort().at(-1)}`,
       by: ctx.user.id,
     });
   };
@@ -248,6 +264,7 @@ export function addExploRoutes(r, db, notifications) {
         title: `Retour d’explo : ${name}`,
         body: `${sectionName(explo)} a écrit son retour sur l’explo de ${name}.`,
         url: '/explos',
+        subject: `feedback:${explo.id}`,
         by: ctx.user.id,
       });
     }

@@ -90,8 +90,10 @@ export function taskEvents(db) {
 }
 
 // What the notifications of a turn to do, and of one offered, name it by (settle, notifications.js).
-const turnSubject = (id) => `turn:${id}`;
+const turnSubject = (...ids) => `turn:${ids.join(':')}`;
 const offerSubject = (id) => `offer:${id}`;
+// Of turns removed or given away, which their section reads until their days.
+const goneSubject = (...ids) => `turn_gone:${ids.join(':')}`;
 
 /** What the notifications of the tasks ask for, for addNotificationRoutes. */
 export function taskRequests(db) {
@@ -100,6 +102,17 @@ export function taskRequests(db) {
     turn_reminder: turnToDo,
     turn_late: turnToDo,
     turn_offered: ([id]) => turnsToCome(db, 't.id = ? AND t.offer IS NOT NULL', id).length > 0,
+  };
+}
+
+/** Whether what those that only inform tell of turns still holds, for addNotificationRoutes. */
+export function taskNews(db) {
+  const AMONG = 't.id IN (SELECT value FROM json_each(?))';
+  const toCome = (ids) => turnsToCome(db, AMONG, JSON.stringify(ids)).length > 0;
+  const notOver = db.prepare(`SELECT 1 FROM task_turns t WHERE t.to_day >= ? AND ${AMONG}`);
+  return {
+    turns_changed: (ids, subject) => (subject === goneSubject(...ids) ? !!notOver.get(today(), JSON.stringify(ids)) : toCome(ids)),
+    offer_taken: toCome,
   };
 }
 
@@ -141,30 +154,32 @@ function createTurnChanges(db, notifications) {
 
     const by = changed.toSorted((a, b) => a.changed_at - b.changed_at).at(-1)?.changed_by;
     const told = [];
-    const say = (sectionId, title, body) => told.push(notifications.tell('turns_changed', leadersOf(db, sectionId), { title, body, url: '/tasks', by }));
+    const say = (sectionId, subject, title, body) => told.push(notifications.tell('turns_changed', leadersOf(db, sectionId), { title, body, url: '/tasks', subject, by }));
+    const idsOf = (turns) => turns.map((t) => t.id);
     const bySection = (turns) => Object.values(Object.groupBy(turns, (t) => t.section_id));
 
     // One removed, as its section knew it: it may have been moved or given first.
     const removed = changed.filter((t) => t.removed && !isNew(t) && t.done_on === null && isToCome(t.known)).map((t) => ({ ...t.known, name: t.name }));
     for (const own of bySection(removed)) {
       const [{ section_id, name }] = own;
-      if (own.length === 1) say(section_id, `Tour supprimé : ${name}`, `Le tour ${ofSection(own[0])}, ${whenOf(own[0])}, n’est plus à faire.`);
-      else say(section_id, `Tours supprimés : ${name}`, `Les ${own.length} tours à venir ${ofSection(own[0])} ne sont plus à faire.`);
+      if (own.length === 1) say(section_id, goneSubject(...idsOf(own)), `Tour supprimé : ${name}`, `Le tour ${ofSection(own[0])}, ${whenOf(own[0])}, n’est plus à faire.`);
+      else say(section_id, goneSubject(...idsOf(own)), `Tours supprimés : ${name}`, `Les ${own.length} tours à venir ${ofSection(own[0])} ne sont plus à faire.`);
     }
     const kept = changed.filter((t) => !t.removed && isToCome(t));
     for (const t of kept.filter((t) => isGiven(t) && isToCome(t.known))) {
-      say(t.known.section_id, `Tour confié à une autre section : ${t.name}`, `Le tour ${ofSection(t.known)}, ${whenOf(t.known)}, est maintenant celui ${ofSection(t)}.`);
+      say(t.known.section_id, goneSubject(t.id), `Tour confié à une autre section : ${t.name}`, `Le tour ${ofSection(t.known)}, ${whenOf(t.known)}, est maintenant celui ${ofSection(t)}.`);
     }
     for (const own of bySection(kept.filter((t) => isNew(t) || isGiven(t)))) {
       const [{ section_id, section, name }] = own;
-      if (own.length === 1) say(section_id, `Nouveau tour : ${name}`, `C’est le tour ${ofSection(own[0])}, ${whenOf(own[0])}.`);
-      else say(section_id, `Nouveaux tours : ${name}`, `${section} en a ${own.length}, le premier ${whenOf(own[0])}.`);
+      if (own.length === 1) say(section_id, turnSubject(...idsOf(own)), `Nouveau tour : ${name}`, `C’est le tour ${ofSection(own[0])}, ${whenOf(own[0])}.`);
+      else say(section_id, turnSubject(...idsOf(own)), `Nouveaux tours : ${name}`, `${section} en a ${own.length}, le premier ${whenOf(own[0])}.`);
     }
     const same = kept.filter((t) => !isNew(t) && !isGiven(t));
-    for (const t of same.filter(isMoved)) say(t.section_id, `Tour déplacé : ${t.name}`, `Le tour ${ofSection(t)}, prévu ${whenOf(t.known)}, est maintenant ${whenOf(t)}.`);
+    for (const t of same.filter(isMoved)) say(t.section_id, turnSubject(t.id), `Tour déplacé : ${t.name}`, `Le tour ${ofSection(t)}, prévu ${whenOf(t.known)}, est maintenant ${whenOf(t)}.`);
     for (const [first] of bySection(same.filter((t) => t.starts_at !== t.known.starts_at || t.ends_at !== t.known.ends_at))) {
       const hours = first.starts_at === null ? 'n’a plus d’heure fixe' : `se fait maintenant de ${first.starts_at} à ${first.ends_at}`;
-      say(first.section_id, `Horaire changé : ${first.name}`, `Cette tâche ${hours}. Le prochain tour ${ofSection(first)} : ${whenOf(first)}.`);
+      // Not turnSubject: the same turn may be moved too, and both are to read.
+      say(first.section_id, `hours:${first.id}`, `Horaire changé : ${first.name}`, `Cette tâche ${hours}. Le prochain tour ${ofSection(first)} : ${whenOf(first)}.`);
     }
     return Promise.all(told);
   }
@@ -579,8 +594,9 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
     const { name } = db.prepare('SELECT name FROM sections WHERE id = ?').get(sectionId);
     const inReturn = given ? ` En retour, ${turn.section} fait « ${given.name} », ${whenOf(given)}.` : '';
     const body = `${name} reprend le tour ${ofSection(turn)}, ${whenOf(turn)} (accepté par ${ctx.user.name}).${inReturn}`;
-    notifications.tell('offer_taken', leadersOf(db, turn.section_id), { title: `Échange accepté : ${turn.name}`, body, url: '/tasks', by: ctx.user.id });
-    notifications.tell('turns_changed', leadersOf(db, sectionId), { title: `Nouveau tour : ${turn.name}`, body, url: '/tasks', by: ctx.user.id });
+    // Not turnSubject: the turn is no longer this section's, whatever becomes of it.
+    notifications.tell('offer_taken', leadersOf(db, turn.section_id), { title: `Échange accepté : ${turn.name}`, body, url: '/tasks', subject: `taken:${turn.id}`, by: ctx.user.id });
+    notifications.tell('turns_changed', leadersOf(db, sectionId), { title: `Nouveau tour : ${turn.name}`, body, url: '/tasks', subject: turnSubject(turn.id), by: ctx.user.id });
     return { ok: true };
   });
 }

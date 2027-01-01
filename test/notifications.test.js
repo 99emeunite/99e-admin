@@ -5,6 +5,8 @@ import { startUnit } from './unit.js';
 import crypto from 'node:crypto';
 import { fakePush } from './fake-push.js';
 import { fakeGoogle, googleConfig } from './fake-google.js';
+import { DatabaseSync } from 'node:sqlite';
+import { migrate } from '../server/db.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -31,10 +33,8 @@ async function start(config = {}) {
     return titles;
   };
   const readAll = async (name) => as(name, 'POST', '/api/notifications/read', { upTo: (await list(name))[0].id });
-  // The accounts made for the unit were told to Akela as they were.
-  await readAll('Akela');
+  // The accounts made for the unit, each linked to its member since, are no longer told to Akela.
   const seen = Object.fromEntries(names.map((name) => [name, 0]));
-  seen.Akela = (await list('Akela'))[0].id;
   /** Each notification the app received since the last time it was asked, « Baloo: title | body | url », by member. */
   const told = async () => {
     const fresh = [];
@@ -91,7 +91,7 @@ describe('The notifications in the app', () => {
     assert.deepEqual([await unread('Baloo'), await unread('Raksha')], [0, 0]);
   });
 
-  test('a reminder takes the place of the one before it, and leaves the list of everyone once its turn is ticked; what only informs stays', async () => {
+  test('a reminder takes the place of the one before it; once its turn is ticked, what was told of it leaves the list of everyone, and is there again once the tick is taken back', async () => {
     const { db, app, plan, as, list, unread, settled } = await start();
     const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
     const yesterday = new Date(Date.now() - 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Brussels' });
@@ -105,7 +105,7 @@ describe('The notifications in the app', () => {
     const { id } = db.prepare('SELECT id FROM task_turns').get();
     const done = (doneOn) => as('Raksha', 'POST', `/api/tasks/turns/${id}/done`, { doneOn });
     await done(today);
-    for (const name of ['Baloo', 'Raksha']) assert.deepEqual([await titles(name), await unread(name)], [['Nouveau tour : Poubelles'], 1]);
+    for (const name of ['Baloo', 'Raksha']) assert.deepEqual([await titles(name), await unread(name)], [[], 0]);
     await done(null);
     assert.deepEqual(await titles('Baloo'), ['Aujourd’hui : Poubelles', 'Nouveau tour : Poubelles']);
   });
@@ -183,12 +183,14 @@ describe('The notifications still to do', () => {
   });
 
   test('one still to do stays in the list, however many came since', async () => {
-    const { db, app, plan, list, toDo } = await start();
+    const { app, as, plan, list, toDo, sections } = await start();
     await plan(NEW_YEAR);
     await app.remind('2099-01-04T18:00');
-    const { id } = db.prepare(`SELECT id FROM users WHERE name = 'Baloo'`).get();
-    const add = db.prepare(`INSERT INTO notifications (user_id, type, title, body, url, created_at) VALUES (?, 'room_booked', 'Local réservé', '', '/rooms', ?)`);
-    for (let i = 0; i < 200; i++) add.run(id, Date.now());
+    const { id } = (await as('Akela', 'POST', '/api/rooms', { name: 'Grande salle', needsApproval: false, color: 11 })).data;
+    for (let i = 0; i < 200; i++) {
+      const day = new Date(Date.UTC(2099, 1, 1 + i)).toISOString().slice(0, 10);
+      await as('Kaa', 'POST', `/api/rooms/${id}/bookings`, { sectionId: sections.eclaireurs, title: 'Réunion', startsAt: `${day}T14:00`, endsAt: `${day}T16:00` });
+    }
     assert.deepEqual(await toDo('Baloo'), ['Demain : Poubelles']);
     assert.equal((await list('Baloo')).length, 201);
   });
@@ -305,6 +307,27 @@ describe('The notifications of the rooms', () => {
     assert.equal(await unread('Kaa'), 1);
     await as('Baloo', 'DELETE', `/api/rooms/bookings/${id}`);
     assert.equal(await unread('Kaa'), 0);
+  });
+
+  test('what is told of a booking is to read until its hours are over: the answer to its section, then its reminder in place of it, and the room taken to the others; once it is cancelled, only that it is', async () => {
+    const { app, db, as, book, list } = await withRoom();
+    const read = async (name) => (await list(name)).map((n) => n.title);
+    const { id } = await book('Baloo', 'louveteaux', ...HOURS);
+    await as('Hathi', 'POST', `/api/rooms/bookings/${id}/decision`, { accept: true });
+    assert.deepEqual([await read('Raksha'), await read('Kaa')], [['Réservation acceptée : Grande salle'], ['Local réservé : Grande salle']]);
+    await app.remind('2099-01-04T18:00');
+    assert.deepEqual(await read('Raksha'), ['Demain : Grande salle']);
+    await as('Hathi', 'DELETE', `/api/rooms/bookings/${id}`);
+    assert.deepEqual([await read('Raksha'), await read('Kaa')], [['Réservation annulée : Grande salle'], []]);
+
+    const { id: refused } = await book('Baloo', 'louveteaux', '2099-01-06T14:00', '2099-01-06T16:00');
+    await as('Hathi', 'POST', `/api/rooms/bookings/${refused}/decision`, { accept: false });
+    const { id: taken } = await book('Kaa', 'eclaireurs', '2099-01-07T14:00', '2099-01-07T16:00');
+    await as('Hathi', 'POST', `/api/rooms/bookings/${taken}/decision`, { accept: true });
+    assert.deepEqual(await read('Raksha'), ['Local réservé : Grande salle', 'Réservation refusée : Grande salle', 'Réservation annulée : Grande salle']);
+    // Time passes.
+    db.prepare(`UPDATE bookings SET starts_at = '2020-01-05T14:00', ends_at = '2020-01-05T16:00'`).run();
+    assert.deepEqual([await read('Raksha'), await read('Kaa')], [[], []]);
   });
 
   test('a section is reminded of its room the evening before, once, and never of one not confirmed or booked that evening', async () => {
@@ -467,19 +490,45 @@ describe('The notifications of the tasks', () => {
   });
 
   test('a turn just given to a section, which another takes over at once: each is told of it before the exchange', async () => {
-    const { as, plan, sections, told, settled } = await start();
+    const { db, as, plan, sections, list, told, settled, phones } = await start();
     await plan(NEW_YEAR);
     await settled();
     await told();
     const [{ id }] = (await as('Hathi', 'GET', '/api/tasks')).data.turns;
     await as('Hathi', 'PATCH', `/api/tasks/turns/${id}`, { sectionId: sections.eclaireurs });
     const { offer } = (await as('Kaa', 'POST', `/api/tasks/turns/${id}/offer`)).data;
+    await wait(20);
+    phones.Kaa.received();
     await as('Bagheera', 'POST', `/api/tasks/offers/${offer}`, { sectionId: sections.staff, turnId: null });
+    await wait(20);
+    assert.deepEqual(phones.Kaa.received().map((n) => n.title), ['Nouveau tour : Poubelles', 'Échange accepté : Poubelles']);
+    // The turn Kaa's section was given is no longer its own: its list only has the exchange.
     const titles = (await told()).map((n) => n.split(' | ')[0]);
     const given = 'Tour confié à une autre section : Poubelles';
-    assert.deepEqual(titles, [`Baloo: ${given}`, `Raksha: ${given}`, 'Kaa: Nouveau tour : Poubelles', 'Kaa: Échange accepté : Poubelles', 'Hathi: Nouveau tour : Poubelles']);
+    assert.deepEqual(titles, [`Baloo: ${given}`, `Raksha: ${given}`, 'Kaa: Échange accepté : Poubelles', 'Hathi: Nouveau tour : Poubelles']);
     await settled();
     assert.deepEqual(await told(), []);
+    // Time passes: none of it is to read once the day of the turn is over.
+    db.prepare(`UPDATE task_turns SET from_day = '2020-01-05', to_day = '2020-01-05'`).run();
+    for (const name of ['Baloo', 'Kaa', 'Hathi']) assert.deepEqual(await list(name), [], name);
+  });
+
+  test('what was told of a turn is to read until the turn is over: once it is moved, only where it is now; once removed, only that it is, until its days', async () => {
+    const { db, as, plan, list, settled } = await start();
+    await plan(NEW_YEAR);
+    await settled();
+    const titles = async () => (await list('Baloo')).map((n) => n.title);
+    assert.deepEqual(await titles(), ['Nouveau tour : Poubelles']);
+    const { turns: [turn] } = (await as('Hathi', 'GET', '/api/tasks')).data;
+    await as('Hathi', 'POST', `/api/tasks/turns/${turn.id}/days`, { weekday: null, fromDay: '2099-01-06', toDay: '2099-01-07', skippedDays: [] });
+    await settled();
+    assert.deepEqual(await titles(), ['Tour déplacé : Poubelles']);
+    await as('Hathi', 'DELETE', `/api/tasks/turns/${turn.id}`);
+    await settled();
+    assert.deepEqual(await titles(), ['Tour supprimé : Poubelles']);
+    // Time passes.
+    db.prepare(`UPDATE task_turns SET from_day = '2020-01-06', to_day = '2020-01-07'`).run();
+    assert.deepEqual(await titles(), []);
   });
 
   test('a turn offered to other sections: their animateurs are told, the first to accept takes it, the others have it to read no more, and its section reads who accepted', async () => {
@@ -628,16 +677,17 @@ describe('The notifications of the money', () => {
     assert.deepEqual((await as('Akela', 'GET', '/api/me/debts')).data.sections, []);
   });
 
-  test('a member is told once the expense they advanced is repaid, by hand or matched with the bank’s line, several at once in one; not of its day corrected', async () => {
-    const { as, account, enter, party, repaid, told, raksha } = await withBooks();
+  test('a member is told once the expense they advanced is repaid, by hand or matched with the bank’s line, several at once in one, and no longer once it is not; not of its day corrected', async () => {
+    const { as, account, enter, party, repaid, told, list, raksha } = await withBooks();
     const creditor = await party('expense', 'Raksha Louve', raksha);
     const [wood, rope, food] = [await enter('expense', 1000, 'Bois', creditor), await enter('expense', 2000, 'Corde', creditor), await enter('expense', 500, 'Pain', creditor)];
     await told();
     await repaid(food, '2026-11-20');
     assert.deepEqual(await told(), ['Raksha: MEUTE FLEUR ROUGE t’a remboursé | 5,00 € pour « Pain ». | /account/debts']);
     await repaid(food, '2026-11-21');
+    assert.equal((await list('Raksha')).length, 1);
     await repaid(food, null);
-    assert.deepEqual(await told(), []);
+    assert.deepEqual([await told(), await list('Raksha')], [[], []]);
 
     const path = `/api/compta/bank-accounts/${account.id}`;
     await as('Baloo', 'POST', `${path}/lines`, {
@@ -714,14 +764,34 @@ describe('The notifications of the administrators', () => {
     return { ...unit, google, link, at };
   }
 
-  test('they are told once an invited person made their account, and whose it is; the first account of the server is told to no one', async () => {
-    const { call, admin, list, told } = await start();
-    const first = await list('Akela');
-    assert.equal(first.length, 6);
-    assert.match(first[0].body, /^Ce compte n’est lié à aucun membre/);
-    const { data } = await call('/api/admin/invites', { method: 'POST', token: admin });
-    const { user } = (await call('/api/auth/register', { method: 'POST', body: { email: 'chil@example.be', name: 'Chil', password: 'correct horse', inviteCode: data.code } })).data;
-    assert.deepEqual(await told(), [`Akela: Nouveau compte : Chil | Ce compte n’est lié à aucun membre : lie-le depuis sa page. | /admin/users/${user.id}`]);
+  test('they are told once an invited person made their account, and whose it is, until it is deleted; one linked to no member is told while it is so; the first account of the server is told to no one', async () => {
+    const { as, call, admin, list, told, people } = await start();
+    const titles = async () => (await list('Akela')).map((n) => n.title);
+    // The accounts of the unit were each told as linked to no member, and linked since.
+    assert.deepEqual(await titles(), []);
+    const register = async (name, personId = null) => {
+      const { data } = await call('/api/admin/invites', { method: 'POST', token: admin, body: personId === null ? {} : { personId } });
+      return (await call('/api/auth/register', { method: 'POST', body: { email: `${name}@example.be`, name, password: 'correct horse', inviteCode: data.code } })).data.user.id;
+    };
+    const link = (personId, userId) => as('Akela', 'PATCH', `/api/admin/people/${personId}`, { userId });
+    const chil = await register('Chil');
+    assert.deepEqual(await told(), [`Akela: Nouveau compte : Chil | Ce compte n’est lié à aucun membre : lie-le depuis sa page. | /admin/users/${chil}`]);
+    const raksha = (await people('louveteaux')).find((p) => p.firstName === 'Raksha');
+    // Chil's account takes Raksha's member: Raksha's own is linked to none again.
+    await link(raksha.id, chil);
+    assert.deepEqual(await titles(), ['Nouveau compte : Raksha']);
+    await link(raksha.id, null);
+    assert.deepEqual(await titles(), ['Nouveau compte : Chil', 'Nouveau compte : Raksha']);
+    await as('Akela', 'DELETE', `/api/admin/users/${chil}`);
+    await as('Akela', 'DELETE', `/api/admin/users/${raksha.user.id}`);
+    assert.deepEqual(await titles(), []);
+
+    const mang = await register('Mang', raksha.id);
+    assert.deepEqual((await list('Akela')).map((n) => `${n.title} | ${n.body} | ${n.url}`), [`Nouveau compte : Mang | Ce compte est lié à Raksha Louve. | /admin/users/${mang}`]);
+    await link(raksha.id, null);
+    assert.deepEqual(await titles(), ['Nouveau compte : Mang']);
+    await as('Akela', 'DELETE', `/api/admin/users/${mang}`);
+    assert.deepEqual(await titles(), []);
   });
 
   test('the database not copied to the Drive for two days is told, then every week; a copy made is told no more', async () => {
@@ -751,4 +821,15 @@ describe('The notifications of the administrators', () => {
     assert.deepEqual(await toDo('Akela'), []);
     assert.deepEqual((await at(4)).filter((n) => n.includes('accessible')), []);
   });
+});
+
+test('the new accounts told before their notifications named them are still told of, each by the account of the page it opens', () => {
+  const db = new DatabaseSync(':memory:');
+  migrate(db, 93);
+  db.prepare(`INSERT INTO users (id, email, name, password_hash, is_admin, created_at) VALUES (1, 'akela@example.be', 'Akela', '', 1, 0)`).run();
+  const tell = db.prepare(`INSERT INTO notifications (user_id, type, title, body, url, created_at) VALUES (1, 'account_created', 'Nouveau compte', ?, ?, 0)`);
+  tell.run('Ce compte n’est lié à aucun membre : lie-le depuis sa page.', '/admin/users/12');
+  tell.run('Ce compte est lié à Raksha Louve.', '/admin/users/7');
+  migrate(db);
+  assert.deepEqual(db.prepare('SELECT subject FROM notifications ORDER BY id').all().map((n) => n.subject), ['unlinked_account:12', 'account:7']);
 });

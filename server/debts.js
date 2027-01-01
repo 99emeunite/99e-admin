@@ -50,6 +50,12 @@ export const debtRequests = (db) => ({
   debt: (ids) => balanceOf(db.prepare(`${OUTSTANDING} AND p.id = ? AND e.section_id = ?`).all(...ids)) > 0,
 });
 
+/** Whether an expense told repaid still is, for addNotificationRoutes. */
+export const debtNews = (db) => ({
+  repaid: (ids, _subject, toldAt) =>
+    !!db.prepare('SELECT 1 FROM entries WHERE id IN (SELECT value FROM json_each(?)) AND created_at <= ? AND repaid_on IS NOT NULL').get(JSON.stringify(ids), toldAt),
+});
+
 /** Tells a member, the day after it is entered then every two weeks until it is paid, that they owe a section. */
 export function createDebtReminders(db, notifications) {
   const enteredOn = (e) => belgianTime(new Date(e.created_at)).slice(0, 10);
@@ -81,7 +87,7 @@ export function createDebtReminders(db, notifications) {
 export function tellRepaid(db, notifications, entryIds, by) {
   const repaid = db
     .prepare(
-      `SELECT e.section_id, e.amount, e.description, e.due_on, s.name AS section, p.user_id
+      `SELECT e.id, e.section_id, e.amount, e.description, e.due_on, s.name AS section, p.user_id
        FROM entries e JOIN counterparties c ON c.id = e.counterparty_id JOIN people p ON p.id = c.person_id JOIN sections s ON s.id = e.section_id
        WHERE e.id IN (SELECT value FROM json_each(?)) AND e.kind = 'expense' AND e.repaid_on IS NOT NULL AND p.user_id IS NOT NULL ORDER BY e.date, e.id`,
     )
@@ -95,6 +101,7 @@ export function tellRepaid(db, notifications, entryIds, by) {
       body: `${euros(sumOf(entries))} pour ${what}.`,
       pushed: `Pour ${what}.`,
       url: '/account/debts',
+      subject: `repaid:${entries.map((e) => e.id).join(':')}`,
       by,
     });
   }

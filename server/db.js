@@ -1487,6 +1487,13 @@ const MIGRATIONS = [
   // v93. The reminder of a booking now names it, and leaves the lists once the booking is over or
   // cancelled (rooms.js). Those told before name none and would stay their 90 days.
   `DELETE FROM notifications WHERE type = 'booking_reminder';`,
+  // v94. A notification that only informs now names what it tells of, and leaves the lists once
+  // that is over or gone (news, notifications.js); one told before names nothing, and is in no list
+  // any more. Those of a new account name it by the page they open.
+  `
+  UPDATE notifications SET subject = CASE WHEN body LIKE 'Ce compte n’est lié%' THEN 'unlinked_account:' ELSE 'account:' END || substr(url, 14)
+  WHERE type = 'account_created';
+  `,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

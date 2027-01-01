@@ -286,8 +286,8 @@ describe('Explos π: the explorations of the pionniers', () => {
     assert.equal(await explo('Chil'), undefined);
   });
 
-  test('the animateurs of a section are told when a pionnier is to come, when the activities to come change and when the explo is cancelled, but not of what is over; those of the pionnier when the section writes how it went', async () => {
-    const { place, evaluate, meeting, told, sections, call, admin } = await withExplos();
+  test('the animateurs of a section are told when a pionnier is to come, when the activities to come change and when the explo is cancelled, but not of what is over: only the last told of an explo is to read; those of the pionnier when the section writes how it went, until it takes that back', async () => {
+    const { db, place, evaluate, meeting, told, sections, call, admin } = await withExplos();
     const [past, first, second] = [await meeting(LAST_WEEK), await meeting(OCTOBER_4), await meeting(OCTOBER_11)];
     const meute = (await call('/api/members', { token: admin })).data.sections.find((s) => s.id === sections.meute).name;
 
@@ -298,22 +298,25 @@ describe('Explos π: the explorations of the pionniers', () => {
     for (const who of ['Chil', 'Kaa', 'Hathi']) assert.deepEqual(await told(who), [], who);
 
     await place('Chil', second, { Rama: 'meute' });
+    assert.deepEqual(await told('Baloo'), [`Explo modifiée : Rama Buffle (${meute}) | Rama Buffle vient en explo dans ta section à 2 activités, dès le ${frDay(OCTOBER_4)}.`]);
     await place('Chil', first, { Rama: 'troupe' });
+    assert.deepEqual(await told('Baloo'), [`Explo modifiée : Rama Buffle (${meute}) | Rama Buffle vient en explo dans ta section le ${frDay(OCTOBER_11)}.`]);
+    assert.equal((await told('Kaa')).length, 1);
     await place('Chil', second, {});
     await place('Chil', past, {});
-    assert.deepEqual((await told('Baloo')).slice(1), [
-      `Explo modifiée : Rama Buffle (${meute}) | Rama Buffle vient en explo dans ta section à 2 activités, dès le ${frDay(OCTOBER_4)}.`,
-      `Explo modifiée : Rama Buffle (${meute}) | Rama Buffle vient en explo dans ta section le ${frDay(OCTOBER_11)}.`,
-      `Explo annulée : Rama Buffle (${meute}) | Rama Buffle ne vient plus en explo dans ta section.`,
-    ]);
-    assert.equal((await told('Kaa')).length, 1);
+    assert.deepEqual(await told('Baloo'), [`Explo annulée : Rama Buffle (${meute}) | Rama Buffle ne vient plus en explo dans ta section.`]);
+
+    // Time passes: the day the explo was for, then the one Kaa's section still expects.
+    db.prepare(`UPDATE notifications SET subject = replace(subject, ?, '2020-10-11') WHERE subject LIKE 'explo_off:%'`).run(OCTOBER_11);
+    db.prepare(`UPDATE schedule_activities SET from_day = '2020-10-04', to_day = '2020-10-04' WHERE id = ?`).run(first);
+    assert.deepEqual([await told('Baloo'), await told('Kaa')], [[], []]);
 
     await place('Hathi', past, { Ikki: 'meute' });
     await evaluate('Baloo', 4, 'Très bien.');
     await evaluate('Baloo', 4, 'Très bien.');
-    await evaluate('Baloo', 4, '');
     assert.deepEqual(await told('Chil'), [`Retour d’explo : Ikki Porc-épic | ${meute} a écrit son retour sur l’explo de Ikki Porc-épic.`]);
-    assert.deepEqual((await told('Baloo')).length, 4);
+    await evaluate('Baloo', 4, '');
+    assert.deepEqual(await told('Chil'), []);
   });
 
   test('the schedule tells who reads the explos which activities pionniers explore a section at, and a cub none; opened, an activity names them with the section each explores, as the camp of a section does for its own', async () => {

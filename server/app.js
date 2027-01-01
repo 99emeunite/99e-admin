@@ -15,15 +15,15 @@ import { addReceiptRoutes } from './receipts.js';
 import { addSalesRoutes } from './sales.js';
 import { belgianNow, createCalendar } from './calendar.js';
 import { addMeetingRoutes, createMeetings } from './meetings.js';
-import { addCuRoutes, councilEvents, createCuReminders } from './cu.js';
+import { addCuRoutes, councilEvents, createCuReminders, cuNews } from './cu.js';
 import { addCampRoutes } from './camps.js';
 import { addScheduleRoutes, campDaysOf, createScheduleSync, passageDaysOf, scheduleEvents } from './schedule.js';
 import { addTrainingRoutes } from './trainings.js';
-import { addExploRoutes } from './explos.js';
-import { addRoomRoutes, bookingEvents, createRoomReminders, roomRequests } from './rooms.js';
+import { addExploRoutes, exploNews } from './explos.js';
+import { addRoomRoutes, bookingEvents, createRoomReminders, roomNews, roomRequests } from './rooms.js';
 import { addFixedTaskRoutes } from './fixed-tasks.js';
-import { addTaskRoutes, createTaskReminders, taskEvents, taskRequests } from './tasks.js';
-import { addDebtRoutes, createDebtReminders, debtRequests } from './debts.js';
+import { addTaskRoutes, createTaskReminders, taskEvents, taskNews, taskRequests } from './tasks.js';
+import { addDebtRoutes, createDebtReminders, debtNews, debtRequests } from './debts.js';
 import { createInvoiceReminders, createSalesReminders, treasurerRequests } from './treasurer-reminders.js';
 import { createUpkeepReminders, upkeepRequests } from './upkeep.js';
 import { addPushRoutes, createPush } from './push.js';
@@ -81,6 +81,16 @@ function sameSecret(a, b) {
   const h = (x) => crypto.createHash('sha256').update(x).digest();
   return crypto.timingSafeEqual(h(a), h(b));
 }
+
+// Of an account told as linked to no member, which is read until it is.
+const UNLINKED = 'unlinked_account';
+/** Whether what the administrators were told of a new account still holds, for addNotificationRoutes. */
+const accountNews = (db) => ({
+  account_created: ([id], subject, toldAt) =>
+    !!db
+      .prepare('SELECT 1 FROM users u WHERE u.id = ? AND u.created_at <= ? AND (? OR NOT EXISTS (SELECT 1 FROM people p WHERE p.user_id = u.id))')
+      .get(id, toldAt, subject.startsWith(UNLINKED) ? 0 : 1),
+});
 
 export function createApp({ db, config = {} }) {
   const cfg = {
@@ -244,6 +254,7 @@ export function createApp({ db, config = {} }) {
       title: `Nouveau compte : ${invited.name}`,
       body: invited.person === null ? 'Ce compte n’est lié à aucun membre : lie-le depuis sa page.' : `Ce compte est lié à ${invited.person}.`,
       url: `/admin/users/${id}`,
+      subject: `${invited.person === null ? UNLINKED : 'account'}:${id}`,
     });
   };
 
@@ -514,7 +525,12 @@ export function createApp({ db, config = {} }) {
   const meetings = createMeetings(db, { google: cfg.googleClientSecret ? google : null, fetchCalendar: cfg.googleCalendar, shows: [scheduleEvents(db), councilEvents(db)] });
   const syncSchedule = createScheduleSync(db, meetings);
   addMeetingRoutes(r, meetings, syncSchedule);
-  addNotificationRoutes(r, db, { ...taskRequests(db), ...roomRequests(db), ...debtRequests(db), ...treasurerRequests(db), ...upkeepRequests({ drive, calendar, meetings }) });
+  addNotificationRoutes(
+    r,
+    db,
+    { ...taskRequests(db), ...roomRequests(db), ...debtRequests(db), ...treasurerRequests(db), ...upkeepRequests({ drive, calendar, meetings }) },
+    { ...taskNews(db), ...roomNews(db), ...cuNews(db), ...exploNews(db), ...debtNews(db), ...accountNews(db) },
+  );
   addRoomRoutes(r, db, calendar, meetings, notifications);
   addTaskRoutes(r, db, calendar, meetings, notifications);
   addFixedTaskRoutes(r, db, calendar);

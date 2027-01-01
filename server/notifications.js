@@ -35,9 +35,6 @@ const TYPES = {
   account_created: { group: 'Administration', title: 'Nouveau compte', detail: 'Quand une personne invitée a créé son compte.', concerns: admin },
 };
 
-/** « debt:12:3 » names 12 and 3. */
-const idsIn = (subject) => subject.split(':').slice(1).map(Number);
-
 const LISTED = 3;
 /** The first of [items], and how many more: a push service refuses a message over 4 kB. */
 export const someOf = (items, separator) => {
@@ -47,8 +44,9 @@ export const someOf = (items, separator) => {
 
 /**
  * What the app tells its members. Each notification is kept for the app's own list, which no
- * setting turns off and where one that asks for something stays only until it is done; [push]
- * (push.js) shows it on the devices too, unless the member turned its type off in Mon compte.
+ * setting turns off and where one stays only while what it says holds: one that asks for something
+ * until it is done, one that informs until what it tells of is over or gone; [push] (push.js)
+ * shows it on the devices too, unless the member turned its type off in Mon compte.
  */
 export function createNotifications(db, push) {
   const keep = db.prepare('INSERT INTO notifications (user_id, type, title, body, url, subject, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
@@ -56,7 +54,7 @@ export function createNotifications(db, push) {
 
   /**
    * Tells the accounts [userIds], but the one [by] whom it comes. [url] is the page it opens,
-   * [subject] what it asks for, if anything ([requests], below), and [pushed] what a locked screen
+   * [subject] what it is about ([requests] and [news], below), and [pushed] what a locked screen
    * may show in place of [body]. Resolves once the devices were told, for whoever waits for them.
    */
   function tell(type, userIds, { title, body, url, subject = null, pushed = body, by = null }) {
@@ -69,7 +67,7 @@ export function createNotifications(db, push) {
   /** What [subject] asked for is done: no one has it to read any more. Undone, it is to do again. */
   const markRead = (subject) => db.prepare('UPDATE notifications SET read_at = ? WHERE subject = ? AND read_at IS NULL').run(Date.now(), subject);
 
-  /** [subject] is asked of no one it was told to any more, even if it is still to do. */
+  /** What was told of [subject] is in no one's list any more, even if it still holds. */
   const settle = (subject) => {
     markRead(subject);
     db.prepare('UPDATE notifications SET subject = NULL WHERE subject = ?').run(subject);
@@ -84,55 +82,54 @@ export function createNotifications(db, push) {
 
   const forget = () => db.prepare('DELETE FROM notifications WHERE created_at < ?').run(Date.now() - DAYS_KEPT * 86_400_000);
 
-  /** Those of [type] leave the list of everyone once [over] says so of what their subject names, by the ids in it. */
-  const forgetOver = (type, over) => {
-    const told = db.prepare('SELECT DISTINCT subject FROM notifications WHERE type = ? AND subject IS NOT NULL').all(type);
-    const gone = db.prepare('DELETE FROM notifications WHERE type = ? AND subject = ?');
-    for (const { subject } of told) if (over(idsIn(subject))) gone.run(type, subject);
-  };
-
-  return { tell, markRead, settle, due, lastTold, toldOn, forget, forgetOver };
+  return { tell, markRead, settle, due, lastTold, toldOn, forget };
 }
 
 /**
  * [requests]: for each type that asks for something, whether what a subject names is still to do,
- * by the ids in it (« debt:12:3 ») and the subject itself.
+ * by the ids in it (« debt:12:3 ») and the subject itself. [news]: the same for each type that only
+ * informs, whether what it tells of still holds; and when it was told, since what is deleted leaves
+ * its id to the next one made.
  */
-export function addNotificationRoutes(r, db, requests) {
+export function addNotificationRoutes(r, db, requests, news) {
   const typesOf = (user) => {
     const who = { isAdmin: !!user.is_admin, led: sectionsLed(db, user.id), decides: roomRights(db, user).decides, person: !!db.prepare('SELECT 1 FROM people WHERE user_id = ?').get(user.id) };
     return Object.entries(TYPES).filter(([, type]) => type.concerns(who));
   };
-  /** The ids of those whose request is still to do, only the last of those told of the same one. */
-  const toDoOf = (user) => {
-    const asking = typesOf(user).map(([id]) => id).filter((id) => Object.hasOwn(requests, id));
-    return db
-      .prepare(
-        // SQLite takes the type from the row of the MAX.
-        `SELECT MAX(id) AS id, type, subject FROM notifications
-         WHERE user_id = ? AND subject IS NOT NULL AND type IN (SELECT value FROM json_each(?)) GROUP BY subject`,
-      )
-      .all(user.id, JSON.stringify(asking))
-      .filter((n) => requests[n.type](idsIn(n.subject), n.subject))
-      .map((n) => n.id);
+  /** The ids of those still to do, and of those that still hold: of each, only the last of those told of the same thing. */
+  const heldOf = (user) => {
+    const concerned = typesOf(user).map(([id]) => id);
+    const last = (rules) =>
+      db
+        .prepare(
+          // SQLite takes the other columns from the row of the MAX.
+          `SELECT MAX(id) AS id, type, subject, created_at FROM notifications
+           WHERE user_id = ? AND subject IS NOT NULL AND type IN (SELECT value FROM json_each(?)) GROUP BY subject`,
+        )
+        .all(user.id, JSON.stringify(concerned.filter((id) => Object.hasOwn(rules, id))))
+        .filter((n) => rules[n.type](n.subject.split(':').slice(1).map(Number), n.subject, n.created_at))
+        .map((n) => n.id);
+    return { toDo: last(requests), known: last(news) };
   };
   // Once done, « 7 ventes à valider » would still read as if they were to validate.
-  const IN_LIST = `FROM notifications WHERE user_id = :userId AND (type NOT IN (SELECT value FROM json_each(:asking)) OR id IN (SELECT value FROM json_each(:toDo)))`;
-  const inList = (user, toDo) => ({ userId: user.id, asking: JSON.stringify(Object.keys(requests)), toDo: JSON.stringify(toDo) });
+  const IN_LIST = `FROM notifications WHERE user_id = :userId AND (type NOT IN (SELECT value FROM json_each(:ruled)) OR id IN (SELECT value FROM json_each(:held)))`;
+  const RULED = JSON.stringify([...Object.keys(requests), ...Object.keys(news)]);
+  const inList = (user, { toDo, known }) => ({ userId: user.id, ruled: RULED, held: JSON.stringify([...toDo, ...known]) });
   const countsOf = (user) => {
-    const toDo = toDoOf(user);
-    return { unread: db.prepare(`SELECT COUNT(*) AS n ${IN_LIST} AND read_at IS NULL`).get(inList(user, toDo)).n, toDo: toDo.length };
+    const held = heldOf(user);
+    return { unread: db.prepare(`SELECT COUNT(*) AS n ${IN_LIST} AND read_at IS NULL`).get(inList(user, held)).n, toDo: held.toDo.length };
   };
 
   r.add('GET', '/api/notifications', (ctx) => {
-    const toDo = toDoOf(ctx.user);
+    const held = heldOf(ctx.user);
+    const { toDo } = held;
     return {
       notifications: db
         .prepare(
           `SELECT id, title, body, url, created_at, read_at FROM notifications
            WHERE id IN (SELECT id ${IN_LIST} ORDER BY id DESC LIMIT :shown) OR id IN (SELECT value FROM json_each(:toDo)) ORDER BY id DESC`,
         )
-        .all({ ...inList(ctx.user, toDo), shown: SHOWN })
+        .all({ ...inList(ctx.user, held), toDo: JSON.stringify(toDo), shown: SHOWN })
         .map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, at: n.created_at, read: n.read_at !== null, toDo: toDo.includes(n.id) })),
     };
   });

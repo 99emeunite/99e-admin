@@ -260,7 +260,7 @@ Une explo est un stage d'un pionnier dans une section plus jeune, pour apprendre
 
 ## Notifications
 
-Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage (`server/notifications.js`). Une notification qui informe seulement y reste 90 jours, et le rappel d'une réservation jusqu'à la fin de celle-ci ; une demande, tant qu'elle reste à traiter et 90 jours au plus. Elle porte deux pastilles, dont les couleurs marquent aussi les notifications dans la liste :
+Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage (`server/notifications.js`). Une notification n'y reste que tant que ce qu'elle dit tient, et 90 jours au plus : une demande, tant qu'elle reste à traiter ; une information, tant que ce dont elle parle existe et n'est pas passé. Elle porte deux pastilles, dont les couleurs marquent aussi les notifications dans la liste :
 
 - **rouge**, en haut : les nouvelles, que le membre n'a pas lues. Ouvrir la liste les marque comme lues ;
 - **bleue**, en bas : celles qui restent à traiter, lues ou non ; la liste les met en premier. Rien n'est à cocher : une notification est traitée quand ce qu'elle demande est fait dans l'application, par n'importe qui, ou n'a plus lieu d'être ; elle quitte alors la liste de tous ceux qui l'ont reçue. De plusieurs rappels de la même chose, seul le dernier y est.
@@ -275,7 +275,23 @@ Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage (`s
 | Ventes à valider | toutes les ventes de la section, payées ou à crédit, soient dans la Compta |
 | Sauvegarde ou compte Google en panne | une copie soit faite, ou le compte lié à nouveau |
 
-Les autres notifications informent seulement : elles ne comptent que dans la rouge.
+Les autres notifications informent seulement : elles ne comptent que dans la rouge. Elles quittent aussi la liste d'elles-mêmes, pour tous ceux qui les ont reçues, et de plusieurs sur la même chose, seule la dernière y est (`news`, dans `server/notifications.js`) :
+
+| Information | Jusqu'à ce que |
+| --- | --- |
+| Changement dans les tours | le tour soit coché, passé, ou qu'un changement plus récent la remplace ; un tour supprimé ou confié à une autre section s'annonce jusqu'à ses jours |
+| Échange accepté | le tour soit coché, supprimé ou passé |
+| Réponse à une réservation | la réservation soit passée, ou qu'une autre réponse ou son rappel la remplace |
+| Local réservé par une autre section | la réservation soit annulée ou passée |
+| Réservation du lendemain | la réservation soit annulée ou passée |
+| Ordre du jour du CU | il soit dépublié, ou le CU supprimé ou passé |
+| Nouveau rapport de CU | les documents annoncés soient tous supprimés |
+| Pionnier en explo dans ta section | l'explo soit supprimée, que ses activités soient passées, ou qu'un changement plus récent la remplace ; une explo annulée s'annonce jusqu'au dernier jour qu'elle avait |
+| Retour sur une explo | le retour soit effacé, ou l'explo supprimée |
+| Dépense remboursée | le remboursement soit repris, ou la dépense supprimée |
+| Nouveau compte | le compte soit supprimé ; pour un compte lié à aucun membre, qu'il le soit |
+
+Une notification dont le type ne concerne plus le membre (il n'est plus animateur, comptable ou administrateur) quitte aussi sa liste.
 
 Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appareil qu'il utilise (« Notifications sur cet appareil », avec une notification d'essai) et, pour tous ses appareils, lesquelles : un interrupteur par type, sous « Détails », tous activés au départ. Seuls les types qui le concernent y figurent. Personne n'est prévenu de ce qu'il fait lui-même. Les heures sont celles de Belgique.
 
@@ -288,8 +304,8 @@ Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appare
 | Échange accepté | la section qui proposait | quand une autre reprend le tour, avec le nom de qui a accepté |
 | Réservation à approuver | le staff d'unité et les administrateurs | à la demande |
 | Réponse à une réservation | la section | quand elle est acceptée, refusée ou annulée |
-| Local réservé par une autre section | les autres sections | quand la réservation est confirmée, d'office ou une fois approuvée ; annulée, elle n'est plus à lire |
-| Réservation du lendemain | la section | la veille à 18 h ; le rappel quitte la liste une fois la réservation finie, ou annulée |
+| Local réservé par une autre section | les autres sections | quand la réservation est confirmée, d'office ou une fois approuvée |
+| Réservation du lendemain | la section | la veille à 18 h |
 | Ordre du jour du CU | les animateurs, la Route et le staff d'unité | quand il est publié, pour un CU à venir |
 | Nouveau rapport de CU | les animateurs, la Route et le staff d'unité | une demi-heure après le dernier import, pour les CU de l'année scoute en cours |
 | Pionnier en explo dans ta section | la section qui accueille | quand une explo y est planifiée, que ses activités à venir changent ou qu'elle est annulée |

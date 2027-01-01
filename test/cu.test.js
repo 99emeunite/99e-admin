@@ -281,15 +281,31 @@ describe('CU: the reports of the unit’s councils', () => {
       [day(37), 'Budget du camp d’été, tentes\n', true],
     ]);
 
+    // The agenda told is still that council's; taken back, it is no longer to read, and published again it is told again.
+    assert.deepEqual(await heard('Baloo'), told);
+    await agenda(day(37), 'Budget du camp d’été, tentes', false);
+    assert.deepEqual(await heard('Baloo'), []);
+    await agenda(day(37), 'Budget du camp d’été, tentes', true);
+    assert.deepEqual(await heard('Baloo'), [`Ordre du jour du CU du ${frDay(day(37))} | Le staff d’unité a publié l’ordre du jour.`]);
+
     await agenda(day(37), null, false);
-    assert.deepEqual([await read('Baloo'), await search('tentes', 'Hathi')], [[[day(30), null, false]], []]);
+    assert.deepEqual([await read('Baloo'), await search('tentes', 'Hathi'), await heard('Baloo')], [[[day(30), null, false]], [], []]);
   });
 
-  test('the readers are told of the reports of the scout year under way half an hour after the last one imported, in one notification, never who imported them; a report deleted meanwhile, or of a year over, is not told', async () => {
+  test('the agenda told is no longer to read once its council is over', async () => {
+    const { db, heard, agenda } = await withCu({ events: [wholeDay('CU', day(30))] });
+    await agenda(day(30), 'Budget', true);
+    assert.equal((await heard('Baloo')).length, 1);
+    // Time passes.
+    db.prepare(`UPDATE cu_meetings SET day = '2020-01-06'`).run();
+    assert.deepEqual(await heard('Baloo'), []);
+  });
+
+  test('the readers are told of the reports of the scout year under way half an hour after the last one imported, in one notification, never who imported them, until none of them is left; a report deleted meanwhile, or of a year over, is not told', async () => {
     const { upload, heard, as, app, db } = await withCu();
     const { data: mistake } = await upload({ day: TODAY, title: 'Brouillon' });
-    await upload({ day: TODAY });
-    await upload({ day: TODAY, title: 'Annexe' });
+    const { data: report } = await upload({ day: TODAY });
+    const { data: annex } = await upload({ day: TODAY, title: 'Annexe' });
     await upload({ day: '2019-11-12' });
     await as('Hathi', 'DELETE', `/api/cu/documents/${mistake.id}`);
     await app.remind(belgianNow());
@@ -301,6 +317,10 @@ describe('CU: the reports of the unit’s councils', () => {
     assert.deepEqual([await heard('Baloo'), await heard('Bagheera'), await heard('Hathi'), await heard('Mowgli')], [told, told, [], []]);
     await app.remind(belgianNow());
     assert.deepEqual(await heard('Baloo'), told);
+    await as('Hathi', 'DELETE', `/api/cu/documents/${annex.id}`);
+    assert.deepEqual(await heard('Baloo'), told);
+    await as('Hathi', 'DELETE', `/api/cu/documents/${report.id}`);
+    assert.deepEqual(await heard('Baloo'), []);
   });
 
   test('without Google’s answer, the councils are those the app holds, and the page says the calendar was not read', async () => {

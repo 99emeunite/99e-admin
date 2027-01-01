@@ -299,6 +299,7 @@ export function addCuRoutes(r, db, { drive, meetings, notifications }) {
         title: `Ordre du jour du CU du ${frDay(day)}`,
         body: 'Le staff d’unité a publié l’ordre du jour.',
         url: '/cu',
+        subject: `agenda:${keptOn(day).id}`,
         by: ctx.user.id,
       });
     }
@@ -364,13 +365,19 @@ export function addCuRoutes(r, db, { drive, meetings, notifications }) {
   });
 }
 
+/** Whether what is told of a council still holds, for addNotificationRoutes. */
+export const cuNews = (db) => ({
+  cu_agenda: ([id], _subject, toldAt) => !!db.prepare('SELECT 1 FROM cu_meetings WHERE id = ? AND agenda_published_at <= ? AND day >= ?').get(id, toldAt, today()),
+  cu_report: (ids, _subject, toldAt) => !!db.prepare('SELECT 1 FROM cu_documents WHERE id IN (SELECT value FROM json_each(?)) AND imported_at <= ?').get(JSON.stringify(ids), toldAt),
+});
+
 /**
  * Tells the readers of the reports imported, once none was for CORRECTING_MS: several come one
  * after the other, and one imported by mistake is deleted before anyone hears of it.
  */
 export function createCuReminders(db, notifications) {
   return async function remind(now) {
-    const due = db.prepare('SELECT day, title, imported_by, imported_at FROM cu_documents WHERE told = 0 ORDER BY day, id').all();
+    const due = db.prepare('SELECT id, day, title, imported_by, imported_at FROM cu_documents WHERE told = 0 ORDER BY day, id').all();
     if (!due.length || belgianTime(new Date(Math.max(...due.map((d) => d.imported_at)) + CORRECTING_MS)) > now) return;
     db.exec('UPDATE cu_documents SET told = 1 WHERE told = 0');
     const days = [...new Set(due.map((d) => d.day))];
@@ -379,6 +386,6 @@ export function createCuReminders(db, notifications) {
       days.length > 1
         ? { title: 'Nouveaux rapports de CU', body: `Ceux des CU du ${someOf(days.map(frDay), ', ')} sont dans le module CU.` }
         : { title: `Rapport du CU du ${frDay(days[0])}`, body: due.length === 1 ? `« ${due[0].title} » est dans le module CU.` : `${due.length} documents sont dans le module CU.` };
-    await notifications.tell('cu_report', readersOf(db), { ...message, url: '/cu', by: importers.length === 1 ? importers[0] : null });
+    await notifications.tell('cu_report', readersOf(db), { ...message, url: '/cu', subject: `reports:${due.map((d) => d.id).join(':')}`, by: importers.length === 1 ? importers[0] : null });
   };
 }
