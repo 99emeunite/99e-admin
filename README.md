@@ -525,7 +525,7 @@ gh workflow run deploy-qa.yml -f sha=<sha>
 gh workflow run promote.yml -f sha=<sha>    # sans sha : la version actuellement en qa
 ```
 
-**Tests de recette** (`npm run acceptance`, avec `BASE_URL` et `REVISION`) : ce que seul le serveur déployé peut montrer (HTTPS, commit, en-têtes, connexion Google). Avec les secrets GitHub `ACCEPTANCE_EMAIL` et `ACCEPTANCE_PASSWORD`, d'un compte ordinaire invité en qa, ils se connectent aussi.
+**Tests de recette** (`npm run acceptance`, avec `BASE_URL` et `REVISION`) : ce que seul le serveur déployé peut montrer (HTTPS, commit, en-têtes, connexion Google). Aucun ne se connecte avec un compte : `npm test` vérifie la connexion.
 
 ### Premier déploiement
 
