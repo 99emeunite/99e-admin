@@ -25,6 +25,8 @@ const GOOGLE_WAIT_MS = 3000;
 
 const today = () => belgianNow().slice(0, 10);
 const yearDays = (year) => [`${year}-09-01`, `${year + 1}-08-31`];
+/** The scout years the administrators added (admin.js). */
+const addedYears = (db) => db.prepare('SELECT start_year FROM scout_years').all().map((y) => y.start_year);
 /** Whether an activity is for [section] unless the unit staff says otherwise: one of animés. */
 const usual = (section) => !['staff', 'route', 'iama'].includes(section.branch);
 
@@ -183,7 +185,8 @@ export function createScheduleSync(db, meetings) {
 
   /** The events the calendar [calendarId] holds, by their id: those of every year, and those of [shown], wherever they are. */
   async function heldIn(calendarId, shown) {
-    const held = new Map((await meetings.events(yearDays(FIRST_YEAR)[0], yearDays(scoutYearOf(today()) + 1)[1], calendarId)).map((e) => [e.id, e]));
+    const lastYear = Math.max(scoutYearOf(today()) + 1, ...addedYears(db));
+    const held = new Map((await meetings.events(yearDays(FIRST_YEAR)[0], yearDays(lastYear)[1], calendarId)).map((e) => [e.id, e]));
     // One the list lacks may only be on a day it does not go to.
     for (const id of shown.keys()) {
       const event = held.has(id) ? null : await meetings.event(id, calendarId);
@@ -338,10 +341,10 @@ export function addScheduleRoutes(r, db, meetings, sync) {
   };
 
   // An activity is of the scout year of its first day. The years to choose from: those that hold
-  // something, the one under way and, for who plans it before it starts, the next. A year ends in
-  // practice about the middle of September: [beside] is what its months show of the years beside it,
-  // the September after it and what goes on into its first. What Google answers too late is there the
-  // next time.
+  // something, the one under way and, for who plans them, the next and those the administrators
+  // added. A year ends in practice about the middle of September: [beside] is what its months show of
+  // the years beside it, the September after it and what goes on into its first. What Google answers
+  // too late is there the next time.
   r.add('GET', '/api/schedule', async (ctx) => {
     const synced = await Promise.race([sync(), wait(GOOGLE_WAIT_MS, null, { ref: false })]);
     const day = today();
@@ -362,7 +365,7 @@ export function addScheduleRoutes(r, db, meetings, sync) {
       today: day,
       year,
       drafts: plans && draftYear(year),
-      years: [...new Set([current, ...(plans ? [current + 1] : []), ...held.map((h) => scoutYearOf(h.day))])].sort((a, b) => b - a),
+      years: [...new Set([current, ...(plans ? [current + 1, ...addedYears(db)] : []), ...held.map((h) => scoutYearOf(h.day))])].sort((a, b) => b - a),
       sections: sectionsByBranch(db).map((s) => ({ id: s.id, name: s.name, branch: s.branch, usual: usual(s), led: rights.leads(s.id) })),
       templates: db.prepare('SELECT id, name, starts_at, ends_at FROM schedule_templates ORDER BY starts_at, ends_at, id').all().map(templateJson),
       activities: activities(`${theirs} AND from_day BETWEEN ? AND ?`, first, last).map(json),

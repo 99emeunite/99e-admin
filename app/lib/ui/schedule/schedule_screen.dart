@@ -560,6 +560,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> with ReloadsWhenBack {
                       )
                     : const SizedBox.shrink(),
               ),
+              if (context.app.user?.isAdmin ?? false)
+                IconButton(
+                  tooltip: 'Années scoutes',
+                  visualDensity: VisualDensity.compact,
+                  icon: const AppIcon(AppIcons.pencilSimple),
+                  onPressed: () => _openPage('/members/years'),
+                ),
               IconButton(
                 tooltip: 'Exporter en PDF',
                 // The bar of the years keeps its line on a phone of 320 px.

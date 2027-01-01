@@ -47,9 +47,29 @@ describe('Calendrier: the unit’s schedule', () => {
     const current = scoutYearOf(belgianNow().slice(0, 10));
     await plan([`${current - 2}-10-04`]);
     const page = async (who) => (await as(who, 'GET', '/api/schedule')).data;
-    assert.deepEqual([(await page('Hathi')).year, (await page('Hathi')).years], [current, [current + 1, current, current - 2]]);
+    // startUnit adds 2026.
+    const planning = [...new Set([current + 1, current, current - 2, 2026])].sort((a, b) => b - a);
+    assert.deepEqual([(await page('Hathi')).year, (await page('Hathi')).years], [current, planning]);
     assert.deepEqual((await page('Baloo')).years, [current, current - 2]);
     assert.equal((await as('Hathi', 'GET', '/api/schedule?year=x')).data.field, 'year');
+  });
+
+  test('a scout year an administrator adds is one the unit staff plans, and the other members read it once it holds something; deleted, it leaves the schedule, unless something is planned in it', async () => {
+    const { plan, as, call, admin } = await withSchedule();
+    const added = scoutYearOf(belgianNow().slice(0, 10)) + 3;
+    const add = async () => (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: added } })).data.id;
+    const remove = async (id) => assert.equal((await call(`/api/admin/years/${id}`, { method: 'DELETE', token: admin })).status, 200);
+    const offered = async () => Promise.all(['Hathi', 'Baloo'].map(async (who) => (await as(who, 'GET', '/api/schedule')).data.years.includes(added)));
+    assert.deepEqual(await offered(), [false, false]);
+    const empty = await add();
+    assert.deepEqual(await offered(), [true, false]);
+    await remove(empty);
+    assert.deepEqual(await offered(), [false, false]);
+    const planned = await add();
+    await plan([`${added}-10-04`]);
+    assert.deepEqual(await offered(), [true, true]);
+    await remove(planned);
+    assert.deepEqual(await offered(), [true, true]);
   });
 
   test('the months of a scout year also show the September after it, when it ends in practice, and what goes on into its first, both told apart from what is of the year', async () => {
@@ -410,6 +430,14 @@ describe('Calendrier: the schedule and the Google Calendar of the meetings', () 
     assert.deepEqual([linked.data.meetings.writes, linked.data.meetings.calendarId], [true, 'reunions']);
     await sent();
     assert.deepEqual(shown(), ['schedule1: Réunion 14-18 2099-10-04T14:00/18:00']);
+  });
+
+  test('the events of the meetings’ calendar in a scout year after the next come into the schedule once an administrator adds that year', async () => {
+    const later = scoutYearOf(belgianNow().slice(0, 10)) + 3;
+    const { planned, call, admin } = await withAgenda({ a: days('Fête d’unité', `${later}-10-17`, `${later}-10-18`) });
+    assert.deepEqual(await planned('Hathi', later), []);
+    await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: later } });
+    assert.deepEqual(await planned('Hathi', later), [`${later}-10-17 Fête d’unité`]);
   });
 
   test('without a calendar of the meetings, the schedule is planned all the same, and says none is linked', async () => {

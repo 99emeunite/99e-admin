@@ -9,8 +9,8 @@ import '../scope.dart';
 import '../shell.dart';
 import 'members_screen.dart';
 
-/// The scout years the Compta is kept, and the members are imported, by, from the latest: the
-/// administrators add them and choose the current one.
+/// The scout years the Compta is kept, the members are imported and the Calendrier is planned by,
+/// from the latest: the administrators add them and choose the current one.
 class YearsScreen extends StatefulWidget {
   const YearsScreen({super.key});
 
@@ -69,7 +69,8 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
     if (!await confirm(
       context,
       title: 'Supprimer l’année ${year.label} ?',
-      message: 'Elle disparaîtra de la Compta de toutes les sections.',
+      message:
+          'Elle disparaîtra de la Compta de toutes les sections. Ce qui est planifié dans le Calendrier y reste.',
       action: 'Supprimer',
     )) {
       return;
@@ -94,7 +95,7 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
     ),
     const SizedBox(height: 8),
     Text(
-      'La comptabilité et les membres vont par année scoute, de septembre à septembre. Les accès de chacun viennent de ses fonctions dans l’année en cours : importe les membres d’une année avant de la choisir.',
+      'La comptabilité et les membres vont par année scoute, de septembre à septembre. Les accès de chacun viennent de ses fonctions dans l’année en cours : importe les membres d’une année avant de la choisir. Le staff d’unité peut planifier chaque année ajoutée dans le Calendrier, qui s’ouvre toujours sur l’année de la date du jour.',
       style: Theme.of(context).textTheme.bodySmall,
     ),
     const SizedBox(height: 16),
@@ -109,7 +110,7 @@ class _YearsScreenState extends State<YearsScreen> with ReloadsWhenBack {
               : 'Année scoute ${y.label}',
         ),
         subtitle: Text(
-          '${activitiesText(y.activities!)} · ${membersText(y.members!)}',
+          '${activitiesText(y.activities!)} dans la Compta · ${membersText(y.members!)}',
         ),
         trailing: y.current
             ? null

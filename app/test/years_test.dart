@@ -68,7 +68,10 @@ void main() {
       await tester.tap(find.byTooltip('Années scoutes'));
       await tester.pumpAndSettle();
       expect(find.text('Année scoute 2026-2027 (en cours)'), findsOneWidget);
-      expect(find.text('Aucune activité · 6 membres'), findsOneWidget);
+      expect(
+        find.text('Aucune activité dans la Compta · 6 membres'),
+        findsOneWidget,
+      );
       expect(find.byTooltip('Supprimer 2026-2027'), findsNothing);
 
       await tester.tap(find.text('Nouvelle année scoute'));

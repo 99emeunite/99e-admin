@@ -257,6 +257,71 @@ void main() {
     },
   );
 
+  testWidgets(
+    'an administrator adds a scout year from the schedule, which then turns to it; the unit staff finds no way to the years',
+    (tester) async {
+      var years = [
+        {
+          'id': 1,
+          'startYear': 2026,
+          'current': true,
+          'activities': 0,
+          'members': 6,
+        },
+      ];
+      var read = 2026;
+      Map<String, dynamic> schedule() => {
+        ...page(writes: true, year: read, activities: []),
+        'years': [for (final y in years) y['startYear']],
+      };
+      final admin = userJson();
+      final fake = server(
+        schedule: schedule,
+        more: {
+          'GET /api/me': (_) => (200, {'user': admin}),
+          'GET /api/admin/years': (_) => (200, {'years': years}),
+          'POST /api/admin/years': (body) {
+            years = [
+              {
+                'id': 2,
+                'startYear': body['startYear'] as int,
+                'current': false,
+                'activities': 0,
+                'members': 0,
+              },
+              ...years,
+            ];
+            return (201, years.first);
+          },
+        },
+      );
+      await pumpApp(tester, fake, user: admin, location: '/schedule');
+      await wholePage(tester);
+      expect(find.byTooltip('Année suivante'), findsNothing);
+      await press(tester, find.byTooltip('Années scoutes'));
+      await press(tester, find.text('Nouvelle année scoute'));
+      await press(tester, find.text('Ajouter'));
+      expect(find.text('Année scoute 2027-2028'), findsOneWidget);
+      await press(tester, find.byTooltip('Retour'));
+      expect(find.text('Ajouter une activité'), findsOneWidget);
+      read = 2027;
+      await press(tester, find.byTooltip('Année suivante'));
+      expect(fake.requests.last.query, {'year': '2027'});
+      expect(find.text('2027-2028'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await pumpApp(
+        tester,
+        server(schedule: schedule),
+        user: hathi,
+        location: '/schedule',
+      );
+      await wholePage(tester);
+      expect(find.text('Ajouter une activité'), findsOneWidget);
+      expect(find.byTooltip('Années scoutes'), findsNothing);
+    },
+  );
+
   /// « Réunion 14-18 | 14:00 – 18:00 » for each bar under the grid.
   List<String> bars(WidgetTester tester) => [
     for (final bar in tester.widgetList<EventBar>(find.byType(EventBar)))
