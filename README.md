@@ -260,7 +260,7 @@ Une explo est un stage d'un pionnier dans une section plus jeune, pour apprendre
 
 ## Notifications
 
-Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage (`server/notifications.js`). Une notification qui informe seulement y reste 90 jours ; une demande, tant qu'elle reste à traiter et 90 jours au plus. Elle porte deux pastilles, dont les couleurs marquent aussi les notifications dans la liste :
+Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage (`server/notifications.js`). Une notification qui informe seulement y reste 90 jours, et le rappel d'une réservation jusqu'à la fin de celle-ci ; une demande, tant qu'elle reste à traiter et 90 jours au plus. Elle porte deux pastilles, dont les couleurs marquent aussi les notifications dans la liste :
 
 - **rouge**, en haut : les nouvelles, que le membre n'a pas lues. Ouvrir la liste les marque comme lues ;
 - **bleue**, en bas : celles qui restent à traiter, lues ou non ; la liste les met en premier. Rien n'est à cocher : une notification est traitée quand ce qu'elle demande est fait dans l'application, par n'importe qui, ou n'a plus lieu d'être ; elle quitte alors la liste de tous ceux qui l'ont reçue. De plusieurs rappels de la même chose, seul le dernier y est.
@@ -289,7 +289,7 @@ Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appare
 | Réservation à approuver | le staff d'unité et les administrateurs | à la demande |
 | Réponse à une réservation | la section | quand elle est acceptée, refusée ou annulée |
 | Local réservé par une autre section | les autres sections | quand la réservation est confirmée, d'office ou une fois approuvée ; annulée, elle n'est plus à lire |
-| Réservation du lendemain | la section | la veille à 18 h |
+| Réservation du lendemain | la section | la veille à 18 h ; le rappel quitte la liste une fois la réservation finie, ou annulée |
 | Ordre du jour du CU | les animateurs, la Route et le staff d'unité | quand il est publié, pour un CU à venir |
 | Nouveau rapport de CU | les animateurs, la Route et le staff d'unité | une demi-heure après le dernier import, pour les CU de l'année scoute en cours |
 | Pionnier en explo dans ta section | la section qui accueille | quand une explo y est planifiée, que ses activités à venir changent ou qu'elle est annulée |

@@ -326,6 +326,24 @@ describe('The notifications of the rooms', () => {
     await app.remind('2099-01-05T20:00');
     assert.deepEqual(await told(), []);
   });
+
+  test('the reminder of a room leaves the list of its section once the booking is cancelled or over; the cancellation it was told stays', async () => {
+    const { app, db, as, book, list } = await withRoom({ needsApproval: false });
+    const { id: over } = await book('Baloo', 'louveteaux', ...HOURS);
+    const { id: cancelled } = await book('Baloo', 'louveteaux', '2099-01-05T17:00', '2099-01-05T18:00');
+    await app.remind('2099-01-04T18:00');
+    const read = async () => (await list('Raksha')).map((n) => `${n.title} | ${n.body}`);
+    const morning = 'Demain : Grande salle | « Réunion » (MEUTE FLEUR ROUGE), le 05/01/2099, de 14:00 à 16:00.';
+    const evening = 'Demain : Grande salle | « Réunion » (MEUTE FLEUR ROUGE), le 05/01/2099, de 17:00 à 18:00.';
+    assert.deepEqual(await read(), [evening, morning]);
+    await as('Baloo', 'DELETE', `/api/rooms/bookings/${cancelled}`);
+    const answer = 'Réservation annulée : Grande salle | « Réunion » (MEUTE FLEUR ROUGE), le 05/01/2099, de 17:00 à 18:00.';
+    assert.deepEqual(await read(), [answer, morning]);
+    // Time passes.
+    db.prepare(`UPDATE bookings SET starts_at = '2020-01-05T14:00', ends_at = '2020-01-05T16:00' WHERE id = ?`).run(over);
+    await app.remind('2099-01-05T16:05');
+    assert.deepEqual(await read(), [answer]);
+  });
 });
 
 describe('The notifications of the tasks', () => {

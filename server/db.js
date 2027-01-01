@@ -1484,6 +1484,9 @@ const MIGRATIONS = [
     DELETE FROM camps WHERE schedule_activity_id = OLD.id AND NOT EXISTS (SELECT 1 FROM camp_activities a WHERE a.camp_id = camps.id);
   END;
   `,
+  // v93. The reminder of a booking now names it, and leaves the lists once the booking is over or
+  // cancelled (rooms.js). Those told before name none and would stay their 90 days.
+  `DELETE FROM notifications WHERE type = 'booking_reminder';`,
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

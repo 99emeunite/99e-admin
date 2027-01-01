@@ -35,6 +35,9 @@ const TYPES = {
   account_created: { group: 'Administration', title: 'Nouveau compte', detail: 'Quand une personne invitée a créé son compte.', concerns: admin },
 };
 
+/** « debt:12:3 » names 12 and 3. */
+const idsIn = (subject) => subject.split(':').slice(1).map(Number);
+
 const LISTED = 3;
 /** The first of [items], and how many more: a push service refuses a message over 4 kB. */
 export const someOf = (items, separator) => {
@@ -81,7 +84,14 @@ export function createNotifications(db, push) {
 
   const forget = () => db.prepare('DELETE FROM notifications WHERE created_at < ?').run(Date.now() - DAYS_KEPT * 86_400_000);
 
-  return { tell, markRead, settle, due, lastTold, toldOn, forget };
+  /** Those of [type] leave the list of everyone once [over] says so of what their subject names, by the ids in it. */
+  const forgetOver = (type, over) => {
+    const told = db.prepare('SELECT DISTINCT subject FROM notifications WHERE type = ? AND subject IS NOT NULL').all(type);
+    const gone = db.prepare('DELETE FROM notifications WHERE type = ? AND subject = ?');
+    for (const { subject } of told) if (over(idsIn(subject))) gone.run(type, subject);
+  };
+
+  return { tell, markRead, settle, due, lastTold, toldOn, forget, forgetOver };
 }
 
 /**
@@ -103,7 +113,7 @@ export function addNotificationRoutes(r, db, requests) {
          WHERE user_id = ? AND subject IS NOT NULL AND type IN (SELECT value FROM json_each(?)) GROUP BY subject`,
       )
       .all(user.id, JSON.stringify(asking))
-      .filter((n) => requests[n.type](n.subject.split(':').slice(1).map(Number), n.subject))
+      .filter((n) => requests[n.type](idsIn(n.subject), n.subject))
       .map((n) => n.id);
   };
   // Once done, « 7 ventes à valider » would still read as if they were to validate.

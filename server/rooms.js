@@ -103,16 +103,21 @@ export const roomRequests = (db) => ({
   booking_request: ([id]) => upcomingBookings(db, `b.id = ? AND b.status = 'pending'`, id).length > 0,
 });
 
-/** Tells a section, the evening before, of the rooms it booked. */
+// Not bookingSubject, which an answer settles: its notifications then name no booking any more.
+const reminderSubject = (id) => `booking_reminder:${id}`;
+const forgetReminders = (db, notifications) => notifications.forgetOver('booking_reminder', ([id]) => bookingsToCome(db, 'b.id = ?', id).length === 0);
+
+/** Tells a section, the evening before, of the rooms it booked, until they are over. */
 export function createRoomReminders(db, notifications) {
   return async function remind(now) {
+    forgetReminders(db, notifications);
     const eve = `${now.slice(0, 10)}T${EVE_FROM}`;
     if (now < eve) return;
     const tomorrow = addDays(now.slice(0, 10), 1);
     for (const b of bookingsToCome(db, `b.status = 'confirmed' AND substr(b.starts_at, 1, 10) = ?`, tomorrow)) {
       // Booked that very evening, it is fresh in mind.
       if (belgianTime(new Date(b.created_at)) >= eve || !notifications.due(`booking:${b.id}`, tomorrow)) continue;
-      await notifications.tell('booking_reminder', leadersOf(db, b.section_id), { title: `Demain : ${b.room}`, body: `« ${b.title} » (${b.section}), ${whenOf(b)}.`, url: '/rooms' });
+      await notifications.tell('booking_reminder', leadersOf(db, b.section_id), { title: `Demain : ${b.room}`, body: `« ${b.title} » (${b.section}), ${whenOf(b)}.`, url: '/rooms', subject: reminderSubject(b.id) });
     }
   };
 }
@@ -265,6 +270,7 @@ export function addRoomRoutes(r, db, calendar, meetings, notifications) {
     if (!decides && !leads(booking.section_id)) throw new HttpError(403, 'forbidden');
     db.prepare(`UPDATE bookings SET calendar_due = calendar_due + (status = 'confirmed'), status = 'cancelled' WHERE id = ?`).run(booking.id);
     calendar.sendLater();
+    forgetReminders(db, notifications);
     // One refused holds no room: whoever takes it away only clears their list.
     if (booking.status !== 'refused') answered(booking, 'annulée', ctx.user.id);
     return { ok: true };
