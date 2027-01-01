@@ -87,9 +87,9 @@ export function createNotifications(db, push) {
 
 /**
  * [requests]: for each type that asks for something, whether what a subject names is still to do,
- * by the ids in it (« debt:12:3 ») and the subject itself. [news]: the same for each type that only
- * informs, whether what it tells of still holds; and when it was told, since what is deleted leaves
- * its id to the next one made.
+ * by the ids in it (« debt:12:3 »), the subject itself and when it was told: what is deleted leaves
+ * its id to the next one made, which it did not tell of. [news]: the same for each type that only
+ * informs, whether what it tells of still holds.
  */
 export function addNotificationRoutes(r, db, requests, news) {
   const typesOf = (user) => {

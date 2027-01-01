@@ -8,7 +8,8 @@ const MONDAY = 1;
 
 /** What the notifications of the treasurers ask for, for addNotificationRoutes. */
 export const treasurerRequests = (db) => ({
-  invoice: (ids) => !!db.prepare('SELECT 1 FROM entries WHERE id IN (SELECT value FROM json_each(?)) AND repaid_on IS NULL').get(JSON.stringify(ids)),
+  invoice: (ids, _subject, toldAt) =>
+    !!db.prepare('SELECT 1 FROM entries WHERE id IN (SELECT value FROM json_each(?)) AND created_at <= ? AND repaid_on IS NULL').get(JSON.stringify(ids), toldAt),
   sales_to_validate: ([sectionId]) => salesCount(db, sectionId).toValidate > 0,
 });
 

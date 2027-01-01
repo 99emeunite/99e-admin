@@ -1497,6 +1497,10 @@ const MIGRATIONS = [
   // v95. dismissed_at: when the member put away a notification that only informs, which then
   // leaves their list.
   'ALTER TABLE notifications ADD COLUMN dismissed_at INTEGER;',
+  // v96. When a turn was planned: a section deleted takes its turns with it, and the next one
+  // planned has the id of one of them, which the notifications told of it name (tasks.js). Those
+  // planned before are older than any of theirs.
+  'ALTER TABLE task_turns ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0;',
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

@@ -616,6 +616,23 @@ describe('The notifications of the tasks', () => {
     assert.deepEqual(await told(), []);
   });
 
+  test('the turn of a section deleted is no longer late for the unit staff, whatever is planned after it', async () => {
+    const { db, app, as, plan, sections, toDo, settled } = await start();
+    await plan({ fromDay: day(0), toDay: day(0), sectionIds: [sections.eclaireurs] });
+    await settled();
+    await app.remind(`${day(3)}T08:00`);
+    assert.deepEqual(await toDo('Hathi'), ['En retard : Poubelles']);
+    const [{ id }] = (await as('Hathi', 'GET', '/api/tasks')).data.turns;
+    // Time passes: a section with a turn of today is kept.
+    db.prepare(`UPDATE task_turns SET from_day = '2020-01-05', to_day = '2020-01-05'`).run();
+    assert.equal((await as('Akela', 'DELETE', `/api/admin/sections/${sections.eclaireurs}`)).status, 200);
+    assert.deepEqual(await toDo('Hathi'), []);
+    // The next turn has the id the section's leaves.
+    await plan(NEW_YEAR);
+    assert.equal((await as('Hathi', 'GET', '/api/tasks')).data.turns[0].id, id);
+    assert.deepEqual(await toDo('Hathi'), []);
+  });
+
   test('a turn over for more than a week is told to no one: those never ticked before are not all told at once', async () => {
     const { app, plan, told, settled } = await start();
     await plan({ fromDay: day(0), toDay: day(0) });
@@ -743,6 +760,20 @@ describe('The notifications of the money', () => {
     for (const supplier of ['Colruyt', 'Delhaize', 'Aldi', 'Lidl', 'Spar']) await enter('expense', 4000, 'Courses', await party('expense', supplier), { dueOn: '2099-03-01' });
     assert.deepEqual(await at('2099-03-01T09:00'), [`Baloo: 5 factures à payer | MEUTE FLEUR ROUGE : Colruyt, pour le 01/03/2099 ; Delhaize, pour le 01/03/2099 ; Aldi, pour le 01/03/2099 et 2 autres. | ${url}`]);
     assert.deepEqual(await toDo('Baloo'), ['5 factures à payer']);
+  });
+
+  test('an invoice deleted is no longer to pay, whatever is entered after it', async () => {
+    const { as, enter, party, at, toDo } = await withBooks();
+    const bakery = await party('expense', 'Boulangerie');
+    const bread = await enter('expense', 4000, 'Pain', bakery, { dueOn: '2099-02-10' });
+    await at('2099-02-07T09:00');
+    assert.deepEqual(await toDo('Baloo'), ['Facture à payer']);
+    await as('Baloo', 'DELETE', `/api/compta/entries/${bread.id}`);
+    assert.deepEqual(await toDo('Baloo'), []);
+    // The next entry has the id the invoice leaves.
+    const wood = await enter('expense', 1000, 'Bois', bakery);
+    assert.equal(wood.id, bread.id);
+    assert.deepEqual(await toDo('Baloo'), []);
   });
 
   test('on Mondays, a section’s treasurers are told of its sales, paid or on credit, still to validate; once they all are, the list no longer says so', async () => {

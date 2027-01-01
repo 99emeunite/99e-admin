@@ -97,21 +97,21 @@ const goneSubject = (...ids) => `turn_gone:${ids.join(':')}`;
 
 /** What the notifications of the tasks ask for, for addNotificationRoutes. */
 export function taskRequests(db) {
-  const turnToDo = ([id]) => !!db.prepare('SELECT 1 FROM task_turns WHERE id = ? AND removed = 0 AND done_on IS NULL').get(id);
+  const turnToDo = ([id], _subject, toldAt) => !!db.prepare('SELECT 1 FROM task_turns WHERE id = ? AND created_at <= ? AND removed = 0 AND done_on IS NULL').get(id, toldAt);
   return {
     turn_reminder: turnToDo,
     turn_late: turnToDo,
-    turn_offered: ([id]) => turnsToCome(db, 't.id = ? AND t.offer IS NOT NULL', id).length > 0,
+    turn_offered: ([id], _subject, toldAt) => turnsToCome(db, 't.id = ? AND t.created_at <= ? AND t.offer IS NOT NULL', id, toldAt).length > 0,
   };
 }
 
 /** Whether what those that only inform tell of turns still holds, for addNotificationRoutes. */
 export function taskNews(db) {
-  const AMONG = 't.id IN (SELECT value FROM json_each(?))';
-  const toCome = (ids) => turnsToCome(db, AMONG, JSON.stringify(ids)).length > 0;
-  const notOver = db.prepare(`SELECT 1 FROM task_turns t WHERE t.to_day >= ? AND ${AMONG}`);
+  const TOLD = 't.id IN (SELECT value FROM json_each(?)) AND t.created_at <= ?';
+  const toCome = (ids, _subject, toldAt) => turnsToCome(db, TOLD, JSON.stringify(ids), toldAt).length > 0;
+  const notOver = db.prepare(`SELECT 1 FROM task_turns t WHERE t.to_day >= ? AND ${TOLD}`);
   return {
-    turns_changed: (ids, subject) => (subject === goneSubject(...ids) ? !!notOver.get(today(), JSON.stringify(ids)) : toCome(ids)),
+    turns_changed: (ids, subject, toldAt) => (subject === goneSubject(...ids) ? !!notOver.get(today(), JSON.stringify(ids), toldAt) : toCome(ids, subject, toldAt)),
     offer_taken: toCome,
   };
 }
@@ -422,8 +422,8 @@ export function addTaskRoutes(r, db, calendar, meetings, notifications) {
       const task = db
         .prepare('INSERT INTO tasks (name, description, fixed_task_id, weekday, skipped_days, starts_at, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
         .get(name, description, fixedTaskId, weekday, JSON.stringify(skippedDays), startsAt, endsAt, Date.now());
-      const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, weekday, skipped_days, calendar_due) VALUES (?, ?, ?, ?, ?, ?, 1) RETURNING id');
-      const ids = added.map((turn) => add.get(task.id, turn.sectionId, turn.fromDay, turn.toDay, weekday, turn.skippedDays).id);
+      const add = db.prepare('INSERT INTO task_turns (task_id, section_id, from_day, to_day, weekday, skipped_days, calendar_due, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?) RETURNING id');
+      const ids = added.map((turn) => add.get(task.id, turn.sectionId, turn.fromDay, turn.toDay, weekday, turn.skippedDays, Date.now()).id);
       changes.noteNew(ids, ctx.user.id);
       return task.id;
     });
