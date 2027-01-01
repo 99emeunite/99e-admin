@@ -3343,7 +3343,8 @@ typedef TrainingsPage = ({
   List<Training> people,
 });
 
-/// What the server told the member, and the page it opens. [toDo]: what it asks for is still to do.
+/// What the server told the member, and the page it opens. [toDo]: what it asks for is still to
+/// do, and it stays in the list [until] that.
 typedef AppNotification = ({
   int id,
   String title,
@@ -3352,6 +3353,7 @@ typedef AppNotification = ({
   DateTime at,
   bool read,
   bool toDo,
+  String? until,
 });
 
 typedef DebtLine = ({

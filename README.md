@@ -263,7 +263,7 @@ Une explo est un stage d'un pionnier dans une section plus jeune, pour apprendre
 Une cloche, en haut des pages, ouvre la liste : tout y arrive, sans réglage (`server/notifications.js`). Une notification n'y reste que tant que ce qu'elle dit tient, et 90 jours au plus : une demande, tant qu'elle reste à traiter ; une information, tant que ce dont elle parle existe et n'est pas passé. Elle porte deux pastilles, dont les couleurs marquent aussi les notifications dans la liste :
 
 - **rouge**, en haut : les nouvelles, que le membre n'a pas lues. Ouvrir la liste les marque comme lues ;
-- **bleue**, en bas : celles qui restent à traiter, lues ou non ; la liste les met en premier. Rien n'est à cocher : une notification est traitée quand ce qu'elle demande est fait dans l'application, par n'importe qui, ou n'a plus lieu d'être ; elle quitte alors la liste de tous ceux qui l'ont reçue. De plusieurs rappels de la même chose, seul le dernier y est.
+- **bleue**, en bas : celles qui restent à traiter, lues ou non ; la liste les met en premier. Rien n'est à cocher sur celles-là : une demande est traitée quand ce qu'elle demande est fait dans l'application, par n'importe qui, ou n'a plus lieu d'être ; elle quitte alors la liste de tous ceux qui l'ont reçue. De plusieurs rappels de la même chose, seul le dernier y est.
 
 | À traiter | Jusqu'à ce que |
 | --- | --- |
@@ -292,6 +292,8 @@ Les autres notifications informent seulement : elles ne comptent que dans la rou
 | Nouveau compte | le compte soit supprimé ; pour un compte lié à aucun membre, qu'il le soit |
 
 Une notification dont le type ne concerne plus le membre (il n'est plus animateur, comptable ou administrateur) quitte aussi sa liste.
+
+Une information se range aussi à la main : la coche à droite de sa carte, ou la carte glissée sur le côté, la marque comme **traitée** ; « Tout marquer comme traité » le fait pour toutes. Elle quitte alors la liste de ce membre seulement, et « Annuler », dans le bandeau qui suit, l'y remet. Une demande n'a ni coche ni glissement : sa carte dit ce qu'elle attend (« Jusqu'à ce que le tour soit coché »).
 
 Dans **Mon compte**, le membre choisit d'afficher les notifications sur l'appareil qu'il utilise (« Notifications sur cet appareil », avec une notification d'essai) et, pour tous ses appareils, lesquelles : un interrupteur par type, sous « Détails », tous activés au départ. Seuls les types qui le concernent y figurent. Personne n'est prévenu de ce qu'il fait lui-même. Les heures sont celles de Belgique.
 

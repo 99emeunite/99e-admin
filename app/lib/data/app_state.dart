@@ -1675,9 +1675,24 @@ class AppState extends ChangeNotifier {
           read: n['read'] as bool,
           // A page the device kept before the requests to do has none.
           toDo: n['toDo'] as bool? ?? false,
+          until: n['until'] as String?,
         ),
     ];
   }
+
+  /// The member has dealt with those of [ids], which only inform, and no longer has them in the
+  /// list; or, not [dismissed], has them again.
+  Future<void> dismissNotifications(
+    List<int> ids, {
+    required bool dismissed,
+  }) async => _setCounts(
+    await _call(
+      () => api.post('/api/notifications/dismissed', {
+        'ids': ids,
+        'dismissed': dismissed,
+      }),
+    ),
+  );
 
   /// The member has read their notifications, up to [upTo], the last they were shown; an
   /// administrator signed in as them leaves them unread.

@@ -18,6 +18,7 @@ Map<String, dynamic> _notification(
   String url = '/tasks',
   bool read = false,
   bool toDo = false,
+  String? until,
 }) => {
   'id': id,
   'title': title,
@@ -26,13 +27,15 @@ Map<String, dynamic> _notification(
   'at': DateTime(2027, 1, 4, 18).millisecondsSinceEpoch,
   'read': read,
   'toDo': toDo,
+  'until': until,
 };
 
-/// The server of a member whose notifications are [list].
+/// The server of a member whose notifications are [list], but those they put away.
 FakeServer _serverOf(
   List<Map<String, dynamic>> list, {
   Map<String, Route> routes = const {},
 }) {
+  final away = <Map<String, dynamic>>[];
   Map<String, int> counts() => {
     'unread': list.where((n) => n['read'] == false).length,
     'toDo': list.where((n) => n['toDo'] == true).length,
@@ -46,6 +49,21 @@ FakeServer _serverOf(
       for (final n in list) {
         if ((n['id'] as int) <= (body['upTo'] as int)) n['read'] = true;
       }
+      return (200, counts());
+    },
+    'POST /api/notifications/dismissed': (body) {
+      final ids = body['ids'] as List;
+      final (from, to) = body['dismissed'] as bool
+          ? (list, away)
+          : (away, list);
+      final moved = [
+        for (final n in from)
+          if (ids.contains(n['id'])) n,
+      ];
+      from.removeWhere(moved.contains);
+      to
+        ..addAll(moved)
+        ..sort((a, b) => (b['id'] as int).compareTo(a['id'] as int));
       return (200, counts());
     },
     ...routes,
@@ -180,7 +198,69 @@ void main() {
   });
 
   testWidgets(
-    'an administrator signed in as a member sees their notifications and leaves them unread',
+    'what only informs is put away by its tick, by sliding it aside, or all at once, and « Annuler » brings it back; what is to do has no tick, does not slide, and says what it stays for',
+    (tester) async {
+      const put = 'POST /api/notifications/dismissed';
+      final server = _serverOf([
+        _notification(9, title: 'Local réservé'),
+        _notification(
+          8,
+          title: 'Tour à faire',
+          toDo: true,
+          until: 'Jusqu’à ce que le tour soit coché',
+        ),
+        _notification(5, title: 'Rapport du CU'),
+        _notification(3, title: 'Nouveau compte'),
+      ]);
+      await pumpApp(tester, server, user: _baloo, location: '/notifications');
+      expect(find.text('Jusqu’à ce que le tour soit coché'), findsOneWidget);
+      expect(find.byTooltip('Marquer comme traitée'), findsNWidgets(3));
+      await tester.drag(find.text('Tour à faire'), const Offset(500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Tour à faire'), findsOneWidget);
+      expect(server.bodiesOf(put), isEmpty);
+
+      await tester.tap(find.byTooltip('Marquer comme traitée').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Local réservé'), findsNothing);
+      expect(find.text('Notification traitée.'), findsOneWidget);
+      expect(find.byTooltip('Notifications : 1 à traiter'), findsOneWidget);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      expect(find.text('Local réservé'), findsOneWidget);
+
+      await tester.drag(find.text('Rapport du CU'), const Offset(500, 0));
+      await tester.pumpAndSettle();
+      expect(find.text('Rapport du CU'), findsNothing);
+
+      await tester.tap(find.text('Tout marquer comme traité'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 notifications traitées.'), findsOneWidget);
+      expect(find.text('Tour à faire'), findsOneWidget);
+      expect(find.textContaining('C’est le tour de la Meute.'), findsOneWidget);
+      expect(server.bodiesOf(put), [
+        {
+          'ids': [9],
+          'dismissed': true,
+        },
+        {
+          'ids': [9],
+          'dismissed': false,
+        },
+        {
+          'ids': [5],
+          'dismissed': true,
+        },
+        {
+          'ids': [9, 3],
+          'dismissed': true,
+        },
+      ]);
+    },
+  );
+
+  testWidgets(
+    'an administrator signed in as a member sees their notifications, and neither reads them nor puts them away',
     (tester) async {
       final server = _serverOf([_notification(1)]);
       await pumpApp(
@@ -191,6 +271,7 @@ void main() {
         location: '/notifications',
       );
       expect(find.text('Demain : Poubelles'), findsOneWidget);
+      expect(find.byTooltip('Marquer comme traitée'), findsNothing);
       expect(server.bodiesOf('POST /api/notifications/read'), isEmpty);
       expect(find.byTooltip('Notifications : 1 non lue'), findsOneWidget);
     },

@@ -110,6 +110,25 @@ describe('The notifications in the app', () => {
     assert.deepEqual(await titles('Baloo'), ['Aujourd’hui : Poubelles', 'Nouveau tour : Poubelles']);
   });
 
+  test('a member puts away what only informs, which leaves their list and no one else’s, and takes that back; what asks for something stays until it is done, and says what for', async () => {
+    const { app, as, plan, list, settled } = await start();
+    await plan(NEW_YEAR);
+    await settled();
+    await app.remind('2099-01-04T18:00');
+    const titles = async (name) => (await list(name)).map((n) => n.title);
+    const both = ['Demain : Poubelles', 'Nouveau tour : Poubelles'];
+    assert.deepEqual(await titles('Baloo'), both);
+    const [reminder, planned] = await list('Baloo');
+    assert.deepEqual([reminder.until, planned.until], ['Jusqu’à ce que le tour soit coché', null]);
+    const dismiss = (ids, dismissed) => as('Baloo', 'POST', '/api/notifications/dismissed', { ids, dismissed });
+    const [, theirs] = await list('Raksha');
+    assert.deepEqual((await dismiss([reminder.id, planned.id, theirs.id], true)).data, { unread: 1, toDo: 1 });
+    assert.deepEqual([await titles('Baloo'), await titles('Raksha')], [['Demain : Poubelles'], both]);
+    assert.deepEqual((await dismiss([planned.id], false)).data, { unread: 2, toDo: 1 });
+    assert.deepEqual(await titles('Baloo'), both);
+    assert.deepEqual([(await dismiss('all', true)).data.field, (await dismiss([planned.id], 'yes')).data.field], ['ids', 'dismissed']);
+  });
+
   test('one of more than 90 days leaves the list', async () => {
     const { db, app, plan, list } = await start();
     await plan(NEW_YEAR);
@@ -243,7 +262,7 @@ describe('The settings of the notifications, in Mon compte', () => {
     assert.deepEqual((await turn('Baloo', 'turn_reminder', 'no')).data, { error: 'invalid', field: 'on' });
   });
 
-  test('an administrator signed in as a member reads their notifications, and neither marks them read nor changes their settings', async () => {
+  test('an administrator signed in as a member reads their notifications, and neither marks them read, puts them away nor changes their settings', async () => {
     const { app, db, call, admin, plan, unread } = await start();
     await plan(NEW_YEAR);
     await app.remind('2099-01-05T08:00');
@@ -251,7 +270,11 @@ describe('The settings of the notifications, in Mon compte', () => {
     const { token } = (await call(`/api/admin/users/${id}/impersonate`, { method: 'POST', token: admin })).data;
     const { notifications } = (await call('/api/notifications', { token })).data;
     assert.equal(notifications[0].title, 'Aujourd’hui : Poubelles');
-    for (const [method, path, body] of [['POST', '/api/notifications/read', { upTo: notifications[0].id }], ['PATCH', '/api/notifications/types/turn_reminder', { on: false }]]) {
+    for (const [method, path, body] of [
+      ['POST', '/api/notifications/read', { upTo: notifications[0].id }],
+      ['POST', '/api/notifications/dismissed', { ids: [notifications[0].id], dismissed: true }],
+      ['PATCH', '/api/notifications/types/turn_reminder', { on: false }],
+    ]) {
       assert.deepEqual((await call(path, { method, token, body })).data, { error: 'impersonated' });
     }
     assert.ok((await unread('Baloo')) > 0);

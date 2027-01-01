@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/models.dart';
+import '../data/api.dart';
+import '../data/app_state.dart';
 import 'icons.dart';
 import 'messages.dart';
 import 'offline.dart';
@@ -73,7 +75,8 @@ class _NotificationsButtonState extends State<NotificationsButton>
 
 /// What the server told the member, what is still to do before the rest, the last first; opening
 /// the page reads it all, and what is new stays marked until the page is left. The marks have the
-/// colours of the bell's badges.
+/// colours of the bell's badges. What only informs is put away by its tick or by sliding it aside;
+/// what is to do stays until it is done.
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key});
 
@@ -119,11 +122,82 @@ class _NotificationsScreenState extends State<NotificationsScreen>
     }
   }
 
-  Widget _tile(AppNotification n) {
+  /// The member has dealt with [those]: they leave the list at once, and « Annuler » brings them back.
+  Future<void> _dismiss(List<AppNotification> those) async {
+    final app = context.readApp;
+    final messenger = ScaffoldMessenger.of(context);
+    final ids = [for (final n in those) n.id];
+    setState(
+      () => _list = [
+        for (final n in _list!)
+          if (!ids.contains(n.id)) n,
+      ],
+    );
+    try {
+      await app.dismissNotifications(ids, dismissed: true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showError(context, e);
+      return _load();
+    }
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            ids.length == 1
+                ? 'Notification traitée.'
+                : '${ids.length} notifications traitées.',
+          ),
+          action: SnackBarAction(
+            label: 'Annuler',
+            // The member may have left the page meanwhile.
+            onPressed: () => unawaited(_restore(app, ids)),
+          ),
+        ),
+      );
+  }
+
+  Future<void> _restore(AppState app, List<int> ids) async {
+    try {
+      await app.dismissNotifications(ids, dismissed: false);
+    } on ApiException catch (e) {
+      if (mounted) showError(context, e);
+    }
+    if (mounted) await _load();
+  }
+
+  Widget _dismissedBehind(AlignmentGeometry side) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.secondary,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      alignment: side,
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          Icon(LineIcons.check, color: scheme.onSecondary),
+          Text(
+            'Traitée',
+            style: TextStyle(
+              color: scheme.onSecondary,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tile(AppNotification n, {required bool canDismiss}) {
     final theme = Theme.of(context);
     final isNew = _new.contains(n.id);
-    return Card.outlined(
-      margin: const EdgeInsets.only(bottom: 8),
+    final card = Card.outlined(
+      margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: ListTile(
         title: Text(
@@ -139,6 +213,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                 padding: const EdgeInsets.only(top: 6),
                 child: Wrap(
                   spacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (isNew) const Badge(label: Text('Nouvelle')),
                     if (n.toDo)
@@ -147,14 +222,34 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                         backgroundColor: theme.colorScheme.secondary,
                         textColor: theme.colorScheme.onSecondary,
                       ),
+                    if (n.until != null)
+                      Text(n.until!, style: theme.textTheme.bodySmall),
                   ],
                 ),
               ),
           ],
         ),
-        trailing: const Icon(LineIcons.caretRight),
+        trailing: canDismiss
+            ? IconButton.outlined(
+                tooltip: 'Marquer comme traitée',
+                icon: const Icon(LineIcons.check),
+                onPressed: () => _dismiss([n]),
+              )
+            : const Icon(LineIcons.caretRight),
         onTap: () => context.go(n.url),
       ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: canDismiss
+          ? Dismissible(
+              key: ValueKey(n.id),
+              background: _dismissedBehind(Alignment.centerLeft),
+              secondaryBackground: _dismissedBehind(Alignment.centerRight),
+              onDismissed: (_) => _dismiss([n]),
+              child: card,
+            )
+          : card,
     );
   }
 
@@ -178,6 +273,8 @@ class _NotificationsScreenState extends State<NotificationsScreen>
       padding: const EdgeInsets.only(top: 8, bottom: 8),
       child: Text(text, style: Theme.of(context).textTheme.titleMedium),
     );
+    // An administrator signed in as the member leaves their list as it is.
+    final canDismiss = !context.app.impersonating;
     return RefreshIndicator(
       onRefresh: _load,
       child: PageBody(
@@ -185,10 +282,22 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           if (list.isEmpty) const Text('Aucune notification pour l’instant.'),
           if (toDo.isNotEmpty) ...[
             heading('À traiter'),
-            for (final n in toDo) _tile(n),
-            if (others.isNotEmpty) heading('Les autres'),
+            for (final n in toDo) _tile(n, canDismiss: false),
           ],
-          for (final n in others) _tile(n),
+          if (others.isNotEmpty)
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (toDo.isNotEmpty) heading('Les autres'),
+                if (canDismiss && others.length > 1)
+                  TextButton(
+                    onPressed: () => _dismiss(others),
+                    child: const Text('Tout marquer comme traité'),
+                  ),
+              ],
+            ),
+          for (final n in others) _tile(n, canDismiss: canDismiss),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(

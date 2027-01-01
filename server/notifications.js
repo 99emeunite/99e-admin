@@ -12,14 +12,14 @@ const treasurer = ({ led }) => led.some((l) => l.treasurer);
 const linked = ({ person }) => person;
 const decider = ({ decides }) => decides;
 
-/** Each kind of notification as Mon compte lists it, for those it is for. */
+/** Each kind of notification as Mon compte lists it, for those it is for. [until]: what one that asks for something stays in the list for, as the list says it. */
 const TYPES = {
-  turn_reminder: { group: 'Tâches', title: 'Tour à faire', detail: 'La veille à 18 h et le jour même à 8 h, tant que le tour n’est pas coché.', concerns: leader },
-  turn_late: { group: 'Tâches', title: 'Tour en retard', detail: 'Le lendemain d’un tour qui n’est pas coché ; trois jours après, le staff d’unité le reçoit aussi.', concerns: leader },
+  turn_reminder: { group: 'Tâches', title: 'Tour à faire', detail: 'La veille à 18 h et le jour même à 8 h, tant que le tour n’est pas coché.', concerns: leader, until: 'Jusqu’à ce que le tour soit coché' },
+  turn_late: { group: 'Tâches', title: 'Tour en retard', detail: 'Le lendemain d’un tour qui n’est pas coché ; trois jours après, le staff d’unité le reçoit aussi.', concerns: leader, until: 'Jusqu’à ce que le tour soit coché' },
   turns_changed: { group: 'Tâches', title: 'Changement dans les tours', detail: 'Quand ta section reçoit des tours, ou que l’un des siens est déplacé, confié à une autre ou supprimé : une demi-heure après la dernière correction du staff d’unité.', concerns: leader },
-  turn_offered: { group: 'Tâches', title: 'Tour proposé en échange', detail: 'Quand une autre section propose un de ses tours à la tienne.', concerns: leader },
+  turn_offered: { group: 'Tâches', title: 'Tour proposé en échange', detail: 'Quand une autre section propose un de ses tours à la tienne.', concerns: leader, until: 'Jusqu’à ce qu’une section le reprenne' },
   offer_taken: { group: 'Tâches', title: 'Échange accepté', detail: 'Quand une section reprend un tour que la tienne propose, et qui l’a accepté.', concerns: leader },
-  booking_request: { group: 'Locaux', title: 'Réservation à approuver', detail: 'Quand une section demande un local qui attend ton accord.', concerns: decider },
+  booking_request: { group: 'Locaux', title: 'Réservation à approuver', detail: 'Quand une section demande un local qui attend ton accord.', concerns: decider, until: 'Jusqu’à ce que quelqu’un réponde' },
   booking_answer: { group: 'Locaux', title: 'Réponse à une réservation', detail: 'Quand une réservation de ta section est acceptée, refusée ou annulée.', concerns: leader },
   room_booked: { group: 'Locaux', title: 'Local réservé par une autre section', detail: 'Quand la réservation d’une autre section est confirmée, d’office ou une fois approuvée.', concerns: leader },
   booking_reminder: { group: 'Locaux', title: 'Réservation du lendemain', detail: 'La veille à 18 h, pour les locaux que ta section a réservés.', concerns: leader },
@@ -27,11 +27,11 @@ const TYPES = {
   cu_report: { group: 'CU', title: 'Nouveau rapport de CU', detail: 'Quand le rapport d’un CU de l’année est importé : une demi-heure après le dernier import.', concerns: leader },
   explo_planned: { group: 'Explos π', title: 'Pionnier en explo dans ta section', detail: 'Quand un pionnier est attendu en explo dans ta section, que ses dates changent ou que l’explo est annulée.', concerns: leader },
   explo_feedback: { group: 'Explos π', title: 'Retour sur une explo', detail: 'Quand la section qui l’a accueilli écrit son retour sur l’explo d’un de tes pionniers.', concerns: leader },
-  debt: { group: 'Argent', title: 'Argent à payer', detail: 'Quand tu dois de l’argent à une section : le lendemain, puis toutes les deux semaines jusqu’au paiement. Le montant ne s’affiche que dans l’application.', concerns: linked },
+  debt: { group: 'Argent', title: 'Argent à payer', detail: 'Quand tu dois de l’argent à une section : le lendemain, puis toutes les deux semaines jusqu’au paiement. Le montant ne s’affiche que dans l’application.', concerns: linked, until: 'Jusqu’à ce que tout soit payé' },
   repaid: { group: 'Argent', title: 'Dépense remboursée', detail: 'Quand une section te rembourse une dépense que tu as avancée.', concerns: linked },
-  invoice: { group: 'Argent', title: 'Facture à payer', detail: 'Trois jours avant l’échéance d’une facture de ta section, puis si elle est dépassée.', concerns: treasurer },
-  sales_to_validate: { group: 'Argent', title: 'Ventes à valider', detail: 'Le lundi, s’il reste des ventes payées ou à crédit à mettre dans la Compta de ta section.', concerns: treasurer },
-  upkeep: { group: 'Administration', title: 'Sauvegarde ou compte Google en panne', detail: 'Après deux jours sans sauvegarde, ou si Google refuse l’accès à un compte lié ; puis chaque semaine.', concerns: admin },
+  invoice: { group: 'Argent', title: 'Facture à payer', detail: 'Trois jours avant l’échéance d’une facture de ta section, puis si elle est dépassée.', concerns: treasurer, until: 'Jusqu’au paiement' },
+  sales_to_validate: { group: 'Argent', title: 'Ventes à valider', detail: 'Le lundi, s’il reste des ventes payées ou à crédit à mettre dans la Compta de ta section.', concerns: treasurer, until: 'Jusqu’à leur validation' },
+  upkeep: { group: 'Administration', title: 'Sauvegarde ou compte Google en panne', detail: 'Après deux jours sans sauvegarde, ou si Google refuse l’accès à un compte lié ; puis chaque semaine.', concerns: admin, until: 'Jusqu’à ce que ce soit réparé' },
   account_created: { group: 'Administration', title: 'Nouveau compte', detail: 'Quand une personne invitée a créé son compte.', concerns: admin },
 };
 
@@ -112,7 +112,7 @@ export function addNotificationRoutes(r, db, requests, news) {
     return { toDo: last(requests), known: last(news) };
   };
   // Once done, « 7 ventes à valider » would still read as if they were to validate.
-  const IN_LIST = `FROM notifications WHERE user_id = :userId AND (type NOT IN (SELECT value FROM json_each(:ruled)) OR id IN (SELECT value FROM json_each(:held)))`;
+  const IN_LIST = `FROM notifications WHERE user_id = :userId AND dismissed_at IS NULL AND (type NOT IN (SELECT value FROM json_each(:ruled)) OR id IN (SELECT value FROM json_each(:held)))`;
   const RULED = JSON.stringify([...Object.keys(requests), ...Object.keys(news)]);
   const inList = (user, { toDo, known }) => ({ userId: user.id, ruled: RULED, held: JSON.stringify([...toDo, ...known]) });
   const countsOf = (user) => {
@@ -126,11 +126,14 @@ export function addNotificationRoutes(r, db, requests, news) {
     return {
       notifications: db
         .prepare(
-          `SELECT id, title, body, url, created_at, read_at FROM notifications
+          `SELECT id, type, title, body, url, created_at, read_at FROM notifications
            WHERE id IN (SELECT id ${IN_LIST} ORDER BY id DESC LIMIT :shown) OR id IN (SELECT value FROM json_each(:toDo)) ORDER BY id DESC`,
         )
         .all({ ...inList(ctx.user, held), toDo: JSON.stringify(toDo), shown: SHOWN })
-        .map((n) => ({ id: n.id, title: n.title, body: n.body, url: n.url, at: n.created_at, read: n.read_at !== null, toDo: toDo.includes(n.id) })),
+        .map((n) => {
+          const asks = toDo.includes(n.id);
+          return { id: n.id, title: n.title, body: n.body, url: n.url, at: n.created_at, read: n.read_at !== null, toDo: asks, until: asks ? TYPES[n.type].until : null };
+        }),
     };
   });
   r.add('GET', '/api/notifications/unread', (ctx) => countsOf(ctx.user));
@@ -142,6 +145,20 @@ export function addNotificationRoutes(r, db, requests, news) {
       ctx.user.id,
       int(ctx.body.upTo, 1, Number.MAX_SAFE_INTEGER, 'upTo'),
     );
+    return countsOf(ctx.user);
+  });
+
+  // The member has dealt with those that only inform, or takes that back. What asks for something
+  // stays until it is done.
+  r.add('POST', '/api/notifications/dismissed', (ctx) => {
+    refuseImpersonated(ctx.user);
+    const { ids, dismissed } = ctx.body;
+    if (!Array.isArray(ids) || !ids.every(Number.isInteger)) throw new HttpError(400, 'invalid', { field: 'ids' });
+    if (typeof dismissed !== 'boolean') throw new HttpError(400, 'invalid', { field: 'dismissed' });
+    db.prepare(
+      `UPDATE notifications SET dismissed_at = ?
+       WHERE user_id = ? AND id IN (SELECT value FROM json_each(?)) AND type NOT IN (SELECT value FROM json_each(?))`,
+    ).run(dismissed ? Date.now() : null, ctx.user.id, JSON.stringify(ids), JSON.stringify(Object.keys(requests)));
     return countsOf(ctx.user);
   });
 

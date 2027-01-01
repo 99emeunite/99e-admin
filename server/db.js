@@ -1494,6 +1494,9 @@ const MIGRATIONS = [
   UPDATE notifications SET subject = CASE WHEN body LIKE 'Ce compte n’est lié%' THEN 'unlinked_account:' ELSE 'account:' END || substr(url, 14)
   WHERE type = 'account_created';
   `,
+  // v95. dismissed_at: when the member put away a notification that only informs, which then
+  // leaves their list.
+  'ALTER TABLE notifications ADD COLUMN dismissed_at INTEGER;',
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
