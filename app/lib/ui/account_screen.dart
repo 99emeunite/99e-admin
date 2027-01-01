@@ -9,7 +9,7 @@ import 'scope.dart';
 import 'shell.dart';
 import 'sign_out.dart';
 
-String _named(Feast feast) => switch (feast) {
+String _named(DayTheme theme) => switch (theme) {
   Feast.nouvelAn => 'Jour de l’An',
   Feast.epiphanie => 'Épiphanie',
   Feast.nouvelAnChinois => 'Nouvel an chinois',
@@ -55,6 +55,27 @@ String _named(Feast feast) => switch (feast) {
   Feast.camp => 'Départ en camp',
   Feast.passages => 'Journée des Passages',
   Feast.anniversaire => 'Anniversaire',
+  DayScenery(:final scenery, :final season) =>
+    '${_sceneryNamed(scenery)}, ${_inSeason(season)}',
+};
+
+String _sceneryNamed(Scenery scenery) => switch (scenery) {
+  Scenery.prairie => 'Prairie au matin',
+  Scenery.rando => 'Rando',
+  Scenery.feu => 'Feu de camp',
+  Scenery.riviere => 'Rivière',
+  Scenery.ronde => 'Ronde',
+  Scenery.foret => 'Forêt',
+  Scenery.jeu => 'Grand jeu',
+  Scenery.woodcraft => 'Woodcraft',
+  Scenery.orientation => 'Carte et boussole',
+};
+
+String _inSeason(Season season) => switch (season) {
+  Season.printemps => 'au printemps',
+  Season.ete => 'en été',
+  Season.automne => 'en automne',
+  Season.hiver => 'en hiver',
 };
 
 class AccountScreen extends StatefulWidget {
@@ -239,10 +260,10 @@ class _AccountScreenState extends State<AccountScreen> {
         ),
         if (user.isAdmin) ...[
           const SizedBox(height: 16),
-          DropdownButtonFormField<Feast?>(
+          DropdownButtonFormField<DayTheme?>(
             // Built again when the day ends what was tried.
-            key: ValueKey(app.triedFeast),
-            initialValue: app.triedFeast,
+            key: ValueKey(app.triedTheme),
+            initialValue: app.triedTheme,
             isExpanded: true,
             decoration: const InputDecoration(
               labelText: 'Thème de la page d’accueil',
@@ -251,10 +272,15 @@ class _AccountScreenState extends State<AccountScreen> {
             ),
             items: [
               const DropdownMenuItem(child: Text('Celui du jour')),
-              for (final feast in Feast.values)
-                DropdownMenuItem(value: feast, child: Text(_named(feast))),
+              for (final theme in [
+                ...Feast.values,
+                for (final scenery in Scenery.values)
+                  for (final season in Season.values)
+                    DayScenery(scenery, season),
+              ])
+                DropdownMenuItem(value: theme, child: Text(_named(theme))),
             ],
-            onChanged: app.tryFeast,
+            onChanged: app.tryTheme,
           ),
         ],
         const SizedBox(height: 32),

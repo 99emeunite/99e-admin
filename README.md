@@ -90,7 +90,7 @@ La page d'accueil et sa barre sont habillées tous les jours, de la même façon
 - Le jour est celui de l'horloge de l'appareil, comme pour « Bonjour » et « Bonsoir ».
 - Le décor suit les rangées d'écussons, quels que soient le nombre de modules du membre et la largeur de l'écran ; l'ornement à côté du message s'efface quand le message a besoin de la place.
 - La scène du bas tient à l'écran sans défiler : à sa taille là où l'écran lui laisse la place sous les modules, plus petite sinon, et la frise sous la barre rétrécit d'autant. Sur un écran que les modules dépassent à eux seuls, le thème est à sa taille, sa scène au bout de la page.
-- Un administrateur essaie un thème dans **Mon compte › Apparence** : sur cet appareil, jusqu'à la fin de la journée, après quoi la page reprend le thème du jour.
+- Un administrateur essaie un thème dans **Mon compte › Apparence**, celui d'une fête ou un décor de jour sans fête dans la saison de son choix : sur cet appareil, jusqu'à la fin de la journée, après quoi la page reprend le thème du jour.
 
 Le calendrier des fêtes est dans `app/lib/core/feasts.dart`, l'habillage de chacune dans `app/lib/ui/home_dress.dart` et ses dessins dans `app/assets/home`.
 

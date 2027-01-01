@@ -791,7 +791,7 @@ void main() {
   );
 
   testWidgets(
-    'an administrator chooses in Mon compte a feast to see the home page dressed for, on this device until the day ends, when it wears the day’s own again; another member is not offered it',
+    'an administrator chooses in Mon compte a feast, or a scenery in any of the four seasons, to see the home page dressed in, on this device until the day ends, when it wears the day’s own again; another member is not offered it',
     (tester) async {
       var now = DateTime(2026, 12, 25, 10);
       final admin = userJson();
@@ -802,13 +802,22 @@ void main() {
       await pumpApp(tester, server, user: admin, now: () => now);
       expect(find.text('Joyeux Noël, Akela !'), findsOneWidget);
 
-      Future<void> choose(String feast) async {
+      Future<void> choose(String theme) async {
         await tester.tap(find.byTooltip('Mon compte'));
         await tester.pumpAndSettle();
         await wholePage(tester);
-        await tester.tap(find.byType(DropdownButtonFormField<Feast?>));
+        await tester.tap(find.byType(DropdownButtonFormField<DayTheme?>));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(feast).last);
+        // The list opens on the theme tried, which may leave its first ones out above.
+        final list = find.byType(Scrollable).last;
+        tester.state<ScrollableState>(list).position.jumpTo(0);
+        await tester.pump();
+        await tester.scrollUntilVisible(
+          find.descendant(of: list, matching: find.text(theme)),
+          200,
+          scrollable: list,
+        );
+        await tester.tap(find.descendant(of: list, matching: find.text(theme)));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('Modules'));
         await tester.pumpAndSettle();
@@ -839,6 +848,11 @@ void main() {
 
       await choose('Été');
       expect(find.text('Bon été, Akela !'), findsOneWidget);
+      await choose('Rivière, en hiver');
+      expect(find.text('Bonsoir Akela'), findsOneWidget);
+      expect(_drawing('riviere_hiver_scene'), findsOneWidget);
+      await choose('Carte et boussole, au printemps');
+      expect(_drawing('orientation_printemps_scene'), findsOneWidget);
       await choose('Celui du jour');
       expect(find.text('Bon hiver, Akela !'), findsOneWidget);
 

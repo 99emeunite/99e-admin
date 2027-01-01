@@ -151,7 +151,7 @@ class AppState extends ChangeNotifier {
 
   /// Read by web/theme.js too, for the page shown while the app loads.
   static const _brightnessKey = 'brightness';
-  static const _triedFeastKey = 'triedFeast';
+  static const _triedThemeKey = 'triedFeast';
   static const _sceneryKey = 'scenery';
   static const _tokenKey = 'token';
   static const _userKey = 'user';
@@ -197,10 +197,10 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// What the home page is dressed in today: the feast an administrator tries, else the day's own,
+  /// What the home page is dressed in today: the theme an administrator tries, else the day's own,
   /// else the scenery drawn for the day.
   DayTheme get dayTheme =>
-      triedFeast ??
+      triedTheme ??
       feastOn(
         now(),
         birthday: user?.birthday,
@@ -232,24 +232,32 @@ class AppState extends ChangeNotifier {
     return drawn;
   }
 
-  /// The feast an administrator chose to see the home page in, on this device until the day ends.
-  Feast? get triedFeast {
+  /// The theme an administrator chose to see the home page in, on this device until the day ends.
+  DayTheme? get triedTheme {
     if (!(user?.isAdmin ?? false)) return null;
-    return switch (_prefs.getString(_triedFeastKey)?.split(' ')) {
-      [final day, final name] when day == isoDate(now()) =>
-        Feast.values.asNameMap()[name],
+    return switch (_prefs.getString(_triedThemeKey)?.split(' ')) {
+      [final day, final feast] when day == isoDate(now()) =>
+        Feast.values.asNameMap()[feast],
+      [final day, final scenery, final season] when day == isoDate(now()) =>
+        DayScenery(
+          Scenery.values.byName(scenery),
+          Season.values.byName(season),
+        ),
       _ => null,
     };
   }
 
-  /// [feast] null: the day's own again.
-  Future<void> tryFeast(Feast? feast) async {
-    feast == null
-        ? await _prefs.remove(_triedFeastKey)
-        : await _prefs.setString(
-            _triedFeastKey,
-            '${isoDate(now())} ${feast.name}',
-          );
+  /// [theme] null: the day's own again.
+  Future<void> tryTheme(DayTheme? theme) async {
+    final name = switch (theme) {
+      null => null,
+      Feast(:final name) => name,
+      DayScenery(:final scenery, :final season) =>
+        '${scenery.name} ${season.name}',
+    };
+    name == null
+        ? await _prefs.remove(_triedThemeKey)
+        : await _prefs.setString(_triedThemeKey, '${isoDate(now())} $name');
     notifyListeners();
   }
 

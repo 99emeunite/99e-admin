@@ -119,6 +119,13 @@ final class DayScenery implements DayTheme {
 
   final Scenery scenery;
   final Season season;
+
+  @override
+  bool operator ==(Object other) =>
+      other is DayScenery && other.scenery == scenery && other.season == season;
+
+  @override
+  int get hashCode => Object.hash(scenery, season);
 }
 
 /// The season [day] of the device's calendar is in.
