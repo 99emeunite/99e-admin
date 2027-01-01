@@ -724,6 +724,19 @@ class HomeDress {
         (color: Color(0xFFAAA35E), top: 150),
       ],
     ),
+    Feast.dixSeptMai => const HomeDress._(
+      Feast.dixSeptMai,
+      ground: Color(0xFFF2F8FF),
+      hello: 'C’est le 17 mai',
+      wish: 'Ici, tu peux être toi.',
+      scattered: 6,
+      sceneHeight: 180,
+      hills: [
+        (color: Color(0xFFCFE8B6), top: 96),
+        (color: Color(0xFF9FD08A), top: 128),
+        (color: Color(0xFF6FB768), top: 158),
+      ],
+    ),
     Feast.paix => const HomeDress._(
       Feast.paix,
       ground: Color(0xFFFCEFE6),

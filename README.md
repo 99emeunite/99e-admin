@@ -57,6 +57,7 @@ La page d'accueil et sa barre sont habillées tous les jours, de la même façon
 | 4 mai | Jour de Star Wars |
 | 5 mai | Anniversaire du rail belge |
 | 2e dimanche de mai | Fête des mères |
+| 17 mai | Journée contre l'homophobie, la transphobie et la biphobie |
 | 1er juin | Journée mondiale des dinosaures |
 | 2e dimanche de juin | Fête des pères |
 | 18 juin | Bataille de Waterloo |
