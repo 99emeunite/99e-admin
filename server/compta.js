@@ -397,19 +397,23 @@ export function addComptaRoutes(r, db, mailer, notifications) {
     return activities().find((a) => a.id === activityId);
   });
   // One added by someone else in the meantime is not in the list: it comes last.
+  const readActivityOrder = (body, activities) => {
+    const ids = body?.activityIds;
+    const listed = new Set(activities.map((a) => a.id));
+    if (!Array.isArray(ids) || !ids.length || new Set(ids).size !== ids.length || !ids.every((id) => listed.has(id))) {
+      throw new HttpError(400, 'invalid', { field: 'activityIds' });
+    }
+    return JSON.stringify(ids);
+  };
   r.add('PATCH', '/api/compta/sections/:id/years/:yearId/activities/order', (ctx) => {
     const sectionId = readId(ctx);
     const yearId = readId(ctx, 'yearId');
     if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
-    const { activityIds } = ctx.body ?? {};
-    const listed = new Set(activitiesOf(sectionId, yearId).map((a) => a.id));
-    if (!Array.isArray(activityIds) || !activityIds.length || new Set(activityIds).size !== activityIds.length || !activityIds.every((id) => listed.has(id))) {
-      throw new HttpError(400, 'invalid', { field: 'activityIds' });
-    }
+    const order = readActivityOrder(ctx.body, activitiesOf(sectionId, yearId));
     db.prepare(
       `UPDATE activity_sections SET position = (SELECT key FROM json_each(?) WHERE value = activity_id)
        WHERE section_id = ? AND activity_id IN (SELECT id FROM activities WHERE scout_year_id = ?)`,
-    ).run(JSON.stringify(activityIds), sectionId, yearId);
+    ).run(order, sectionId, yearId);
     return { ok: true };
   });
   r.add('DELETE', '/api/compta/activities/:id', (ctx) => {

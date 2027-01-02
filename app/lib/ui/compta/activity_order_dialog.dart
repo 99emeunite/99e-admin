@@ -3,14 +3,19 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/models.dart';
 import '../dialogs.dart';
 import '../icons.dart';
-import '../scope.dart';
 
-/// The activities of [books], to drag into the order its section wants them in; pops true once
-/// saved.
+/// [activities] to drag into another order, which [save] gets their ids in; pops true once saved.
 class ActivityOrderDialog extends StatefulWidget {
-  const ActivityOrderDialog({super.key, required this.books});
+  const ActivityOrderDialog({
+    super.key,
+    required this.activities,
+    required this.hint,
+    required this.save,
+  });
 
-  final SectionBooks books;
+  final List<Activity> activities;
+  final String hint;
+  final Future<void> Function(List<int> ids) save;
 
   @override
   State<ActivityOrderDialog> createState() => _ActivityOrderDialogState();
@@ -18,16 +23,9 @@ class ActivityOrderDialog extends StatefulWidget {
 
 class _ActivityOrderDialogState extends State<ActivityOrderDialog>
     with SavesForm {
-  late final _activities = [...widget.books.activities];
+  late final _activities = [...widget.activities];
 
-  void _save() {
-    final app = context.readApp;
-    save(
-      () => app.orderActivities(widget.books.section.id, widget.books.year.id, [
-        for (final a in _activities) a.id,
-      ]),
-    );
-  }
+  void _save() => save(() => widget.save([for (final a in _activities) a.id]));
 
   @override
   Widget build(BuildContext context) => ScreenDialog(
@@ -46,9 +44,7 @@ class _ActivityOrderDialogState extends State<ActivityOrderDialog>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (error != null) FormError(error!),
-          Text(
-            'Glisse les activités de ${widget.books.section.name} dans l’ordre voulu. L’export en PDF le suit aussi.',
-          ),
+          Text(widget.hint),
           const SizedBox(height: 8),
         ],
       ),

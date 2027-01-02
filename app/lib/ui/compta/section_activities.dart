@@ -36,9 +36,16 @@ class SectionActivities extends StatelessWidget {
   }
 
   Future<void> _order(BuildContext context) async {
+    final app = context.readApp;
     final saved = await showDialog<bool>(
       context: context,
-      builder: (_) => ActivityOrderDialog(books: books),
+      builder: (_) => ActivityOrderDialog(
+        activities: books.activities,
+        hint:
+            'Glisse les activités de ${books.section.name} dans l’ordre voulu. L’export en PDF le suit aussi.',
+        save: (ids) =>
+            app.orderActivities(books.section.id, books.year.id, ids),
+      ),
     );
     if (saved == true) await onChanged();
   }
