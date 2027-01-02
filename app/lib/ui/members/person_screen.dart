@@ -7,6 +7,7 @@ import '../admin/invites_part.dart';
 import '../branch_logo.dart';
 import '../detail_row.dart';
 import '../icons.dart';
+import '../impersonation.dart';
 import '../map_button.dart';
 import '../messages.dart';
 import '../offline.dart';
@@ -379,30 +380,48 @@ class _PersonScreenState extends State<PersonScreen> with ReloadsWhenBack {
       const Divider(),
       if (p.userName == null)
         const Text('Pas de compte dans 99e Admin.')
+      else if (p.signsIn)
+        Text('Compte : ${p.userName}')
       else
-        Text('Compte : ${p.userName}'),
+        Text(
+          'Compte : ${p.userName}, créé d’avance : personne ne s’y connecte encore.',
+        ),
       if (admin) ...[
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
+            if (current &&
+                !p.signsIn &&
+                p.functions.any((f) => f != ledFunction)) ...[
+              FilledButton(
+                onPressed: () => _invite(p),
+                child: const Text('Inviter'),
+              ),
+              if (!context.app.impersonating)
+                OutlinedButton(
+                  onPressed: () => openAccount(
+                    context,
+                    name: p.name,
+                    before: p.userName == null
+                        ? '${p.firstName} n’a pas encore de compte : il lui en sera créé un, que son invitation lui remettra. '
+                        : '',
+                    open: (app) => app.impersonatePerson(p.id),
+                  ),
+                  child: const Text('Se connecter à sa place'),
+                ),
+            ],
             if (p.userName != null)
               OutlinedButton(
                 onPressed: () => _unlink(p),
                 child: const Text('Délier le compte'),
               )
-            else ...[
-              if (current && p.functions.any((f) => f != ledFunction))
-                FilledButton(
-                  onPressed: () => _invite(p),
-                  child: const Text('Inviter'),
-                ),
+            else
               OutlinedButton(
                 onPressed: () => _link(p),
                 child: const Text('Relier à un compte'),
               ),
-            ],
           ],
         ),
       ],

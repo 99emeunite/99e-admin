@@ -38,6 +38,12 @@ export function refuseImpersonated(user) {
   if (user.opened_from !== null) throw new HttpError(403, 'impersonated');
 }
 
+/**
+ * SQL, of an account u: whether someone can sign in to it. The one an administrator opened for a
+ * member who had none has neither a password nor a Google, until that member's invite hands it over.
+ */
+export const SIGNS_IN = `(u.password_hash <> '' OR EXISTS (SELECT 1 FROM google_identities WHERE user_id = u.id))`;
+
 // Used to spend the same time when the e-mail is unknown.
 let dummyHash = null;
 export async function dummyVerify(password) {

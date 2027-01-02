@@ -800,6 +800,7 @@ void main() {
       findsOneWidget,
     );
 
+    await tall(tester);
     await tester.tap(find.text('Relier à un compte'));
     await tester.pumpAndSettle();
     // Akela's account is already linked to another member.
@@ -985,6 +986,115 @@ void main() {
         ),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'from the page of an animateur who has no account, an administrator opens one made for them, told so first: the app is the animateur’s, under a line that brings the administrator back to the page of that account; one made ahead is opened too, and its animateur still invited; no such button for who signs in to theirs',
+    (tester) async {
+      final akela = userJson();
+      final kaa = userJson(
+        id: 9,
+        name: 'Kaa Python',
+        email: 'kaa@example.be',
+        isAdmin: false,
+        hasPassword: false,
+      );
+      var me = akela;
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': me}),
+        ...meuteRoutes(
+          () => [
+            person(2, 'Kaa', 'Python', ['Animateur']),
+            person(
+              3,
+              'Chil',
+              'Vautour',
+              ['Animateur'],
+              user: {'id': 6, 'name': 'Chil Vautour', 'signsIn': false},
+            ),
+            person(
+              5,
+              'Raksha',
+              'Louve',
+              ['Animateur'],
+              user: {'id': 5, 'name': 'Raksha', 'signsIn': true},
+            ),
+          ],
+        ),
+        'GET /api/admin/users': (_) => (
+          200,
+          {
+            'users': [accountJson(akela), accountJson(kaa)],
+          },
+        ),
+        'POST /api/admin/people/2/impersonate': (_) {
+          me = kaa;
+          return (201, {'token': 'kaa-token', 'user': kaa});
+        },
+        'POST /api/auth/logout': (_) {
+          me = akela;
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: akela,
+        location: '/members/sections/3',
+      );
+      await tall(tester);
+
+      await tester.tap(find.text('Raksha Louve'));
+      await tester.pumpAndSettle();
+      expect(find.text('Compte : Raksha'), findsOneWidget);
+      expect(find.text('Se connecter à sa place'), findsNothing);
+      await back(tester);
+
+      await tester.tap(find.text('Chil Vautour'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Compte : Chil Vautour, créé d’avance : personne ne s’y connecte encore.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Inviter'), findsOneWidget);
+      expect(find.text('Délier le compte'), findsOneWidget);
+      await tester.tap(find.text('Se connecter à sa place'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('pas encore de compte'), findsNothing);
+      await tester.tap(find.text('Annuler'));
+      await tester.pumpAndSettle();
+      await back(tester);
+
+      await tester.tap(find.text('Kaa Python'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Se connecter à sa place'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ouvrir le compte de Kaa Python ?'), findsOneWidget);
+      expect(
+        find.text(
+          'Kaa n’a pas encore de compte : il lui en sera créé un, que son invitation lui remettra. Tu verras 99e Admin comme cette personne, avec ses droits. Ce que tu y feras sera enregistré à son nom.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Ouvrir son compte'));
+      await tester.pumpAndSettle();
+
+      const banner = 'Compte de Kaa Python · Revenir à mon compte';
+      expect(find.text('Bonjour Kaa Python'), findsOneWidget);
+      expect(find.text(banner), findsOneWidget);
+
+      await tester.tap(find.text(banner));
+      await tester.pumpAndSettle();
+      expect(find.text(banner), findsNothing);
+      expect(find.widgetWithText(AppBar, 'Kaa Python'), findsOneWidget);
+      expect(
+        find.textContaining('Créé d’avance par un administrateur'),
+        findsOneWidget,
+      );
+      expect(server.requests.last.token, 'session-token');
     },
   );
 

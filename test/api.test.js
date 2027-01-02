@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { openDb } from '../server/db.js';
 import { createApp } from '../server/app.js';
+import { line, csv } from './desk-file.js';
+import { startUnit, UNIT } from './unit.js';
 
 const DAY = 86_400_000;
 const servers = [];
@@ -211,6 +213,103 @@ describe('an administrator signed in as a member', () => {
     t.mock.timers.tick(2 * 60_000);
     assert.equal((await call('/api/me', { token })).status, 401);
     assert.equal((await call('/api/me', { token: admin })).status, 200);
+  });
+});
+
+describe('an administrator signed in as an animateur who has no account yet', () => {
+  /**
+   * The unit, with Chil, an animateur of the meute whose address in Desk is [email], and Ikki, one
+   * of its cubs: neither has an account.
+   */
+  const withChil = async (email = 'chil@example.be') => {
+    const unit = await startUnit(servers);
+    await unit.importDesk(
+      csv(
+        ...UNIT,
+        line({ 'ID Membre': '1000098', 'Membre : Nom': 'Porc-Épic', 'Membre : Prénom': 'Ikki' }, 'meute'),
+        line({ 'ID Membre': '1000099', 'Membre : Nom': 'Vautour', 'Membre : Prénom': 'Chil', EMail: email }, 'meute', 'Animateur'),
+      ),
+    );
+    const id = async (firstName) => (await unit.people('louveteaux')).find((p) => p.firstName === firstName).id;
+    const open = async (firstName = 'Chil', token = unit.admin) =>
+      unit.call(`/api/admin/people/${await id(firstName)}/impersonate`, { method: 'POST', token });
+    const listed = async () => (await unit.call('/api/admin/people', { token: unit.admin })).data.people.find((p) => p.firstName === 'Chil');
+    const invite = async () => unit.call('/api/admin/invites', { method: 'POST', token: unit.admin, body: { personId: await id('Chil') } });
+    const register = (body) => unit.call('/api/auth/register', { method: 'POST', body: { password: 'correct horse', ...body } });
+    const login = (email) => unit.call('/api/auth/login', { method: 'POST', body: { email, password: 'correct horse' } });
+    return { ...unit, open, listed, invite, register, login };
+  };
+
+  test('has an account made for them, linked to them and with their rights, that nobody signs in to; opened again, it is the same', async () => {
+    const { call, admin, open, listed, login } = await withChil('Chil@Example.be');
+    const { status, data } = await open();
+    assert.equal(status, 201);
+    const { id, email, name, branch, hasPassword, googleEmail } = data.user;
+    assert.deepEqual([email, name, branch, hasPassword, googleEmail], ['chil@example.be', 'Chil Vautour', 'louveteaux', false, null]);
+    assert.equal((await call('/api/compta', { token: data.token })).data.linked, true);
+    assert.equal((await call('/api/admin/users', { token: data.token })).status, 403);
+
+    assert.deepEqual((await listed()).user, { id, name: 'Chil Vautour', signsIn: false });
+    const account = (await call('/api/admin/users', { token: admin })).data.users.find((u) => u.id === id);
+    assert.deepEqual([account.personName, account.hasPassword, account.googleEmail], ['Chil Vautour', false, null]);
+    assert.equal((await login('chil@example.be')).data.error, 'bad_credentials');
+
+    await call('/api/auth/logout', { method: 'POST', token: data.token });
+    assert.equal((await open()).data.user.id, id);
+  });
+
+  test('the invite in their name hands them that account, under the name and the address they sign up with', async () => {
+    const { open, listed, invite, register, login } = await withChil();
+    const { id } = (await open()).data.user;
+    const invited = await invite();
+    assert.equal(invited.status, 201);
+
+    const made = await register({ email: 'chil.vautour@example.be', name: 'Chil', inviteCode: invited.data.code });
+    assert.deepEqual([made.status, made.data.user.id, made.data.user.hasPassword], [201, id, true]);
+    assert.deepEqual((await listed()).user, { id, name: 'Chil', signsIn: true });
+    assert.equal((await login('chil.vautour@example.be')).data.user.id, id);
+    assert.equal((await login('chil@example.be')).status, 401);
+    assert.equal((await invite()).data.error, 'person_has_account');
+    assert.equal((await open()).data.error, 'person_has_account');
+  });
+
+  test('the address Desk gives them signs them up too; an invite in no one’s name does not hand the account over', async () => {
+    const { call, admin, open, invite, register } = await withChil();
+    const { id } = (await open()).data.user;
+    const blank = (await call('/api/admin/invites', { method: 'POST', token: admin })).data.code;
+    const other = await register({ email: 'chil@example.be', name: 'Chil', inviteCode: blank });
+    assert.deepEqual([other.status, other.data.error], [409, 'email_taken']);
+    const made = await register({ email: 'chil@example.be', name: 'Chil', inviteCode: (await invite()).data.code });
+    assert.deepEqual([made.status, made.data.user.id], [201, id]);
+  });
+
+  test('a temporary password opens that account to them too, at the address Desk gives', async () => {
+    const { call, admin, open, listed, login } = await withChil();
+    const { id } = (await open()).data.user;
+    const { password } = (await call(`/api/admin/users/${id}/reset-password`, { method: 'POST', token: admin })).data;
+    const signedIn = await call('/api/auth/login', { method: 'POST', body: { email: 'chil@example.be', password } });
+    assert.deepEqual([signedIn.status, signedIn.data.user.id], [200, id]);
+    assert.equal((await listed()).user.signsIn, true);
+    assert.equal((await login('chil@example.be')).status, 401);
+  });
+
+  test('is refused for a member who is no animateur, who signs in to an account, whose address Desk does not give or another account has; an unknown member is not found', async () => {
+    const { call, admin, open } = await withChil();
+    const refused = async (res) => [(await res).status, (await res).data.error];
+    assert.deepEqual(await refused(open('Ikki')), [400, 'invite_not_a_leader']);
+    assert.deepEqual(await refused(open('Baloo')), [409, 'person_has_account']);
+    assert.deepEqual(await refused(call('/api/admin/people/999/impersonate', { method: 'POST', token: admin })), [404, 'not_found']);
+    assert.deepEqual(await refused((await withChil('')).open()), [409, 'person_no_address']);
+    assert.deepEqual(await refused((await withChil('akela@example.be')).open()), [409, 'email_taken']);
+  });
+
+  test('as another administrator, opens no account for a third', async () => {
+    const { call, admin, open, tokens } = await withChil();
+    const baloo = (await call('/api/me', { token: tokens.Baloo })).data.user.id;
+    await call(`/api/admin/users/${baloo}`, { method: 'PATCH', token: admin, body: { isAdmin: true } });
+    const asBaloo = (await call(`/api/admin/users/${baloo}/impersonate`, { method: 'POST', token: admin })).data.token;
+    const res = await open('Chil', asBaloo);
+    assert.deepEqual([res.status, res.data.error], [403, 'impersonated']);
   });
 });
 

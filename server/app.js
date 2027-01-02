@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Router, HttpError, readJson, sendJson, serveStatic, securityHeaders, int, str, EMAIL_RE } from './http.js';
-import { hashPassword, setPassword, verifyPassword, dummyVerify, refuseImpersonated, newToken, hashToken, RateLimiter, AccountThrottle } from './auth.js';
+import { hashPassword, setPassword, verifyPassword, dummyVerify, refuseImpersonated, newToken, hashToken, RateLimiter, AccountThrottle, SIGNS_IN } from './auth.js';
 import { tx } from './db.js';
-import { addAdminRoutes, adminsOf } from './admin.js';
+import { addAdminRoutes, adminsOf, invitee } from './admin.js';
 import { accountBranch, addDeskRoutes } from './desk.js';
 import { addBankLineRoutes } from './bank-lines.js';
 import { addComptaRoutes, comptaRights } from './compta.js';
@@ -216,28 +216,36 @@ export function createApp({ db, config = {} }) {
   const authResponse = (user, token, status = 200) => ({ status, body: { token, user: publicUser(user, db) } });
 
   // Call inside a transaction. What allows a new account: the setup code for the very first one
-  // (if the server requires it), a valid unused invite for the others.
+  // (if the server requires it), a valid unused invite for the others. Its account is the one an
+  // administrator opened for the member invited, which nobody signs in to yet: theirs to take over.
   function signUpGrant(b, now, { missingInvite = 'invalid_invite' } = {}) {
     if (userCount() === 0) {
       if (cfg.setupCode != null && !sameSecret(String(b.setupCode ?? '').trim(), cfg.setupCode)) {
         throw new HttpError(400, 'invalid_setup_code');
       }
-      return { first: true, invite: null };
+      return { first: true, invite: null, account: null };
     }
     const code = typeof b.inviteCode === 'string' ? b.inviteCode.trim().toUpperCase().replace(/[\s-]/g, '') : '';
     if (!code) throw new HttpError(400, missingInvite);
     const invite = db.prepare('SELECT * FROM invites WHERE code = ?').get(code);
     if (!invite || invite.used_at != null || invite.expires_at < now) throw new HttpError(400, 'invalid_invite');
-    return { first: false, invite };
+    const opened = db.prepare(`SELECT u.id FROM people p JOIN users u ON u.id = p.user_id WHERE p.id = ? AND NOT ${SIGNS_IN}`).get(invite.person_id);
+    return { first: false, invite, account: opened ? opened.id : null };
   }
 
-  // Call inside a transaction, after signUpGrant. Consumes the invite; returns the new user id.
+  // Call inside a transaction, after signUpGrant. Consumes the invite; returns the id of the
+  // account: a new one, unless the grant hands one over.
   function createUser({ email, name, hash, grant, now }) {
-    const uid = Number(
-      db
-        .prepare('INSERT INTO users (email, name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)')
-        .run(email, name, hash, grant.first ? 1 : 0, now).lastInsertRowid,
-    );
+    const holder = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+    if (holder && holder.id !== grant.account) throw new HttpError(409, 'email_taken');
+    if (grant.account !== null) db.prepare('UPDATE users SET email = ?, name = ?, password_hash = ? WHERE id = ?').run(email, name, hash, grant.account);
+    const uid =
+      grant.account ??
+      Number(
+        db
+          .prepare('INSERT INTO users (email, name, password_hash, is_admin, created_at) VALUES (?, ?, ?, ?, ?)')
+          .run(email, name, hash, grant.first ? 1 : 0, now).lastInsertRowid,
+      );
     if (grant.invite) {
       db.prepare('UPDATE invites SET used_by = ?, used_at = ? WHERE code = ?').run(uid, now, grant.invite.code);
       // Linked by an administrator meanwhile, the member keeps that account.
@@ -298,9 +306,7 @@ export function createApp({ db, config = {} }) {
       const hash = await hashPassword(password(b.password));
       const now = Date.now();
       const id = tx(db, () => {
-        const grant = signUpGrant(b, now);
-        if (db.prepare('SELECT 1 FROM users WHERE email = ?').get(email)) throw new HttpError(409, 'email_taken');
-        return createUser({ email, name, hash, grant, now });
+        return createUser({ email, name, hash, grant: signUpGrant(b, now), now });
       });
       // Tries made on the address before it had an account do not make its owner wait.
       passwordThrottle.reset(email);
@@ -352,7 +358,8 @@ export function createApp({ db, config = {} }) {
         // An account has Google's verified e-mail (the column is COLLATE NOCASE). The Google account
         // may not be its owner's (an address mistyped at sign-up, an account made under someone
         // else's address): the owner signs in with the password and links Google from the account page.
-        const byEmail = db.prepare('SELECT id FROM users WHERE email = ?').get(g.email);
+        // An account nobody signs in to yet is left to createUser.
+        const byEmail = db.prepare(`SELECT u.id FROM users u WHERE u.email = ? AND ${SIGNS_IN}`).get(g.email);
         if (byEmail) {
           const linkedElsewhere = db.prepare('SELECT 1 FROM google_identities WHERE user_id = ?').get(byEmail.id);
           throw new HttpError(409, linkedElsewhere ? 'email_taken' : 'google_link_required');
@@ -370,7 +377,8 @@ export function createApp({ db, config = {} }) {
   );
 
   async function sendReset(email) {
-    const user = db.prepare('SELECT id, name, email FROM users WHERE email = ?').get(email);
+    // The address Desk gives for a member is not a way into the account an administrator opened for them.
+    const user = db.prepare(`SELECT u.id, u.name, u.email FROM users u WHERE u.email = ? AND ${SIGNS_IN}`).get(email);
     if (!user) return;
     const token = newToken();
     const now = Date.now();
@@ -458,6 +466,31 @@ export function createApp({ db, config = {} }) {
       const user = db.prepare('SELECT * FROM users WHERE id = ?').get(int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id'));
       if (!user) throw new HttpError(404, 'not_found');
       return authResponse(user, issueToken(user.id, ctx.user.session_hash), 201);
+    },
+    { auth: 'admin' },
+  );
+
+  r.add(
+    'POST',
+    '/api/admin/people/:id/impersonate',
+    (ctx) => {
+      refuseImpersonated(ctx.user);
+      const personId = int(ctx.params.id, 1, Number.MAX_SAFE_INTEGER, 'id');
+      const id = tx(db, () => {
+        const person = invitee(db, personId);
+        if (person.user_id !== null) return person.user_id;
+        if (person.email === null) throw new HttpError(409, 'person_no_address');
+        const uid = createUser({
+          email: person.email.toLowerCase(),
+          name: `${person.first_name} ${person.last_name}`.slice(0, 60),
+          hash: '',
+          grant: { first: false, invite: null, account: null },
+          now: Date.now(),
+        });
+        db.prepare('UPDATE people SET user_id = ? WHERE id = ?').run(uid, personId);
+        return uid;
+      });
+      return authResponse(db.prepare('SELECT * FROM users WHERE id = ?').get(id), issueToken(id, ctx.user.session_hash), 201);
     },
     { auth: 'admin' },
   );

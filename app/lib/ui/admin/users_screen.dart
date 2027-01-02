@@ -184,6 +184,7 @@ class _UsersScreenState extends State<UsersScreen> with ReloadsWhenBack {
                 subtitle: Text(
                   [
                     if (m.user.isAdmin) 'Administrateur',
+                    if (!m.user.signsIn) 'Créé d’avance',
                     sectionsText(m),
                   ].join(' · '),
                   maxLines: 1,

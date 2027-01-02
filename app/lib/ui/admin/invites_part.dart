@@ -49,7 +49,7 @@ class _InviteButtonsState extends State<InviteButtons> {
             'Choisis l’animateur à inviter : le compte ouvert avec ce code sera relié à sa fiche de membre. Il reçoit le code par e-mail, si Desk donne son adresse et si ce serveur envoie des e-mails.',
         people: [
           for (final p in people)
-            if (p.leader && p.userId == null) p,
+            if (p.leader && !p.signsIn) p,
         ],
         noPerson: 'Sans membre',
       ),
@@ -69,7 +69,7 @@ class _InviteButtonsState extends State<InviteButtons> {
     if (!mounted) return;
     final waiting = [
       for (final p in people)
-        if (p.leader && p.userId == null && !p.invited) p,
+        if (p.leader && !p.signsIn && !p.invited) p,
     ];
     if (waiting.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(

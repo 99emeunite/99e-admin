@@ -352,6 +352,58 @@ void main() {
   });
 
   testWidgets(
+    'the account an administrator made ahead for an animateur says so in the list, and they are still among those to invite',
+    (tester) async {
+      final chil = userJson(
+        id: 6,
+        name: 'Chil Vautour',
+        email: 'chil@example.be',
+        isAdmin: false,
+        hasPassword: false,
+      );
+      final server = FakeServer(
+        usersRoutes({
+          'GET /api/me': (_) => (200, {'user': userJson()}),
+          'GET /api/admin/users': (_) => (
+            200,
+            {
+              'users': [
+                accountJson(userJson()),
+                accountJson(
+                  chil,
+                  personId: 12,
+                  personName: 'Chil Vautour',
+                  sections: ['Meute'],
+                  active: true,
+                ),
+              ],
+            },
+          ),
+          'GET /api/admin/people': (_) => (
+            200,
+            {
+              'people': [
+                person(
+                  12,
+                  'Chil',
+                  'Vautour',
+                  user: {'id': 6, 'name': 'Chil Vautour', 'signsIn': false},
+                ),
+              ],
+            },
+          ),
+        }),
+      );
+      await pumpApp(tester, server, user: userJson(), location: '/admin/users');
+      expect(find.text('Créé d’avance · Meute'), findsOneWidget);
+      await tester.tap(find.text('Inviter plusieurs animateurs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chil Vautour'), findsWidgets);
+      expect(find.text('Inviter (1)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'under « Invitations », those not answered yet are searched by name or code; the e-mail of one is sent again, and says why when it does not leave; one in no one’s name has none to send',
     (tester) async {
       Map<String, dynamic> invite(

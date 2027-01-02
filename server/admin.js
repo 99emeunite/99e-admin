@@ -1,5 +1,5 @@
 import { HttpError, int, str } from './http.js';
-import { hashPassword, readableCode, setPassword } from './auth.js';
+import { hashPassword, readableCode, setPassword, SIGNS_IN } from './auth.js';
 import { tx } from './db.js';
 import { IN_ROUTE, LED, cubTotems, currentYearId } from './desk.js';
 import { emailTemplates } from './email-template.js';
@@ -32,11 +32,16 @@ export const sectionJson = (s) => ({
   deskName: s.desk_name,
 });
 
-/** The animateur [personId], who may be invited: without an account, and leading this year. */
+/**
+ * The animateur [personId], who may be invited: leading this year, and signing in to no account.
+ * Their user_id is that of the account an administrator opened for them, if any.
+ */
 export const invitee = (db, personId) => {
-  const person = db.prepare('SELECT user_id, first_name, last_name, email FROM people WHERE id = ?').get(personId);
+  const person = db
+    .prepare(`SELECT p.user_id, p.first_name, p.last_name, p.email, ${SIGNS_IN} AS signs_in FROM people p LEFT JOIN users u ON u.id = p.user_id WHERE p.id = ?`)
+    .get(personId);
   if (!person) throw new HttpError(404, 'not_found');
-  if (person.user_id !== null) throw new HttpError(409, 'person_has_account');
+  if (person.signs_in) throw new HttpError(409, 'person_has_account');
   if (!db.prepare('SELECT 1 FROM memberships WHERE person_id = ? AND function <> ? AND scout_year_id = ?').get(personId, LED, currentYearId(db))) {
     throw new HttpError(400, 'invite_not_a_leader');
   }
@@ -134,7 +139,7 @@ export function addAdminRoutes(r, db, { mailer, https }) {
     () => ({
       invites: db
         .prepare(
-          `SELECT i.code, i.created_at, i.expires_at, i.emailed_at, p.email IS NOT NULL AND p.user_id IS NULL AS sendable,
+          `SELECT i.code, i.created_at, i.expires_at, i.emailed_at, p.email IS NOT NULL AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = p.user_id AND ${SIGNS_IN}) AS sendable,
                   p.first_name || ' ' || p.last_name AS person_name
            FROM invites i LEFT JOIN people p ON p.id = i.person_id
            WHERE i.used_at IS NULL ORDER BY i.created_at DESC`,

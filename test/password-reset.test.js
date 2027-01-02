@@ -1,7 +1,8 @@
 import { test, describe, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeSmtp } from './fake-smtp.js';
-import { startUnit } from './unit.js';
+import { startUnit, UNIT } from './unit.js';
+import { line, csv } from './desk-file.js';
 
 const servers = [];
 after(() => servers.forEach((s) => s.close()));
@@ -126,6 +127,16 @@ www.99eme.be – admin@99eme.be
     assert.deepEqual(emails.map((e) => [e.to[0], e.error !== null]).sort(), [['baloo@example.be', false], ['kaa@example.be', true]]);
     await link('hathi@example.be');
     assert.deepEqual(smtp.messages.map((m) => m.to[0]), ['baloo@example.be', 'hathi@example.be']);
+  });
+
+  test('no link leaves for the account an administrator opened for an animateur, which they have yet to sign up for', async () => {
+    const { call, admin, importDesk, people, smtp, ask, link } = await start();
+    await importDesk(csv(...UNIT, line({ 'ID Membre': '1000099', 'Membre : Nom': 'Vautour', 'Membre : Prénom': 'Chil' }, 'meute', 'Animateur')));
+    const chil = (await people('louveteaux')).find((p) => p.firstName === 'Chil').id;
+    assert.equal((await call(`/api/admin/people/${chil}/impersonate`, { method: 'POST', token: admin })).data.user.email, 'chil@example.be');
+    assert.deepEqual((await ask('chil@example.be')).data, { ok: true });
+    await link('hathi@example.be');
+    assert.deepEqual(smtp.messages.map((m) => m.to[0]), ['hathi@example.be']);
   });
 
   test('a fourth request for one address in 15 minutes is refused, whether it has an account or not', async () => {

@@ -213,6 +213,19 @@ www.99eme.be – admin@99eme.be
     assert.equal(smtp.messages.length, 3);
   });
 
+  test('an animateur whose account an administrator opened before them is still sent their invite', async () => {
+    const smtp = await fakeSmtp();
+    servers.push(smtp);
+    const { call, admin, people, invite } = await startWithChil(setup(smtp));
+    const chil = (await people('louveteaux')).find((p) => p.firstName === 'Chil').id;
+    assert.equal((await call(`/api/admin/people/${chil}/impersonate`, { method: 'POST', token: admin })).status, 201);
+    const { code, email } = (await invite()).data;
+    assert.deepEqual(email, { to: 'chil@example.be', error: null });
+    assert.equal((await call('/api/admin/invites', { token: admin })).data.invites.find((i) => i.code === code).sendable, true);
+    assert.equal((await call(`/api/admin/invites/${code}/send`, { method: 'POST', token: admin })).status, 200);
+    assert.equal(smtp.messages.length, 2);
+  });
+
   test('no e-mail is sent again to an animateur without an address, for an invite in no one’s name, nor from a server that sends none', async () => {
     const smtp = await fakeSmtp();
     servers.push(smtp);

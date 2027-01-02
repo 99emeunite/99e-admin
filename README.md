@@ -678,6 +678,8 @@ Pour voir l'application comme un membre la voit, un administrateur ouvre son com
 
 Le membre n'est ni déconnecté ni prévenu. Son mot de passe, son compte Google lié et ses réglages de notifications ne changent pas depuis une telle session, et ce qu'il n'a pas lu le reste (`refuseImpersonated`, dans `server/auth.js`). Elle dure un jour au plus et finit avec celle de l'administrateur, ou quand il perd ses droits.
 
+Un animateur de l'année qui n'a pas encore de compte s'ouvre de la même façon, depuis sa fiche dans les Membres, à côté d'**Inviter**. Le serveur lui crée d'abord un compte à son nom et à l'adresse que Desk donne pour lui, relié à sa fiche, sans mot de passe ni Google : personne ne s'y connecte, et « Mot de passe oublié » l'ignore (`SIGNS_IN`, dans `server/auth.js`). L'animateur le reprend en s'inscrivant avec l'invitation à son nom, sous le nom et l'adresse qu'il choisit, au lieu d'ouvrir un second compte (`signUpGrant`, dans `server/app.js`) ; une invitation sans membre ne le lui donne pas. Un mot de passe temporaire le lui ouvre aussi.
+
 ## Mot de passe oublié
 
 Sur l'écran de connexion, **Mot de passe oublié ?** envoie à l'adresse du compte un lien pour choisir un nouveau mot de passe (`server/reset-email.js`). Il sert une fois, pendant une heure ; s'en servir déconnecte les autres appareils. La réponse est la même que l'adresse ait un compte ou non ; un e-mail qui n'est pas parti se voit dans mode admin › **E-mails**. Le bouton n'apparaît que si le serveur a `SMTP_HOST` et `APP_URL`.

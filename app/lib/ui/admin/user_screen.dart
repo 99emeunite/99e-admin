@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../detail_row.dart';
 import '../dialogs.dart';
 import '../icons.dart';
+import '../impersonation.dart';
 import '../messages.dart';
 import '../offline.dart';
 import '../person_picker.dart';
@@ -53,26 +54,6 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
     try {
       await context.readApp.setAdmin(user.id, !user.isAdmin);
       await _load();
-    } catch (e) {
-      if (mounted) showError(context, e);
-    }
-  }
-
-  Future<void> _impersonate(User user) async {
-    if (!await confirm(
-      context,
-      title: 'Ouvrir le compte de ${user.name} ?',
-      message:
-          'Tu verras 99e Admin comme cette personne, avec ses droits. Ce que tu y feras sera enregistré à son nom.',
-      action: 'Ouvrir son compte',
-    )) {
-      return;
-    }
-    if (!mounted) return;
-    final router = GoRouter.of(context);
-    try {
-      await context.readApp.impersonate(user.id);
-      router.go('/');
     } catch (e) {
       if (mounted) showError(context, e);
     }
@@ -195,7 +176,12 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
     return [
       DetailRow(AppIcons.envelopeSimple, user.email, copy: true),
       if (user.isAdmin) const DetailRow(AppIcons.shieldCheck, 'Administrateur'),
-      DetailRow(AppIcons.lock, 'Se connecte avec ${signIns.join(' ou ')}'),
+      DetailRow(
+        AppIcons.lock,
+        user.signsIn
+            ? 'Se connecte avec ${signIns.join(' ou ')}'
+            : 'Créé d’avance par un administrateur : personne ne s’y connecte encore. L’invitation au nom de ce membre le lui remettra.',
+      ),
       DetailRow(
         AppIcons.calendarBlank,
         'Compte créé le ${frDate(m.createdAt)}',
@@ -227,7 +213,11 @@ class _UserScreenState extends State<UserScreen> with ReloadsWhenBack {
           if (user.id != context.app.user!.id) ...[
             if (!context.app.impersonating)
               OutlinedButton(
-                onPressed: () => _impersonate(user),
+                onPressed: () => openAccount(
+                  context,
+                  name: user.name,
+                  open: (app) => app.impersonate(user.id),
+                ),
                 child: const Text('Se connecter à sa place'),
               ),
             OutlinedButton(

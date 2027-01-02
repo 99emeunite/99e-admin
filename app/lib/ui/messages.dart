@@ -70,6 +70,8 @@ String errorText(Object error) {
     'invite_template_link' =>
       'Le message doit garder {lien}, qui ouvre la création du compte.',
     'person_has_account' => 'Ce membre a déjà un compte.',
+    'person_no_address' =>
+      'Desk ne donne aucune adresse e-mail pour ce membre : son compte ne peut pas être créé d’avance.',
     'iban_taken' => 'Ce compte bancaire est déjà enregistré.',
     'bank_account_in_use' =>
       'Des opérations passent par ce compte : il ne peut pas être supprimé.',

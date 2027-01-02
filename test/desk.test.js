@@ -409,7 +409,7 @@ describe('Desk import', () => {
 
     const link = (personId, userId) => call(`/api/admin/people/${personId}`, { method: 'PATCH', token: admin, body: { userId } });
     assert.equal((await link(b.id, bagheera.id)).status, 200);
-    assert.deepEqual((await people(meute))[0].user, { id: bagheera.id, name: 'Bagheera' });
+    assert.deepEqual((await people(meute))[0].user, { id: bagheera.id, name: 'Bagheera', signsIn: true });
     const users = (await call('/api/admin/users', { token: admin })).data.users;
     const listed = users.find((u) => u.id === bagheera.id);
     assert.deepEqual([listed.personId, listed.personName], [b.id, `${b.firstName} ${b.lastName}`]);
@@ -420,7 +420,7 @@ describe('Desk import', () => {
     // Every member, with their sections and account, for linking an account from the users' list.
     const all = (await call('/api/admin/people', { token: admin })).data.people;
     assert.deepEqual(all, [
-      { id: b.id, firstName: 'Raksha', lastName: 'Louve', email: 'raksha@example.be', totem: null, cubTotem: null, sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: { id: bagheera.id, name: 'Bagheera' } },
+      { id: b.id, firstName: 'Raksha', lastName: 'Louve', email: 'raksha@example.be', totem: null, cubTotem: null, sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: { id: bagheera.id, name: 'Bagheera', signsIn: true } },
       { id: r.id, firstName: 'Baloo', lastName: 'Ours', email: 'baloo@example.be', totem: 'Ours brun', cubTotem: null, sections: ['MEUTE FLEUR ROUGE'], leader: true, invited: false, user: null },
     ]);
 
@@ -516,7 +516,7 @@ describe('Desk import', () => {
     );
 
     const made = (await register({ email: 'baloo.ours@example.be', name: 'Baloo', inviteCode: first.data.code })).data;
-    assert.deepEqual((await byName()).Baloo.user, { id: made.user.id, name: 'Baloo' });
+    assert.deepEqual((await byName()).Baloo.user, { id: made.user.id, name: 'Baloo', signsIn: true });
     assert.equal((await call('/api/compta', { token: made.token })).data.linked, true);
     const again = await invite(Baloo.id);
     assert.deepEqual([again.status, again.data.error], [409, 'person_has_account']);

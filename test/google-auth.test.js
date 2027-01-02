@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createApp } from '../server/app.js';
-import { line, csv, baloo } from './desk-file.js';
+import { line, csv, baloo, kaa } from './desk-file.js';
 
 // ---------- Google token signer (same scheme as test/google.test.js) ----------
 const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
@@ -232,7 +232,29 @@ describe('sign-up through Google', () => {
     const { code } = (await admin('/api/admin/invites', { method: 'POST', body: { personId: person.id } })).data;
     const r = await google(client(base), idToken({ sub: 'g-baloo', email: 'baloo.ours@gmail.com', name: 'Baloo' }), { inviteCode: code });
     assert.equal(r.status, 201);
-    assert.deepEqual((await admin('/api/admin/people')).data.people[0].user, { id: r.data.user.id, name: 'Baloo' });
+    assert.deepEqual((await admin('/api/admin/people')).data.people[0].user, { id: r.data.user.id, name: 'Baloo', signsIn: true });
+  });
+
+  test('the account an administrator opened for an animateur is theirs once Google signs in with their invite, not before', async () => {
+    const file = Buffer.from(csv(line(baloo, 'meute', 'Animateur'), line(kaa, 'meute', 'Animateur'))).toString('base64');
+    const year = (await admin('/api/admin/years')).data.years.find((y) => y.current);
+    await admin('/api/members/desk-import', { method: 'POST', body: { file, yearId: year.id, apply: true } });
+    const listed = async () => (await admin('/api/admin/people')).data.people.find((p) => p.firstName === 'Kaa');
+    const person = await listed();
+    // A client keeps the last token it was answered: the administrator's own stays theirs.
+    const opened = (await client(base, admin.token)(`/api/admin/people/${person.id}/impersonate`, { method: 'POST' })).data.user;
+    const claims = idToken({ sub: 'g-kaa', email: 'kaa@example.be', name: 'Kaa' });
+
+    const before = await google(client(base), claims);
+    assert.deepEqual([before.status, before.data.error], [400, 'invite_required']);
+    const other = await google(client(base), claims, { inviteCode: await invite(admin) });
+    assert.deepEqual([other.status, other.data.error], [409, 'email_taken']);
+
+    const { code } = (await admin('/api/admin/invites', { method: 'POST', body: { personId: person.id } })).data;
+    const r = await google(client(base), claims, { inviteCode: code });
+    assert.deepEqual([r.status, r.data.user.id, r.data.user.googleEmail], [201, opened.id, 'kaa@example.be']);
+    assert.deepEqual((await listed()).user, { id: opened.id, name: 'Kaa', signsIn: true });
+    assert.equal((await google(client(base), claims)).status, 200);
   });
 
   test('name fallback', async () => {

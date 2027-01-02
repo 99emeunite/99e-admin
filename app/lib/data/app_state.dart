@@ -383,10 +383,15 @@ class AppState extends ChangeNotifier {
       _setUser((await _call(() => api.get('/api/me'))) as Map);
 
   /// Opens the account [userId] in place of the administrator's own, until [logout].
-  Future<void> impersonate(int userId) async {
-    final data = await _call(
-      () => api.post('/api/admin/users/$userId/impersonate'),
-    );
+  Future<void> impersonate(int userId) => _openAccount('users/$userId');
+
+  /// As [impersonate], for the member [personId] who signs in to no account yet: the server makes
+  /// them one if they have none.
+  Future<void> impersonatePerson(int personId) =>
+      _openAccount('people/$personId');
+
+  Future<void> _openAccount(String of) async {
+    final data = await _call(() => api.post('/api/admin/$of/impersonate'));
     final own = {'token': api.token, 'user': user!.toJson()};
     await _prefs.setString(_ownSessionKey, jsonEncode(own));
     _ownSession = own;

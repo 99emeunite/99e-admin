@@ -72,6 +72,9 @@ class User {
   /// The Google account linked to this one, null when none is.
   final String? googleEmail;
 
+  /// False for the account an administrator made ahead for a member, until their invite hands it over.
+  bool get signsIn => hasPassword || googleEmail != null;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'email': email,
@@ -130,6 +133,12 @@ class Member {
 /// Every account, and when the unit's members were last imported from Desk: never when null.
 typedef Accounts = ({List<Member> members, DateTime? deskImportedAt});
 
+/// Whether a member signs in to their account [user], as the server tells it of them: not without
+/// one, nor to the one an administrator made ahead for them.
+bool accountSignsIn(Map<String, dynamic>? user) =>
+    // A page kept on the device from before the server told it: every account was signed in to.
+    user != null && user['signsIn'] != false;
+
 /// A member of the unit as the list to link an account from shows them.
 class PersonSummary {
   const PersonSummary({
@@ -142,6 +151,7 @@ class PersonSummary {
     required this.leader,
     required this.invited,
     this.userId,
+    required this.signsIn,
   });
 
   factory PersonSummary.fromJson(Map<String, dynamic> j) => PersonSummary(
@@ -155,6 +165,7 @@ class PersonSummary {
     leader: j['leader'] == true,
     invited: j['invited'] == true,
     userId: (j['user'] as Map<String, dynamic>?)?['id'] as int?,
+    signsIn: accountSignsIn(j['user'] as Map<String, dynamic>?),
   );
 
   final int id;
@@ -168,6 +179,9 @@ class PersonSummary {
   /// Holds a code still valid.
   final bool invited;
   final int? userId;
+
+  /// See [accountSignsIn].
+  final bool signsIn;
 }
 
 class Invite {
@@ -403,6 +417,7 @@ class Person {
     this.cubTotem,
     this.userId,
     this.userName,
+    required this.signsIn,
     this.functions = const [],
     this.patrol,
     this.leadsPatrol = false,
@@ -459,6 +474,7 @@ class Person {
       },
       userId: user?['id'] as int?,
       userName: user?['name'] as String?,
+      signsIn: accountSignsIn(user),
       functions: [for (final f in j['functions'] as List) f as String],
       patrol: j['patrol'] as String?,
       leadsPatrol: j['leadsPatrol'] == true,
@@ -498,6 +514,9 @@ class Person {
   final CubTotem? cubTotem;
   final int? userId;
   final String? userName;
+
+  /// See [accountSignsIn].
+  final bool signsIn;
 
   /// In the section listed.
   final List<String> functions;

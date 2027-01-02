@@ -1,5 +1,6 @@
 import { HttpError, int, str } from './http.js';
 import { tx } from './db.js';
+import { SIGNS_IN } from './auth.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
 import { ADDRESS } from './smtp.js';
 
@@ -632,6 +633,10 @@ function importDesk(db, file, year, userId, apply) {
   return summary;
 }
 
+/** SQL, of the account u of a person: what accountJson tells of it. */
+const ACCOUNT = `u.name AS user_name, ${SIGNS_IN} AS signs_in`;
+const accountJson = (p) => (p.user_id ? { id: p.user_id, name: p.user_name, signsIn: !!p.signs_in } : null);
+
 const personJson = (p) => ({
   id: p.id,
   lastName: p.last_name,
@@ -645,7 +650,7 @@ const personJson = (p) => ({
     ? { street: p.street, number: p.number, box: p.box, postalCode: p.postal_code, city: p.city }
     : null,
   totem: p.totem,
-  user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
+  user: accountJson(p),
 });
 
 const contactJson = (c) => ({
@@ -679,7 +684,7 @@ export function listFamilies(db, yearId) {
 const peopleIn = (db, year, ...args) =>
   db
     .prepare(
-      `SELECT p.id, p.first_name, p.last_name, p.email, p.totem, p.cub_totem, p.user_id, u.name AS user_name,
+      `SELECT p.id, p.first_name, p.last_name, p.email, p.totem, p.cub_totem, p.user_id, ${ACCOUNT},
               json_group_array(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS sections,
               json_group_array(json_object('branch', s.branch, 'function', m.function)) FILTER (WHERE s.name IS NOT NULL) AS held,
               MAX(m.function <> ?) AS leader,
@@ -700,7 +705,7 @@ const peopleIn = (db, year, ...args) =>
       sections: JSON.parse(p.sections),
       leader: p.leader === 1,
       invited: p.invited === 1,
-      user: p.user_id ? { id: p.user_id, name: p.user_name } : null,
+      user: accountJson(p),
     }))
     .sort(byPerson);
 
@@ -789,7 +794,7 @@ export function addDeskRoutes(r, db) {
     const card = cardsIn(year.id);
     return db
       .prepare(
-        `SELECT p.*, u.name AS user_name FROM registrations r JOIN people p ON p.id = r.person_id LEFT JOIN users u ON u.id = p.user_id
+        `SELECT p.*, ${ACCOUNT} FROM registrations r JOIN people p ON p.id = r.person_id LEFT JOIN users u ON u.id = p.user_id
          WHERE r.scout_year_id = ?`,
       )
       .all(year.id)
@@ -866,7 +871,7 @@ export function addDeskRoutes(r, db) {
     const card = cardsIn(yearId);
     const people = db
       .prepare(
-        `SELECT p.*, u.name AS user_name, json_group_array(m.function) AS functions, o.patrol, o.leads, ${COUNTED_BIRTH_YEAR} AS counted_birth_year,
+        `SELECT p.*, ${ACCOUNT}, json_group_array(m.function) AS functions, o.patrol, o.leads, ${COUNTED_BIRTH_YEAR} AS counted_birth_year,
                 EXISTS (SELECT 1 FROM treasurers t WHERE t.person_id = p.id AND t.section_id = m.section_id) AS treasurer
          FROM memberships m JOIN people p ON p.id = m.person_id LEFT JOIN users u ON u.id = p.user_id ${WITH_PATROL}
          WHERE m.section_id = ? AND m.scout_year_id = ? GROUP BY p.id`,
@@ -976,7 +981,7 @@ export function addDeskRoutes(r, db) {
     );
     const delegates = db
       .prepare(
-        `SELECT p.*, u.name AS user_name, json_group_array(d.function) AS functions
+        `SELECT p.*, ${ACCOUNT}, json_group_array(d.function) AS functions
          FROM delegates d JOIN people p ON p.id = d.person_id LEFT JOIN users u ON u.id = p.user_id
          WHERE d.scout_year_id = ? GROUP BY p.id`,
       )
