@@ -10,6 +10,7 @@ import '../schedule/schedule_texts.dart' show listed;
 import '../scope.dart';
 import '../shell.dart';
 import 'activity_dialog.dart';
+import 'activity_order_dialog.dart';
 import 'edit_buttons.dart';
 
 /// A scout year's common activities, each with its sections, which the unit staff's treasurers
@@ -83,6 +84,20 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
         save: (name, sectionIds) => activity == null
             ? app.addCommonActivity(year.id, name, sectionIds)
             : app.updateActivity(activity.id, name, sectionIds: sectionIds),
+      ),
+    );
+    if (saved == true) await _load();
+  }
+
+  Future<void> _order(ScoutYear year) async {
+    final app = context.readApp;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => ActivityOrderDialog(
+        activities: _of(year),
+        hint:
+            'Glisse les activités communes de ${year.label} dans l’ordre voulu. Chaque section les a dans cet ordre, avant les siennes, tant qu’elle n’a pas choisi le sien.',
+        save: (ids) => app.orderCommonActivities(year.id, ids),
       ),
     );
     if (saved == true) await _load();
@@ -231,6 +246,11 @@ class _CommonActivitiesScreenState extends State<CommonActivitiesScreen>
                               'Recopier les activités communes de ${previous.label}',
                             ),
                             onPressed: () => _copy(previous, year),
+                          ),
+                        if (_of(year).length > 1)
+                          TextButton(
+                            onPressed: () => _order(year),
+                            child: const Text('Réordonner'),
                           ),
                       ],
                     ),

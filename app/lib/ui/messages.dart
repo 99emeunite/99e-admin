@@ -216,7 +216,7 @@ String errorText(Object error) {
     'invalid' when error.data['field'] == 'sectionIds' =>
       'Choisis au moins une section.',
     'invalid' when error.data['field'] == 'activityIds' =>
-      'Les activités de la section ont changé entre-temps : ferme cette fenêtre et recommence.',
+      'Les activités ont changé entre-temps : ferme cette fenêtre et recommence.',
     'invalid' when error.data['field'] == 'pionniers' =>
       'Le calendrier a changé entre-temps : cette activité n’est plus pour cette section.',
     'invalid' when error.data['field'] == 'categories' =>

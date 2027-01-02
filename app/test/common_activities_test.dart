@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'books_test.dart' show dragLastFirst, tapText;
 import 'compta_test.dart'
     show activity, comptaSection, current, hathi, label, menu, years;
 import 'support.dart';
@@ -232,6 +233,56 @@ void main() {
     );
   }
 
+  testWidgets(
+    'a unit staff treasurer drags the common activities of the year into another order, which the page then follows',
+    (tester) async {
+      var activities = [
+        activity(6, 1, 'Hike d’unité', [1, 2], common: true, canEdit: true),
+        activity(7, 1, 'Souper d’unité', [1, 2], common: true, canEdit: true),
+        activity(8, 2, 'Fête d’unité', [1, 2], common: true, canEdit: true),
+      ];
+      final server = FakeServer({
+        'GET /api/me': (_) => (200, {'user': hathi}),
+        'GET /api/compta': (_) => (
+          200,
+          {
+            'years': years,
+            'activities': activities,
+            'sections': [
+              comptaSection(1, 'Meute', 'louveteaux'),
+              comptaSection(2, 'Troupe', 'eclaireurs'),
+            ],
+            'unitTreasurer': true,
+            'linked': true,
+          },
+        ),
+        'PATCH /api/compta/years/1/activities/order': (body) {
+          activities = [
+            for (final id in body['activityIds'] as List)
+              activities.firstWhere((a) => a['id'] == id),
+          ];
+          return (200, {'ok': true});
+        },
+      });
+      await pumpApp(
+        tester,
+        server,
+        user: hathi,
+        location: '/compta/years/1/activities',
+      );
+      await dragLastFirst(tester);
+      await tapText(tester, 'Enregistrer');
+      expect(server.bodiesOf('PATCH /api/compta/years/1/activities/order'), [
+        {
+          'activityIds': [7, 6],
+        },
+      ]);
+      expect(find.text('Ordre des activités'), findsNothing);
+      double top(String name) => tester.getTopLeft(find.text(name)).dy;
+      expect(top('Souper d’unité'), lessThan(top('Hike d’unité')));
+    },
+  );
+
   testWidgets('a common activity says in which of its sections it is closed', (
     tester,
   ) async {
@@ -355,6 +406,7 @@ void main() {
         'years': years,
         'activities': [
           activity(3, 2, 'Souper d’unité', [1], common: true, canEdit: unit),
+          activity(4, 2, 'Week-end d’unité', [1], common: true, canEdit: unit),
           activity(5, 1, 'Camp', [1]),
         ],
         'sections': [comptaSection(1, 'Meute', 'louveteaux', canWrite: true)],
@@ -373,6 +425,7 @@ void main() {
         location: '/compta/years/2/activities',
       );
       expect(find.text('Nouvelle activité commune'), findsOneWidget);
+      expect(find.text('Réordonner'), findsOneWidget);
       expect(find.byTooltip('Modifier Souper d’unité'), findsOneWidget);
       expect(
         find.textContaining('Recopier'),
@@ -393,6 +446,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Nouvelle activité commune'), findsNothing);
+      expect(find.text('Réordonner'), findsNothing);
       expect(find.byTooltip('Modifier Souper d’unité'), findsNothing);
     },
   );

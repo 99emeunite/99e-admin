@@ -72,8 +72,9 @@ const splitInto = (db, entryId, categories) => {
   for (const c of categories) line.run(entryId, c.categoryId, c.amount);
 };
 
-/** What a query of a section's activities (activities a, activity_sections s) sorts by: where its treasurers put them, then by name those they have not placed. */
-export const ACTIVITY_ORDER = 's.position IS NULL, s.position, a.name COLLATE NOCASE, a.id';
+const UNIT_ORDER = 'a.position IS NULL, a.position, a.name COLLATE NOCASE, a.id';
+/** What a query of a section's activities (activities a, activity_sections s) sorts by: where its treasurers put them, then those they have not placed, the common ones where the unit staff's put them, the others by name. */
+export const ACTIVITY_ORDER = `s.position IS NULL, s.position, ${UNIT_ORDER}`;
 
 /** The activity of the section an entry of a request's body is for, one the section has not closed. */
 export function readActivityId(db, activityId, sectionId) {
@@ -269,7 +270,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
         `SELECT a.id, a.scout_year_id, a.name, a.common, json_group_array(s.section_id) AS sections,
                 json_group_array(s.section_id) FILTER (WHERE s.closed = 1) AS closed
          FROM activities a JOIN activity_sections s ON s.activity_id = a.id
-         GROUP BY a.id ORDER BY a.name COLLATE NOCASE, a.id`,
+         GROUP BY a.id ORDER BY ${UNIT_ORDER}`,
       )
       .all()
       .map((a) => ({
@@ -330,6 +331,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
     listIn(id, sectionIds);
     return { id, yearId, name, common, sectionIds, closedSectionIds: [] };
   };
+  const placeAs = (fromId, toId) => db.prepare('UPDATE activities SET position = (SELECT position FROM activities WHERE id = ?) WHERE id = ?').run(fromId, toId);
   const createActivity = (yearId, name, sectionIds, common) => ({
     status: 201,
     body: tx(db, () => insertActivity(yearId, name, sectionIds, common)),
@@ -364,8 +366,12 @@ export function addComptaRoutes(r, db, mailer, notifications) {
       const copied = [];
       const kept = [];
       for (const a of activities().filter((x) => x.common && x.yearId === from)) {
-        if (nameTaken(to, a.name, a.sectionIds)) kept.push(a.name);
-        else copied.push(insertActivity(to, a.name, a.sectionIds, true).name);
+        if (nameTaken(to, a.name, a.sectionIds)) {
+          kept.push(a.name);
+          continue;
+        }
+        placeAs(a.id, insertActivity(to, a.name, a.sectionIds, true).id);
+        copied.push(a.name);
       }
       return { copied, kept };
     });
@@ -416,6 +422,15 @@ export function addComptaRoutes(r, db, mailer, notifications) {
     ).run(order, sectionId, yearId);
     return { ok: true };
   });
+  r.add('PATCH', '/api/compta/years/:yearId/activities/order', (ctx) => {
+    unitTreasurer(ctx);
+    const yearId = readId(ctx, 'yearId');
+    const order = readActivityOrder(ctx.body, activities().filter((a) => a.common && a.yearId === yearId));
+    db.prepare(
+      'UPDATE activities SET position = (SELECT key FROM json_each(?) WHERE value = activities.id) WHERE common = 1 AND scout_year_id = ?',
+    ).run(order, yearId);
+    return { ok: true };
+  });
   r.add('DELETE', '/api/compta/activities/:id', (ctx) => {
     const { id } = editableActivity(ctx);
     const sectionIds = sectionsUsing(id);
@@ -435,6 +450,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
           `UPDATE activity_sections SET (closed, position) = (SELECT closed, position FROM activity_sections WHERE activity_id = ? AND section_id = ?)
            WHERE activity_id = ?`,
         ).run(activity.id, sectionId, own.id);
+        placeAs(activity.id, own.id);
         db.prepare('UPDATE entries SET activity_id = ? WHERE activity_id = ? AND section_id = ?').run(own.id, activity.id, sectionId);
         db.prepare('UPDATE articles SET activity_id = ? WHERE activity_id = ? AND section_id = ?').run(own.id, activity.id, sectionId);
         db.prepare('UPDATE sale_lines SET activity_id = ? WHERE activity_id = ? AND sale_id IN (SELECT id FROM sales WHERE section_id = ?)').run(own.id, activity.id, sectionId);

@@ -329,7 +329,7 @@ void main() {
       await tapText(tester, 'Enregistrer');
       expect(
         find.text(
-          'Les activités de la section ont changé entre-temps : ferme cette fenêtre et recommence.',
+          'Les activités ont changé entre-temps : ferme cette fenêtre et recommence.',
         ),
         findsOneWidget,
       );

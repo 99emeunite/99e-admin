@@ -371,6 +371,81 @@ describe('Compta: activities by scout year and section', () => {
   });
 });
 
+describe('Compta: the order of the common activities', () => {
+  async function withCommon() {
+    const s = await start();
+    const { call, tokens, sections, year, designate } = s;
+    await designate('louveteaux', 'Baloo');
+    await designate('eclaireurs', 'Kaa');
+    await designate('staff', 'Hathi');
+    const add = async (who, path, body) => (await call(`/api/compta/${path}`, { method: 'POST', token: tokens[who], body: { yearId: year.id, ...body } })).data;
+    const both = [sections.louveteaux, sections.eclaireurs];
+    const hike = await add('Hathi', 'activities', { name: 'Hike d’unité', sectionIds: both });
+    const supper = await add('Hathi', 'activities', { name: 'Souper d’unité', sectionIds: both });
+    const camp = await add('Baloo', `sections/${sections.louveteaux}/activities`, { name: 'Camp' });
+    const listed = async (who, branch, yearId = year.id) =>
+      (await call(`/api/compta/sections/${sections[branch]}/years/${yearId}/entries`, { token: tokens[who] })).data.activities.map((a) => a.name);
+    const order = (who, activityIds) => call(`/api/compta/years/${year.id}/activities/order`, { method: 'PATCH', token: tokens[who], body: { activityIds } });
+    return { ...s, add, hike, supper, camp, listed, order };
+  }
+
+  test('a unit staff treasurer orders the common activities of a year: a section has them so, before its own, until its treasurer orders them all', async () => {
+    const { call, tokens, sections, year, compta, add, hike, supper, camp, listed, order } = await withCommon();
+    assert.deepEqual(await listed('Baloo', 'louveteaux'), ['Camp', 'Hike d’unité', 'Souper d’unité']);
+
+    assert.equal((await order('Hathi', [supper.id, hike.id])).status, 200);
+    assert.deepEqual((await compta('Hathi')).activities.filter((a) => a.common).map((a) => a.name), ['Souper d’unité', 'Hike d’unité']);
+    assert.deepEqual(await listed('Baloo', 'louveteaux'), ['Souper d’unité', 'Hike d’unité', 'Camp']);
+    assert.deepEqual(await listed('Kaa', 'eclaireurs'), ['Souper d’unité', 'Hike d’unité']);
+
+    await call(`/api/compta/sections/${sections.louveteaux}/years/${year.id}/activities/order`, { method: 'PATCH', token: tokens.Baloo, body: { activityIds: [camp.id, supper.id, hike.id] } });
+    await order('Hathi', [hike.id, supper.id]);
+    assert.deepEqual(await listed('Baloo', 'louveteaux'), ['Camp', 'Souper d’unité', 'Hike d’unité']);
+    assert.deepEqual(await listed('Kaa', 'eclaireurs'), ['Hike d’unité', 'Souper d’unité']);
+
+    await add('Hathi', 'activities', { name: 'Fête d’unité', sectionIds: [sections.louveteaux, sections.eclaireurs] });
+    assert.deepEqual(await listed('Baloo', 'louveteaux'), ['Camp', 'Souper d’unité', 'Hike d’unité', 'Fête d’unité']);
+    assert.deepEqual(await listed('Kaa', 'eclaireurs'), ['Hike d’unité', 'Souper d’unité', 'Fête d’unité']);
+  });
+
+  test('only a unit staff treasurer orders the common activities, and only those of the year', async () => {
+    const { hike, supper, camp, listed, order } = await withCommon();
+    for (const who of ['Baloo', 'Raksha', 'Bagheera']) assert.equal((await order(who, [supper.id, hike.id])).status, 403, who);
+    for (const ids of [[supper.id, camp.id], [supper.id, supper.id], [], undefined]) {
+      assert.deepEqual((await order('Hathi', ids)).data, { error: 'invalid', field: 'activityIds' });
+    }
+    assert.deepEqual(await listed('Kaa', 'eclaireurs'), ['Hike d’unité', 'Souper d’unité']);
+  });
+
+  test('the common activities copied to another year keep their order, and so does one split into one per section', async () => {
+    const { call, admin, tokens, sections, year, hike, supper, listed, order } = await withCommon();
+    await order('Hathi', [supper.id, hike.id]);
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    const copied = await call('/api/compta/activities/copy', { method: 'POST', token: tokens.Hathi, body: { fromYearId: year.id, toYearId: next.id } });
+    assert.deepEqual(copied.data, { copied: ['Souper d’unité', 'Hike d’unité'], kept: [] });
+    assert.deepEqual(await listed('Kaa', 'eclaireurs', next.id), ['Souper d’unité', 'Hike d’unité']);
+
+    const entered = await call(`/api/compta/sections/${sections.louveteaux}/entries`, {
+      method: 'POST',
+      token: tokens.Baloo,
+      body: {
+        kind: 'expense',
+        date: '2026-10-03',
+        amount: 4250,
+        activityId: supper.id,
+        categories: [{ categoryId: null, amount: 4250 }],
+        description: 'Courses du souper',
+        counterpartyId: null,
+        repaidOn: null,
+        bankAccountId: null,
+      },
+    });
+    assert.equal(entered.status, 201);
+    assert.equal((await call(`/api/compta/activities/${supper.id}/split`, { method: 'POST', token: tokens.Hathi, body: {} })).status, 200);
+    assert.deepEqual(await listed('Baloo', 'louveteaux'), ['Souper d’unité', 'Hike d’unité', 'Camp']);
+  });
+});
+
 describe('Compta: categories of expenses and of income', () => {
   const add = (call, token, kind, name) => call('/api/compta/categories', { method: 'POST', token, body: { kind, name } });
   const listed = async (call, token) =>

@@ -801,6 +801,14 @@ class AppState extends ChangeNotifier {
         ),
       );
 
+  /// The common activities of the year are in the order of [ids], in each section without one of its
+  /// own too.
+  Future<void> orderCommonActivities(int yearId, List<int> ids) => _call(
+    () => api.patch('/api/compta/years/$yearId/activities/order', {
+      'activityIds': ids,
+    }),
+  );
+
   Future<void> deleteActivity(int id) =>
       _call(() => api.delete('/api/compta/activities/$id'));
 

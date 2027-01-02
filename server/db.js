@@ -1512,6 +1512,9 @@ const MIGRATIONS = [
   // of its sections apart. Null until they order them, and for one added since: those come last, by
   // name.
   'ALTER TABLE activity_sections ADD COLUMN position INTEGER;',
+  // v99. Where the unit staff's treasurers put a common activity among those of its year, which a
+  // section follows until it has an order of its own. One a split made of it keeps it.
+  'ALTER TABLE activities ADD COLUMN position INTEGER;',
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),
