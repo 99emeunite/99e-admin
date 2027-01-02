@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Locaux – Aide de 99e Admin</title>
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="stylesheet" href="aide.css">
+  <link id="dark" rel="stylesheet" href="sombre.css" media="(prefers-color-scheme: dark)">
+  <script src="../theme.js"></script>
+</head>
+<body>
+  <nav class="bar">
+    <img src="../assets/assets/logos/unite.png" alt="">
+    <a href="index.html">Aide</a> › <span>Locaux</span>
+    <a class="open" href="../rooms">Ouvrir les Locaux</a>
+  </nav>
+
+  <main>
+    <h1><img src="../assets/assets/modules/rooms.svg" alt="">Locaux</h1>
+    <p class="lead">Les locaux de l’unité, que les animateurs réservent pour leur section, d’une heure à une autre. Un calendrier les montre mois par mois, parmi les réunions de l’unité, et les réservations confirmées s’affichent dans un Google Agenda.</p>
+
+    <div class="toc">
+      <p>Sur cette page</p>
+      <ul>
+        <li><a href="#qui">Qui voit quoi</a></li>
+        <li><a href="#calendrier">Lire le calendrier</a></li>
+        <li><a href="#reserver">Réserver un local</a></li>
+        <li><a href="#annuler">Annuler une réservation</a></li>
+        <li><a href="#approuver">Approuver ou refuser</a></li>
+        <li><a href="#liste">Définir les locaux</a></li>
+        <li><a href="#agenda">Le Google Agenda des locaux</a></li>
+        <li><a href="#souci">Ça ne marche pas</a></li>
+      </ul>
+    </div>
+
+    <h2 id="qui">Qui voit quoi</h2>
+    <div class="wide">
+      <table>
+        <tbody>
+          <tr><th>Animateur</th><td>Tu vois toutes les réservations, de toutes les sections, et tu réserves pour la tienne.</td></tr>
+          <tr><th>Staff d’unité</th><td>En plus, tu définis les locaux et tu approuves ou refuses les réservations qui le demandent.</td></tr>
+          <tr><th>Administrateur</th><td>Comme le staff d’unité, et tu relies le Google Agenda dans le mode admin.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="calendrier">Lire le calendrier</h2>
+    <p>La page montre un mois à la fois : une grille, puis la liste de ce qui s’y passe. Les flèches changent de mois. Au-dessus, choisis <strong>Tous</strong> les locaux, ou un seul.</p>
+    <ul>
+      <li>Une réservation a la couleur de son local : <strong>pleine</strong> une fois confirmée, <strong>en contour</strong> tant qu’elle est à approuver.</li>
+      <li>Les <strong>réunions de l’unité</strong> y figurent aussi.</li>
+      <li>Au-dessus de la liste viennent, quel que soit leur mois, les réservations <strong>à approuver</strong> et, pour la section qui les a demandées, celles <strong>refusées par le staff d’unité</strong>.</li>
+    </ul>
+    <p>Touche une réservation pour la lire : le local, la section, les heures, et pour quoi.</p>
+
+    <h2 id="reserver">Réserver un local</h2>
+    <ol>
+      <li>Touche <strong>Réserver un local</strong>.</li>
+      <li>Choisis le <strong>local</strong>, puis ta <strong>section</strong> si tu en animes plusieurs.</li>
+      <li>Dis <strong>pour quoi</strong> : une réunion, un hike, un conseil.</li>
+      <li>Donne le <strong>début</strong> et la <strong>fin</strong>, sur un ou plusieurs jours.</li>
+      <li>Enregistre.</li>
+    </ol>
+    <p>Selon le local, la réservation est <strong>confirmée d’office</strong>, ou attend l’accord du staff d’unité : la fenêtre te le dit dès que tu choisis le local. En attendant la réponse, la plage est retenue, et personne d’autre ne peut la prendre.</p>
+    <p>Une fois confirmée, les autres sections sont prévenues que le local est pris, et ta section reçoit un rappel la veille à 18 h.</p>
+
+    <h2 id="annuler">Annuler une réservation</h2>
+    <p>Ouvre-la dans la liste, puis <strong>Annuler la réservation</strong> : le local redevient libre. Les animateurs de la section et le staff d’unité peuvent le faire. Il n’y a pas de modification : pour changer les heures, annule et réserve à nouveau.</p>
+
+    <h2 id="approuver">Approuver ou refuser</h2>
+    <p>Pour le staff d’unité et les administrateurs. Une demande arrive en notification <strong>à traiter</strong>, et sous <strong>À approuver</strong> au-dessus de la liste.</p>
+    <ol>
+      <li>Ouvre la demande.</li>
+      <li><strong>Accepter</strong> ou <strong>Refuser</strong>.</li>
+    </ol>
+    <p>La section est prévenue de la réponse. Une réservation refusée reste visible pour elle, au-dessus de sa liste, jusqu’à ce qu’elle la retire avec <strong>Retirer de la liste</strong>. Une demande restée sans réponse jusqu’à sa fin disparaît du calendrier.</p>
+
+    <h2 id="liste">Définir les locaux</h2>
+    <p>Pour le staff d’unité et les administrateurs : <strong>Liste des locaux</strong>, au bas de la page.</p>
+    <ol>
+      <li><strong>Nouveau local</strong>.</li>
+      <li>Son <strong>nom</strong> et sa <strong>couleur</strong>, la même dans l’application et dans l’agenda. Il y en a sept, choisies pour rester distinctes, même pour un daltonien.</li>
+      <li>Coche <strong>Réservations à approuver</strong> pour un local qui ne se prend pas sans l’accord du staff d’unité.</li>
+    </ol>
+    <p>Supprimer un local empêche de le réserver à l’avenir.</p>
+
+    <h2 id="agenda">Le Google Agenda des locaux</h2>
+    <p>Quand un administrateur a relié le compte Google de l’unité, les réservations confirmées s’affichent dans un agenda, que l’unité peut partager depuis Google Agenda.</p>
+    <ul>
+      <li>Elles vont de l’application vers l’agenda, <strong>jamais l’inverse</strong> : un événement ajouté ou changé à la main dans Google ne réserve ni ne libère un local.</li>
+      <li>Une réservation à approuver n’entre dans l’agenda qu’une fois acceptée.</li>
+      <li>Une réservation est faite même si Google ne répond pas : l’agenda la reçoit dans les minutes qui suivent. Ouverte dans la liste, elle dit si elle est <strong>synchronisée avec Google Agenda</strong>.</li>
+    </ul>
+
+    <h2 id="souci">Ça ne marche pas</h2>
+    <h3>Le local est déjà pris</h3>
+    <p>Une autre réservation, confirmée ou en attente, recouvre ces heures : l’application dit laquelle. Choisis d’autres heures, un autre local, ou arrange-toi avec la section.</p>
+    <h3>Je ne vois pas le bouton Réserver</h3>
+    <p>Les locaux se réservent par les animateurs, pour leur section, et par le staff d’unité. Si tu es animateur, ton compte n’est sans doute pas relié à ta fiche : demande à un administrateur.</p>
+    <h3>« Aucun Google Agenda n’est relié »</h3>
+    <p>Les réservations se font quand même, dans l’application seulement. Un administrateur relie l’agenda dans le mode admin, sous <strong>Connexions</strong>.</p>
+    <h3>Ma réservation n’est pas dans l’agenda Google</h3>
+    <p>Elle y arrive dans les dix minutes. Si elle est encore à approuver, elle n’y entre qu’une fois acceptée.</p>
+  </main>
+
+  <footer>
+    <a href="index.html">Toute l’aide</a> · <a href="../privacy.html">Confidentialité</a>
+  </footer>
+</body>
+</html>
