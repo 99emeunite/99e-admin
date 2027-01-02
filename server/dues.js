@@ -1,7 +1,7 @@
 import { HttpError, int } from './http.js';
 import { tx } from './db.js';
 import { scoutYearJson, sectionJson } from './admin.js';
-import { accountToPay, comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
+import { ACTIVITY_ORDER, accountToPay, comptaRights, insertMemberIncomes, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
 import { DUES_EMAILS, DUES_TEMPLATES, duesEmail, duesTemplate } from './dues-email.js';
 import { emailTemplates } from './email-template.js';
 import { IN_ROUTE, LED, byPerson, cubTotems, parentsByPerson, recipientsOf, sectionsLed } from './desk.js';
@@ -163,7 +163,7 @@ export function addDuesRoutes(r, db, mailer) {
         ? db
             .prepare(
               `SELECT a.id, a.name FROM activities a JOIN activity_sections s ON s.activity_id = a.id
-               WHERE s.section_id = ? AND a.scout_year_id = ? AND s.closed = 0 ORDER BY a.name COLLATE NOCASE, a.id`,
+               WHERE s.section_id = ? AND a.scout_year_id = ? AND s.closed = 0 ORDER BY ${ACTIVITY_ORDER}`,
             )
             .all(books.id, year.id)
         : [],

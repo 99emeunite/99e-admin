@@ -285,6 +285,15 @@ describe('Cotisations', () => {
     assert.deepEqual((await dues('Hathi')).data.activities.map((a) => a.name), ['Camp']);
     assert.equal((await generate({ personIds: [mowgli], activityId: camp.id })).status, 201);
   });
+
+  test('the activities of the unit staff’s books are offered in the order its treasurer put them in, in the Compta', async () => {
+    const { call, tokens, sections, year, activity, dues } = await withUnit();
+    const camp = (await call(`/api/compta/sections/${sections.staff}/activities`, { method: 'POST', token: tokens.Hathi, body: { yearId: year.id, name: 'Camp' } })).data;
+    const listed = async () => (await dues('Hathi')).data.activities.map((a) => a.name);
+    assert.deepEqual(await listed(), ['Camp', 'Cotisations']);
+    await call(`/api/compta/sections/${sections.staff}/years/${year.id}/activities/order`, { method: 'PATCH', token: tokens.Hathi, body: { activityIds: [activity.id, camp.id] } });
+    assert.deepEqual(await listed(), ['Cotisations', 'Camp']);
+  });
 });
 
 /** The unit's dues with Mowgli's parents in Desk, the dues of all generated, and the unit's bank account. */

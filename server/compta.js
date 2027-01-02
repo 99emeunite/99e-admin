@@ -72,6 +72,9 @@ const splitInto = (db, entryId, categories) => {
   for (const c of categories) line.run(entryId, c.categoryId, c.amount);
 };
 
+/** What a query of a section's activities (activities a, activity_sections s) sorts by: where its treasurers put them, then by name those they have not placed. */
+export const ACTIVITY_ORDER = 's.position IS NULL, s.position, a.name COLLATE NOCASE, a.id';
+
 /** The activity of the section an entry of a request's body is for, one the section has not closed. */
 export function readActivityId(db, activityId, sectionId) {
   const activity =
@@ -278,16 +281,14 @@ export function addComptaRoutes(r, db, mailer, notifications) {
         closedSectionIds: JSON.parse(a.closed),
       }));
   const activitiesOf = (sectionId, yearId) => {
-    const positions = new Map(
-      db
-        .prepare('SELECT activity_id, position FROM activity_sections WHERE section_id = ? AND position IS NOT NULL')
-        .all(sectionId)
-        .map((s) => [s.activity_id, s.position]),
-    );
-    const at = (a) => positions.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-    return activities()
-      .filter((a) => a.yearId === yearId && a.sectionIds.includes(sectionId))
-      .sort((a, b) => at(a) - at(b));
+    const byId = new Map(activities().map((a) => [a.id, a]));
+    return db
+      .prepare(
+        `SELECT a.id FROM activities a JOIN activity_sections s ON s.activity_id = a.id
+         WHERE s.section_id = ? AND a.scout_year_id = ? ORDER BY ${ACTIVITY_ORDER}`,
+      )
+      .all(sectionId, yearId)
+      .map((a) => byId.get(a.id));
   };
   const mayEdit = (rights, a) => (a.common ? rights.unitTreasurer : rights.writes(a.sectionIds[0]));
   const readYear = (body, field = 'yearId') => {

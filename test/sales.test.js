@@ -692,6 +692,20 @@ describe('Ventes: on credit', () => {
 });
 
 describe('Ventes: an article’s activity and category', () => {
+  test('the section’s activities are offered in the order its treasurer put them in, in the Compta', async () => {
+    const s = await withShop();
+    const { year, activity } = await withBooks(s);
+    const camp = (await s.call(`/api/compta/sections/${s.sections.louveteaux}/activities`, { method: 'POST', token: s.tokens.Baloo, body: { yearId: year.id, name: 'Camp' } })).data;
+    const listed = async () => (await s.shop('Raksha')).data.activities.map((a) => a.name);
+    assert.deepEqual(await listed(), ['Camp', 'Vente de calendriers']);
+    await s.call(`/api/compta/sections/${s.sections.louveteaux}/years/${year.id}/activities/order`, {
+      method: 'PATCH',
+      token: s.tokens.Baloo,
+      body: { activityIds: [activity.id, camp.id] },
+    });
+    assert.deepEqual(await listed(), ['Vente de calendriers', 'Camp']);
+  });
+
   test('an article may have an activity of its section, open, of the current year, and an income category, which each line of its sales takes', async () => {
     const s = await withShop();
     const { call, admin, tokens, sections, editArticle, shop, sell, calendar, waffles } = s;

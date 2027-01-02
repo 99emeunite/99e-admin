@@ -1,7 +1,7 @@
 import { HttpError, JPEG_START, fileBytes, int, startsWith, str } from './http.js';
 import { tx } from './db.js';
 import { BRANCHES, scoutYearJson, sectionJson } from './admin.js';
-import { comptaRights, debtorOf, insertEntry, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
+import { ACTIVITY_ORDER, comptaRights, debtorOf, insertEntry, isAmount, isDate, readActivityId, readIncomeCategoryId } from './compta.js';
 import { currentYearId, listPeople } from './desk.js';
 import { inFileName } from './drive.js';
 import { epc, sepa } from './epc.js';
@@ -171,7 +171,7 @@ export function addSalesRoutes(r, db, drive) {
       activities: db
         .prepare(
           `SELECT a.id, a.scout_year_id, a.name, s.closed FROM activities a JOIN activity_sections s ON s.activity_id = a.id
-           WHERE s.section_id = ? ORDER BY a.name COLLATE NOCASE, a.id`,
+           WHERE s.section_id = ? ORDER BY ${ACTIVITY_ORDER}`,
         )
         .all(section.id)
         .map((a) => ({ id: a.id, yearId: a.scout_year_id, name: a.name, closed: !!a.closed })),
