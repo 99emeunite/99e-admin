@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attestations – Aide de 99e Admin</title>
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="stylesheet" href="aide.css">
+  <link id="dark" rel="stylesheet" href="sombre.css" media="(prefers-color-scheme: dark)">
+  <script src="../theme.js"></script>
+</head>
+<body>
+  <nav class="bar">
+    <img src="../assets/assets/logos/unite.png" alt="">
+    <a href="index.html">Aide</a> › <span>Attestations</span>
+    <a class="open" href="../attestations">Ouvrir les Attestations</a>
+  </nav>
+
+  <main>
+    <h1><img src="../assets/assets/modules/attestations.svg" alt="">Attestations</h1>
+    <p class="lead">Les attestations fiscales de frais de garde que Les Scouts envoient à l’unité chaque printemps, toutes dans un seul PDF. Importé ici, il est découpé par enfant, et chaque attestation part par e-mail aux parents, en pièce jointe.</p>
+
+    <div class="toc">
+      <p>Sur cette page</p>
+      <ul>
+        <li><a href="#qui">Qui voit quoi</a></li>
+        <li><a href="#importer">Importer le PDF</a></li>
+        <li><a href="#membre">À quel membre va chaque attestation</a></li>
+        <li><a href="#envoyer">Envoyer les attestations</a></li>
+        <li><a href="#bloquees">Sans membre ou sans adresse</a></li>
+        <li><a href="#supprimer">Télécharger, supprimer</a></li>
+        <li><a href="#souci">Ça ne marche pas</a></li>
+      </ul>
+    </div>
+
+    <h2 id="qui">Qui voit quoi</h2>
+    <p>Le module est ouvert au <strong>staff d’unité</strong>, qui y fait tout ; l’accueil ne le montre qu’à lui et aux administrateurs. Les autres animateurs ne voient pas les attestations.</p>
+
+    <h2 id="importer">Importer le PDF</h2>
+    <ol>
+      <li>Touche <strong>Importer le PDF des attestations</strong> et choisis le fichier reçu des Scouts, tel quel.</li>
+      <li>L’appareil le lit et le découpe : une attestation commence à chaque page « Aux parents de ». La fenêtre liste les enfants trouvés, avec leur date de naissance et le numéro de l’attestation.</li>
+      <li><strong>Importer</strong>.</li>
+    </ol>
+    <p>Les attestations sont rangées par année des dépenses, et leurs PDF dans le Google Drive de l’unité, sous « Attestations ». Le fichier entier ne quitte pas ton appareil : seule chaque attestation, à part, est envoyée.</p>
+    <p>Tu peux importer le même PDF à nouveau, ou un PDF corrigé : une attestation du même numéro remplace l’ancienne, en gardant le membre choisi, les adresses encodées à la main et la date de son envoi.</p>
+
+    <h2 id="membre">À quel membre va chaque attestation</h2>
+    <p>L’application cherche l’enfant dans le registre, parmi tous ceux qui sont ou ont été membres :</p>
+    <ol>
+      <li>le membre de ce nom, né le même jour ;</li>
+      <li>sinon, le seul membre de ce nom ;</li>
+      <li>sinon, le seul de ce nom de famille né ce jour-là.</li>
+    </ol>
+    <p>Les accents et les majuscules ne comptent pas. Pour un enfant que son nom ne trouve pas, par exemple parce qu’il s’écrit autrement dans Desk, ouvre le menu de l’attestation et touche <strong>Choisir le membre</strong> ; <strong>Revenir au membre de son nom</strong> défait ce choix.</p>
+
+    <h2 id="envoyer">Envoyer les attestations</h2>
+    <ol>
+      <li>Touche <strong>Envoyer les attestations</strong>.</li>
+      <li>La liste propose un e-mail par enfant ; celles déjà envoyées sont décochées et disent quand. La loupe montre l’aperçu de l’e-mail.</li>
+      <li><strong>Envoyer</strong>.</li>
+    </ol>
+    <p>L’e-mail part au nom du staff d’unité, aux parents que Desk donne pour l’enfant, ou à l’enfant lui-même si Desk ne donne aucune adresse de ses parents, avec l’attestation en pièce jointe. La page dit ensuite quand et à qui chacune a été envoyée.</p>
+    <p>Pour une seule attestation, son menu propose <strong>Aperçu de l’e-mail</strong>, puis <strong>Envoyer</strong> ou <strong>Envoyer à nouveau</strong>. Les filtres <strong>Toutes</strong>, <strong>À envoyer</strong>, <strong>Envoyées</strong> et <strong>Sans membre ou sans adresse</strong> montrent où tu en es.</p>
+
+    <h2 id="bloquees">Sans membre ou sans adresse</h2>
+    <p>Une attestation ne peut pas partir quand aucun membre n’a ce nom, ou quand Desk ne donne aucune adresse. Deux façons d’en sortir :</p>
+    <ul>
+      <li><strong>par Desk</strong> : choisis le membre à la main, ou fais ajouter l’adresse dans Desk, puis <a href="members.html#import">importe à nouveau le fichier de Desk</a> ;</li>
+      <li><strong>à la main</strong> : dans le menu de l’attestation, <strong>Encoder des adresses e-mail</strong>, une par ligne. Elles ne servent que pour cette attestation, et tant que Desk n’en donne aucune.</li>
+    </ul>
+
+    <h2 id="supprimer">Télécharger, supprimer</h2>
+    <ul>
+      <li><strong>Télécharger le PDF</strong>, dans le menu d’une attestation, te donne le fichier d’un enfant : pour un parent qui le demande autrement que par e-mail.</li>
+      <li><strong>Supprimer</strong> retire une attestation ; <strong>Supprimer les attestations</strong> d’une année les retire toutes, envoyées ou non. Leurs PDF vont à la corbeille du Google Drive. Importer à nouveau le PDF les rend.</li>
+    </ul>
+    <p>Les attestations restent dans l’application jusqu’à ce que tu les supprimes.</p>
+
+    <h2 id="souci">Ça ne marche pas</h2>
+    <h3>« Ce PDF n’a aucune page “Aux parents de” »</h3>
+    <p>Le fichier choisi n’est pas celui des attestations fiscales : importe le PDF reçu des Scouts, tel quel.</p>
+    <h3>Le PDF est protégé ou abîmé</h3>
+    <p>L’application ne peut pas le lire. Télécharge-le à nouveau depuis l’e-mail des Scouts.</p>
+    <h3>Rien ne s’importe</h3>
+    <p>Les attestations vont dans un Google Drive, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous <strong>Connexions</strong>.</p>
+    <h3>« Nom illisible »</h3>
+    <p>L’appareil n’a pas su lire le nom de l’enfant sur cette attestation. Importe-la quand même, puis choisis son membre à la main.</p>
+    <h3>« Ce serveur n’envoie pas d’e-mails »</h3>
+    <p>L’envoi des e-mails n’est pas configuré, ou est en panne : un administrateur le voit dans le mode admin, sous <strong>Connexions</strong>.</p>
+  </main>
+
+  <footer>
+    <a href="index.html">Toute l’aide</a> · <a href="../privacy.html">Confidentialité</a>
+  </footer>
+</body>
+</html>
