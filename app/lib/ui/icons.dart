@@ -265,6 +265,7 @@ abstract final class LineIcons {
   static const caretRight = IconData(0xe13a, fontFamily: 'Phosphor');
   static const caretUp = IconData(0xe13c, fontFamily: 'Phosphor');
   static const check = IconData(0xe182, fontFamily: 'Phosphor');
+  static const dotsSixVertical = IconData(0xeae2, fontFamily: 'Phosphor');
   static const dotsThreeVertical = IconData(0xe208, fontFamily: 'Phosphor');
   static const listBullets = IconData(0xe2f2, fontFamily: 'Phosphor');
   static const listNumbers = IconData(0xe2f6, fontFamily: 'Phosphor');

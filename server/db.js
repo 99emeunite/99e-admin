@@ -1508,6 +1508,10 @@ const MIGRATIONS = [
   CREATE TABLE arc_en_ciel_weekends (year INTEGER PRIMARY KEY, saturday TEXT, looked_on TEXT);
   INSERT INTO arc_en_ciel_weekends (year, saturday) VALUES (2027, '2027-03-20');
   `,
+  // v98. Where a section's treasurers put an activity among those of its year, a common one in each
+  // of its sections apart. Null until they order them, and for one added since: those come last, by
+  // name.
+  'ALTER TABLE activity_sections ADD COLUMN position INTEGER;',
 ];
 
 // With the foreign keys on, dropping a table deletes the rows that refer to it (ON DELETE CASCADE),

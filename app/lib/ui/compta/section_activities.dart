@@ -6,10 +6,11 @@ import '../icons.dart';
 import '../messages.dart';
 import '../scope.dart';
 import 'activity_dialog.dart';
+import 'activity_order_dialog.dart';
 
 /// A section's activities of a scout year, each with its income, expenses and balance (and its actual
 /// one while some is due or to repay), which open on their page; its treasurers add its own, the unit
-/// staff the common ones.
+/// staff the common ones, and order them all, here as in the PDF.
 class SectionActivities extends StatelessWidget {
   const SectionActivities({
     super.key,
@@ -30,6 +31,14 @@ class SectionActivities extends StatelessWidget {
         save: (name, _) =>
             app.addActivity(books.section.id, books.year.id, name),
       ),
+    );
+    if (saved == true) await onChanged();
+  }
+
+  Future<void> _order(BuildContext context) async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (_) => ActivityOrderDialog(books: books),
     );
     if (saved == true) await onChanged();
   }
@@ -83,15 +92,26 @@ class SectionActivities extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 16),
-          child: Text(
-            switch (count) {
-              0 => 'Aucune activité',
-              1 => '1 activité',
-              _ => '$count activités',
-            },
-            style: theme.textTheme.titleSmall?.copyWith(
-              color: theme.colorScheme.secondary,
-            ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  switch (count) {
+                    0 => 'Aucune activité',
+                    1 => '1 activité',
+                    _ => '$count activités',
+                  },
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.secondary,
+                  ),
+                ),
+              ),
+              if (books.canWrite && count > 1)
+                TextButton(
+                  onPressed: () => _order(context),
+                  child: const Text('Réordonner'),
+                ),
+            ],
           ),
         ),
         for (final a in books.activities) _tile(context, a),

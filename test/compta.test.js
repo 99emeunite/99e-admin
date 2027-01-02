@@ -336,6 +336,39 @@ describe('Compta: activities by scout year and section', () => {
     const same = await copy('Hathi', { fromYearId: year.id, toYearId: year.id });
     assert.deepEqual(same.data, { error: 'invalid', field: 'toYearId' });
   });
+
+  test('a section’s treasurer puts its activities of the year in order, the common ones too, for that section and year only; one added since comes last', async () => {
+    const { call, admin, designate, forSection, common, year, sections, tokens } = await withYear();
+    await designate('louveteaux', 'Baloo');
+    await designate('eclaireurs', 'Kaa');
+    await designate('staff', 'Hathi');
+    const supper = (await common('Hathi', 'Souper d’unité', ['louveteaux', 'eclaireurs'])).data;
+    const camp = (await forSection('Baloo', 'louveteaux', 'Camp')).data;
+    const hike = (await forSection('Baloo', 'louveteaux', 'Hike')).data;
+    const ofTroupe = (await forSection('Kaa', 'eclaireurs', 'Camp')).data;
+    const next = (await call('/api/admin/years', { method: 'POST', token: admin, body: { startYear: 2027 } })).data;
+    for (const name of ['Hike', 'Camp']) await forSection('Baloo', 'louveteaux', name, next.id);
+
+    const listed = async (who, branch, yearId = year.id) =>
+      (await call(`/api/compta/sections/${sections[branch]}/years/${yearId}/entries`, { token: tokens[who] })).data.activities.map((a) => a.name);
+    const order = (who, activityIds) =>
+      call(`/api/compta/sections/${sections.louveteaux}/years/${year.id}/activities/order`, { method: 'PATCH', token: tokens[who], body: { activityIds } });
+    assert.deepEqual(await listed('Baloo', 'louveteaux'), ['Camp', 'Hike', 'Souper d’unité']);
+
+    assert.equal((await order('Baloo', [supper.id, hike.id, camp.id])).status, 200);
+    assert.deepEqual(await listed('Raksha', 'louveteaux'), ['Souper d’unité', 'Hike', 'Camp']);
+    assert.deepEqual(await listed('Kaa', 'eclaireurs'), ['Camp', 'Souper d’unité']);
+    assert.deepEqual(await listed('Baloo', 'louveteaux', next.id), ['Camp', 'Hike']);
+
+    await forSection('Baloo', 'louveteaux', 'Bivouac');
+    assert.deepEqual(await listed('Baloo', 'louveteaux'), ['Souper d’unité', 'Hike', 'Camp', 'Bivouac']);
+
+    for (const who of ['Raksha', 'Kaa', 'Hathi']) assert.equal((await order(who, [camp.id, hike.id])).status, 403, who);
+    for (const ids of [[camp.id, camp.id], [camp.id, ofTroupe.id], [], undefined]) {
+      assert.deepEqual((await order('Baloo', ids)).data, { error: 'invalid', field: 'activityIds' });
+    }
+    assert.deepEqual(await listed('Baloo', 'louveteaux'), ['Souper d’unité', 'Hike', 'Camp', 'Bivouac']);
+  });
 });
 
 describe('Compta: categories of expenses and of income', () => {
@@ -1254,6 +1287,7 @@ describe('Compta: a section’s expenses and income', () => {
     const inTroupe = (await enter('Kaa', { ...expense, activityId: supper.id }, 'eclaireurs')).data;
     const inCamp = (await enter('Baloo', expense)).data;
     await call(`/api/compta/sections/${sections.louveteaux}/activities/${supper.id}/closed`, { method: 'PATCH', token: tokens.Baloo, body: { closed: true } });
+    await call(`/api/compta/sections/${sections.louveteaux}/years/${year.id}/activities/order`, { method: 'PATCH', token: tokens.Baloo, body: { activityIds: [supper.id, camp.id] } });
 
     const used = (await compta('Hathi')).activities.map((a) => [a.name, new Set(a.usedSectionIds)]);
     assert.deepEqual(used, [['Camp', new Set([sections.louveteaux])], ['Souper d’unité', new Set([sections.louveteaux, sections.eclaireurs])]]);
@@ -1274,6 +1308,7 @@ describe('Compta: a section’s expenses and income', () => {
       const { common, yearId, sectionIds, closedSectionIds: closed } = own(branch);
       assert.deepEqual({ common, yearId, sectionIds, closed }, { common: false, yearId: year.id, sectionIds: [sections[branch]], closed: closedSectionIds }, branch);
     }
+    assert.deepEqual((await books('Baloo')).data.activities.map((a) => a.name), ['Souper d’unité', 'Camp'], 'where the section had put it');
     assert.deepEqual(new Set((await books('Baloo')).data.entries), new Set([{ ...inMeute, activityId: own('louveteaux').id }, inCamp]));
     assert.deepEqual((await books('Kaa', 'eclaireurs')).data.entries, [{ ...inTroupe, activityId: own('eclaireurs').id }]);
     assert.equal((await compta('Kaa')).activities.find((a) => a.name === 'Souper d’unité').canEdit, true, 'its treasurer’s to change');

@@ -792,6 +792,15 @@ class AppState extends ChangeNotifier {
         ),
       );
 
+  /// The section [sectionId] lists its activities of the year in the order of [ids].
+  Future<void> orderActivities(int sectionId, int yearId, List<int> ids) =>
+      _call(
+        () => api.patch(
+          '/api/compta/sections/$sectionId/years/$yearId/activities/order',
+          {'activityIds': ids},
+        ),
+      );
+
   Future<void> deleteActivity(int id) =>
       _call(() => api.delete('/api/compta/activities/$id'));
 

@@ -3,11 +3,13 @@ import 'dart:math';
 import 'package:admin_scouts/core/models.dart';
 import 'package:admin_scouts/ui/compta/balance_figures.dart';
 import 'package:admin_scouts/ui/dialogs.dart';
+import 'package:admin_scouts/ui/icons.dart';
 import 'package:admin_scouts/ui/messages.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'compta_test.dart' show activity, comptaSection, hathi;
+import 'pdf_text.dart';
 import 'support.dart';
 
 final baloo = userJson(id: 2, name: 'Baloo', isAdmin: false);
@@ -216,7 +218,138 @@ Future<void> openCamp(
   location: '/compta/sections/1/years/1/activities/5',
 );
 
+/// The meute's books with three activities, which [order] answers for their order.
+FakeServer threeActivities({
+  bool canWrite = true,
+  (int, Object) Function(Map<String, dynamic>)? order,
+}) {
+  var activities = [
+    activity(5, 1, 'Camp', [1]),
+    activity(6, 1, 'Hike', [1]),
+    activity(7, 1, 'Souper d’unité', [1, 2], common: true),
+  ];
+  return books(
+    canWrite: canWrite,
+    entries: () => [],
+    more: {
+      'GET /api/compta/sections/1/years/1/entries': (_) =>
+          (200, page(canWrite: canWrite, activities: activities)),
+      'PATCH /api/compta/sections/1/years/1/activities/order':
+          order ??
+          (body) {
+            activities = [
+              for (final id in body['activityIds'] as List)
+                activities.firstWhere((a) => a['id'] == id),
+            ];
+            return (200, {'ok': true});
+          },
+    },
+  );
+}
+
+/// Opens the order of the activities and drags the last one above the first.
+Future<void> dragLastFirst(WidgetTester tester) async {
+  await tapText(tester, 'Réordonner');
+  final handles = find.byIcon(LineIcons.dotsSixVertical);
+  final up = tester.getCenter(handles.first) - tester.getCenter(handles.last);
+  await tester.timedDrag(
+    handles.last,
+    up - const Offset(0, 20),
+    const Duration(milliseconds: 500),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'a section’s treasurer drags its activities into another order, which its page and its PDF then follow',
+    (tester) async {
+      final server = threeActivities();
+      final files = FakeFilePick([]);
+      await pumpApp(
+        tester,
+        server,
+        user: baloo,
+        files: files,
+        location: '/compta/sections/1/years/1',
+      );
+      await dragLastFirst(tester);
+      await tapText(tester, 'Enregistrer');
+      expect(
+        server.bodiesOf(
+          'PATCH /api/compta/sections/1/years/1/activities/order',
+        ),
+        [
+          {
+            'activityIds': [7, 5, 6],
+          },
+        ],
+      );
+      expect(find.text('Ordre des activités'), findsNothing);
+      double top(String name) => tester.getTopLeft(find.text(name)).dy;
+      expect(top('Souper d’unité'), lessThan(top('Camp')));
+      expect(top('Camp'), lessThan(top('Hike')));
+
+      await tester.tap(find.byTooltip('Exporter en PDF'));
+      await tester.pumpAndSettle();
+      // The fonts are read from the disk.
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Résumé'));
+        while (files.saved.isEmpty) {
+          await tester.pump();
+          await Future<void>.delayed(const Duration(milliseconds: 10));
+        }
+      });
+      await tester.pumpAndSettle();
+      final text = pdfText(files.saved.single.pdf);
+      for (final part in [
+        text.substring(0, text.indexOf('Détail des activités')),
+        text.substring(text.indexOf('Détail des activités')),
+      ]) {
+        expect(
+          part,
+          matches(RegExp('Souper d’unité.*Camp.*Hike', dotAll: true)),
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'an order the section’s activities no longer fit is not saved, and says why',
+    (tester) async {
+      await pumpApp(
+        tester,
+        threeActivities(
+          order: (_) => (400, {'error': 'invalid', 'field': 'activityIds'}),
+        ),
+        user: baloo,
+        location: '/compta/sections/1/years/1',
+      );
+      await dragLastFirst(tester);
+      await tapText(tester, 'Enregistrer');
+      expect(
+        find.text(
+          'Les activités de la section ont changé entre-temps : ferme cette fenêtre et recommence.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'who only reads a section’s books does not order its activities',
+    (tester) async {
+      await pumpApp(
+        tester,
+        threeActivities(canWrite: false),
+        user: baloo,
+        location: '/compta/sections/1/years/1',
+      );
+      expect(find.text('3 activités'), findsOneWidget);
+      expect(find.text('Réordonner'), findsNothing);
+    },
+  );
+
   testWidgets(
     'a section’s treasurer opens its books of the year from the Compta and enters an expense, under « Autre » unless they choose a category',
     (tester) async {

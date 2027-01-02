@@ -277,6 +277,18 @@ export function addComptaRoutes(r, db, mailer, notifications) {
         sectionIds: JSON.parse(a.sections),
         closedSectionIds: JSON.parse(a.closed),
       }));
+  const activitiesOf = (sectionId, yearId) => {
+    const positions = new Map(
+      db
+        .prepare('SELECT activity_id, position FROM activity_sections WHERE section_id = ? AND position IS NOT NULL')
+        .all(sectionId)
+        .map((s) => [s.activity_id, s.position]),
+    );
+    const at = (a) => positions.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+    return activities()
+      .filter((a) => a.yearId === yearId && a.sectionIds.includes(sectionId))
+      .sort((a, b) => at(a) - at(b));
+  };
   const mayEdit = (rights, a) => (a.common ? rights.unitTreasurer : rights.writes(a.sectionIds[0]));
   const readYear = (body, field = 'yearId') => {
     const yearId = body?.[field];
@@ -383,6 +395,22 @@ export function addComptaRoutes(r, db, mailer, notifications) {
     if (!set.run(closed ? 1 : 0, activityId, sectionId).changes) throw new HttpError(404, 'not_found');
     return activities().find((a) => a.id === activityId);
   });
+  // One added by someone else in the meantime is not in the list: it comes last.
+  r.add('PATCH', '/api/compta/sections/:id/years/:yearId/activities/order', (ctx) => {
+    const sectionId = readId(ctx);
+    const yearId = readId(ctx, 'yearId');
+    if (!comptaRights(db, ctx.user.id).writes(sectionId)) throw new HttpError(403, 'forbidden');
+    const { activityIds } = ctx.body ?? {};
+    const listed = new Set(activitiesOf(sectionId, yearId).map((a) => a.id));
+    if (!Array.isArray(activityIds) || !activityIds.length || new Set(activityIds).size !== activityIds.length || !activityIds.every((id) => listed.has(id))) {
+      throw new HttpError(400, 'invalid', { field: 'activityIds' });
+    }
+    db.prepare(
+      `UPDATE activity_sections SET position = (SELECT key FROM json_each(?) WHERE value = activity_id)
+       WHERE section_id = ? AND activity_id IN (SELECT id FROM activities WHERE scout_year_id = ?)`,
+    ).run(JSON.stringify(activityIds), sectionId, yearId);
+    return { ok: true };
+  });
   r.add('DELETE', '/api/compta/activities/:id', (ctx) => {
     const { id } = editableActivity(ctx);
     const sectionIds = sectionsUsing(id);
@@ -390,15 +418,18 @@ export function addComptaRoutes(r, db, mailer, notifications) {
     db.prepare('DELETE FROM activities WHERE id = ?').run(id);
     return { ok: true };
   });
-  // Each section with entries in a common activity gets one of its own instead, closed where it was,
-  // with what the section has in it: its entries, its articles and the lines of its sales.
+  // Each section with entries in a common activity gets one of its own instead, closed and placed as
+  // it was, with what the section has in it: its entries, its articles and the lines of its sales.
   r.add('POST', '/api/compta/activities/:id/split', (ctx) => {
     const activity = editableActivity(ctx);
     if (!activity.common) throw new HttpError(400, 'invalid', { field: 'id' });
     tx(db, () => {
       for (const sectionId of sectionsUsing(activity.id)) {
         const own = insertActivity(activity.yearId, activity.name, [sectionId], false);
-        db.prepare('UPDATE activity_sections SET closed = ? WHERE activity_id = ?').run(activity.closedSectionIds.includes(sectionId) ? 1 : 0, own.id);
+        db.prepare(
+          `UPDATE activity_sections SET (closed, position) = (SELECT closed, position FROM activity_sections WHERE activity_id = ? AND section_id = ?)
+           WHERE activity_id = ?`,
+        ).run(activity.id, sectionId, own.id);
         db.prepare('UPDATE entries SET activity_id = ? WHERE activity_id = ? AND section_id = ?').run(own.id, activity.id, sectionId);
         db.prepare('UPDATE articles SET activity_id = ? WHERE activity_id = ? AND section_id = ?').run(own.id, activity.id, sectionId);
         db.prepare('UPDATE sale_lines SET activity_id = ? WHERE activity_id = ? AND sale_id IN (SELECT id FROM sales WHERE section_id = ?)').run(own.id, activity.id, sectionId);
@@ -672,9 +703,7 @@ export function addComptaRoutes(r, db, mailer, notifications) {
       // Who reads every section, and someone's entries in each.
       unitStaff: rights.unitStaff,
       driveLinked: driveLinked(),
-      activities: activities()
-        .filter((a) => a.yearId === yearId && a.sectionIds.includes(sectionId))
-        .map((a) => ({ ...a, canEdit: mayEdit(rights, a) })),
+      activities: activitiesOf(sectionId, yearId).map((a) => ({ ...a, canEdit: mayEdit(rights, a) })),
       categories: db.prepare('SELECT id, kind, name FROM categories ORDER BY name, id').all().map(categoryJson),
       bankAccounts: bankAccountsOf(sectionId),
       // Their e-mail addresses and accounts are the treasurers' to repay them by.
