@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart' show Material, MaterialType;
 
 import '../data/app_state.dart';
 import 'account_screen.dart';
@@ -125,7 +126,10 @@ GoRouter buildRouter(AppState state, {String? initialLocation}) {
           for (final m in modules)
             GoRoute(
               path: m.path,
-              builder: (_, _) => m.page,
+              // Left for the home page, it is rebuilt in that page's colours inside the box the
+              // transition paints: a ListTile is not built there without a Material of its own.
+              builder: (_, _) =>
+                  Material(type: MaterialType.transparency, child: m.page),
               routes: overModule(m.pages),
             ),
         ],

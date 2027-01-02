@@ -297,6 +297,20 @@ void main() {
     },
   );
 
+  testWidgets('« Modules » brings back the home page from the Membres', (
+    tester,
+  ) async {
+    final server = FakeServer({
+      'GET /api/me': (_) => (200, {'user': userJson()}),
+      ...meuteRoutes(() => []),
+    });
+    await pumpApp(tester, server, user: userJson(), location: '/members');
+    expect(find.text('Meute'), findsOneWidget);
+    await tester.tap(find.byTooltip('Modules'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bonjour Akela'), findsOneWidget);
+  });
+
   testWidgets(
     'a member’s card lists, under their own details, each contact Desk gives them: who they are, their e-mail address and their phones, each to copy',
     (tester) async {
