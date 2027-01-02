@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calendrier – Aide de 99e Admin</title>
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="stylesheet" href="aide.css">
+  <link id="dark" rel="stylesheet" href="sombre.css" media="(prefers-color-scheme: dark)">
+  <script src="../theme.js"></script>
+</head>
+<body>
+  <nav class="bar">
+    <img src="../assets/assets/logos/unite.png" alt="">
+    <a href="index.html">Aide</a> › <span>Calendrier</span>
+    <a class="open" href="../schedule">Ouvrir le Calendrier</a>
+  </nav>
+
+  <main>
+    <h1><img src="../assets/assets/modules/schedule.svg" alt="">Calendrier</h1>
+    <p class="lead">Le calendrier de l’unité, une année scoute à la fois : réunions, soupers, weekends, grands camps et CU, chacun pour les sections concernées. Le staff d’unité le planifie ; tous les membres le lisent, et il reste synchronisé avec le Google Agenda des réunions.</p>
+
+    <div class="toc">
+      <p>Sur cette page</p>
+      <ul>
+        <li><a href="#qui">Qui voit quoi</a></li>
+        <li><a href="#lire">Lire le calendrier</a></li>
+        <li><a href="#ouvrir">Ouvrir une activité</a></li>
+        <li><a href="#preparer">Préparer une réunion pour ta section</a></li>
+        <li><a href="#pdf">Exporter l’année en PDF</a></li>
+        <li><a href="#ajouter">Ajouter une activité</a></li>
+        <li><a href="#reunions">Planifier plusieurs réunions d’un coup</a></li>
+        <li><a href="#horaires">Les horaires types</a></li>
+        <li><a href="#google">La synchronisation avec Google Agenda</a></li>
+        <li><a href="#brouillon">Préparer l’année suivante en brouillon</a></li>
+        <li><a href="#souci">Ça ne marche pas</a></li>
+      </ul>
+    </div>
+
+    <h2 id="qui">Qui voit quoi</h2>
+    <div class="wide">
+      <table>
+        <tbody>
+          <tr><th>Tous les membres</th><td>Tu lis le calendrier et tu l’exportes en PDF. Un animé le lit aussi.</td></tr>
+          <tr><th>Animateur, Route</th><td>En plus, tu vois la pastille « Explo », tu ouvres une réunion, et tu y prépares ce que fait ta section.</td></tr>
+          <tr><th>Staff d’unité, administrateur</th><td>Tu planifies, tu modifies et tu supprimes les activités ; tu prépares et tu publies l’année suivante.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 id="lire">Lire le calendrier</h2>
+    <p>Deux boutons, en haut, choisissent la vue :</p>
+    <ul>
+      <li>la <strong>liste de l’année</strong> : ce qui vient, mois par mois, puis, sous <strong>Déjà passé</strong>, ce qui est passé, le plus récent d’abord ;</li>
+      <li>le <strong>calendrier du mois</strong> : une grille, puis la liste du mois, comme dans les Tâches et les Locaux.</li>
+    </ul>
+    <p>Chaque activité dit ses jours, ses heures si elle en a, et ses sections. Les <strong>CU</strong> y sont à leur date, sous « Pour les staffs, CU ». Une pastille <strong>Explo</strong> marque une activité où des pionniers viennent en explo dans une section.</p>
+    <p>Une activité est de l’année scoute de son premier jour, du 1<sup>er</sup> septembre au 31 août. Les flèches passent d’une année à l’autre ; la page s’ouvre sur celle de la date du jour.</p>
+
+    <h2 id="ouvrir">Ouvrir une activité</h2>
+    <ul>
+      <li>Une <strong>réunion</strong>, un souper ou une autre activité d’un jour s’ouvre sur sa page : ses heures, ses sections, puis les pionniers qui y viennent en explo, section par section.</li>
+      <li>Un <strong>weekend</strong> ou un <strong>grand camp</strong> s’ouvre dans le module Camps, sur le camp de ta section. Si tu animes plusieurs sections, l’application demande laquelle.</li>
+    </ul>
+
+    <h2 id="preparer">Préparer une réunion pour ta section</h2>
+    <p>Sur la page d’une réunion, chaque section a son coin, que seuls ses animateurs, le staff d’unité et les administrateurs voient.</p>
+    <ol>
+      <li>Touche le crayon à côté d’<strong>Animateurs en charge</strong> et choisis qui mène cette réunion, parmi les animateurs de la section.</li>
+      <li>Sous <strong>Activités</strong>, touche <strong>Ajouter une activité</strong> : son titre, ses heures, son lieu, ses responsables, sa description, son matériel. Le formulaire est celui des Camps.</li>
+    </ol>
+    <p>Si le staff d’unité déplace la réunion, ses activités la suivent. Si elle quitte le Calendrier, ce que tu y avais préparé reste, comme un camp d’un jour de ta section dans le module Camps.</p>
+
+    <h2 id="pdf">Exporter l’année en PDF</h2>
+    <p><strong>Exporter en PDF</strong>, à côté de l’année, donne l’année affichée sur une feuille A4 en paysage : une colonne par mois, de septembre à août, une ligne par jour, les weekends et les jours fériés mis à part. Chaque activité y est dans la couleur de son type, que la légende rappelle.</p>
+
+    <h2 id="ajouter">Ajouter une activité</h2>
+    <p>Pour le staff d’unité et les administrateurs : <strong>Ajouter une activité</strong>.</p>
+    <ol>
+      <li>Son <strong>type</strong> : réunion, souper, Veillée de Noël, weekend, grand camp, ou autre.</li>
+      <li>Son <strong>premier jour</strong> et, pour un weekend, un camp ou une autre activité, son <strong>dernier jour</strong> : deux mois au plus.</li>
+      <li><strong>Avec des heures</strong>, ou en journées entières. Pour une réunion, un <a href="#horaires">horaire type</a> les remplit d’un toucher.</li>
+      <li>Les <strong>sections concernées</strong> : d’office celles des animés, sans le staff d’unité ni la Route.</li>
+      <li>Le <strong>texte dans Google Agenda</strong>, qui est aussi le nom de l’activité ici. Il est proposé d’après l’activité, « Réunion 14-18 » ou « Weekend (sauf Rangers) », et suit ses heures et ses sections tant que tu ne l’as pas écrit toi-même. Un bouton remet le texte proposé.</li>
+    </ol>
+    <p>Pour modifier ou supprimer, touche le menu de l’activité dans la liste de l’année, ou l’activité sous la grille du mois.</p>
+
+    <h2 id="reunions">Planifier plusieurs réunions d’un coup</h2>
+    <ol>
+      <li><strong>Ajouter une activité</strong>, type <strong>Réunion</strong>.</li>
+      <li>Sur le calendrier du formulaire, touche les jours des réunions, d’un mois à l’autre.</li>
+      <li>Choisis l’horaire et les sections, puis enregistre.</li>
+    </ol>
+    <p>Elles sont créées ensemble, aux mêmes heures et pour les mêmes sections. Tu corriges ensuite celle qui diffère.</p>
+
+    <h2 id="horaires">Les horaires types</h2>
+    <p>Des heures sous un nom : une « Grande réunion » de 9h30 à 17h, une « Petite réunion » de 14h à 18h. Dans le formulaire d’une réunion, <strong>Gérer</strong>, à côté d’<strong>Horaires types</strong>, les ajoute, les modifie et les supprime.</p>
+    <p>Les heures sont copiées dans la réunion : changer un horaire type ne change pas les réunions déjà planifiées.</p>
+
+    <h2 id="google">La synchronisation avec Google Agenda</h2>
+    <p>Le calendrier et l’agenda des réunions se suivent <strong>dans les deux sens</strong>, sans rien demander :</p>
+    <ul>
+      <li>ce que tu planifies, modifies ou supprimes ici part aussitôt dans l’agenda ;</li>
+      <li>ce qui est ajouté, modifié ou supprimé dans Google Agenda l’est aussi ici, à l’ouverture de la page et toutes les cinq minutes.</li>
+    </ul>
+    <p>Un événement ajouté dans l’agenda devient une activité d’après son titre : son type (« Réunion… », « Souper… », « WE » ou « weekend », « camp ») et ses sections, celles qu’il nomme par leur nom ou leur branche, sans celles nommées après « sauf », et toutes s’il n’en nomme aucune. Corrige ici ce qui doit l’être : tes corrections restent, même si le titre change ensuite dans l’agenda.</p>
+    <div class="note">
+      <p>Modifiée des deux côtés en même temps, une activité reste comme l’application l’a. Et une réunion planifiée ici alors que l’agenda en a déjà une le même jour y sera deux fois : l’application ne les rapproche pas.</p>
+    </div>
+    <p>Sans agenda relié, le calendrier se planifie quand même : l’agenda relié plus tard reçoit ce qui a été planifié.</p>
+
+    <h2 id="brouillon">Préparer l’année suivante en brouillon</h2>
+    <p>Le staff d’unité a toujours l’année suivante, à planifier avant qu’elle commence. Quand un administrateur a choisi un <strong>agenda brouillon</strong> dans le mode admin, ce que tu y planifies est un brouillon :</p>
+    <ul>
+      <li>seuls le staff d’unité et les administrateurs le voient, marqué <strong>Brouillon</strong> ;</li>
+      <li>il va dans l’agenda brouillon, pas dans celui des réunions ;</li>
+      <li>les Explos ne le proposent pas.</li>
+    </ul>
+    <p>Quand le calendrier est prêt, <strong>Publier</strong>, sur la page de l’année : ses activités deviennent visibles par tous les membres, et leurs événements passent dans l’agenda des réunions. Ce que tu planifies ensuite pour cette année est publié directement.</p>
+    <p>Sans agenda brouillon, rien n’est en brouillon : l’année suivante se planifie comme l’année en cours, et chacun la voit dès qu’elle contient quelque chose.</p>
+
+    <h2 id="souci">Ça ne marche pas</h2>
+    <h3>« Ce calendrier n’est synchronisé avec aucun Google Agenda »</h3>
+    <p>Un administrateur relie l’agenda des réunions dans le mode admin, sous <strong>Connexions</strong>. En attendant, le calendrier marche dans l’application.</p>
+    <h3>« L’agenda des réunions est relié pour être lu seulement »</h3>
+    <p>Le compte Google a été relié avant que l’application n’y écrive. Un administrateur le relie à nouveau, sous <strong>Connexions</strong> : Google demande alors le droit d’écrire.</p>
+    <h3>« Des changements ne sont pas encore dans Google Agenda »</h3>
+    <p>Google n’a pas répondu : ils partent à la synchronisation suivante, dans les minutes qui viennent. Rien n’est à refaire.</p>
+    <h3>Une activité venue de Google a les mauvaises sections</h3>
+    <p>Son titre ne les nomme pas comme l’application les connaît. Modifie l’activité ici et choisis ses sections : ta correction reste.</p>
+    <h3>Toucher un weekend ne fait rien</h3>
+    <p>Tu n’as aucun camp à y ouvrir : ta section n’est pas concernée, ou tu n’es ni animateur ni participant de son camp.</p>
+    <h3>Les autres membres ne voient pas l’année suivante</h3>
+    <p>Elle est encore en brouillon : le staff d’unité la publie depuis la page de l’année.</p>
+  </main>
+
+  <footer>
+    <a href="index.html">Toute l’aide</a> · <a href="../privacy.html">Confidentialité</a>
+  </footer>
+</body>
+</html>
