@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Membres – Aide de 99e Admin</title>
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="stylesheet" href="aide.css">
+  <link id="dark" rel="stylesheet" href="sombre.css" media="(prefers-color-scheme: dark)">
+  <script src="../theme.js"></script>
+</head>
+<body>
+  <nav class="bar">
+    <img src="../assets/assets/logos/unite.png" alt="">
+    <a href="index.html">Aide</a> › <span>Membres</span>
+    <a class="open" href="../members">Ouvrir les Membres</a>
+  </nav>
+
+  <main>
+    <h1><img src="../assets/assets/modules/members.svg" alt="">Membres</h1>
+    <p class="lead">Le registre de l’unité, tel que Desk le donne : qui est dans quelle section, avec quelle fonction, ses coordonnées, ses contacts et sa famille. Il va par année scoute, et tous les autres modules y prennent leurs membres.</p>
+
+    <div class="toc">
+      <p>Sur cette page</p>
+      <ul>
+        <li><a href="#qui">Qui voit quoi</a></li>
+        <li><a href="#chercher">Trouver un membre</a></li>
+        <li><a href="#fiche">Lire une fiche</a></li>
+        <li><a href="#sizaines">Sizaines et patrouilles</a></li>
+        <li><a href="#annee">L’année d’un animé dans sa section</a></li>
+        <li><a href="#import">Importer de Desk</a></li>
+        <li><a href="#annees">Les années scoutes</a></li>
+        <li><a href="#sections">Les sections</a></li>
+        <li><a href="#comptes">Comptes et comptables</a></li>
+        <li><a href="#souci">Ça ne marche pas</a></li>
+      </ul>
+    </div>
+
+    <h2 id="qui">Qui voit quoi</h2>
+    <div class="wide">
+      <table>
+        <tbody>
+          <tr><th>Animateur, Route</th><td>Les membres de ta section, avec leur fiche. Tu définis ses sizaines ou ses patrouilles, et l’année de ses animés.</td></tr>
+          <tr><th>Staff d’unité</th><td>Les membres de toutes les sections et les délégués. Tu importes le registre de Desk.</td></tr>
+          <tr><th>Administrateur</th><td>Comme le staff d’unité, et en plus : les années scoutes, les sections, le compte relié à chaque membre et les comptables.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Rien ne s’y encode à la main : un nom, une adresse ou une fonction se corrigent dans <strong>Desk</strong>, puis viennent avec l’import suivant. Seuls les sizaines et patrouilles, l’année dans la section et le totem louveteau se règlent ici.</p>
+
+    <h2 id="chercher">Trouver un membre</h2>
+    <p>La page du module liste les sections : les sections d’animés d’abord, puis, sous <strong>Unité</strong>, le staff d’unité, la Route et les délégués. Touche une section pour voir ses membres, rangés par fonction, puis un membre pour ouvrir sa fiche.</p>
+    <p><strong>Rechercher un membre</strong> cherche dans toute la fiche : nom, totem, sizaine ou patrouille, date de naissance, adresse e-mail, téléphone, et aussi le nom, l’e-mail et le téléphone de ses contacts. Le numéro d’un parent qui t’appelle retrouve donc son enfant. Un téléphone se tape comme tu veux : <code>0470…</code>, <code>+32470…</code> ou <code>0032470…</code>.</p>
+    <p>Les flèches en haut de la page passent d’une année scoute à l’autre : tu retrouves ainsi qui était dans la section l’an dernier.</p>
+
+    <h2 id="fiche">Lire une fiche</h2>
+    <ul>
+      <li>Le <strong>totem</strong>, la date de naissance et les coordonnées. Une adresse e-mail ou un numéro se copient d’une touche, et l’adresse s’ouvre dans une carte.</li>
+      <li>Les <strong>contacts</strong> : les parents ou responsables, chacun avec son e-mail et ses téléphones.</li>
+      <li>Ses <strong>sections</strong> et ses fonctions cette année-là ; pour un animé, son année dans la section et sa sizaine ou sa patrouille.</li>
+      <li><strong>De la même famille</strong> : ses frères et sœurs dans l’unité, avec un lien vers leur fiche.</li>
+      <li>Son <strong>compte</strong> dans 99e Admin, s’il en a un.</li>
+    </ul>
+    <p>Les coordonnées et les contacts sont ceux de l’année la plus récente où le membre figure ; seules ses sections, ses fonctions et sa famille sont gardées année par année.</p>
+    <p>Dans une meute, un animateur porte son <strong>totem louveteau</strong>, montré à la place de son totem ; l’animateur responsable est Akela. Un administrateur l’écrit sur la fiche.</p>
+
+    <h2 id="sizaines">Sizaines et patrouilles</h2>
+    <p>Chez les louveteaux et les éclaireurs, la page de la section range les animés par sizaine ou par patrouille. L’import lit celles que Desk connaît ; les animateurs de la section, le staff d’unité et les administrateurs les définissent aussi ici. Elles valent pour une année scoute.</p>
+    <ol>
+      <li>Sur la page de la section, touche <strong>Nouvelle sizaine</strong> ou <strong>Nouvelle patrouille</strong>, ou <strong>Modifier</strong> à côté d’une qui existe.</li>
+      <li>Donne-lui un nom et coche ses animés. La liste montre d’abord ceux qui n’en ont pas encore, et se cherche par nom ou par totem.</li>
+      <li>Touche <strong>Sizenier</strong> ou <strong>CP</strong> à côté de celui ou de ceux qui la mènent.</li>
+      <li><strong>Enregistrer</strong>.</li>
+    </ol>
+    <p>Un animé est dans une seule à la fois : le cocher le retire de celle où il était. Pour un seul animé, le crayon de sa fiche suffit. Supprimer une sizaine ou une patrouille laisse ses animés dans la section.</p>
+    <div class="note">
+      <p>Le prochain import de Desk garde ce que tu as défini ici, sizeniers et CP compris, sauf pour un animé dont la sizaine ou la patrouille a changé dans Desk entre-temps.</p>
+    </div>
+    <p>Elles servent ailleurs : cocher d’un coup les participants d’un camp, ou les membres qui doivent une recette dans la Compta.</p>
+
+    <h2 id="annee">L’année d’un animé dans sa section</h2>
+    <p>La page de la section et la fiche disent en quelle année l’animé y est : deux années chez les baladins (à partir de 6 ans), quatre chez les louveteaux (8 ans) et chez les éclaireurs (12 ans), deux chez les pionniers (16 ans). Elle se compte d’après l’année de naissance, comme à la fédération : l’âge est celui atteint le 31 décembre qui suit le début de l’année scoute.</p>
+    <p>Sans date de naissance, ou hors des âges de la branche, elle est <strong>à définir</strong>. Pour la corriger, par exemple pour un animé qui monte un an plus tôt ou plus tard :</p>
+    <ol>
+      <li>Sur la fiche de l’animé, touche le crayon <strong>Modifier l’année</strong>.</li>
+      <li>Choisis son année. <strong>D’après l’année de naissance</strong> revient à la règle.</li>
+    </ol>
+    <p>Les années scoutes suivantes se comptent alors à partir de celle que tu as choisie, aussi dans la branche suivante ; celles d’avant ne changent pas, et l’import de Desk n’y touche pas.</p>
+
+    <h2 id="import">Importer de Desk</h2>
+    <p>Pour le staff d’unité et les administrateurs, chaque fois que Desk a changé : une inscription, un départ, un changement de section ou de fonction.</p>
+    <ol>
+      <li>Dans <a href="https://desk.lesscouts.be">Desk</a>, exporte <strong>Export des membres avec contacts</strong>, en CSV.</li>
+      <li>Dans les Membres, choisis l’année scoute en haut de la page : l’import va dans celle-là.</li>
+      <li>Touche <strong>Importer de Desk</strong> et choisis le fichier.</li>
+      <li>L’application montre d’abord ce qui va changer : qui arrive, qui change de section, qui n’est plus dans Desk, et les sections nouvelles. Relis, puis <strong>Importer</strong>.</li>
+    </ol>
+    <p>Le registre de l’année devient exactement celui du fichier ; les autres années gardent le leur. Sous les boutons, une ligne rappelle la date du dernier import et qui l’a fait.</p>
+    <div class="note">
+      <p>Les accès de chacun viennent de ses fonctions dans l’année en cours : un nouvel animateur ne voit sa section qu’une fois importé de Desk, et son compte relié à sa fiche.</p>
+    </div>
+
+    <h2 id="annees">Les années scoutes</h2>
+    <p>Pour les administrateurs, par le crayon <strong>Années scoutes</strong> à côté de l’année. Une année va de septembre à septembre ; la Compta, le Calendrier et les Camps vont par année eux aussi.</p>
+    <h3 id="septembre">En septembre</h3>
+    <ol>
+      <li><strong>Nouvelle année scoute</strong>, puis <strong>Ajouter</strong>.</li>
+      <li>De retour dans les Membres, choisis cette année et <a href="#import">importe le fichier de Desk</a>.</li>
+      <li>Dans <strong>Années scoutes</strong>, touche <strong>Choisir … comme année en cours</strong>.</li>
+    </ol>
+    <p>Les accès, les invitations et les notifications suivent dès lors les nouvelles fonctions. Une année sans membres ne peut pas devenir l’année en cours : importe d’abord.</p>
+    <p>Supprimer une année la retire de la Compta de toutes les sections ; ce qui est planifié dans le Calendrier y reste.</p>
+
+    <h2 id="sections">Les sections</h2>
+    <p>L’import crée les sections que Desk connaît et les reconnaît ensuite à leur code, quel que soit le nom que tu leur donnes ici. Un administrateur en ajoute une avec <strong>Nouvelle section</strong>, la renomme ou change sa branche depuis sa page, et peut la supprimer : ses membres n’y sont alors plus, dans aucune année, et si elle est encore dans Desk, le prochain import la recrée.</p>
+    <p>Les <strong>délégués</strong> sont les membres à qui Desk donne une fonction de délégué ou de suppléant ; ils sont listés à part, sous <strong>Unité</strong>, et restent comptés dans leur section.</p>
+
+    <h2 id="comptes">Comptes et comptables</h2>
+    <p>Pour les administrateurs, au bas de la fiche d’un membre :</p>
+    <ul>
+      <li><strong>Inviter</strong> lui envoie un code d’invitation à son nom : le compte qu’il ouvre est relié à sa fiche d’office. Le bouton est là pour un animateur, un membre de la Route ou du staff d’unité de l’année en cours.</li>
+      <li><strong>Relier à un compte</strong> relie sa fiche à un compte qui existe déjà ; <strong>Délier le compte</strong> fait l’inverse.</li>
+      <li><strong>Comptable de la section</strong> : l’interrupteur, sous sa section, lui ouvre la Compta de celle-ci en écriture. Sans compte relié, la Compta lui reste fermée. Un comptable qui quitte la section cesse de l’être, et ne le redevient pas d’office s’il y revient.</li>
+    </ul>
+
+    <h2 id="souci">Ça ne marche pas</h2>
+    <h3>« Tu n’as accès aux membres d’aucune section »</h3>
+    <p>Soit ton compte n’est relié à aucune fiche : un administrateur le relie dans le mode admin, sous <strong>Utilisateurs</strong>, ou depuis ta fiche. Soit Desk ne te donne pas de fonction d’animateur cette année : fais-la corriger dans Desk, puis demande un import.</p>
+    <h3>Un membre manque, ou est dans la mauvaise section</h3>
+    <p>Le registre est celui du dernier import. Vérifie dans Desk, puis demande au staff d’unité d’importer à nouveau. Regarde aussi l’année choisie en haut de la page : une année sans import n’a aucun membre.</p>
+    <h3>Une adresse ou un numéro est faux</h3>
+    <p>Il se corrige dans Desk, pas ici, et vient avec l’import suivant.</p>
+    <h3>La sizaine que j’ai définie a changé après un import</h3>
+    <p>Desk l’a changée entre-temps pour cet animé : l’import suit alors Desk. Remets-la ici, ou corrige-la dans Desk.</p>
+  </main>
+
+  <footer>
+    <a href="index.html">Toute l’aide</a> · <a href="../privacy.html">Confidentialité</a>
+  </footer>
+</body>
+</html>

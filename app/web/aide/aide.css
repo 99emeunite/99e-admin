@@ -57,3 +57,4 @@ footer { max-width: 46rem; margin: 0 auto; padding: 1rem; border-top: 1px solid 
   body { font-size: 11pt; }
   h2, h3 { break-after: avoid; }
 }
+code { font-family: ui-monospace, monospace; font-size: .92em; background: var(--paper); border-radius: 4px; padding: 0 .25em; }
