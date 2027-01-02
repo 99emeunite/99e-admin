@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compta – Aide de 99e Admin</title>
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="stylesheet" href="aide.css">
+  <link id="dark" rel="stylesheet" href="sombre.css" media="(prefers-color-scheme: dark)">
+  <script src="../theme.js"></script>
+</head>
+<body>
+  <nav class="bar">
+    <img src="../assets/assets/logos/unite.png" alt="">
+    <a href="index.html">Aide</a> › <span>Compta</span>
+    <a class="open" href="../compta">Ouvrir la Compta</a>
+  </nav>
+
+  <main>
+    <h1><img src="../assets/assets/modules/compta.svg" alt="">Compta</h1>
+    <p class="lead">Les comptes de chaque section, année scoute par année scoute : ses dépenses et ses recettes, activité par activité, sa caisse et ses comptes bancaires, ce qu’on lui doit et ce qu’elle doit.</p>
+
+    <div class="toc">
+      <p>Sur cette page</p>
+      <ul>
+        <li><a href="#qui">Qui voit quoi</a></li>
+        <li><a href="#lire">Lire les comptes d’une section</a></li>
+        <li><a href="#activites">Les activités</a></li>
+        <li><a href="#depense">Encoder une dépense</a></li>
+        <li><a href="#recette">Encoder une recette</a></li>
+        <li><a href="#tickets">Les tickets de caisse</a></li>
+        <li><a href="#factures">Les factures</a></li>
+        <li><a href="#banque">Caisse et comptes bancaires</a></li>
+        <li><a href="#extraits">Les extraits de compte</a></li>
+        <li><a href="#tiers">Les tiers : qui doit quoi</a></li>
+        <li><a href="#plusieurs">Déplacer ou supprimer plusieurs opérations</a></li>
+        <li><a href="#pdf">Exporter l’année en PDF</a></li>
+        <li><a href="#unite">Catégories, activités communes, familles</a></li>
+        <li><a href="#souci">Ça ne marche pas</a></li>
+      </ul>
+    </div>
+
+    <h2 id="qui">Qui voit quoi</h2>
+    <div class="wide">
+      <table>
+        <tbody>
+          <tr><th>Animateur</th><td>Les comptes de ta section, en <strong>lecture seule</strong>.</td></tr>
+          <tr><th>Comptable de la section</th><td>Tu encodes tout ce qui suit, pour ta section. Toi seul vois et rapproches ses extraits de compte.</td></tr>
+          <tr><th>Staff d’unité</th><td>Les comptes de toutes les sections, en lecture seule, et les familles.</td></tr>
+          <tr><th>Comptable du staff d’unité</th><td>En plus : les comptes du staff d’unité, les catégories, les activités communes, et les extraits de compte des sections, en lecture seule.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Un administrateur désigne les comptables sur leur fiche, dans les <a href="members.html#comptes">Membres</a>. La page du module dit, sous le nom de chaque section, <strong>Comptable</strong> ou <strong>Lecture seule</strong>.</p>
+
+    <h2 id="lire">Lire les comptes d’une section</h2>
+    <p>La page du module montre une carte par section, avec les chiffres de l’année choisie en haut :</p>
+    <div class="wide">
+      <table>
+        <tbody>
+          <tr><th>Recettes, Dépenses</th><td>Tout ce qui est encodé pour l’année, payé ou non.</td></tr>
+          <tr><th>Bilan espéré</th><td>Les recettes moins les dépenses : ce que l’année donnera quand tout sera réglé.</td></tr>
+          <tr><th>À recevoir</th><td>Les recettes qu’un débiteur doit encore.</td></tr>
+          <tr><th>Non payé</th><td>Les factures pas encore payées et les dépenses avancées pas encore remboursées.</td></tr>
+          <tr><th>Bilan actuel</th><td>Le bilan d’aujourd’hui : l’espéré, sans ce qui reste à recevoir ni ce qui reste à payer.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Touche la carte pour ouvrir la section. Ses onglets : <strong>Activités</strong>, <strong>Catégories</strong> (la répartition des dépenses et des recettes), <strong>Tickets</strong>, <strong>Banque</strong> et <strong>Tiers</strong>.</p>
+
+    <h2 id="activites">Les activités</h2>
+    <p>Chaque dépense et chaque recette est celle d’une activité : un camp, un weekend, les réunions, une vente. Commence donc par là.</p>
+    <ol>
+      <li>Dans l’onglet <strong>Activités</strong> de la section, touche <strong>Ajouter une activité</strong>.</li>
+      <li>Donne-lui un nom, puis <strong>Enregistrer</strong>.</li>
+    </ol>
+    <p>Chaque activité montre ses recettes, ses dépenses et son bilan, actuel et espéré. Touche-la pour voir ses opérations.</p>
+    <ul>
+      <li><strong>Réordonner</strong> : glisse les activités dans l’ordre voulu. L’export en PDF le suit, et les Ventes et les Cotisations proposent les activités dans le même ordre. Une activité ajoutée ensuite vient à la fin.</li>
+      <li><strong>Clôturer l’activité</strong>, une fois ses comptes faits : plus rien n’y est ajouté, modifié ni supprimé. Seules les dates de paiement et de remboursement peuvent encore être notées. <strong>Rouvrir</strong> défait la clôture.</li>
+      <li>Une <a href="#unite">activité commune</a>, comme un souper d’unité, est créée par les comptables du staff d’unité : tu la trouves parmi les tiennes.</li>
+    </ul>
+
+    <h2 id="depense">Encoder une dépense</h2>
+    <p>Depuis la carte de la section ou depuis une activité, touche <strong>Dépense</strong>.</p>
+    <ol>
+      <li>La <strong>date</strong>, le <strong>montant</strong>, l’<strong>activité</strong> et une <strong>description</strong>.</li>
+      <li>La <strong>catégorie</strong>. Un montant qui en couvre plusieurs se répartit : <strong>Répartir sur une autre catégorie</strong>, jusqu’à ce qu’il ne reste rien à répartir.</li>
+      <li><strong>Payée depuis</strong> : les espèces de la caisse, ou un compte de la section.</li>
+      <li>Si quelqu’un l’a avancée de sa poche, choisis-le comme <strong>créditeur</strong> : la dépense est alors <strong>à rembourser</strong>. Le jour où tu le rembourses, rouvre-la et note la <strong>date de remboursement</strong> et d’où vient l’argent.</li>
+    </ol>
+    <p>Un membre lié à un compte voit ce que la section lui doit dans <strong>Mon compte › Ce que je dois</strong>, et reçoit une notification quand tu notes le remboursement.</p>
+
+    <h2 id="recette">Encoder une recette</h2>
+    <p>Touche <strong>Recette</strong>, puis dis <strong>qui la doit à la section</strong> :</p>
+    <div class="wide">
+      <table>
+        <tbody>
+          <tr><th>Personne</th><td>L’argent est déjà là : tu notes seulement où il est arrivé, en espèces ou sur un compte.</td></tr>
+          <tr><th>Un débiteur</th><td>Un membre ou un tiers extérieur la doit. Elle reste <strong>non payée</strong> jusqu’à ce que tu notes la date de paiement.</td></tr>
+          <tr><th>Des membres</th><td>Pour une participation à un camp ou à une activité : tu donnes le <strong>montant par membre</strong> et tu coches les membres, un par un, par sizaine ou par patrouille. L’application crée une recette par membre, à son nom, non payée.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Dans l’activité, une recette due par plusieurs membres tient en une ligne, qui dit combien ont payé. Ouvre-la pour noter le paiement de chacun.</p>
+    <p>Un membre lié à un compte reçoit la notification « Argent à payer » le lendemain à 8 h, puis toutes les deux semaines, et trouve le QR code de paiement dans <strong>Mon compte › Ce que je dois</strong>. Les parents, eux, reçoivent le <a href="#tiers">récapitulatif par e-mail</a> que tu envoies.</p>
+
+    <h2 id="tickets">Les tickets de caisse</h2>
+    <p>Un ticket se photographie ou s’importe, puis se lie à sa dépense. Sa photo est rangée dans le Google Drive de l’unité.</p>
+    <ol>
+      <li>Touche <strong>Ticket</strong>, puis <strong>Prendre une photo</strong> ou <strong>Importer un fichier</strong>. Tu peux en importer plusieurs à la fois.</li>
+      <li>L’appareil lit le nom du magasin, la date et le montant. Le ticket arrive dans l’onglet <strong>Tickets</strong>, marqué <strong>À vérifier</strong>.</li>
+      <li>Ouvre-le, corrige ce qui a été mal lu, puis <strong>Créer une dépense</strong>, déjà remplie, ou <strong>Lier à une dépense</strong> qui existe.</li>
+    </ol>
+    <p>Un ticket peut couvrir plusieurs dépenses : l’application dit ce qui <strong>reste à lier</strong>. Dans la liste, <strong>À compléter</strong> marque un ticket sans date ou sans montant, <strong>À lier</strong> un ticket sans dépense.</p>
+
+    <h2 id="factures">Les factures</h2>
+    <p>Une facture est une dépense due à un fournisseur, jusqu’à son échéance.</p>
+    <ol>
+      <li>Touche <strong>Facture</strong>, puis photographie ses pages une à une, ou importe son PDF. Une facture à la fois.</li>
+      <li>L’appareil lit le fournisseur, la date, l’échéance et le montant : vérifie-les.</li>
+      <li>Choisis l’activité et la catégorie, puis enregistre.</li>
+    </ol>
+    <p>Elle compte tout de suite dans les dépenses de l’activité, <strong>non payée</strong> : elle ne sort de la caisse ou du compte que le jour que tu notes comme celui de son paiement. Les comptables de la section sont prévenus trois jours avant l’échéance, puis une fois qu’elle est dépassée.</p>
+
+    <h2 id="banque">Caisse et comptes bancaires</h2>
+    <p>L’onglet <strong>Banque</strong> donne les soldes du jour : le solde initial, puis toutes les opérations enregistrées.</p>
+    <ul>
+      <li><strong>Caisse</strong> : les espèces de la section. Le crayon règle son solde initial, celui d’avant la première opération encodée.</li>
+      <li><strong>Ajouter un compte</strong> : son intitulé, son titulaire (le nom sous lequel la banque le connaît), son IBAN et son solde initial.</li>
+      <li>Le compte <strong>par défaut</strong> est celui des QR codes de paiement : ceux des ventes, des récapitulatifs et de « Ce que je dois ».</li>
+      <li><strong>Dépôt ou retrait</strong>, sur la carte de la section : un dépôt de la caisse vers un compte, un retrait d’un compte vers la caisse, ou un transfert d’un compte à un autre. Ce n’est ni une dépense ni une recette.</li>
+    </ul>
+
+    <h2 id="extraits">Les extraits de compte</h2>
+    <p>Pour vérifier que la comptabilité dit la même chose que la banque. Seuls les comptables de la section les voient, et ceux du staff d’unité en lecture seule : un extrait nomme qui paie la section, et depuis quel compte.</p>
+    <ol>
+      <li>Dans l’onglet <strong>Banque</strong>, touche <strong>Extraits de compte</strong> sous le compte.</li>
+      <li><strong>Importer un extrait</strong> : le classeur Excel (<code>.xlsx</code>) qu’exporte la banque par internet d’Argenta. Tu peux réimporter un fichier qui recouvre le précédent : un mouvement déjà connu n’entre pas deux fois.</li>
+      <li>Sous <strong>À rapprocher</strong>, ouvre un mouvement et coche la ou les opérations qu’il paie, jusqu’à ce qu’elles fassent son montant.</li>
+    </ol>
+    <ul>
+      <li>L’application <strong>propose</strong> une opération du même montant à dix jours près, ou une somme encore due par le tiers que le mouvement nomme. <strong>Rapprocher</strong> l’accepte ; <strong>Accepter les propositions</strong> les accepte toutes. Rien n’est rapproché sans ton accord.</li>
+      <li>Une recette ou une facture encore due, une fois rapprochée, est notée payée ce jour-là, sur ce compte.</li>
+      <li>Ce qui manque à la comptabilité s’ajoute depuis le mouvement, déjà rempli : <strong>Nouvelle dépense</strong>, <strong>Nouvelle recette</strong>, dépôt, retrait ou transfert.</li>
+      <li>Ce qui n’a rien à y faire, comme un mouvement d’avant le solde initial : <strong>Laisser hors de la comptabilité</strong>.</li>
+      <li><strong>Dans la comptabilité, pas sur les extraits</strong> liste les opérations de la période qu’aucun mouvement ne montre : une erreur d’encodage, ou un extrait qui manque.</li>
+    </ul>
+    <p>Si une opération rapprochée change ensuite de montant ou de compte, ou disparaît, son mouvement redevient « à rapprocher ».</p>
+
+    <h2 id="tiers">Les tiers : qui doit quoi</h2>
+    <p>L’onglet <strong>Tiers</strong> liste les débiteurs (ils doivent une recette à la section), les créditeurs (ils ont avancé une dépense) et les fournisseurs, avec ce qui reste <strong>à recevoir</strong> et ce qui est <strong>non payé</strong>. Un tiers est un membre de l’unité, choisi dans le registre, ou un externe dont tu donnes le nom, et si tu veux l’adresse e-mail et l’IBAN.</p>
+    <h3 id="recapitulatif">Envoyer un récapitulatif</h3>
+    <ol>
+      <li>Ouvre le tiers, ou touche l’avion en papier à côté de son nom : <strong>Envoyer un récapitulatif</strong>.</li>
+      <li>Vérifie les destinataires : pour un membre, ce sont ses parents d’après Desk, ou lui-même si Desk n’en donne pas l’adresse.</li>
+      <li><strong>Envoyer</strong>.</li>
+    </ol>
+    <p>L’e-mail détaille ce que la personne doit encore et ce que la section lui doit, avec le QR code de paiement du solde. La page du tiers garde la date du dernier envoi. Quand tout est réglé, il n’y a rien à envoyer.</p>
+
+    <h2 id="plusieurs">Déplacer ou supprimer plusieurs opérations</h2>
+    <ol>
+      <li>Dans une activité, touche <strong>Sélectionner</strong>, puis coche les opérations, ou <strong>Tout sélectionner</strong>.</li>
+      <li><strong>Déplacer vers une autre activité</strong>, ouverte, de la même année, ou <strong>Supprimer</strong>.</li>
+    </ol>
+    <p>Les pages d’une facture supprimée restent parmi les tickets.</p>
+
+    <h2 id="pdf">Exporter l’année en PDF</h2>
+    <p>Sur la page de la section, <strong>Exporter en PDF</strong> donne les comptes de l’année : ses chiffres, l’état de chaque activité, les totaux par catégorie, puis les opérations de chaque activité, dans l’ordre que tu as choisi.</p>
+    <ul>
+      <li><strong>Résumé</strong> : une ligne pour une recette due par plusieurs membres, comme dans l’application.</li>
+      <li><strong>Détaillé</strong> : une ligne par membre.</li>
+    </ul>
+
+    <h2 id="unite">Catégories, activités communes, familles</h2>
+    <p>Par le menu <strong>⋮</strong> en haut de la page du module.</p>
+    <ul>
+      <li><strong>Catégories</strong> : les catégories de dépenses et de recettes sont celles de l’unité, les mêmes pour toutes les sections et toutes les années. Les comptables du staff d’unité les définissent ; tout le monde les lit.</li>
+      <li><strong>Activités communes</strong>, pour les comptables du staff d’unité : les activités de plusieurs sections, comme un souper d’unité. Chaque section choisie la trouve parmi les siennes et y tient ses propres comptes. <strong>Recopier les activités communes</strong> reprend celles de l’année précédente ; <strong>Réordonner</strong> fixe l’ordre que suit chaque section tant qu’elle n’a pas choisi le sien.</li>
+      <li><strong>Familles</strong>, pour le staff d’unité : le solde de chaque famille, toutes sections confondues, soit ce que ses membres doivent encore à l’unité, moins ce qu’elle leur doit. Une famille réunit les membres qui partagent dans Desk une adresse e-mail, un téléphone ou une adresse.</li>
+    </ul>
+
+    <h2 id="souci">Ça ne marche pas</h2>
+    <h3>Les boutons Dépense et Recette sont gris</h3>
+    <p>La section n’a pas encore d’activité cette année : ajoute-en une dans l’onglet <strong>Activités</strong>. Le bouton <strong>Dépôt ou retrait</strong>, lui, attend un premier compte bancaire.</p>
+    <h3>Je ne vois aucun bouton pour encoder</h3>
+    <p>La carte dit <strong>Lecture seule</strong> : tu n’es pas comptable de cette section. Un administrateur te désigne sur ta fiche, dans les Membres.</p>
+    <h3>L’application refuse les tickets</h3>
+    <p>Les tickets vont dans un Google Drive, et aucun n’est relié : un administrateur en relie un dans le mode admin, sous <strong>Connexions</strong>.</p>
+    <h3>La caméra ne s’ouvre pas</h3>
+    <p>Autorise-la pour 99e Admin dans les réglages du navigateur, ou choisis <strong>Importer un fichier</strong>.</p>
+    <h3>Le ticket ou la facture a été mal lu</h3>
+    <p>La lecture automatique propose, tu décides : corrige le nom, la date et le montant avant d’enregistrer. Une photo bien à plat, nette et bien éclairée se lit mieux.</p>
+    <h3>« Ce fichier n’est pas un extrait d’Argenta »</h3>
+    <p>Seul l’export Excel (<code>.xlsx</code>) d’Argenta, d’un seul compte, est reconnu. Exporte-le à nouveau depuis la banque, sans l’ouvrir ni l’enregistrer entre-temps. L’extrait d’un autre compte est refusé.</p>
+    <h3>Je n’ai pas de réseau</h3>
+    <p>Une dépense, une recette, un ticket et une facture s’encodent sans connexion : ils partent dès que le réseau revient. Voir <a href="index.html#hors-ligne">Sans connexion</a>.</p>
+  </main>
+
+  <footer>
+    <a href="index.html">Toute l’aide</a> · <a href="../privacy.html">Confidentialité</a>
+  </footer>
+</body>
+</html>
