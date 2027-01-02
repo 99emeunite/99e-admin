@@ -3,6 +3,7 @@
 - L'interface est en français ; le code, ses commentaires et les messages de commit sont en anglais ; la documentation (README, ce fichier, `docs/`) est en français.
 - Un texte que lit un membre est écrit en français dans le code, avec l'apostrophe typographique (’) et les guillemets « » ; les messages d'erreur du serveur passent par `errorText` (`app/lib/ui/messages.dart`), qui traduit le code d'erreur.
 - On tutoie les animateurs, la Route et le staff d'unité : l'interface, les notifications et les e-mails qui leur vont. On vouvoie les parents, l'acheteur d'une vente, les tiers extérieurs à l'unité et le public (`app/web/privacy.html`). Un e-mail qui part aux uns et aux autres a les deux formes (`server/dues-email.js`, `server/reminder.js`).
+- L'aide des membres (`app/web/aide`) suit l'application : un changement que voit un membre met à jour la page de son module dans le même commit. La page d'un module porte le nom de son adresse (`/rooms`, `rooms.html`), que le bouton « Aide » de la barre ouvre, et a sa carte dans `index.html` ; toute adresse y finit par `.html`, car `app/web/sw.js` prend une adresse sans extension pour une page de l'application.
 - Tout changement du schéma de la base est une nouvelle entrée de `MIGRATIONS` (`server/db.js`) : une migration déjà déployée ne change plus.
 
 Vérifications avant de pousser : `npm test`, puis `cd app && flutter analyze && flutter test`.

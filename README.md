@@ -32,6 +32,8 @@ Les comptes s'ouvrent sur invitation : le premier devient administrateur, les su
 
 Les règles détaillées sont dans les tests et dans les messages de commit.
 
+**Aide** : les membres ont une aide, publique comme la page de confidentialité, sous `/aide/index.html` (`app/web/aide`) : une page pour ce qui vaut partout, une par module et une pour le mode admin, écrites à la main et servies telles quelles. Le bouton « Aide » de la barre ouvre, dans le navigateur, celle du module affiché.
+
 ## L'accueil au fil des fêtes
 
 La page d'accueil et sa barre sont habillées tous les jours, de la même façon sur un appareil clair ou sombre : de petits motifs entre les écussons des modules et une scène en bas de page. Les jours de fête, un message et un vœu prennent la place de « Bonjour » :

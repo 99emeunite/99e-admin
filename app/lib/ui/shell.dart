@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/app_info.dart';
 import '../core/models.dart';
@@ -92,6 +93,7 @@ class _ShellState extends State<Shell> {
                   },
             ),
             actions: [
+              _HelpButton(module?.path.substring(1) ?? 'index'),
               if (context.app.user?.isAdmin ?? false)
                 _AdminModeButton(memory: memory),
               NotificationsButton(location: location),
@@ -172,6 +174,7 @@ class AdminShell extends StatelessWidget {
           beside: wide ? _railWidth + _railLine : 0,
           title: const Text('Administration'),
           actions: [
+            const _HelpButton('admin'),
             NotificationsButton(location: location),
             _AdminModeButton(memory: memory, on: true),
           ],
@@ -232,6 +235,24 @@ class _AdminModeButton extends StatelessWidget {
     isSelected: on,
     onPressed: () =>
         context.go(on ? memory.usual ?? '/' : memory.admin ?? '/admin/users'),
+  );
+}
+
+/// The members' help (app/web/aide) is pages of the server, not of the app: [page] opens in the
+/// browser.
+class _HelpButton extends StatelessWidget {
+  const _HelpButton(this.page);
+
+  final String page;
+
+  @override
+  Widget build(BuildContext context) => BarButton(
+    tooltip: 'Aide',
+    icon: 'help',
+    onPressed: () => launchUrl(
+      Uri.parse(context.readApp.serverUrl).resolve('/aide/$page.html'),
+      mode: LaunchMode.externalApplication,
+    ),
   );
 }
 
