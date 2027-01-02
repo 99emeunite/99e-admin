@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!-- The members' help, public like privacy.html: no real name, amount or address in these pages.
+     Every address ends in .html: sw.js takes one without an extension for a page of the app. -->
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aide – 99e Admin</title>
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <link rel="stylesheet" href="aide.css">
+  <link id="dark" rel="stylesheet" href="sombre.css" media="(prefers-color-scheme: dark)">
+  <script src="../theme.js"></script>
+</head>
+<body>
+  <nav class="bar">
+    <img src="../assets/assets/logos/unite.png" alt="">
+    <span>Aide</span>
+    <a class="open" href="../">Ouvrir 99e Admin</a>
+  </nav>
+
+  <main>
+    <h1>Aide de 99e Admin</h1>
+    <p class="lead">99e Admin est l’application de la 99e unité : ses membres, ses comptes, ses locaux, son calendrier, ses camps. Cette page explique ce qui vaut partout ; chaque module a ensuite la sienne.</p>
+
+    <div class="toc">
+      <p>Sur cette page</p>
+      <ul>
+        <li><a href="#compte">Ouvrir ton compte</a></li>
+        <li><a href="#droits">Ce que tu vois, selon ta fonction</a></li>
+        <li><a href="#accueil">L’accueil et la barre</a></li>
+        <li><a href="#notifications">Les notifications</a></li>
+        <li><a href="#mon-compte">Mon compte</a></li>
+        <li><a href="#hors-ligne">Sans connexion</a></li>
+        <li><a href="#telephone">Sur ton téléphone</a></li>
+        <li><a href="#souci">Ça ne marche pas</a></li>
+      </ul>
+    </div>
+
+    <h2 id="compte">Ouvrir ton compte</h2>
+    <p>On n’entre dans 99e Admin que sur invitation : un administrateur t’envoie un <strong>code d’invitation</strong>, le plus souvent par e-mail.</p>
+    <ol>
+      <li>Ouvre l’application et touche <strong>J’ai reçu un code d’invitation</strong>.</li>
+      <li>Entre le code, puis choisis comment tu te connecteras :
+        <ul>
+          <li><strong>Continuer avec Google</strong>, sans mot de passe à retenir ;</li>
+          <li>ou ton nom, ton adresse e-mail et un mot de passe d’au moins 8 caractères, puis <strong>Créer le compte</strong>.</li>
+        </ul>
+      </li>
+    </ol>
+    <p>Les fois suivantes, <strong>Se connecter</strong> ou <strong>Se connecter avec Google</strong> suffit. Tu peux avoir les deux : dans <a href="#mon-compte">Mon compte</a>, tu lies un compte Google à un compte ouvert avec un mot de passe, ou tu définis un mot de passe pour un compte ouvert avec Google.</p>
+
+    <h3 id="mot-de-passe-oublie">Mot de passe oublié</h3>
+    <p>Sur l’écran de connexion, <strong>Mot de passe oublié ?</strong> envoie à l’adresse de ton compte un lien pour en choisir un nouveau. Le lien sert une seule fois, dans l’heure ; t’en servir déconnecte tes autres appareils. Rien reçu après quelques minutes ? Regarde dans les courriers indésirables, puis demande à un administrateur : il peut te donner un mot de passe temporaire.</p>
+
+    <h2 id="droits">Ce que tu vois, selon ta fonction</h2>
+    <p>Tes droits ne se règlent pas dans l’application : ils viennent des fonctions que <strong>Desk</strong>, le registre de la fédération, te donne pour l’année scoute en cours. Ton compte doit donc être relié à ta fiche de membre ; il l’est d’office quand l’invitation a été faite à ton nom.</p>
+    <div class="wide">
+      <table>
+        <thead>
+          <tr><th>Tu es</th><th>Dans 99e Admin</th></tr>
+        </thead>
+        <tbody>
+          <tr><th>Animateur</th><td>Tu vois les modules pour ta section : ses membres, ses comptes, ses ventes, ses réservations, ses tâches, ses camps.</td></tr>
+          <tr><th>Staff d’unité</th><td>Tu vois toutes les sections, et deux modules de plus : les Cotisations et les Attestations. Tu définis les locaux, les tâches et le calendrier de l’unité.</td></tr>
+          <tr><th>Route</th><td>Tu lis le Calendrier, les CU, les Formations et les Explos ; la page de chaque module dit ce qu’il t’ouvre.</td></tr>
+          <tr><th>Comptable de ta section</th><td>En plus de ce que voit un animateur, tu tiens la Compta de ta section et tu valides ses ventes. Un administrateur te désigne sur ta fiche, dans les Membres.</td></tr>
+          <tr><th>Administrateur</th><td>En plus de ta fonction, tu as le mode admin : les comptes, les invitations et les connexions à Google et aux e-mails.</td></tr>
+          <tr><th>Animé</th><td>Les modules ne te sont pas ouverts.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>En septembre, quand un administrateur passe à la nouvelle année scoute, les accès de chacun suivent ses nouvelles fonctions.</p>
+
+    <h2 id="accueil">L’accueil et la barre</h2>
+    <p>L’accueil montre un écusson par module qui t’est ouvert : touche-le pour y entrer. Son habillage change au fil des saisons et des fêtes ; c’est seulement un décor.</p>
+    <p>La barre du haut reste la même partout :</p>
+    <ul>
+      <li>à gauche, <strong>Modules</strong> te ramène à l’accueil ;</li>
+      <li>la <strong>cloche</strong> ouvre tes <a href="#notifications">notifications</a> ;</li>
+      <li>le dernier bouton, aux couleurs de ta branche, ouvre <a href="#mon-compte">Mon compte</a> ;</li>
+      <li>un administrateur a en plus le bouton <strong>Passer en mode admin</strong>.</li>
+    </ul>
+    <p>Beaucoup de pages vont par <strong>année scoute</strong>, de septembre à septembre : des flèches en haut de la page passent à l’année précédente ou suivante, et reviennent à l’année en cours.</p>
+
+    <h2 id="notifications">Les notifications</h2>
+    <p>Tout ce qui te concerne arrive sous la cloche, sans réglage. Elle porte deux pastilles :</p>
+    <ul>
+      <li><strong>rouge</strong>, en haut : les nouvelles, que tu n’as pas encore lues. Ouvrir la liste les marque comme lues ;</li>
+      <li><strong>bleue</strong>, en bas : celles qui restent <strong>à traiter</strong>. La liste les met en premier.</li>
+    </ul>
+    <p>Une notification à traiter te demande quelque chose : cocher un tour, répondre à une réservation, payer ce que tu dois, valider des ventes. Elle n’a pas de coche : elle s’en va d’elle-même, chez tous ceux qui l’ont reçue, dès que la chose est faite dans l’application, par toi ou par quelqu’un d’autre. Sa carte dit ce qu’elle attend.</p>
+    <p>Les autres t’informent seulement. Elles partent aussi d’elles-mêmes quand ce qu’elles annoncent est passé, et tu peux les ranger avant : la coche à droite de la carte, la carte glissée sur le côté, ou <strong>Tout marquer comme traité</strong>. <strong>Annuler</strong>, juste après, les remet dans la liste.</p>
+
+    <h3 id="notifications-appareil">Sur ton appareil</h3>
+    <p>Pour qu’elles s’affichent même quand l’application est fermée, active <strong>Notifications sur cet appareil</strong> dans Mon compte, puis touche <strong>Envoyer une notification d’essai</strong> pour vérifier. C’est à faire sur chaque appareil.</p>
+    <ul>
+      <li><strong>Android, ordinateur</strong> : dans le navigateur, ou dans l’application installée.</li>
+      <li><strong>iPhone, iPad</strong> : seulement une fois 99e Admin ajouté à l’écran d’accueil (voir <a href="#telephone">Sur ton téléphone</a>) et ouvert de là.</li>
+    </ul>
+    <p>Sous <strong>Détails</strong>, un interrupteur par type choisit celles que tes appareils affichent. La cloche, elle, les garde toutes. Personne n’est prévenu de ce qu’il fait lui-même.</p>
+
+    <h2 id="mon-compte">Mon compte</h2>
+    <ul>
+      <li><strong>Ce que je dois</strong> : ce que tu dois encore à chaque section et ce qu’elle te doit, avec le QR code pour payer depuis l’application de ta banque. Un paiement y reste affiché jusqu’à ce que le comptable de la section le note.</li>
+      <li><strong>Mot de passe</strong> : le changer, ou en définir un si tu te connectes avec Google.</li>
+      <li><strong>Google</strong> : lier ou délier un compte Google. Pour le délier, il te faut d’abord un mot de passe.</li>
+      <li><strong>Apparence</strong> : claire, sombre ou automatique, sur cet appareil seulement. Cette aide suit le même choix.</li>
+      <li><strong>Notifications</strong> : voir <a href="#notifications-appareil">Sur ton appareil</a>.</li>
+      <li><strong>Se déconnecter</strong>, tout en bas.</li>
+    </ul>
+
+    <h2 id="hors-ligne">Sans connexion</h2>
+    <p>L’application s’ouvre sans réseau, en camp comme dans une cave. Un bandeau en haut de la page dit alors <strong>Hors ligne</strong>, de quand datent les données et combien de saisies attendent.</p>
+    <div class="wide">
+      <table>
+        <tbody>
+          <tr><th>Lire</th><td>Toute page que tu as déjà ouverte sur cet appareil, telle qu’elle était la dernière fois.</td></tr>
+          <tr><th>Saisir</th><td>Une vente et son paiement, une dépense ou une recette, un ticket photographié, une facture, le paiement d’une cotisation.</td></tr>
+          <tr><th>Le reste</th><td>Demande une connexion : l’application le dit.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Ce que tu saisis sans connexion s’affiche tout de suite, marqué <strong>En attente d’envoi</strong>, et part de lui-même dès que le réseau revient. Si le serveur refuse une saisie, le bandeau y mène : tu lis la raison, puis tu réessaies ou tu l’abandonnes.</p>
+    <p>Le même bandeau dit parfois <strong>Nouvelle version disponible · Recharger</strong> : touche-le quand tu n’es pas au milieu d’un formulaire, car ce que tu es en train d’y écrire serait perdu.</p>
+
+    <h2 id="telephone">Sur ton téléphone</h2>
+    <p>99e Admin s’ouvre dans n’importe quel navigateur. Pour l’avoir comme une application, avec son icône :</p>
+    <ul>
+      <li><strong>iPhone, iPad</strong> : dans Safari, <strong>Partager › Sur l’écran d’accueil</strong> ;</li>
+      <li><strong>Android</strong> : dans Chrome, le menu <strong>⋮</strong>, puis <strong>Ajouter à l’écran d’accueil</strong> ou <strong>Installer l’application</strong>.</li>
+    </ul>
+
+    <h2 id="souci">Ça ne marche pas</h2>
+    <h3>Je ne vois aucun module, ou pas ma section</h3>
+    <p>Ton compte n’est sans doute relié à aucune fiche de membre, ou Desk ne te donne pas encore ta fonction cette année. Demande à un administrateur : il relie ton compte dans le mode admin, et importe les membres de Desk quand ils ont changé.</p>
+    <h3>Je ne reçois pas les notifications sur mon téléphone</h3>
+    <p>Vérifie <strong>Notifications sur cet appareil</strong> dans Mon compte, puis les réglages du navigateur ou du téléphone : les notifications doivent y être autorisées pour 99e Admin. Sur un iPhone, ouvre l’application depuis l’icône de l’écran d’accueil, pas depuis Safari.</p>
+    <h3>Une saisie reste « En attente d’envoi »</h3>
+    <p>Elle part dès que le serveur répond. Touche le bandeau, puis <strong>Envoyer maintenant</strong>. Ne te déconnecte pas pour autant : la saisie resterait sur l’appareil jusqu’à ta prochaine connexion.</p>
+    <h3>Autre chose</h3>
+    <p>Adresse-toi à un administrateur de l’unité, en disant sur quelle page tu étais et ce que l’application a répondu.</p>
+  </main>
+
+  <footer>
+    <a href="../privacy.html">Confidentialité</a>
+  </footer>
+</body>
+</html>

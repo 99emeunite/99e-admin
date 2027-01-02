@@ -1,0 +1,59 @@
+/* The fonts and the crests are the app's own, where its build puts them (assets/assets). */
+@font-face { font-family: Barlow; font-weight: 400; src: url(../assets/assets/fonts/Barlow-Regular.ttf); font-display: swap; }
+@font-face { font-family: Barlow; font-weight: 500; src: url(../assets/assets/fonts/Barlow-Medium.ttf); font-display: swap; }
+@font-face { font-family: Barlow; font-weight: 600; src: url(../assets/assets/fonts/Barlow-SemiBold.ttf); font-display: swap; }
+@font-face { font-family: BarlowSemiCondensed; font-weight: 600; src: url(../assets/assets/fonts/BarlowSemiCondensed-SemiBold.ttf); font-display: swap; }
+
+:root { --marble: #FFFFFF; --paper: #F6F8FB; --ink: #011831; --stone: #4A5870; --cell: #CFE0FA; --line: #E3E8F0; --accent: #2456C8; }
+
+* { box-sizing: border-box; }
+html { scroll-padding-top: 4.5rem; }
+body { margin: 0; background: var(--marble); color: var(--ink); font: 400 1.0625rem/1.55 Barlow, system-ui, sans-serif; }
+a { color: var(--accent); }
+
+.bar { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: .5rem; padding: .6rem 1rem; background: var(--marble); border-bottom: 1px solid var(--line); font-weight: 500; }
+.bar img { width: 2rem; height: 2rem; }
+.bar a { text-decoration: none; }
+.bar .open { margin-left: auto; padding: .35rem .9rem; border: 1px solid var(--cell); border-radius: 8px; color: var(--ink); white-space: nowrap; }
+
+main { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 4rem; }
+h1, h2, h3 { font-family: BarlowSemiCondensed, Barlow, system-ui, sans-serif; font-weight: 600; line-height: 1.2; }
+h1 { display: flex; align-items: center; gap: .9rem; font-size: 2.1rem; margin: 1.2rem 0 .6rem; }
+h1 img { width: 4rem; height: 4rem; flex: none; }
+h2 { font-size: 1.5rem; margin: 2.6rem 0 .6rem; padding-top: .6rem; border-top: 1px solid var(--line); }
+h3 { font-size: 1.2rem; margin: 1.8rem 0 .4rem; }
+.lead { font-size: 1.2rem; color: var(--stone); margin-top: 0; }
+li { margin: .3rem 0; }
+strong { font-weight: 600; }
+
+/* « Sur cette page » */
+.toc { background: var(--paper); border-radius: 12px; padding: .9rem 1.2rem; margin: 1.5rem 0; }
+.toc p { margin: 0 0 .3rem; font-weight: 600; }
+.toc ul { margin: 0; padding-left: 1.1rem; columns: 16rem 2; }
+.toc li { break-inside: avoid; }
+
+.note { background: var(--paper); border-left: 4px solid var(--accent); border-radius: 0 12px 12px 0; padding: .7rem 1rem; margin: 1.2rem 0; }
+.note > :first-child { margin-top: 0; }
+.note > :last-child { margin-bottom: 0; }
+
+table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+th, td { text-align: left; vertical-align: top; padding: .5rem .7rem; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; }
+thead th { background: var(--paper); }
+.wide { overflow-x: auto; }
+
+.modules { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; padding: 0; margin: 1rem 0; list-style: none; }
+.modules li { margin: 0; }
+.modules a { display: flex; gap: .8rem; align-items: center; height: 100%; padding: .8rem; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); text-decoration: none; }
+.modules a:hover, .modules a:focus-visible { border-color: var(--accent); }
+.modules img { width: 3.2rem; height: 3.2rem; flex: none; }
+.modules b { display: block; font: 600 1.15rem BarlowSemiCondensed, Barlow, system-ui, sans-serif; }
+.modules span { color: var(--stone); font-size: .95rem; line-height: 1.3; }
+
+footer { max-width: 46rem; margin: 0 auto; padding: 1rem; border-top: 1px solid var(--line); color: var(--stone); font-size: .95rem; }
+
+@media print {
+  .bar, .toc { display: none; }
+  body { font-size: 11pt; }
+  h2, h3 { break-after: avoid; }
+}
